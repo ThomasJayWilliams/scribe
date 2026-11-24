@@ -748,25 +748,6 @@ public sealed partial class ScribeDatabase
         return sql;
     }
 
-    private static void AddRecipeVersionSchema(SqliteConnection connection)
-    {
-        AddColumnIfMissing(connection, "Loras", "CivitAIModelId", "ALTER TABLE Loras ADD COLUMN CivitAIModelId INTEGER NULL");
-        AddColumnIfMissing(connection, "Loras", "CivitAIVersionId", "ALTER TABLE Loras ADD COLUMN CivitAIVersionId INTEGER NULL");
-        AddColumnIfMissing(connection, "Loras", "CivitAIVersionName", "ALTER TABLE Loras ADD COLUMN CivitAIVersionName TEXT NULL");
-        AddColumnIfMissing(connection, "Loras", "VersionGroupId", "ALTER TABLE Loras ADD COLUMN VersionGroupId INTEGER NULL");
-        AddColumnIfMissing(connection, "Models", "Nsfw", "ALTER TABLE Models ADD COLUMN Nsfw INTEGER NOT NULL DEFAULT 0");
-        AddColumnIfMissing(connection, "Models", "CivitAIModelId", "ALTER TABLE Models ADD COLUMN CivitAIModelId INTEGER NULL");
-        AddColumnIfMissing(connection, "Models", "CivitAIVersionId", "ALTER TABLE Models ADD COLUMN CivitAIVersionId INTEGER NULL");
-        AddColumnIfMissing(connection, "Models", "CivitAIVersionName", "ALTER TABLE Models ADD COLUMN CivitAIVersionName TEXT NULL");
-        AddColumnIfMissing(connection, "Models", "VersionGroupId", "ALTER TABLE Models ADD COLUMN VersionGroupId INTEGER NULL");
-        BackfillRecipeLinks(connection, "Loras");
-        BackfillRecipeLinks(connection, "Models");
-        AssignRecipeGroups(connection, "Loras");
-        AssignRecipeGroups(connection, "Models");
-        CreateRecipeIndexes(connection, "Loras");
-        CreateRecipeIndexes(connection, "Models");
-    }
-
     private static void BackfillRecipeLinks(SqliteConnection connection, string table)
     {
         var rows = new List<(long Id, string Url)>();

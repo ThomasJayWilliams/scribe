@@ -34,18 +34,6 @@ public sealed class SeaweedStore : IAsyncDisposable
         IsReady = ready;
     }
 
-    public async Task<bool> MasterLooksReadyAsync(TimeSpan timeout, CancellationToken cancellationToken)
-    {
-        var body = await GetTextAsync(_options.MasterUrl + "/cluster/status", timeout, cancellationToken);
-        return body is not null && (body.Contains("Leader", StringComparison.OrdinalIgnoreCase) || body.Contains("IsLeader", StringComparison.Ordinal));
-    }
-
-    public async Task<bool> VolumeIsRegisteredAsync(TimeSpan timeout, CancellationToken cancellationToken)
-    {
-        var body = await GetTextAsync(_options.MasterUrl + "/dir/status", timeout, cancellationToken);
-        return body is not null && body.Contains(_options.VolumeAddress, StringComparison.OrdinalIgnoreCase);
-    }
-
     public async Task<string> UploadAsync(byte[] content, string contentType, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -229,23 +217,6 @@ public sealed class SeaweedStore : IAsyncDisposable
         var volumeId = fid.Split(',', 2)[0];
         lock (_volumeGate)
             _volumeUrls[volumeId] = volumeUrl;
-    }
-
-    private async Task<string?> GetTextAsync(string url, TimeSpan timeout, CancellationToken cancellationToken)
-    {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        limit.CancelAfter(timeout);
-        try
-        {
-            using var response = await _http.GetAsync(url, limit.Token);
-            if (!response.IsSuccessStatusCode)
-                return null;
-            return await response.Content.ReadAsStringAsync(limit.Token);
-        }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or OperationCanceledException)
-        {
-            return null;
-        }
     }
 
     private static string FileUrl(string volumeUrl, string fid)

@@ -1,0 +1,7 @@
+Global changes
+1. Search bars across the app now cannot accept less then 3 characters.
+2. LoRAs and Models are now a single "Model" entity, similar to image/video "Asset". Difference between LoRA and Model is in ModelType.
+3. Preferred resolutions and video references are completely removed.
+
+Regional changes
+1. Changed assets database scheme. Renamed Files to Assets. Now it stores entire data gathered from metadata in the table for efficiency. Also, added FTS virtual table for full-text search - Assets_FTS. It should be used for search bar and now includes the following columns: FileName, FileType, Positive, Negative, Comment, KSamplerScheduler, KSamplerSeed, KSamplerSampler.

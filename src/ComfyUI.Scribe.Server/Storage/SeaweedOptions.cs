@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace ComfyUI.Scribe.Server.Storage;
 
 /// <summary>
@@ -7,9 +9,9 @@ public sealed class SeaweedOptions
 {
     public const string Collection = "scribe";
 
-    public string MasterUrl { get; private init; } = "http://127.0.0.1:9333";
+    public string MasterUrl { get; private init; } = "http://localhost:9333";
 
-    public string BindIp { get; private init; } = "127.0.0.1";
+    public string BindIp { get; private init; } = "localhost";
 
     public int MasterPort { get; private init; } = 9333;
 
@@ -27,16 +29,20 @@ public sealed class SeaweedOptions
 
     public string ProcessFilePath { get; private init; } = "";
 
-    public string MasterAddress => BindIp + ":" + MasterPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public string MasterAddress => BindIp + ":" + MasterPort.ToString(CultureInfo.InvariantCulture);
 
-    public string VolumeAddress => BindIp + ":" + VolumePort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public string VolumeAddress => BindIp + ":" + VolumePort.ToString(CultureInfo.InvariantCulture);
 
     public static SeaweedOptions From(IConfiguration configuration, string contentRoot)
     {
         var section = configuration.GetSection("Seaweed");
         var masterUrl = section["MasterUrl"];
-        if (string.IsNullOrWhiteSpace(masterUrl) || !Uri.TryCreate(masterUrl.Trim(), UriKind.Absolute, out var master))
-            master = new Uri("http://127.0.0.1:9333");
+
+        if (string.IsNullOrWhiteSpace(masterUrl) ||
+            !Uri.TryCreate(masterUrl.Trim(), UriKind.Absolute, out var master))
+        {
+            master = new Uri("http://localhost:9333");
+        }
 
         var volumePort = PositivePort(section["VolumePort"], 8080);
         var maxVolumes = PositiveInt(section["MaxVolumes"], 256);
@@ -67,7 +73,7 @@ public sealed class SeaweedOptions
 
     private static int PositivePort(string? text, int fallback)
     {
-        return int.TryParse(text, out var value) && value is > 0 and < 65536 ? value : fallback;
+        return int.TryParse(text, out var value) && value is > 0 and <= ushort.MaxValue ? value : fallback;
     }
 
     private static int PositiveInt(string? text, int fallback)

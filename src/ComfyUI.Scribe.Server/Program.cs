@@ -4,64 +4,70 @@ using ComfyUI.Scribe.Server.Media;
 using ComfyUI.Scribe.Server.Storage;
 using Microsoft.AspNetCore.Http.Features;
 
-var builder = WebApplication.CreateBuilder(args);
-
-builder.WebHost.ConfigureKestrel(options =>
+namespace ComfyUI.Scribe.Server
 {
-    options.Limits.MaxRequestBodySize = FilesController.MaxUploadBytes;
-});
+    public class Program
+    {
+        public static void Main(string[] args)
+        {
+            var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.Configure<FormOptions>(options =>
-{
-    options.MultipartBodyLengthLimit = FilesController.MaxUploadBytes;
-});
+            builder.WebHost.ConfigureKestrel(options =>
+            {
+                options.Limits.MaxRequestBodySize = FilesController.MaxUploadBytes;
+            });
 
-builder.Services.AddRazorPages();
-builder.Services.AddControllers(options =>
-{
-    options.Filters.Add(new VolumeStorageExceptionFilter());
-});
+            builder.Services.Configure<FormOptions>(options =>
+            {
+                options.MultipartBodyLengthLimit = FilesController.MaxUploadBytes;
+            });
 
-var databasePath = Path.Combine(builder.Environment.ContentRootPath, "ComfyUI.Scribe.db");
-var database = new ScribeDatabase(databasePath);
-database.Initialize();
-var seaweedOptions = SeaweedOptions.From(builder.Configuration, builder.Environment.ContentRootPath);
-var seaweedStore = new SeaweedStore(seaweedOptions);
-builder.Services.AddSingleton(database);
-builder.Services.AddSingleton(seaweedStore);
-builder.Services.AddSingleton<ImageThumbnails>();
-builder.Services.AddSingleton<LoraThumbnails>();
-builder.Services.AddSingleton<ModelThumbnails>();
-builder.Services.AddSingleton<ComfyMetadata>();
-builder.Services.AddSingleton<CivitaiClient>();
-builder.Services.AddSingleton<ExifTool>();
+            builder.Services.AddRazorPages();
+            builder.Services.AddControllers(options =>
+            {
+                options.Filters.Add(new VolumeStorageExceptionFilter());
+            });
 
-var app = builder.Build();
+            var databasePath = Path.Combine(builder.Environment.ContentRootPath, DataConstants.DBName);
 
-if (!app.Environment.IsDevelopment())
-{
-    app.UseExceptionHandler("/Error");
-    app.UseHsts();
-}
+            new ScribeDBContext(new ScribeDBOptions
+            {
+                DatabasePath = databasePath
+            }).Initialize();
+            
+            var database = new ScribeDatabase(databasePath);
 
-app.UseHttpsRedirection();
-app.UseRouting();
+            var seaweedOptions = SeaweedOptions.From(builder.Configuration, builder.Environment.ContentRootPath);
+            var seaweedStore = new SeaweedStore(seaweedOptions);
 
-app.MapStaticAssets();
-app.MapRazorPages()
-   .WithStaticAssets();
-app.MapControllers();
+            builder.Services.AddSingleton(database);
+            builder.Services.AddSingleton(seaweedStore);
+            builder.Services.AddSingleton(seaweedOptions);
+            builder.Services.AddSingleton<StorageIntermediator>();
+            builder.Services.AddSingleton<ImageThumbnails>();
+            builder.Services.AddSingleton<LoraThumbnails>();
+            builder.Services.AddSingleton<ModelThumbnails>();
+            builder.Services.AddSingleton<ComfyMetadata>();
+            builder.Services.AddSingleton<CivitaiClient>();
+            builder.Services.AddSingleton<ExifTool>();
 
-var seaweedHost = new SeaweedHost(seaweedOptions, seaweedStore, app.Logger);
-try
-{
-    await seaweedHost.StartAsync(CancellationToken.None);
-    database.UseSeaweed(seaweedStore, seaweedOptions.VacuumMarkerPath, app.Logger);
-    await database.MigrateVolumesAsync(CancellationToken.None);
-    app.Lifetime.ApplicationStopping.Register(seaweedHost.Dispose);
-    app.Run();
-}
-finally
-{
-    seaweedHost.Dispose();
+            builder.Services.AddHostedService<SeaweedVolumeService>();
+
+            var app = builder.Build();
+
+            if (!app.Environment.IsDevelopment())
+            {
+                app.UseExceptionHandler("/Error");
+                app.UseHsts();
+            }
+
+            app.UseHttpsRedirection();
+            app.UseRouting();
+            app.MapStaticAssets();
+            app.MapRazorPages().WithStaticAssets();
+            app.MapControllers();
+
+            app.Run();
+        }
+    }
 }

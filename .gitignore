@@ -3,6 +3,9 @@
 ##
 ## Get latest from `dotnet new gitignore`
 
+src/ComfyUI.Scribe.Server/ffmpeg/ffmpeg.exe
+todo_list.txt
+
 # dotenv files
 .env
 

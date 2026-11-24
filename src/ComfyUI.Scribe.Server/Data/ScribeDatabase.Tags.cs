@@ -22,7 +22,10 @@ public sealed partial class ScribeDatabase
         var items = new List<TagRecord>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
-            items.Add(new TagRecord(reader.GetInt64(0), ReadText(reader, 1), ReadText(reader, 2)));
+            items.Add(new TagRecord(
+                reader.GetInt64(0),
+                reader.GetCSharpString(1),
+                reader.GetCSharpString(2)));
 
         return items;
     }
@@ -155,35 +158,6 @@ public sealed partial class ScribeDatabase
     public Task ReplaceFileTagsAsync(long id, IReadOnlyList<TagAssignment> tags, CancellationToken cancellationToken)
     {
         return ReplaceTagsAsync("FileTags", "FileId", id, tags, cancellationToken);
-    }
-
-    private static void CreateTagTables(SqliteConnection connection)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            CREATE TABLE IF NOT EXISTS Tags (
-                Id INTEGER PRIMARY KEY,
-                Name TEXT NOT NULL COLLATE NOCASE UNIQUE,
-                Color TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS FileTags (
-                FileId INTEGER NOT NULL REFERENCES Files(Id) ON DELETE CASCADE,
-                TagId INTEGER NOT NULL REFERENCES Tags(Id) ON DELETE CASCADE,
-                SortOrder INTEGER NOT NULL,
-                PRIMARY KEY (FileId, TagId)
-            );
-            """;
-        command.ExecuteNonQuery();
-    }
-
-    private static void DropRecipeTagTables(SqliteConnection connection)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            DROP TABLE IF EXISTS LoraTags;
-            DROP TABLE IF EXISTS ModelTags;
-            """;
-        command.ExecuteNonQuery();
     }
 
     private async Task<IReadOnlyDictionary<long, IReadOnlyList<TagRecord>>> ListOwnerTagsAsync(
