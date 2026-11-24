@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ComfyUI.Scribe.Server/ComfyUI.Scribe.Server.csproj" />
+  </Folder>
+</Solution>
