@@ -16,7 +16,7 @@ namespace ComfyUI.Scribe.Server
         public const string TAssets_CIsNSFW = "IsNSFW";
         public const string TAssets_CSizeBytes = "SizeBytes";
         public const string TAssets_CComment = "Comment";
-        public const string TAssets_CVolumeId = "VolumeId";
+        public const string TAssets_CFId = "FId";
         public const string TAssets_CPixelWidth = "PixelWidth";
         public const string TAssets_CPixelHeight = "PixelHeight";
         public const string TAssets_CDuration = "Duration";
@@ -60,7 +60,7 @@ namespace ComfyUI.Scribe.Server
         public const string TModelVersions_ModelId = "ModelId";
         public const string TModelVersions_VersionName = "VersionName";
         public const string TModelVersions_FileName = "FileName";
-        public const string TModelVersions_Cover = "Cover";
+        public const string TModelVersions_CoverFId = "CoverFId";
         public const string TModelVersions_Thumbnail = "Thumbnail";
         public const string TModelVersions_Prompt = "Prompt";
         public const string TModelVersions_BaseModel = "BaseModel";

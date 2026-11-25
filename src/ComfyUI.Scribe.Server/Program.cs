@@ -2,6 +2,7 @@ using ComfyUI.Scribe.Server.Controllers;
 using ComfyUI.Scribe.Server.Data;
 using ComfyUI.Scribe.Server.Media;
 using ComfyUI.Scribe.Server.Storage;
+using ConfyUI.Scribe.Server;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace ComfyUI.Scribe.Server
@@ -39,10 +40,12 @@ namespace ComfyUI.Scribe.Server
 
             var seaweedOptions = SeaweedOptions.From(builder.Configuration, builder.Environment.ContentRootPath);
             var seaweedStore = new SeaweedStore(seaweedOptions);
+            var seaweedWrapper = new SeaweedAPIWrapper(seaweedOptions.MasterUrl);
 
             builder.Services.AddSingleton(database);
             builder.Services.AddSingleton(seaweedStore);
             builder.Services.AddSingleton(seaweedOptions);
+            builder.Services.AddSingleton(seaweedWrapper);
             builder.Services.AddSingleton<StorageIntermediator>();
             builder.Services.AddSingleton<ImageThumbnails>();
             builder.Services.AddSingleton<LoraThumbnails>();

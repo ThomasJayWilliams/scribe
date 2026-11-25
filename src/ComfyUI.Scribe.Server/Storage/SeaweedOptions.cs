@@ -7,30 +7,17 @@ namespace ComfyUI.Scribe.Server.Storage;
 /// </summary>
 public sealed class SeaweedOptions
 {
-    public const string Collection = "scribe";
-
     public string MasterUrl { get; private init; } = "http://localhost:9333";
-
     public string BindIp { get; private init; } = "localhost";
-
     public int MasterPort { get; private init; } = 9333;
-
     public int VolumePort { get; private init; } = 8080;
-
     public int MaxVolumes { get; private init; } = 256;
-
     public string ExecutablePath { get; private init; } = "";
-
     public string MasterDirectory { get; private init; } = "";
-
     public string VolumeDirectory { get; private init; } = "";
-
     public string VacuumMarkerPath { get; private init; } = "";
-
     public string ProcessFilePath { get; private init; } = "";
-
     public string MasterAddress => BindIp + ":" + MasterPort.ToString(CultureInfo.InvariantCulture);
-
     public string VolumeAddress => BindIp + ":" + VolumePort.ToString(CultureInfo.InvariantCulture);
 
     public static SeaweedOptions From(IConfiguration configuration, string contentRoot)
