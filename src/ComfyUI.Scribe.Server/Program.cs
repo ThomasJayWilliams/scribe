@@ -26,7 +26,7 @@ namespace ComfyUI.Scribe.Server
             builder.Services.AddRazorPages();
             builder.Services.AddControllers(options =>
             {
-                options.Filters.Add(new VolumeStorageExceptionFilter());
+                options.Filters.Add<GlobalExceptionFilter>();
             });
 
             var databasePath = Path.Combine(builder.Environment.ContentRootPath, DataConstants.DBName);
@@ -39,7 +39,7 @@ namespace ComfyUI.Scribe.Server
             var database = new ScribeDatabase(databasePath);
 
             var seaweedOptions = SeaweedOptions.From(builder.Configuration, builder.Environment.ContentRootPath);
-            var seaweedStore = new SeaweedStore(seaweedOptions);
+            //var seaweedStore = new SeaweedStore(seaweedOptions);
             var seaweedWrapper = new SeaweedAPIWrapper(seaweedOptions.MasterUrl);
 
             builder.Services.AddSingleton(database);
@@ -53,6 +53,8 @@ namespace ComfyUI.Scribe.Server
             builder.Services.AddSingleton<ComfyMetadata>();
             builder.Services.AddSingleton<CivitaiClient>();
             builder.Services.AddSingleton<ExifTool>();
+
+            builder.Services.AddScoped<GlobalExceptionFilter>();
 
             builder.Services.AddHostedService<SeaweedVolumeService>();
 

@@ -9,7 +9,7 @@ public sealed class TagWrite
     public string? Color { get; set; }
 }
 
-public sealed class TagNameWrite
+public sealed class TagAddRequest
 {
     public string? Name { get; set; }
 }

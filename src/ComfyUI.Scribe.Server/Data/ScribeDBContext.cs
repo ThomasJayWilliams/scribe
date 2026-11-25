@@ -23,11 +23,23 @@ namespace ComfyUI.Scribe.Server
 
             con.Open();
 
-            InitializeAssets(con);
-            InitializeTags(con);
-            InitializeAssetTags(con);
-            InitializeModels(con);
-            InitializeModelVersions(con);
+            try
+            {
+                InitializeAssets(con);
+                InitializeTags(con);
+                InitializeAssetTags(con);
+                InitializeModels(con);
+                InitializeModelVersions(con);
+            }
+            catch
+            {
+                throw;
+            }
+            finally
+            {
+                con.Close();
+                con.Dispose();
+            }
         }
 
         private static void InitializeAssets(SqliteConnection con)

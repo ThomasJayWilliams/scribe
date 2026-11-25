@@ -1,5 +1,6 @@
-using ComfyUI.Scribe.Server.Data;
+using ComfyUI.Scribe.Server.Extensions;
 using ComfyUI.Scribe.Server.Models;
+using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ComfyUI.Scribe.Server.Controllers;
@@ -8,11 +9,13 @@ namespace ComfyUI.Scribe.Server.Controllers;
 [Route("api/tags")]
 public sealed class TagsController : ControllerBase
 {
-    private readonly ScribeDatabase _database;
+    private readonly TagCommands _tagCommnads;
+    private readonly TagAddValidator _tagAddValidator;
 
-    public TagsController(ScribeDatabase database)
+    public TagsController(TagCommands tagCommands, TagAddValidator tagAddValidator)
     {
-        _database = database;
+        _tagCommnads = tagCommands;
+        _tagAddValidator = tagAddValidator;
     }
 
     [HttpGet]
@@ -46,73 +49,49 @@ public sealed class TagsController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> Post([FromBody] TagNameWrite? request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Post([FromBody] TagAddRequest? request, CancellationToken cancellationToken)
     {
-        if (!TryReadName(request?.Name, out var name, out var error))
-            return BadRequest(new { error });
+        if (request is null)
+        {
+            throw new ServerException(ErrorCode.TagAddRequestBodyIsNull, StatusCodes.Status400BadRequest, "Request body is null.");
+        }
 
-        var result = await _database.InsertTagAsync(name, cancellationToken);
-        if (result.Conflict || result.Tag is null)
-            return Conflict(new { error = "This tag already exists." });
+        await _tagAddValidator.ValidateAsync(request);
 
-        var tag = result.Tag;
-        return Ok(new TagCatalogView(tag.Id, tag.Name, tag.Color, 0));
+        var result = await _tagCommnads.InsertTagAsync(request, cancellationToken);
+
+        return Ok(result);
     }
 
     [HttpPut("{id:long}")]
-    public async Task<IActionResult> Put(long id, [FromBody] TagNameWrite? request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Put(long id, [FromBody] TagAddRequest? request, CancellationToken cancellationToken)
     {
-        if (id <= 0)
-            return NotFound();
+        if (request is null)
+        {
+            throw new ServerException(ErrorCode.TagUpdateRequestBodyIsNull, StatusCodes.Status400BadRequest, "Request body is null.");
+        }
 
-        if (!TryReadName(request?.Name, out var name, out var error))
-            return BadRequest(new { error });
+        if (!CommonValidator.IsIdValid(id))
+        {
+            throw new ServerException(ErrorCode.TagIdIsInvalid, StatusCodes.Status400BadRequest, "Tag id is invalid.");
+        }
 
-        var result = await _database.RenameTagAsync(id, name, cancellationToken);
-        if (result.Conflict)
-            return Conflict(new { error = "This tag already exists." });
+        await _tagAddValidator.ValidateAndThrowAsync(request);
+        await _tagCommnads.UpdateTagAsync(id, request, cancellationToken);
 
-        if (result.Tag is null)
-            return NotFound();
-
-        var tag = result.Tag;
-        return Ok(new TagCatalogView(tag.Id, tag.Name, tag.Color, null));
+        return Ok();
     }
 
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> Delete(long id, CancellationToken cancellationToken)
     {
-        if (id <= 0)
-            return NotFound();
+        if (!CommonValidator.IsIdValid(id))
+        {
+            return BadRequest(new JsonError(ErrorCode.TagIdIsInvalid, "Tag id is invalid."));
+        }
 
-        if (!await _database.DeleteTagAsync(id, cancellationToken))
-            return NotFound();
+        await _tagCommnads.DeleteTagAsync(id, cancellationToken);
 
         return Ok();
-    }
-
-    private static bool TryReadName(string? raw, out string name, out string error)
-    {
-        name = raw?.Trim() ?? "";
-        if (name.Length == 0)
-        {
-            error = "Tag name is required.";
-            return false;
-        }
-
-        if (!TagRules.IsName(name))
-        {
-            error = "Tag names can use letters, numbers, and spaces, up to 30 characters.";
-            return false;
-        }
-
-        if (TagRules.IsReserved(name))
-        {
-            error = "NSFW and ComfyUI are built-in tags.";
-            return false;
-        }
-
-        error = "";
-        return true;
     }
 }

@@ -1,0 +1,16 @@
+﻿namespace ComfyUI.Scribe.Server
+{
+    public enum ErrorCode
+    {
+        Unknown = 0,
+        TagIdIsInvalid,
+        TagNameIsOccupied,
+        TagAddRequestBodyIsNull,
+        TagUpdateRequestBodyIsNull,
+        TagNameIsEmpty,
+        TagNameIsTooShort,
+        TagNameIsTooLong,
+        TagNameContainsInvalidCharacters,
+        TagDoesNotExist
+    }
+}

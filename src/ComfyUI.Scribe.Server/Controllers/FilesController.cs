@@ -618,8 +618,11 @@ public sealed class FilesController : ControllerBase
         if (model is { Length: > 500 })
             return BadRequest(new { error = "Model filter is too long." });
 
-        if (tag is { Length: > TagRules.NameLimit })
+        if (tag is { Length: > TagRules.MaxLength })
             return BadRequest(new { error = "Tag filter is too long." });
+
+        if (tag is { Length: < TagRules.MinLength })
+            return BadRequest(new { error = "Tag filter is too short." });
 
         if (!string.IsNullOrWhiteSpace(type) && type is not ("image" or "video"))
             return BadRequest(new { error = "Type must be image or video." });

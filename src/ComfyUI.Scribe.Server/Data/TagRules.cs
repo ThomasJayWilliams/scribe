@@ -12,28 +12,7 @@ public sealed record TagAssignment(string Name, string? Color);
 
 public static class TagRules
 {
-    public const int NameLimit = 30;
     public const int AssignmentLimit = 50;
-
-    public static bool IsName(string name)
-    {
-        if (name.Length is 0 or > NameLimit)
-            return false;
-
-        var hasCharacter = false;
-        foreach (var character in name)
-        {
-            if (character == ' ')
-                continue;
-
-            if (!char.IsLetter(character) && !char.IsDigit(character))
-                return false;
-
-            hasCharacter = true;
-        }
-
-        return hasCharacter;
-    }
 
     public static bool IsReserved(string name)
     {
