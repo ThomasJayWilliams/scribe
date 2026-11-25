@@ -1,14 +1,36 @@
-﻿using ComfyUI.Scribe.Server.Models;
-using FluentValidation;
+﻿using FluentValidation;
 
 namespace ComfyUI.Scribe.Server
 {
-    public class TagAddValidator : AbstractValidator<TagAddRequest>
+    public class TagGetRequestValidator : AbstractValidator<TagGetRequest>
+    {
+        public TagGetRequestValidator()
+        {
+            RuleFor(r => r.PageNumber)
+                .NotEmpty()
+                .WithErrorCode(ErrorCode.PageNumberCannotBeLessThanOrEqualToZero.ToString())
+                .GreaterThan(0)
+                .WithErrorCode(ErrorCode.PageNumberCannotBeLessThanOrEqualToZero.ToString());
+
+            RuleFor(r => r.PageSize)
+                .NotEmpty()
+                .WithErrorCode(ErrorCode.PageSizeCannotBeLessThanOrEqualToZero.ToString())
+                .GreaterThan(0)
+                .WithErrorCode(ErrorCode.PageSizeCannotBeLessThanOrEqualToZero.ToString());
+
+            RuleFor(r => r.Name)
+                .MaximumLength(30)
+                .When(r => !string.IsNullOrWhiteSpace(r.Name))
+                .WithMessage(ErrorCode.TagNameIsTooLong.ToString());
+        }
+    }
+
+    public class TagAddUpdateRequestValidator : AbstractValidator<TagAddUpdateRequest>
     {
         public const int MaxLength = 30;
         public const int MinLength = 3;
 
-        public TagAddValidator()
+        public TagAddUpdateRequestValidator()
         {
             RuleFor(t => t.Name)
                 .NotEmpty()

@@ -4,7 +4,7 @@ namespace ComfyUI.Scribe.Server.Data;
 
 public sealed partial class ScribeDatabase
 {
-    public async Task<IReadOnlyList<TagRecord>> ListTagsAsync(string? search, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<TagDTO>> ListTagsAsync(string? search, CancellationToken cancellationToken)
     {
         await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
@@ -19,10 +19,10 @@ public sealed partial class ScribeDatabase
 
         sql += " ORDER BY Name COLLATE NOCASE";
         command.CommandText = sql;
-        var items = new List<TagRecord>();
+        var items = new List<TagDTO>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
-            items.Add(new TagRecord(
+            items.Add(new TagDTO(
                 reader.GetInt64(0),
                 reader.GetCSharpString(1),
                 reader.GetCSharpString(2)));
@@ -118,7 +118,7 @@ public sealed partial class ScribeDatabase
         return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
     }
 
-    private static async Task<TagRecord?> ReadTagByNameAsync(
+    private static async Task<TagDTO?> ReadTagByNameAsync(
         SqliteConnection connection,
         string name,
         CancellationToken cancellationToken)
@@ -130,10 +130,10 @@ public sealed partial class ScribeDatabase
         if (!await reader.ReadAsync(cancellationToken))
             return null;
 
-        return new TagRecord(reader.GetInt64(0), ReadText(reader, 1), ReadText(reader, 2));
+        return new TagDTO(reader.GetInt64(0), ReadText(reader, 1), ReadText(reader, 2));
     }
 
-    private static async Task<TagRecord?> ReadTagByIdAsync(
+    private static async Task<TagDTO?> ReadTagByIdAsync(
         SqliteConnection connection,
         long id,
         CancellationToken cancellationToken)
@@ -145,10 +145,10 @@ public sealed partial class ScribeDatabase
         if (!await reader.ReadAsync(cancellationToken))
             return null;
 
-        return new TagRecord(reader.GetInt64(0), ReadText(reader, 1), ReadText(reader, 2));
+        return new TagDTO(reader.GetInt64(0), ReadText(reader, 1), ReadText(reader, 2));
     }
 
-    public Task<IReadOnlyDictionary<long, IReadOnlyList<TagRecord>>> ListFileTagsAsync(
+    public Task<IReadOnlyDictionary<long, IReadOnlyList<TagDTO>>> ListFileTagsAsync(
         IReadOnlyCollection<long> ids,
         CancellationToken cancellationToken)
     {
@@ -160,15 +160,15 @@ public sealed partial class ScribeDatabase
         return ReplaceTagsAsync("FileTags", "FileId", id, tags, cancellationToken);
     }
 
-    private async Task<IReadOnlyDictionary<long, IReadOnlyList<TagRecord>>> ListOwnerTagsAsync(
+    private async Task<IReadOnlyDictionary<long, IReadOnlyList<TagDTO>>> ListOwnerTagsAsync(
         string table,
         string ownerColumn,
         IReadOnlyCollection<long> ids,
         CancellationToken cancellationToken)
     {
-        var map = new Dictionary<long, List<TagRecord>>();
+        var map = new Dictionary<long, List<TagDTO>>();
         if (ids.Count == 0)
-            return map.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<TagRecord>)pair.Value);
+            return map.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<TagDTO>)pair.Value);
 
         await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
@@ -200,10 +200,10 @@ public sealed partial class ScribeDatabase
                 map[ownerId] = list;
             }
 
-            list.Add(new TagRecord(reader.GetInt64(1), ReadText(reader, 2), ReadText(reader, 3)));
+            list.Add(new TagDTO(reader.GetInt64(1), ReadText(reader, 2), ReadText(reader, 3)));
         }
 
-        return map.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<TagRecord>)pair.Value);
+        return map.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<TagDTO>)pair.Value);
     }
 
     private async Task ReplaceTagsAsync(

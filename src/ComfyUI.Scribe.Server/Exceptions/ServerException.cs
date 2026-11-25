@@ -1,6 +1,4 @@
-﻿using System.Net;
-
-namespace ComfyUI.Scribe.Server
+﻿namespace ComfyUI.Scribe.Server
 {
     public class ServerException : Exception
     {

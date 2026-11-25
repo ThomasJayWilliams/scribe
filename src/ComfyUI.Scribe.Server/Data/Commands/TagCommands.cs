@@ -1,5 +1,4 @@
 ﻿using ComfyUI.Scribe.Server.Data;
-using ComfyUI.Scribe.Server.Models;
 using Microsoft.Data.Sqlite;
 using static ComfyUI.Scribe.Server.DataConstants;
 
@@ -19,7 +18,7 @@ namespace ComfyUI.Scribe.Server
             }.ConnectionString;
         }
 
-        public async Task<TagRecord> InsertTagAsync(TagAddRequest request, CancellationToken cancellationToken)
+        public async Task<TagDTO> InsertTagAsync(TagAddUpdateRequest request, CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);
 
@@ -46,10 +45,10 @@ namespace ComfyUI.Scribe.Server
                 throw new ServerException(ErrorCode.TagNameIsOccupied, "Name is already occuopied.", StatusCodes.Status409Conflict);
             }
 
-            return new TagRecord(reader.GetInt64(0), request.Name!, color);
+            return new TagDTO(reader.GetInt64(0), request.Name!, color);
         }
 
-        public async Task UpdateTagAsync(long id, TagAddRequest request, CancellationToken cancellationToken)
+        public async Task UpdateTagAsync(long id, TagAddUpdateRequest request, CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);
 

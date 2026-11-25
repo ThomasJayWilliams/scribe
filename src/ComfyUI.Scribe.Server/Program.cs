@@ -54,6 +54,9 @@ namespace ComfyUI.Scribe.Server
             builder.Services.AddSingleton<CivitaiClient>();
             builder.Services.AddSingleton<ExifTool>();
 
+            builder.Services.AddTransient<TagAddUpdateRequestValidator>();
+            builder.Services.AddTransient<TagGetRequestValidator>();
+
             builder.Services.AddScoped<GlobalExceptionFilter>();
 
             builder.Services.AddHostedService<SeaweedVolumeService>();

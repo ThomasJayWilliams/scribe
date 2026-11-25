@@ -1,0 +1,68 @@
+﻿using Microsoft.Data.Sqlite;
+using System.Text;
+using static ComfyUI.Scribe.Server.DataConstants;
+
+namespace ComfyUI.Scribe.Server
+{
+    public sealed class TagQueries
+    {
+        private readonly string _connectionString;
+
+        public TagQueries(ScribeDBOptions options)
+        {
+            _connectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = options.DatabasePath,
+                Mode = SqliteOpenMode.ReadWriteCreate,
+                ForeignKeys = true
+            }.ConnectionString;
+        }
+
+        public async Task<PagedResponse<TagDTO>> GetAsync(TagGetRequest request, CancellationToken token)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+
+            await connection.OpenAsync(token);
+
+            await using var fetch = connection.CreateCommand();
+
+            var queryBuilder = new StringBuilder();
+
+            queryBuilder.Append("SELECT " + TTags_CId + ", " + TTags_CName + ", " + TTags_CColor + " ");
+            queryBuilder.Append(", (SELECT COUNT(1) FROM " + TTags + ") AS TotalCount ");
+            queryBuilder.Append("FROM " + TTags + " ");
+
+            if (!string.IsNullOrWhiteSpace(request.Name))
+            {
+                queryBuilder.Append("WHERE " + TTags_CName + " COLLATE NOCASE LIKE $name ESCAPE '\\' ");
+                fetch.Parameters.AddWithValue("$name", $"%{request.Name}%");
+            }
+
+            queryBuilder.Append("LIMIT " + request.PageSize + " ");
+            queryBuilder.Append("OFFSET $offset ");
+            queryBuilder.Append("ORDER BY " + TTags_CName);
+
+            var offset = request.PageSize * (request.PageNumber - 1);
+            fetch.Parameters.AddWithValue("$offset", offset);
+
+            var items = new List<TagDTO>();
+            var totalCount = 0;
+            var reader = await fetch.ExecuteReaderAsync(token);
+
+            while (await reader.ReadAsync(token))
+            {
+                items.Add(new TagDTO(
+                    reader.GetInt64(0),
+                    reader.GetCSharpString(1),
+                    reader.GetCSharpString(2)));
+                totalCount = reader.GetInt32(3);
+            }
+
+            return new PagedResponse<TagDTO>
+            {
+                Items = items,
+                TotalCount = totalCount
+            };
+        }
+    }
+}

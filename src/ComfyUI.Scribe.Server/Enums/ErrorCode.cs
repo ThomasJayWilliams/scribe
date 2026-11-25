@@ -11,6 +11,8 @@
         TagNameIsTooShort,
         TagNameIsTooLong,
         TagNameContainsInvalidCharacters,
-        TagDoesNotExist
+        TagDoesNotExist,
+        PageSizeCannotBeLessThanOrEqualToZero,
+        PageNumberCannotBeLessThanOrEqualToZero
     }
 }

@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using ComfyUI.Scribe.Server.Data;
 using ComfyUI.Scribe.Server.Media;
-using ComfyUI.Scribe.Server.Models;
 using ComfyUI.Scribe.Server.Storage;
 using Microsoft.AspNetCore.Mvc;
 

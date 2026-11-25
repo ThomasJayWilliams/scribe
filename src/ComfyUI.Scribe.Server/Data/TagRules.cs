@@ -2,11 +2,9 @@ using System.Globalization;
 
 namespace ComfyUI.Scribe.Server.Data;
 
-public sealed record TagRecord(long Id, string Name, string Color);
-
 public sealed record TagUsageRecord(long Id, string Name, string Color, int Assets);
 
-public readonly record struct TagMutation(TagRecord? Tag, bool Conflict);
+public readonly record struct TagMutation(TagDTO? Tag, bool Conflict);
 
 public sealed record TagAssignment(string Name, string? Color);
 
