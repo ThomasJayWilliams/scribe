@@ -2,42 +2,17 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using ComfyUI.Scribe.Server;
 using Microsoft.AspNetCore.Http.Extensions;
 
 namespace ConfyUI.Scribe.Server
 {
-    public sealed record AssignResult
+    public sealed class SeaweedFSClient
     {
-        public int Count { get; set; }
-        public string? FId { get; set; }
-        public string? URL { get; set; }
-        public string? PublicURL { get; set; }
-    }
-
-    public sealed record LookupResult
-    {
-        public sealed record LookupItem
-        {
-            public string? URL { get; set; }
-            public string? PublicURL { get; set; }
-        }
-
-        public LookupItem[]? Locations { get; set; }
-    }
-
-    public sealed class SeaweedAPIWrapper
-    {
-        private const string AssignPath = "dir/assign";
-        private const string LookupPath = "dir/lookup";
-        private const string CollectionQueryName = "collection";
-        private const string CountQueryName = "count";
-        private const string ReplciationQueryName = "replciation";
-        private const string VolumeIdQueryName = "volumeId";
-
-        private readonly string _masterURL;
+        private readonly SeaweedFSOptions _options;
         private readonly HttpClient _http;
 
-        public SeaweedAPIWrapper(string masterURL)
+        public SeaweedFSClient(SeaweedFSOptions options)
         {
             _http = new HttpClient(new SocketsHttpHandler
             {
@@ -47,48 +22,8 @@ namespace ConfyUI.Scribe.Server
             {
                 Timeout = Timeout.InfiniteTimeSpan
             };
-            _masterURL = masterURL;
-        }
-
-        public async Task<AssignResult> AssignAsync(string collection, CancellationToken token)
-        {
-            var queryCollection = new QueryBuilder([
-                new KeyValuePair<string, string>(CollectionQueryName, collection),
-                new KeyValuePair<string, string>(ReplciationQueryName, "000"),
-                new KeyValuePair<string, string>(CountQueryName, "1")
-            ]);
-            var urlBuiler = new UriBuilder("http", _masterURL)
-            {
-                Path = AssignPath,
-                Query = queryCollection.ToString()
-            };
-
-            var response = await _http.GetAsync(urlBuiler.Uri, token);
-
-            if (response.IsSuccessStatusCode)
-            {
-                throw new InvalidOperationException(
-                    $"Failed to assign. Statud code: {response.StatusCode}.");
-            }
-
-            var result = await response.Content
-                .ReadFromJsonAsync<AssignResult>(new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                }, token);
-
-            if (result is null)
-            {
-                throw new InvalidOperationException("Failed to deserialize response.");
-            }
-
-            if (!IsFid(result.FId))
-            {
-                throw new InvalidOperationException("Invalid FId");
-            }
-
-            return result;
-        }
+            _options = options;
+        }        
 
         public async Task UploadAsync(byte[] content, string? contentType,
             AssignResult assigned, CancellationToken token)

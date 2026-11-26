@@ -4,7 +4,7 @@ namespace ComfyUI.Scribe.Server.Data;
 
 public sealed partial class ScribeDatabase
 {
-    public async Task<IReadOnlyList<TagDTO>> ListTagsAsync(string? search, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<TagViewModel>> ListTagsAsync(string? search, CancellationToken cancellationToken)
     {
         await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
@@ -19,10 +19,10 @@ public sealed partial class ScribeDatabase
 
         sql += " ORDER BY Name COLLATE NOCASE";
         command.CommandText = sql;
-        var items = new List<TagDTO>();
+        var items = new List<TagViewModel>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
-            items.Add(new TagDTO(
+            items.Add(new TagViewModel(
                 reader.GetInt64(0),
                 reader.GetCSharpString(1),
                 reader.GetCSharpString(2)));
@@ -118,7 +118,7 @@ public sealed partial class ScribeDatabase
         return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
     }
 
-    private static async Task<TagDTO?> ReadTagByNameAsync(
+    private static async Task<TagViewModel?> ReadTagByNameAsync(
         SqliteConnection connection,
         string name,
         CancellationToken cancellationToken)
@@ -130,10 +130,10 @@ public sealed partial class ScribeDatabase
         if (!await reader.ReadAsync(cancellationToken))
             return null;
 
-        return new TagDTO(reader.GetInt64(0), ReadText(reader, 1), ReadText(reader, 2));
+        return new TagViewModel(reader.GetInt64(0), ReadText(reader, 1), ReadText(reader, 2));
     }
 
-    private static async Task<TagDTO?> ReadTagByIdAsync(
+    private static async Task<TagViewModel?> ReadTagByIdAsync(
         SqliteConnection connection,
         long id,
         CancellationToken cancellationToken)
@@ -145,10 +145,10 @@ public sealed partial class ScribeDatabase
         if (!await reader.ReadAsync(cancellationToken))
             return null;
 
-        return new TagDTO(reader.GetInt64(0), ReadText(reader, 1), ReadText(reader, 2));
+        return new TagViewModel(reader.GetInt64(0), ReadText(reader, 1), ReadText(reader, 2));
     }
 
-    public Task<IReadOnlyDictionary<long, IReadOnlyList<TagDTO>>> ListFileTagsAsync(
+    public Task<IReadOnlyDictionary<long, IReadOnlyList<TagViewModel>>> ListFileTagsAsync(
         IReadOnlyCollection<long> ids,
         CancellationToken cancellationToken)
     {
@@ -160,15 +160,15 @@ public sealed partial class ScribeDatabase
         return ReplaceTagsAsync("FileTags", "FileId", id, tags, cancellationToken);
     }
 
-    private async Task<IReadOnlyDictionary<long, IReadOnlyList<TagDTO>>> ListOwnerTagsAsync(
+    private async Task<IReadOnlyDictionary<long, IReadOnlyList<TagViewModel>>> ListOwnerTagsAsync(
         string table,
         string ownerColumn,
         IReadOnlyCollection<long> ids,
         CancellationToken cancellationToken)
     {
-        var map = new Dictionary<long, List<TagDTO>>();
+        var map = new Dictionary<long, List<TagViewModel>>();
         if (ids.Count == 0)
-            return map.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<TagDTO>)pair.Value);
+            return map.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<TagViewModel>)pair.Value);
 
         await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
@@ -200,10 +200,10 @@ public sealed partial class ScribeDatabase
                 map[ownerId] = list;
             }
 
-            list.Add(new TagDTO(reader.GetInt64(1), ReadText(reader, 2), ReadText(reader, 3)));
+            list.Add(new TagViewModel(reader.GetInt64(1), ReadText(reader, 2), ReadText(reader, 3)));
         }
 
-        return map.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<TagDTO>)pair.Value);
+        return map.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<TagViewModel>)pair.Value);
     }
 
     private async Task ReplaceTagsAsync(

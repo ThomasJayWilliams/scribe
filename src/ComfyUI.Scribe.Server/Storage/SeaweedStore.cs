@@ -11,11 +11,11 @@ public sealed class SeaweedStore : IAsyncDisposable
     private static readonly Regex FidPattern =
         new("^[0-9]+,[0-9a-fA-F]+$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    private readonly SeaweedOptions _options;
-    private readonly SeaweedAPIWrapper _wrapper;
+    private readonly SeaweedFSOptions _options;
+    private readonly SeaweedFSClient _wrapper;
 
-    public SeaweedStore(SeaweedOptions options,
-        SeaweedAPIWrapper wrapper)
+    public SeaweedStore(SeaweedFSOptions options,
+        SeaweedFSClient wrapper)
     {
         _options = options;
         _wrapper = wrapper;
@@ -26,7 +26,7 @@ public sealed class SeaweedStore : IAsyncDisposable
     {
         if (string.IsNullOrEmpty(collection))
         {
-            collection = StorageConstants.AssetsCollection;
+            collection = SeaweedConstants.AssetsCollection;
         }
 
         var assigned = await _wrapper.AssignAsync(collection, cancellationToken);
@@ -160,7 +160,7 @@ public sealed class SeaweedStore : IAsyncDisposable
             "/dir/lookup?volumeId=" +
             Uri.EscapeDataString(volumeId) +
             "&collection=" +
-            StorageConstants.AssetsCollection;
+            SeaweedConstants.AssetsCollection;
 
         using var response = await _http.GetAsync(lookup, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);

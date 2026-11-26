@@ -33,20 +33,25 @@ namespace ComfyUI.Scribe.Server
 
             new ScribeDBContext(new ScribeDBOptions
             {
-                DatabasePath = databasePath
+                DatabasePath = Path.Combine(builder.Environment.ContentRootPath, DataConstants.DBName)
             }).Initialize();
             
             var database = new ScribeDatabase(databasePath);
+            var seaweedOptions = builder.Configuration
+                .GetSection("Seaweed")
+                .Get<SeaweedFSOptions>();
 
-            var seaweedOptions = SeaweedOptions.From(builder.Configuration, builder.Environment.ContentRootPath);
-            //var seaweedStore = new SeaweedStore(seaweedOptions);
-            var seaweedWrapper = new SeaweedAPIWrapper(seaweedOptions.MasterUrl);
+            if (seaweedOptions is null)
+            {
+                throw new NullReferenceException("Failed to get SeaweedFS options.");
+            }
+
+            seaweedOptions.ContentRootPath = builder.Environment.ContentRootPath;
 
             builder.Services.AddSingleton(database);
-            builder.Services.AddSingleton(seaweedStore);
             builder.Services.AddSingleton(seaweedOptions);
-            builder.Services.AddSingleton(seaweedWrapper);
-            builder.Services.AddSingleton<StorageIntermediator>();
+            builder.Services.AddSingleton<SeaweedFSClient>();
+            builder.Services.AddSingleton<SeaweedFSServerManager>();
             builder.Services.AddSingleton<ImageThumbnails>();
             builder.Services.AddSingleton<LoraThumbnails>();
             builder.Services.AddSingleton<ModelThumbnails>();
@@ -54,12 +59,15 @@ namespace ComfyUI.Scribe.Server
             builder.Services.AddSingleton<CivitaiClient>();
             builder.Services.AddSingleton<ExifTool>();
 
+            builder.Services.AddSingleton<TagCommands>();
+            builder.Services.AddSingleton<TagQueries>();
+
             builder.Services.AddTransient<TagAddUpdateRequestValidator>();
             builder.Services.AddTransient<TagGetRequestValidator>();
 
             builder.Services.AddScoped<GlobalExceptionFilter>();
 
-            builder.Services.AddHostedService<SeaweedVolumeService>();
+            builder.Services.AddHostedService<SeeweadFSHostedService>();
 
             var app = builder.Build();
 

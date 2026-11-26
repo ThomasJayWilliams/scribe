@@ -4,7 +4,7 @@ namespace ComfyUI.Scribe.Server.Data;
 
 public sealed record TagUsageRecord(long Id, string Name, string Color, int Assets);
 
-public readonly record struct TagMutation(TagDTO? Tag, bool Conflict);
+public readonly record struct TagMutation(TagViewModel? Tag, bool Conflict);
 
 public sealed record TagAssignment(string Name, string? Color);
 

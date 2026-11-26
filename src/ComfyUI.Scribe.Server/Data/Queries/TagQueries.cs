@@ -18,7 +18,7 @@ namespace ComfyUI.Scribe.Server
             }.ConnectionString;
         }
 
-        public async Task<PagedResponse<TagDTO>> GetAsync(TagGetRequest request, CancellationToken token)
+        public async Task<PagedResponse<TagViewModel>> GetAsync(TagGetRequest request, CancellationToken token)
         {
             await using var connection = new SqliteConnection(_connectionString);
 
@@ -45,20 +45,20 @@ namespace ComfyUI.Scribe.Server
             var offset = request.PageSize * (request.PageNumber - 1);
             fetch.Parameters.AddWithValue("$offset", offset);
 
-            var items = new List<TagDTO>();
+            var items = new List<TagViewModel>();
             var totalCount = 0;
             var reader = await fetch.ExecuteReaderAsync(token);
 
             while (await reader.ReadAsync(token))
             {
-                items.Add(new TagDTO(
+                items.Add(new TagViewModel(
                     reader.GetInt64(0),
                     reader.GetCSharpString(1),
                     reader.GetCSharpString(2)));
                 totalCount = reader.GetInt32(3);
             }
 
-            return new PagedResponse<TagDTO>
+            return new PagedResponse<TagViewModel>
             {
                 Items = items,
                 TotalCount = totalCount
