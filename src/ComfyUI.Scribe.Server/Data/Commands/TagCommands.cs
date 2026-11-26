@@ -18,6 +18,50 @@ namespace ComfyUI.Scribe.Server
             }.ConnectionString;
         }
 
+        public async Task<IEnumerable<TagDTO>> InsertManyTagsAsync(TagBatchAddRequest request, CancellationToken cancellationToken)
+        {
+            if (request.Tags is null)
+            {
+                throw new ServerException(ErrorCode.TagAddRequestBodyIsNull, "Tags collection is null.");
+            }
+
+            await using var connection = new SqliteConnection(_connectionString);
+
+            await connection.OpenAsync(cancellationToken);
+
+            await using var insert = connection.CreateCommand();
+
+            insert.CommandText = $"""
+                INSERT INTO {TTags} ({TTags_CName}, {TTags_CColor})
+                VALUES 
+            """;
+
+            for (int i = 0; i < request.Tags.Length; i++)
+            {
+                insert.CommandText += $"""
+                    ('$name{i}', '$color{i}'), 
+                """;
+
+                insert.Parameters.AddWithValue($"$name{i}", request.Tags[i].Name);
+                insert.Parameters.AddWithValue($"$color{i}", TagRules.RandomColor());
+            }
+
+            insert.CommandText += $"""
+                ON CONFLICT({TTags_CName}) DO NOTHING
+                RETURNING {TTags_CId}, {TTags_CName}, {TTags_CColor};
+            """;
+
+            var reader = await insert.ExecuteReaderAsync(cancellationToken);
+            var tags = new List<TagDTO>();
+
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                tags.Add(new TagDTO(reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
+            }
+
+            return tags;
+        }
+
         public async Task<TagDTO> InsertTagAsync(TagAddUpdateRequest request, CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);

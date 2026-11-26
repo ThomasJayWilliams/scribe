@@ -5,6 +5,11 @@ namespace ComfyUI.Scribe.Server
         public string? Name { get; set; }
     }
 
+    public sealed class TagBatchAddRequest
+    {
+        public TagAddUpdateRequest[]? Tags { get; set; }
+    }
+
     public sealed class TagGetRequest
     {
         public string? Name { get; set; } = null;

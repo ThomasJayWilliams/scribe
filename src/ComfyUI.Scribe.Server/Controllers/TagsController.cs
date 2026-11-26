@@ -41,6 +41,25 @@ public sealed class TagsController : ControllerBase
     }
 
     [HttpPost]
+    [Route("many")]
+    public async Task<IActionResult> PostBatch([FromBody] TagBatchAddRequest? request, CancellationToken cancellationToken)
+    {
+        if (request is null || request.Tags is null || !(request.Tags.Length > 0))
+        {
+            throw new ServerException(ErrorCode.TagAddRequestBodyIsNull, "Request body is null.", StatusCodes.Status400BadRequest);
+        }
+
+        foreach (var tag in request.Tags)
+        {
+            await _tagAddUpdateValidator.ValidateAndThrowAsync(tag);
+        }
+
+        var result = await _tagCommnads.InsertManyTagsAsync(request, cancellationToken);
+
+        return Ok(result);
+    }
+
+    [HttpPost]
     public async Task<IActionResult> Post([FromBody] TagAddUpdateRequest? request, CancellationToken cancellationToken)
     {
         if (request is null)
