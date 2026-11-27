@@ -1,4 +1,4 @@
-namespace ComfyUI.Scribe.Server.Data;
+namespace ComfyUI.Scribe.Server;
 
 public enum VideoReferenceRole
 {

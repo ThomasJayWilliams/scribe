@@ -1,7 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 
-namespace ComfyUI.Scribe.Server.Controllers;
+namespace ComfyUI.Scribe.Server;
 
 [ApiController]
 [Route("api/tags")]

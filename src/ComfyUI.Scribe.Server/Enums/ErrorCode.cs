@@ -13,6 +13,8 @@
         TagNameContainsInvalidCharacters,
         TagDoesNotExist,
         PageSizeCannotBeLessThanOrEqualToZero,
-        PageNumberCannotBeLessThanOrEqualToZero
+        PageNumberCannotBeLessThanOrEqualToZero,
+        EmptyCivitAIModelUrl,
+        FailedToFetchCivitAIModel
     }
 }

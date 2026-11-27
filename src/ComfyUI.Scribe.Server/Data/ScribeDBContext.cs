@@ -28,8 +28,6 @@ namespace ComfyUI.Scribe.Server
                 InitializeAssets(con);
                 InitializeTags(con);
                 InitializeAssetTags(con);
-                InitializeModels(con);
-                InitializeModelVersions(con);
             }
             catch
             {
@@ -48,29 +46,28 @@ namespace ComfyUI.Scribe.Server
 
             assets.CommandText = $"""
                 CREATE TABLE IF NOT EXISTS {TAssets} (
-                    {TAssets_CId} INTEGER PRIMARY KEY,
-                    {TAssets_CFileName} TEXT NOT NULL COLLATE NOCASE,
-                    {TAssets_CIsVideo} INTEGER NOT NULL DEFAULT 0,
-                    {TAssets_CThumbnail} BLOB NOT NULL,
-                    {TAssets_CPositive} TEXT NULL COLLATE NOCASE,
-                    {TAssets_CNegative} TEXT NULL COLLATE NOCASE,
-                    {TAssets_CIsNSFW} INTEGER NOT NULL DEFAULT 0,
-                    {TAssets_CSizeBytes} INTEGER NOT NULL,
-                    {TAssets_CComment} TEXT NULL COLLATE NOCASE,
-                    {TAssets_CContentHash} BLOB NOT NULL UNIQUE,
-                    {TAssets_CFId} TEXT NOT NULL,
-                    {TAssets_CPixelWidth} INTEGER NOT NULL,
-                    {TAssets_CPixelHeight} INTEGER NOT NULL,
-                    {TAssets_CDuration} INTEGER NOT NULL DEFAULT 0,
-                    {TAssets_CHasComfy} INTEGER NOT NULL DEFAULT 0,
-                    {TAssets_CMegapixels} TEXT NULL,
-                    {TAssets_CFileType} TEXT NOT NULL,
-                    {TAssets_CKSamplerScheduler} TEXT NULL COLLATE NOCASE,
-                    {TAssets_CKSamplerSampler} TEXT NULL COLLATE NOCASE,
-                    {TAssets_CKSamplerSeed} TEXT NULL COLLATE NOCASE,
-                    {TAssets_CKSamplerDenoise} REAL NULL,
-                    {TAssets_CKSamplerSteps} INTEGER NULL,
-                    {TAssets_CKSamplerCFG} REAL NULL
+                    {TAssets_Id} INTEGER PRIMARY KEY,
+                    {TAssets_FileName} TEXT NOT NULL COLLATE NOCASE,
+                    {TAssets_FileType} TEXT NOT NULL,
+                    {TAssets_ContentHash} BLOB NOT NULL UNIQUE,
+                    {TAssets_Thumbnail} BLOB NOT NULL,
+                    {TAssets_Positive} TEXT NULL COLLATE NOCASE,
+                    {TAssets_Negative} TEXT NULL COLLATE NOCASE,
+                    {TAssets_IsNSFW} INTEGER NOT NULL DEFAULT 0,
+                    {TAssets_SizeBytes} INTEGER NOT NULL,
+                    {TAssets_Comment} TEXT NULL COLLATE NOCASE,
+                    {TAssets_StorageKey} TEXT NOT NULL,
+                    {TAssets_PixelWidth} INTEGER NOT NULL,
+                    {TAssets_PixelHeight} INTEGER NOT NULL,
+                    {TAssets_Duration} INTEGER NOT NULL DEFAULT 0,
+                    {TAssets_HasComfy} INTEGER NOT NULL DEFAULT 0,
+                    {TAssets_Megapixels} TEXT NULL,
+                    {TAssets_KSamplerScheduler} TEXT NULL COLLATE NOCASE,
+                    {TAssets_KSamplerSampler} TEXT NULL COLLATE NOCASE,
+                    {TAssets_KSamplerSeed} TEXT NULL COLLATE NOCASE,
+                    {TAssets_KSamplerDenoise} REAL NULL,
+                    {TAssets_KSamplerSteps} INTEGER NULL,
+                    {TAssets_KSamplerCFG} REAL NULL
                 );
                 """;
             assets.ExecuteNonQuery();
@@ -80,55 +77,55 @@ namespace ComfyUI.Scribe.Server
 
             assetsSearch.CommandText = $"""
                     CREATE VIRTUAL TABLE IF NOT EXISTS {TFTSAssets} USING fts5(
-                        {TFTSAssets_CFileName},
-                        {TFTSAssets_CPositive},
-                        {TFTSAssets_CNegative},
-                        {TFTSAssets_CComment},
-                        {TFTSAssets_CFileType},
-                        {TFTSAssets_CKSamplerScheduler},
-                        {TFTSAssets_CKSamplerSampler},
-                        {TFTSAssets_CKSamplerSeed},
+                        {TFTSAssets_FileName},
+                        {TFTSAssets_Positive},
+                        {TFTSAssets_Negative},
+                        {TFTSAssets_Comment},
+                        {TFTSAssets_FileType},
+                        {TFTSAssets_KSamplerScheduler},
+                        {TFTSAssets_KSamplerSampler},
+                        {TFTSAssets_KSamplerSeed},
                         tokenize = 'trigram');
 
                     CREATE TRIGGER IF NOT EXISTS assets_ai AFTER INSERT ON {TAssets} BEGIN
                         INSERT INTO {TFTSAssets}(
-                            {TFTSAssets_CRowId},
-                            {TFTSAssets_CFileName},
-                            {TFTSAssets_CPositive},
-                            {TFTSAssets_CNegative},
-                            {TFTSAssets_CComment},
-                            {TFTSAssets_CFileType},
-                            {TFTSAssets_CKSamplerScheduler},
-                            {TFTSAssets_CKSamplerSampler},
-                            {TFTSAssets_CKSamplerSeed})
+                            {TFTSAssets_RowId},
+                            {TFTSAssets_FileName},
+                            {TFTSAssets_Positive},
+                            {TFTSAssets_Negative},
+                            {TFTSAssets_Comment},
+                            {TFTSAssets_FileType},
+                            {TFTSAssets_KSamplerScheduler},
+                            {TFTSAssets_KSamplerSampler},
+                            {TFTSAssets_KSamplerSeed})
                         VALUES (
-                            new.{TAssets_CId},
-                            new.{TAssets_CFileName},
-                            new.{TAssets_CPositive},
-                            new.{TAssets_CNegative},
-                            new.{TAssets_CComment},
-                            new.{TAssets_CFileType},
-                            new.{TAssets_CKSamplerScheduler},
-                            new.{TAssets_CKSamplerSampler},
-                            new.{TAssets_CKSamplerSeed});
+                            new.{TAssets_Id},
+                            new.{TAssets_FileName},
+                            new.{TAssets_Positive},
+                            new.{TAssets_Negative},
+                            new.{TAssets_Comment},
+                            new.{TAssets_FileType},
+                            new.{TAssets_KSamplerScheduler},
+                            new.{TAssets_KSamplerSampler},
+                            new.{TAssets_KSamplerSeed});
                     END;
 
                     CREATE TRIGGER IF NOT EXISTS assets_ad AFTER DELETE ON {TAssets} BEGIN
                         DELETE FROM {TFTSAssets}
-                        WHERE {TFTSAssets_CRowId} = old.{TAssets_CId};
+                        WHERE {TFTSAssets_RowId} = old.{TAssets_Id};
                     END;
 
                     CREATE TRIGGER IF NOT EXISTS assets_au AFTER UPDATE ON {TAssets} BEGIN
                         UPDATE {TFTSAssets}
-                        SET {TFTSAssets_CFileName} = new.{TAssets_CFileName},
-                            {TFTSAssets_CPositive} = new.{TAssets_CPositive},
-                            {TFTSAssets_CNegative} = new.{TAssets_CNegative},
-                            {TFTSAssets_CComment} = new.{TAssets_CComment},
-                            {TFTSAssets_CComment} = new.{TAssets_CFileType},
-                            {TFTSAssets_CKSamplerScheduler} = new.{TAssets_CKSamplerScheduler},
-                            {TFTSAssets_CKSamplerSampler} = new.{TAssets_CKSamplerSampler},
-                            {TFTSAssets_CKSamplerSeed} = new.{TAssets_CKSamplerSeed}
-                        WHERE {TFTSAssets_CRowId} = old.{TAssets_CId};
+                        SET {TFTSAssets_FileName} = new.{TAssets_FileName},
+                            {TFTSAssets_Positive} = new.{TAssets_Positive},
+                            {TFTSAssets_Negative} = new.{TAssets_Negative},
+                            {TFTSAssets_Comment} = new.{TAssets_Comment},
+                            {TFTSAssets_Comment} = new.{TAssets_FileType},
+                            {TFTSAssets_KSamplerScheduler} = new.{TAssets_KSamplerScheduler},
+                            {TFTSAssets_KSamplerSampler} = new.{TAssets_KSamplerSampler},
+                            {TFTSAssets_KSamplerSeed} = new.{TAssets_KSamplerSeed}
+                        WHERE {TFTSAssets_RowId} = old.{TAssets_Id};
                     END;
                 """;
 
@@ -141,9 +138,9 @@ namespace ComfyUI.Scribe.Server
 
             command.CommandText = $"""
                 CREATE TABLE IF NOT EXISTS {TTags} (
-                    {TTags_CId} INTEGER PRIMARY KEY,
-                    {TTags_CName} TEXT NOT NULL COLLATE NOCASE UNIQUE,
-                    {TTags_CColor} TEXT NOT NULL
+                    {TTags_Id} INTEGER PRIMARY KEY,
+                    {TTags_Name} TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                    {TTags_Color} TEXT NOT NULL
                 );
             """;
 
@@ -156,93 +153,13 @@ namespace ComfyUI.Scribe.Server
 
             command.CommandText = $"""
                 CREATE TABLE IF NOT EXISTS {TAssetTags} (
-                    {TAssetTags_CAssetId} INTEGER NOT NULL REFERENCES {TAssets}({TAssets_CId}) ON DELETE CASCADE,
-                    {TAssetTags_CTagId} INTEGER NOT NULL REFERENCES {TTags}({TTags_CId}) ON DELETE CASCADE,
-                    PRIMARY KEY ({TAssetTags_CAssetId}, {TAssetTags_CTagId})
+                    {TAssetTags_AssetId} INTEGER NOT NULL REFERENCES {TAssets}({TAssets_Id}) ON DELETE CASCADE,
+                    {TAssetTags_TagId} INTEGER NOT NULL REFERENCES {TTags}({TTags_Id}) ON DELETE CASCADE,
+                    PRIMARY KEY ({TAssetTags_AssetId}, {TAssetTags_TagId})
                 );
             """;
 
             command.ExecuteNonQuery();
-        }
-
-        private static void InitializeModels(SqliteConnection con)
-        {
-            using var Models = con.CreateCommand();
-
-            Models.CommandText = $"""
-                CREATE TABLE IF NOT EXISTS {TModels} (
-                    {TModels_Id} INTEGER PRIMARY KEY,
-                    {TModels_ModelName} TEXT NOT NULL,
-                    {TModels_CivitAIModelId} INTEGER NULL,
-                    {TModels_ModelType} TEXT NOT NULL
-                );
-            """;
-
-            Models.ExecuteNonQuery();
-        }
-
-        private static void InitializeModelVersions(SqliteConnection con)
-        {
-            using var modelVersions = con.CreateCommand();
-
-            modelVersions.CommandText = $"""
-                CREATE TABLE IF NOT EXISTS {TModelVersions} (
-                    {TModelVersions_Id} INTEGER PRIMARY KEY,
-                    {TModelVersions_ModelId} INTEGER NOT NULL REFERENCES {TModels}({TModels_Id}) ON DELETE CASCADE,
-                    {TModelVersions_FileName} TEXT NOT NULL COLLATE NOCASE,
-                    {TModelVersions_BaseModel} TEXT NULL,
-                    {TModelVersions_CivitAIPageURL} TEXT NOT NULL,
-                    {TModelVersions_CivitAIVersionId} INTEGER NOT NULL UNIQUE,
-                    {TModelVersions_CoverFId} TEXT NULL,
-                    {TModelVersions_Thumbnail} BLOB NULL,
-                    {TModelVersions_IsNSFW} INTEGER NOT NULL DEFAULT 0,
-                    {TModelVersions_Prompt} TEXT NULL,
-                    {TModelVersions_VersionName} TEXT NOT NULL,
-                    {TModelVersions_Description} TEXT NULL,
-                    {TModelVersions_ClipSkip} INTEGER NULL,
-                    {TModelVersions_RecommendedStrength} TEXT NULL 
-                );
-
-                CREATE VIRTUAL TABLE IF NOT EXISTS {TFTSModelVersions} USING fts5(
-                    {TFTSModelVersions_Description},
-                    {TFTSModelVersions_FileName},
-                    {TFTSModelVersions_Prompt},
-                    {TFTSModelVersions_VersionName},
-                    tokenize = 'trigram'
-                );
-
-                CREATE TRIGGER IF NOT EXISTS Modelversions_li AFTER INSERT ON {TModelVersions} BEGIN
-                    INSERT INTO {TFTSModelVersions} (
-                        {TFTSModelVersions_RowId},
-                        {TFTSModelVersions_Description},
-                        {TFTSModelVersions_FileName},
-                        {TFTSModelVersions_Prompt},
-                        {TFTSModelVersions_VersionName}
-                    ) VALUES (
-                        new.{TModelVersions_Id},
-                        new.{TModelVersions_Description},
-                        new.{TModelVersions_FileName},
-                        new.{TModelVersions_Prompt},
-                        new.{TModelVersions_VersionName}
-                    );
-                END;
-
-                CREATE TRIGGER IF NOT EXISTS Modelversions_lu AFTER UPDATE ON {TModelVersions} BEGIN
-                    UPDATE {TFTSModelVersions}
-                    SET {TFTSModelVersions_Description} = new.{TModelVersions_Description},
-                        {TFTSModelVersions_FileName} = new.{TModelVersions_FileName},
-                        {TFTSModelVersions_Prompt} = new.{TModelVersions_Prompt},
-                        {TFTSModelVersions_VersionName} = new.{TModelVersions_VersionName}
-                    WHERE {TFTSModelVersions_RowId} = new.{TModelVersions_Id};
-                END;
-
-                CREATE TRIGGER IF NOT EXISTS Modelversions_ld AFTER DELETE ON {TModelVersions} BEGIN
-                    DELETE FROM {TFTSModelVersions}
-                    WHERE {TFTSModelVersions_RowId} = old.{TModelVersions_Id};
-                END;
-            """;
-
-            modelVersions.ExecuteNonQuery();
         }
     }
 }

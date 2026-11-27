@@ -51,12 +51,8 @@ namespace ComfyUI.Scribe.Server
             builder.Services.AddSingleton(database);
             builder.Services.AddSingleton(seaweedOptions);
             builder.Services.AddSingleton<SeaweedFSClient>();
-            builder.Services.AddSingleton<SeaweedFSServerManager>();
             builder.Services.AddSingleton<ImageThumbnails>();
-            builder.Services.AddSingleton<LoraThumbnails>();
-            builder.Services.AddSingleton<ModelThumbnails>();
             builder.Services.AddSingleton<ComfyMetadata>();
-            builder.Services.AddSingleton<CivitaiClient>();
             builder.Services.AddSingleton<ExifTool>();
 
             builder.Services.AddSingleton<TagCommands>();

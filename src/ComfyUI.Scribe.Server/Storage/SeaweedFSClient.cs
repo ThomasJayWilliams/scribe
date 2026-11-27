@@ -23,25 +23,55 @@ namespace ConfyUI.Scribe.Server
                 Timeout = Timeout.InfiniteTimeSpan
             };
             _options = options;
-        }        
+        }
 
-        public async Task UploadAsync(byte[] content, string? contentType,
-            AssignResult assigned, CancellationToken token)
+        public async Task UploadAsync(byte[] content, string storageKey, CancellationToken token)
         {
-            var uriBuilder = new UriBuilder("http", assigned.URL)
+            var uriBuilder = new UriBuilder("http", _options.FilerUrl)
             {
-                Path = assigned.FId
+                Path = storageKey
             };
-
-            using var form = new MultipartFormDataContent();
-            var part = new ByteArrayContent(content);
-
-            part.Headers.ContentType = new MediaTypeHeaderValue(SafeMediaType(contentType));
-            form.Add(part, "file", "blob");
 
             try
             {
-                var result = await _http.PostAsync(uriBuilder.Uri, form, token);
+                var byteContent = new ByteArrayContent(content);
+
+                byteContent.Headers.ContentType = "application/octet-stream";
+
+                var result = await _http.PutAsync(uriBuilder.Uri, new ByteArrayContent(content), token);
+
+                if (result.StatusCode != StatusCodes.Created)
+                {
+                    throw new InvalidOperationException(
+                        $"Failed to upload. {await result.Content.ReadAsStringAsync()}");
+                }
+            }
+            catch
+            {
+                _ = await DeleteAsync(storageKey, token);
+            }
+        }
+
+        public async Task UploadBatchAsync(IDictionary<string, byte[]> content, string dirName, CancellationToken token)
+        {
+            var uriBuilder = new UriBuilder("http", _options.FilerUrl)
+            {
+                Path = dirName + "/"
+            };
+
+            try
+            {
+                using var multipartFormContent = new MultipartFormDataContent();
+
+                foreach (var file in content)
+                {
+                    var byteContent = new ByteArrayContent(file.Value);
+
+                    byteContent.Headers.ContentType = "application/octet-stream";
+                    multipartFormContent.Add(byteContent, "file", file.Key);
+                }
+
+                var result = await _http.PostAsync(uriBuilder.Uri, multipartFormContent, token);
 
                 if (!result.IsSuccessStatusCode)
                 {
@@ -51,21 +81,20 @@ namespace ConfyUI.Scribe.Server
             }
             catch
             {
-                _ = await DeleteAsync(assigned.FId!, assigned.URL!, token);
+                _ = await DeleteBatchAsync(dirName, cancellationToken);
             }
         }
 
-        public async Task<bool> DeleteAsync(string fid, string volumeUrl,
-            CancellationToken cancellationToken)
+        public async Task<bool> DeleteAsync(string storageKey, CancellationToken cancellationToken)
         {
-            var uriBuilder = new UriBuilder("http", volumeUrl)
+            var uriBuilder = new UriBuilder("http", _options.FilerUrl)
             {
-                Path = fid
+                Path = storageKey
             };
 
             using var response = await _http.DeleteAsync(uriBuilder.Uri, cancellationToken);
 
-            if (response.StatusCode == HttpStatusCode.NotFound)
+            if (response.StatusCode == HttpStatusCode.NoContent)
             {
                 return true;
             }
@@ -73,61 +102,36 @@ namespace ConfyUI.Scribe.Server
             return response.IsSuccessStatusCode;
         }
 
-        public async Task<LookupResult> LookupAsync(string fid, string collection,
-            CancellationToken token)
+        public async Task<bool> DeleteBatchAsync(string dirName, CancellationToken cancellationToken)
         {
-            var uriBuilder = new UriBuilder("http", _masterURL)
+            var uriBuilder = new UriBuilder("http", _options.FilerUrl)
             {
-                Path = LookupPath
+                Path = dirName
             };
 
-            var volumeId = fid.Split(',', 2)[0];
-            var queryCollection = new QueryBuilder([
-                new KeyValuePair<string, string>(VolumeIdQueryName, volumeId),
-                new KeyValuePair<string, string>(CollectionQueryName, collection)
-            ]);
+            using var response = await _http.DeleteAsync(
+                uriBuilder.Uri + "/?recursive=true&ignoreRecursiveError=true", cancellationToken);
 
-            uriBuilder.Query = queryCollection.ToString();
-
-            var result = await _http.GetAsync(uriBuilder.Uri, token);
-
-            if (!result.IsSuccessStatusCode)
-            {
-                throw new InvalidOperationException("Failed to lookup volume.");
-            }
-
-            var lookup = await result.Content.ReadFromJsonAsync<LookupResult>(new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true
-            }, token);
-
-            if (lookup is null)
-            {
-                throw new InvalidOperationException("Failed to parse results.");
-            }
-
-            return lookup;
+            return response.IsSuccessStatusCode;
         }
 
-        private static bool IsFid(string? fid)
+        public async Task<byte[]> ReadAsync(string storageKey, CancellationToken cancellationToken)
         {
-            var pattern = new Regex("^[0-9]+,[0-9a-fA-F]+$",
-                RegexOptions.CultureInvariant | RegexOptions.Compiled);
-
-            return fid is not null && pattern.IsMatch(fid);
-        }
-
-        private static string SafeMediaType(string? contentType)
-        {
-            var type = string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType.Split(';', 2)[0].Trim();
-            try
+            var uriBuilder = new UriBuilder("http", _options.FilerUrl)
             {
-                return new MediaTypeHeaderValue(type).MediaType ?? "application/octet-stream";
-            }
-            catch (FormatException)
+                Path = storageKey
+            };
+
+            using var response = await _http.GetAsync(uriBuilder.Uri, cancellationToken);
+
+            if (response is null ||
+                response.StatusCode != StatusCodes.OK ||
+                response.Content is null)
             {
-                return "application/octet-stream";
+                throw new InvalidOperationException("File not found.");
             }
+
+            return await response.Content.ReadAsByteArrayAsync();
         }
     }
 }
