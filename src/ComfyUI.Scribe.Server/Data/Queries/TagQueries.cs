@@ -38,9 +38,11 @@ namespace ComfyUI.Scribe.Server
                 fetch.Parameters.AddWithValue("$name", $"%{request.Name}%");
             }
 
+            queryBuilder.Append("ORDER BY " + TTags_Name + " ");
             queryBuilder.Append("LIMIT " + request.PageSize + " ");
             queryBuilder.Append("OFFSET $offset ");
-            queryBuilder.Append("ORDER BY " + TTags_Name);
+
+            fetch.CommandText = queryBuilder.ToString();
 
             var offset = request.PageSize * (request.PageNumber - 1);
             fetch.Parameters.AddWithValue("$offset", offset);

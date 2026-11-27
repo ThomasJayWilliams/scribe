@@ -1,5 +1,6 @@
 using ComfyUI.Scribe.Server.Media;
 using ConfyUI.Scribe.Server;
+using FluentValidation;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace ComfyUI.Scribe.Server
@@ -8,12 +9,17 @@ namespace ComfyUI.Scribe.Server
     {
         public static void Main(string[] args)
         {
+            ValidatorOptions.Global.LanguageManager.Enabled = false;
+            
             var builder = WebApplication.CreateBuilder(args);
 
             builder.WebHost.ConfigureKestrel(options =>
             {
                 options.Limits.MaxRequestBodySize = GeneralConstants.MaxUploadBytes;
             });
+
+            builder.Services.AddEndpointsApiExplorer();
+            builder.Services.AddSwaggerGen();
 
             builder.Services.Configure<FormOptions>(options =>
             {
@@ -33,7 +39,7 @@ namespace ComfyUI.Scribe.Server
             };
 
             new ScribeDBContext(scribeDbOptions).Initialize();
-            
+
             var seaweedOptions = builder.Configuration
                 .GetSection("Seaweed")
                 .Get<SeaweedFSOptions>();
@@ -68,6 +74,12 @@ namespace ComfyUI.Scribe.Server
             {
                 app.UseExceptionHandler("/Error");
                 app.UseHsts();
+            }
+
+            else
+            {                
+                app.UseSwagger();
+                app.UseSwaggerUI();
             }
 
             app.UseHttpsRedirection();

@@ -101,14 +101,13 @@ namespace ComfyUI.Scribe.Server
             await using var update = connection.CreateCommand();
 
             update.CommandText = $"""
-                UPDATE {TTags}
+                UPDATE OR IGNORE {TTags}
                 SET {TTags_Name} = $name
                 WHERE {TTags_Id} = $id
-                ON CONFLICT({TTags_Name}) DO NOTHING
             """;
 
             update.Parameters.AddWithValue("$name", request.Name);
-            update.Parameters.AddWithValue("id", id);
+            update.Parameters.AddWithValue("$id", id);
 
             try
             {
