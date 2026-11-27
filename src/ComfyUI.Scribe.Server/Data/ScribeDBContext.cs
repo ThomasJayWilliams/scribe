@@ -28,6 +28,7 @@ namespace ComfyUI.Scribe.Server
                 InitializeAssets(con);
                 InitializeTags(con);
                 InitializeAssetTags(con);
+                InitializeAssetNodes(con);
             }
             catch
             {
@@ -160,6 +161,62 @@ namespace ComfyUI.Scribe.Server
             """;
 
             command.ExecuteNonQuery();
+        }
+
+        private static void InitializeAssetNodes(SqliteConnection con)
+        {
+            using var assetNodes = con.CreateCommand();
+
+            assetNodes.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TAssetNodes} (
+                    {TAssetNodes_Id} INTEGER PRIMARY KEY,
+                    {TAssetNodes_AssetId} INTEGER NOT NULL REFERENCES {TAssets}({TAssets_Id}) ON DELETE CASCADE,
+                    {TAssetNodes_ComfyUIId} INTEGER NOT NULL,
+                    {TAssetNodes_Title} TEXT NOT NULL,
+                    {TAssetNodes_ClassType} TEXT NOT NULL,
+                    {TAssetNodes_Inputs} TEXT NOT NULL
+                );
+            """;
+            assetNodes.ExecuteNonQuery();
+
+            // full-text search for assets
+            using var assetNodesSearch = con.CreateCommand();
+
+            assetNodesSearch.CommandText = $"""
+                CREATE VIRTUAL TABLE IF NOT EXISTS {TFTSAssetNodes} USING fts5(
+                    {TFTSAssetNodes_Title},
+                    {TFTSAssetNodes_ClassType},
+                    {TFTSAssetNodes_Inputs},
+                    tokenize = 'trigram');
+
+                CREATE TRIGGER IF NOT EXISTS assets_ai AFTER INSERT ON {TAssetNodes} BEGIN
+                    INSERT INTO {TFTSAssetNodes}(
+                        {TFTSAssets_RowId},
+                        {TFTSAssetNodes_Title},
+                        {TFTSAssetNodes_ClassType},
+                        {TFTSAssetNodes_Inputs})
+                    VALUES (
+                        new.{TAssetNodes_Id},
+                        new.{TAssetNodes_Title},
+                        new.{TAssetNodes_ClassType},
+                        new.{TAssetNodes_Inputs});
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS assets_ad AFTER DELETE ON {TAssetNodes} BEGIN
+                    DELETE FROM {TFTSAssetNodes}
+                    WHERE {TFTSAssetNodes_RowId} = old.{TAssetNodes_Id};
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS assets_au AFTER UPDATE ON {TAssetNodes} BEGIN
+                    UPDATE {TFTSAssetNodes}
+                    SET {TFTSAssetNodes_Title} = new.{TAssetNodes_Title},
+                        {TFTSAssetNodes_ClassType} = new.{TAssetNodes_ClassType},
+                        {TFTSAssetNodes_Inputs} = new.{TAssetNodes_Inputs}
+                    WHERE {TFTSAssetNodes_RowId} = old.{TAssetNodes_Id};
+                END;
+            """;
+
+            assetNodesSearch.ExecuteNonQuery();
         }
     }
 }

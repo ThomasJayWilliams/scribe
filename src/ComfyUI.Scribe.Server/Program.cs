@@ -1,7 +1,4 @@
-using ComfyUI.Scribe.Server.Controllers;
-using ComfyUI.Scribe.Server.Data;
 using ComfyUI.Scribe.Server.Media;
-using ComfyUI.Scribe.Server.Storage;
 using ConfyUI.Scribe.Server;
 using Microsoft.AspNetCore.Http.Features;
 
@@ -15,12 +12,12 @@ namespace ComfyUI.Scribe.Server
 
             builder.WebHost.ConfigureKestrel(options =>
             {
-                options.Limits.MaxRequestBodySize = FilesController.MaxUploadBytes;
+                options.Limits.MaxRequestBodySize = GeneralConstants.MaxUploadBytes;
             });
 
             builder.Services.Configure<FormOptions>(options =>
             {
-                options.MultipartBodyLengthLimit = FilesController.MaxUploadBytes;
+                options.MultipartBodyLengthLimit = GeneralConstants.MaxUploadBytes;
             });
 
             builder.Services.AddRazorPages();
@@ -36,7 +33,6 @@ namespace ComfyUI.Scribe.Server
                 DatabasePath = Path.Combine(builder.Environment.ContentRootPath, DataConstants.DBName)
             }).Initialize();
             
-            var database = new ScribeDatabase(databasePath);
             var seaweedOptions = builder.Configuration
                 .GetSection("Seaweed")
                 .Get<SeaweedFSOptions>();
@@ -48,7 +44,6 @@ namespace ComfyUI.Scribe.Server
 
             seaweedOptions.ContentRootPath = builder.Environment.ContentRootPath;
 
-            builder.Services.AddSingleton(database);
             builder.Services.AddSingleton(seaweedOptions);
             builder.Services.AddSingleton<SeaweedFSClient>();
             builder.Services.AddSingleton<ImageThumbnails>();

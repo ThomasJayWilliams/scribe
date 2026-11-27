@@ -36,11 +36,12 @@ namespace ConfyUI.Scribe.Server
             {
                 var byteContent = new ByteArrayContent(content);
 
-                byteContent.Headers.ContentType = "application/octet-stream";
+                byteContent.Headers.ContentType = MediaTypeHeaderValue
+                    .Parse("application/octet-stream");
 
                 var result = await _http.PutAsync(uriBuilder.Uri, new ByteArrayContent(content), token);
 
-                if (result.StatusCode != StatusCodes.Created)
+                if (result.StatusCode != HttpStatusCode.Created)
                 {
                     throw new InvalidOperationException(
                         $"Failed to upload. {await result.Content.ReadAsStringAsync()}");
@@ -52,7 +53,8 @@ namespace ConfyUI.Scribe.Server
             }
         }
 
-        public async Task UploadBatchAsync(IDictionary<string, byte[]> content, string dirName, CancellationToken token)
+        public async Task UploadBatchAsync(IDictionary<string, byte[]> content,
+            string dirName, CancellationToken cancellationToken)
         {
             var uriBuilder = new UriBuilder("http", _options.FilerUrl)
             {
@@ -67,11 +69,12 @@ namespace ConfyUI.Scribe.Server
                 {
                     var byteContent = new ByteArrayContent(file.Value);
 
-                    byteContent.Headers.ContentType = "application/octet-stream";
+                    byteContent.Headers.ContentType = MediaTypeHeaderValue
+                        .Parse("application/octet-stream");
                     multipartFormContent.Add(byteContent, "file", file.Key);
                 }
 
-                var result = await _http.PostAsync(uriBuilder.Uri, multipartFormContent, token);
+                var result = await _http.PostAsync(uriBuilder.Uri, multipartFormContent, cancellationToken);
 
                 if (!result.IsSuccessStatusCode)
                 {
@@ -125,7 +128,7 @@ namespace ConfyUI.Scribe.Server
             using var response = await _http.GetAsync(uriBuilder.Uri, cancellationToken);
 
             if (response is null ||
-                response.StatusCode != StatusCodes.OK ||
+                response.StatusCode != HttpStatusCode.OK ||
                 response.Content is null)
             {
                 throw new InvalidOperationException("File not found.");

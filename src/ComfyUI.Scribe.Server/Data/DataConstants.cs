@@ -28,6 +28,20 @@ namespace ComfyUI.Scribe.Server
         public const string TAssets_KSamplerSteps = "KSamplerSteps";
         public const string TAssets_KSamplerCFG = "KSamplerCFG";
 
+        public const string TAssetNodes = "AssetNodes";
+        public const string TAssetNodes_Id = "Id";
+        public const string TAssetNodes_AssetId = "AssetId";
+        public const string TAssetNodes_ComfyUIId = "ComfyUIId";
+        public const string TAssetNodes_Title = "Title";
+        public const string TAssetNodes_ClassType = "ClassType";
+        public const string TAssetNodes_Inputs = "Inputs";
+
+        public const string TFTSAssetNodes = "AssetNodes_FTS";
+        public const string TFTSAssetNodes_RowId = "rowid";
+        public const string TFTSAssetNodes_Title = "Title";
+        public const string TFTSAssetNodes_ClassType = "ClassType";
+        public const string TFTSAssetNodes_Inputs = "Inputs";
+
         public const string TFTSAssets = "Assets_FTS";
         public const string TFTSAssets_RowId = "rowid";
         public const string TFTSAssets_FileName = "FileName";

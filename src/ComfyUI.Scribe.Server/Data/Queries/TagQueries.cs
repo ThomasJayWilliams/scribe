@@ -28,19 +28,19 @@ namespace ComfyUI.Scribe.Server
 
             var queryBuilder = new StringBuilder();
 
-            queryBuilder.Append("SELECT " + TTags_CId + ", " + TTags_CName + ", " + TTags_CColor + " ");
+            queryBuilder.Append("SELECT " + TTags_Id + ", " + TTags_Name + ", " + TTags_Color + " ");
             queryBuilder.Append(", (SELECT COUNT(1) FROM " + TTags + ") AS TotalCount ");
             queryBuilder.Append("FROM " + TTags + " ");
 
             if (!string.IsNullOrWhiteSpace(request.Name))
             {
-                queryBuilder.Append("WHERE " + TTags_CName + " COLLATE NOCASE LIKE $name ESCAPE '\\' ");
+                queryBuilder.Append("WHERE " + TTags_Name + " COLLATE NOCASE LIKE $name ESCAPE '\\' ");
                 fetch.Parameters.AddWithValue("$name", $"%{request.Name}%");
             }
 
             queryBuilder.Append("LIMIT " + request.PageSize + " ");
             queryBuilder.Append("OFFSET $offset ");
-            queryBuilder.Append("ORDER BY " + TTags_CName);
+            queryBuilder.Append("ORDER BY " + TTags_Name);
 
             var offset = request.PageSize * (request.PageNumber - 1);
             fetch.Parameters.AddWithValue("$offset", offset);

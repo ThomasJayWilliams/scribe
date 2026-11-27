@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
+using Polly;
+using Polly.Retry;
 
 namespace ComfyUI.Scribe.Server
 {

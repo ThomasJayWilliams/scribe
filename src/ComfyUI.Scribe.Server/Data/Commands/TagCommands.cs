@@ -1,4 +1,4 @@
-﻿using ComfyUI.Scribe.Server.Data;
+﻿using System.Globalization;
 using Microsoft.Data.Sqlite;
 using static ComfyUI.Scribe.Server.DataConstants;
 
@@ -32,7 +32,7 @@ namespace ComfyUI.Scribe.Server
             await using var insert = connection.CreateCommand();
 
             insert.CommandText = $"""
-                INSERT INTO {TTags} ({TTags_CName}, {TTags_CColor})
+                INSERT INTO {TTags} ({TTags_Name}, {TTags_Color})
                 VALUES 
             """;
 
@@ -43,12 +43,12 @@ namespace ComfyUI.Scribe.Server
                 """;
 
                 insert.Parameters.AddWithValue($"$name{i}", request.Tags[i].Name);
-                insert.Parameters.AddWithValue($"$color{i}", TagRules.RandomColor());
+                insert.Parameters.AddWithValue($"$color{i}", RandomColor());
             }
 
             insert.CommandText += $"""
-                ON CONFLICT({TTags_CName}) DO NOTHING
-                RETURNING {TTags_CId}, {TTags_CName}, {TTags_CColor};
+                ON CONFLICT({TTags_Name}) DO NOTHING
+                RETURNING {TTags_Id}, {TTags_Name}, {TTags_Color};
             """;
 
             var reader = await insert.ExecuteReaderAsync(cancellationToken);
@@ -70,13 +70,13 @@ namespace ComfyUI.Scribe.Server
 
             await using var insert = connection.CreateCommand();
 
-            var color = TagRules.RandomColor();
+            var color = RandomColor();
 
             insert.CommandText = $"""
-                INSERT INTO {TTags} ({TTags_CName}, {TTags_CColor})
+                INSERT INTO {TTags} ({TTags_Name}, {TTags_Color})
                 VALUES ($name, $color)
-                ON CONFLICT({TTags_CName}) DO NOTHING
-                RETURNING {TTags_CId};
+                ON CONFLICT({TTags_Name}) DO NOTHING
+                RETURNING {TTags_Id};
             """;
 
             insert.Parameters.AddWithValue("$name", request.Name);
@@ -102,9 +102,9 @@ namespace ComfyUI.Scribe.Server
 
             update.CommandText = $"""
                 UPDATE {TTags}
-                SET {TTags_CName} = $name
-                WHERE {TTags_CId} = $id
-                ON CONFLICT({TTags_CName}) DO NOTHING
+                SET {TTags_Name} = $name
+                WHERE {TTags_Id} = $id
+                ON CONFLICT({TTags_Name}) DO NOTHING
             """;
 
             update.Parameters.AddWithValue("$name", request.Name);
@@ -143,7 +143,7 @@ namespace ComfyUI.Scribe.Server
 
             delete.CommandText = $"""
                 DELETE FROM {TTags}
-                WHERE {TTags_CId} = $id
+                WHERE {TTags_Id} = $id
             """;
 
             delete.Parameters.AddWithValue("id", id);
@@ -154,6 +154,28 @@ namespace ComfyUI.Scribe.Server
             {
                 throw new ServerException(ErrorCode.TagDoesNotExist, "Tag is not found.", StatusCodes.Status404NotFound);
             }
+        }
+        public static string RandomColor()
+        {
+            return HslToHex(Random.Shared.Next(360), 0.64, 0.62);
+        }
+
+        private static string HslToHex(int hue, double saturation, double lightness)
+        {
+            double Channel(int offset)
+            {
+                var k = (offset + hue / 30.0) % 12;
+                var amount = saturation * Math.Min(lightness, 1 - lightness);
+                return lightness - amount * Math.Max(-1, Math.Min(k - 3, Math.Min(9 - k, 1)));
+            }
+
+            static string Hex(double channel)
+            {
+                var value = Math.Clamp((int)Math.Round(channel * 255), 0, 255);
+                return value.ToString("x2", CultureInfo.InvariantCulture);
+            }
+
+            return "#" + Hex(Channel(0)) + Hex(Channel(8)) + Hex(Channel(4));
         }
     }
 }

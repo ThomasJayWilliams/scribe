@@ -1,11 +1,4 @@
 @page
-@using ComfyUI.Scribe.Server.Data
-@inject ScribeDatabase Database
-@{
-    ViewData["Title"] = "Library";
-    var loraNames = await Database.ListLoraFilenamesAsync(false, CancellationToken.None);
-    var modelNames = await Database.ListModelFilenamesAsync(false, CancellationToken.None);
-}
 
 <div id="viewer" class="viewer">
     <div id="scrim" class="scrim" hidden></div>
@@ -667,24 +660,6 @@
                         <option value="video">Videos</option>
                     </select>
                 </label>
-                <label>LoRA
-                    <select id="lora-filter">
-                        <option value="">All</option>
-                        @foreach (var name in loraNames)
-                        {
-                            <option value="@name">@name</option>
-                        }
-                    </select>
-                </label>
-                <label>Model
-                    <select id="model-filter">
-                        <option value="">All</option>
-                        @foreach (var name in modelNames)
-                        {
-                            <option value="@name">@name</option>
-                        }
-                    </select>
-                </label>
                 <label>Tag
                     <select id="tag-filter">
                         <option value="">All</option>
@@ -717,8 +692,8 @@
             </button>
             <div class="menu-foot">
                 <p class="menu-foot-version">@AppVersion.Display</p>
-                <p class="menu-foot-size">Assets: @Database.AssetVolumeSizeLabel</p>
-                <p class="menu-foot-size">Data: @Database.DatabaseSizeLabel</p>
+                @* <p class="menu-foot-size">Assets: @Database.AssetVolumeSizeLabel</p>
+                <p class="menu-foot-size">Data: @Database.DatabaseSizeLabel</p> *@
             </div>
         </nav>
         <div class="library">
