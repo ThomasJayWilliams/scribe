@@ -32,7 +32,7 @@ namespace ComfyUI.Scribe.Server
 
         public async Task StartAsync(CancellationToken cancellationToken)
         {
-            if (await IsMasterRunning(cancellationToken))
+            if (await IsMasterRunning(cancellationToken, 1))
             {
                 AdoptOwnedProcesses();
 
@@ -49,27 +49,19 @@ namespace ComfyUI.Scribe.Server
                 throw new InvalidOperationException("SeaweedFS is not running properly.");
             }
 
-            if (!File.Exists(_options.WeedPath))
+            if (!File.Exists(Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.WeedExecutableName)))
             {
                 throw new InvalidOperationException("SeaweedFS is not running properly.");
             }
 
             try
             {
-                Directory.CreateDirectory(_options.DataDir);
-
-                var limit = (GeneralConstants.MaxUploadBytes / (1024 * 1024))
-                    .ToString(CultureInfo.InvariantCulture);
+                Directory.CreateDirectory(Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.DataDirName));
 
                 _seaweedProcess = StartProcess(
-                    "master",
-                    "-ip=" + _options.Host,
-                    "-ip.bind=" + _options.Host,
-                    "-port=" + _options.MasterPort.ToString(CultureInfo.InvariantCulture),
-                    "-peers=none",
-                    "-dir=" + _options.DataDir,
-                    "-telemetry=false",
-                    "-fileSizeLimitMB=" + limit);
+                    "server",
+                    "-filer",
+                    "-dir=" + Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.DataDirName));
 
                 if (!await IsMasterRunning(cancellationToken) ||
                     !await IsVolumeRunning(cancellationToken) ||
@@ -94,32 +86,52 @@ namespace ComfyUI.Scribe.Server
                 _logger.LogWarning(exception, "SeaweedFS did not start. Files stay in the library database.");
 
                 StopOwned();
+
+                throw;
             }
         }
 
         private Process StartProcess(params string[] arguments)
         {
-            var process = new Process();
-
-            process.StartInfo.FileName = _options.WeedPath;
-            process.StartInfo.WorkingDirectory = _options.DataDir;
-            process.StartInfo.UseShellExecute = false;
-            process.StartInfo.CreateNoWindow = true;
-            process.StartInfo.RedirectStandardOutput = true;
-            process.StartInfo.RedirectStandardError = true;
+            var process = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.WeedExecutableName),
+                    WorkingDirectory = Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName),
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                }
+            };
 
             foreach (var argument in arguments)
             {
                 process.StartInfo.ArgumentList.Add(argument);
             }
 
+            process.OutputDataReceived += (_, e) =>
+            {
+                if (e.Data != null)
+                {
+                    _logger.LogInformation("[SeaweedFS] {Output}", e.Data);
+                }
+            };
+
+            process.ErrorDataReceived += (_, e) =>
+            {
+                if (e.Data != null)
+                {
+                    _logger.LogWarning("[SeaweedFS] {Error}", e.Data);
+                }
+            };
+
             if (!process.Start())
             {
+                process.Dispose();
                 throw new InvalidOperationException("SeaweedFS did not start.");
             }
-
-            process.OutputDataReceived += (_, eventArgs) => _logger.LogInformation(eventArgs.Data);
-            process.ErrorDataReceived += (_, eventArgs) => _logger.LogInformation(eventArgs.Data);
 
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
@@ -216,22 +228,11 @@ namespace ComfyUI.Scribe.Server
             {
                 Host = _options.Host,
                 Port = _options.FilerPort,
-                Path = _options.ModelsDirName + "/",
+                Path = _options.AssetsDirName + "/",
                 Scheme = "http"
             };
 
-            var createModelsDirResponse = await _httpClient.PostAsync(uri.Uri, null, cancellationToken);
-
-            if (createModelsDirResponse is null ||
-                (createModelsDirResponse.StatusCode != HttpStatusCode.Created &&
-                createModelsDirResponse.StatusCode != HttpStatusCode.Conflict))
-            {
-                throw new InvalidOperationException("SeaweedFS Filer - faield to create Models dir.");
-            }
-
-            uri.Path = _options.AssetsDirName + "/";
-
-            var createAssetsDirResponse = await _httpClient.PostAsync(uri.Uri, null, cancellationToken);
+            using var createAssetsDirResponse = await _httpClient.PostAsync(uri.Uri, null, cancellationToken);
 
             if (createAssetsDirResponse is null ||
                 (createAssetsDirResponse.StatusCode != HttpStatusCode.Created &&
@@ -241,7 +242,7 @@ namespace ComfyUI.Scribe.Server
             }
         }
 
-        private async Task<bool> IsMasterRunning(CancellationToken cancellationToken)
+        private async Task<bool> IsMasterRunning(CancellationToken cancellationToken, byte retryCount = 3)
         {
             var uri = new UriBuilder
             {
@@ -251,29 +252,44 @@ namespace ComfyUI.Scribe.Server
                 Scheme = "http"
             };
 
-            var retryPipeline = GetRetryPipepline();
-            var healthResponse = await retryPipeline.ExecuteAsync(
-                async token =>
-                {
-                    return await _httpClient.GetAsync(uri.Uri, token);
-                }, cancellationToken);
+            var retryPipeline = GetRetryPipepline(retryCount);
 
-            if (healthResponse is null ||
-                healthResponse.StatusCode != HttpStatusCode.OK)
+            try
+            {
+                using var healthResponse = await retryPipeline.ExecuteAsync(
+                    async token =>
+                    {
+                        return await _httpClient.GetAsync(uri.Uri, token);
+                    }, cancellationToken);
+
+                if (healthResponse is null ||
+                    healthResponse.StatusCode != HttpStatusCode.OK)
+                {
+                    return false;
+                }
+            }
+            catch
             {
                 return false;
             }
 
             uri.Path = SeaweedConstants.ReadyRoute;
 
-            var readinessResponse = await retryPipeline.ExecuteAsync(
-                async token =>
-                {
-                    return await _httpClient.GetAsync(uri.Uri, token);
-                }, cancellationToken);
+            try
+            {
+                using var readinessResponse = await retryPipeline.ExecuteAsync(
+                    async token =>
+                    {
+                        return await _httpClient.GetAsync(uri.Uri, token);
+                    }, cancellationToken);
 
-            if (readinessResponse is null ||
-                readinessResponse.StatusCode != HttpStatusCode.OK)
+                if (readinessResponse is null ||
+                    readinessResponse.StatusCode != HttpStatusCode.OK)
+                {
+                    return false;
+                }
+            }
+            catch
             {
                 return false;
             }
@@ -292,14 +308,22 @@ namespace ComfyUI.Scribe.Server
             };
 
             var retryPipeline = GetRetryPipepline();
-            var healthResponse = await retryPipeline.ExecuteAsync(
-                async token =>
-                {
-                    return await _httpClient.GetAsync(uri.Uri, token);
-                }, cancellationToken);
 
-            if (healthResponse is null ||
-                healthResponse.StatusCode != HttpStatusCode.OK)
+            try
+            {
+                using var healthResponse = await retryPipeline.ExecuteAsync(
+                    async token =>
+                    {
+                        return await _httpClient.GetAsync(uri.Uri, token);
+                    }, cancellationToken);
+
+                if (healthResponse is null ||
+                    healthResponse.StatusCode != HttpStatusCode.OK)
+                {
+                    return false;
+                }
+            }
+            catch
             {
                 return false;
             }
@@ -318,28 +342,43 @@ namespace ComfyUI.Scribe.Server
             };
 
             var retryPipeline = GetRetryPipepline();
-            var healthResponse = await retryPipeline.ExecuteAsync(
-                async token =>
-                {
-                    return await _httpClient.GetAsync(uri.Uri, token);
-                }, cancellationToken);
 
-            if (healthResponse is null ||
-                healthResponse.StatusCode != HttpStatusCode.OK)
+            try
+            {
+                using var healthResponse = await retryPipeline.ExecuteAsync(
+                    async token =>
+                    {
+                        return await _httpClient.GetAsync(uri.Uri, token);
+                    }, cancellationToken);
+
+                if (healthResponse is null ||
+                    healthResponse.StatusCode != HttpStatusCode.OK)
+                {
+                    return false;
+                }
+            }
+            catch
             {
                 return false;
             }
 
             uri.Path = SeaweedConstants.ReadyRoute;
 
-            var readinessResponse = await retryPipeline.ExecuteAsync(
-                async token =>
-                {
-                    return await _httpClient.GetAsync(uri.Uri, token);
-                }, cancellationToken);
+            try
+            {
+                using var readinessResponse = await retryPipeline.ExecuteAsync(
+                    async token =>
+                    {
+                        return await _httpClient.GetAsync(uri.Uri, token);
+                    }, cancellationToken);
 
-            if (readinessResponse is null ||
-                readinessResponse.StatusCode != HttpStatusCode.OK)
+                if (readinessResponse is null ||
+                    readinessResponse.StatusCode != HttpStatusCode.OK)
+                {
+                    return false;
+                }
+            }
+            catch
             {
                 return false;
             }
@@ -349,99 +388,110 @@ namespace ComfyUI.Scribe.Server
 
         private async Task<bool> IsEndToEndTestsPass(CancellationToken cancellationToken)
         {
-            var testFilePath = Path.Combine(_options.ContentRootPath!, "appsettings.json");
-            var uri = new UriBuilder
+            try
             {
-                Host = _options.Host,
-                Port = _options.FilerPort,
-                Path = "test-dir/appsettings.json",
-                Scheme = "http"
-            };
-            
-            // create dir
-            var retryPipeline = GetRetryPipepline();
-            var createDirectoryResponse = await retryPipeline.ExecuteAsync(
-                async token =>
+                var uri = new UriBuilder
                 {
-                    return await _httpClient.PostAsync(uri.Uri, null, token);
-                }, cancellationToken);
+                    Host = _options.Host,
+                    Port = _options.FilerPort,
+                    Path = "test-dir/",
+                    Scheme = "http"
+                };
 
-            if (createDirectoryResponse is null ||
-                createDirectoryResponse.StatusCode != HttpStatusCode.Created)
-            {
-                return false;
-            }
-
-            // upload file
-            await using (var fileStream = File.OpenRead($@"{testFilePath}"))
-            {
-                using var fileContent = new StreamContent(fileStream);
-
-                var uploadFileResponse = await retryPipeline.ExecuteAsync(
+                // create dir
+                var retryPipeline = GetRetryPipepline();
+                using var createDirectoryResponse = await retryPipeline.ExecuteAsync(
                     async token =>
                     {
-                        return await _httpClient.PutAsync(uri.Uri, fileContent, token);
+                        return await _httpClient.PostAsync(uri.Uri, null, token);
                     }, cancellationToken);
 
-                if (uploadFileResponse is null ||
-                    uploadFileResponse.StatusCode != HttpStatusCode.Created)
+                if (createDirectoryResponse is null ||
+                    createDirectoryResponse.StatusCode != HttpStatusCode.Created)
+                {
+                    return false;
+                }
+
+                // upload file
+                var testFilePath = Path.Combine(_options.ContentRootPath!, "appsettings.json");
+
+                uri.Path = testFilePath;
+
+                await using (var fileStream = File.OpenRead($@"{testFilePath}"))
+                {
+                    using var uploadFileResponse = await retryPipeline.ExecuteAsync(
+                        async token =>
+                        {
+                            using var fileContent = new StreamContent(fileStream);
+
+                            return await _httpClient.PutAsync(uri.Uri, fileContent, token);
+                        }, cancellationToken);
+
+                    if (uploadFileResponse is null ||
+                        uploadFileResponse.StatusCode != HttpStatusCode.Created)
+                    {
+                        return false;
+                    }
+                }
+
+                // read file
+                using var readFromSeaweedFSResponse = await retryPipeline.ExecuteAsync(
+                    async token =>
+                    {
+                        return await _httpClient.GetAsync(uri.Uri, token);
+                    }, cancellationToken);
+
+                if (readFromSeaweedFSResponse is null ||
+                    readFromSeaweedFSResponse.StatusCode != HttpStatusCode.OK)
+                {
+                    return false;
+                }
+
+                // compare files
+                var downloadedFileBytes = await readFromSeaweedFSResponse
+                    .Content.ReadAsByteArrayAsync();
+                var fileBytes = await File.ReadAllBytesAsync($@"{testFilePath}");
+
+                if (downloadedFileBytes is null ||
+                    downloadedFileBytes.Length != fileBytes.Length)
+                {
+                    return false;
+                }
+
+                if (!fileBytes.SequenceEqual(downloadedFileBytes))
+                {
+                    return false;
+                }
+
+                // delete file
+                using var deleteResponse = await retryPipeline.ExecuteAsync(
+                    async token =>
+                    {
+                        return await _httpClient.DeleteAsync(uri.Uri, token);
+                    }, cancellationToken);
+
+                if (deleteResponse is null ||
+                    deleteResponse.StatusCode != HttpStatusCode.NoContent)
+                {
+                    return false;
+                }
+
+                // delete directory
+                uri.Path = "test-dir";
+
+                using var deleteDir = await retryPipeline.ExecuteAsync(
+                    async token =>
+                    {
+                        return await _httpClient.DeleteAsync(uri.Uri, token);
+                    }, cancellationToken);
+
+                if (deleteDir is null ||
+                    deleteDir.StatusCode != HttpStatusCode.NoContent)
                 {
                     return false;
                 }
             }
-
-            // read file
-            var fileBytes = await File.ReadAllBytesAsync($@"{testFilePath}");
-            var readFromSeaweedFSResponse = await retryPipeline.ExecuteAsync(
-                async token =>
-                {
-                    return await _httpClient.GetAsync(uri.Uri, token);
-                }, cancellationToken);
-
-            if (readFromSeaweedFSResponse is null ||
-                readFromSeaweedFSResponse.StatusCode != HttpStatusCode.OK)
-            {
-                return false;
-            }
-
-            // compare files
-            var downloadedFileBytes = await readFromSeaweedFSResponse.Content.ReadAsByteArrayAsync();
-
-            if (downloadedFileBytes is null ||
-                downloadedFileBytes.Length != fileBytes.Length)
-            {
-                return false;
-            }
-
-            if (!fileBytes.SequenceEqual(downloadedFileBytes))
-            {
-                return false;
-            }
-
-            // delete file
-            var deleteResponse = await retryPipeline.ExecuteAsync(
-                async token =>
-                {
-                    return await _httpClient.DeleteAsync(uri.Uri, token);
-                }, cancellationToken);
-
-            if (deleteResponse is null ||
-                deleteResponse.StatusCode != HttpStatusCode.NoContent)
-            {
-                return false;
-            }
-
-            // delete directory
-            uri.Path = "test-dir";
-
-            var deleteDir = await retryPipeline.ExecuteAsync(
-                async token =>
-                {
-                    return await _httpClient.DeleteAsync(uri.Uri, token);
-                }, cancellationToken);
-
-            if (deleteResponse is null ||
-                deleteResponse.StatusCode != HttpStatusCode.NoContent)
+            catch
             {
                 return false;
             }
@@ -449,12 +499,12 @@ namespace ComfyUI.Scribe.Server
             return true;
         }
 
-        private static ResiliencePipeline<HttpResponseMessage> GetRetryPipepline()
+        private static ResiliencePipeline<HttpResponseMessage> GetRetryPipepline(byte retryCount = 3)
         {
             return new ResiliencePipelineBuilder<HttpResponseMessage>()
                 .AddRetry(new RetryStrategyOptions<HttpResponseMessage>
                 {
-                    MaxRetryAttempts = 3,
+                    MaxRetryAttempts = retryCount,
                     Delay = TimeSpan.FromMilliseconds(500),
                     BackoffType = DelayBackoffType.Exponential,
                     UseJitter = true,

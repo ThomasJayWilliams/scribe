@@ -27,11 +27,12 @@ namespace ComfyUI.Scribe.Server
             });
 
             var databasePath = Path.Combine(builder.Environment.ContentRootPath, DataConstants.DBName);
-
-            new ScribeDBContext(new ScribeDBOptions
+            var scribeDbOptions = new ScribeDBOptions
             {
                 DatabasePath = Path.Combine(builder.Environment.ContentRootPath, DataConstants.DBName)
-            }).Initialize();
+            };
+
+            new ScribeDBContext(scribeDbOptions).Initialize();
             
             var seaweedOptions = builder.Configuration
                 .GetSection("Seaweed")
@@ -45,6 +46,7 @@ namespace ComfyUI.Scribe.Server
             seaweedOptions.ContentRootPath = builder.Environment.ContentRootPath;
 
             builder.Services.AddSingleton(seaweedOptions);
+            builder.Services.AddSingleton(scribeDbOptions);
             builder.Services.AddSingleton<SeaweedFSClient>();
             builder.Services.AddSingleton<ImageThumbnails>();
             builder.Services.AddSingleton<ComfyMetadata>();

@@ -8,9 +8,9 @@ namespace ComfyUI.Scribe.Server
         public int MasterPort { get; init; }
         public int VolumePort { get; init; }
         public int FilerPort { get; init; }
-        public required string WeedPath { get; init; }
-        public required string DataDir { get; init; }
-        public required string ModelsDirName { get; init; }
+        public required string WeedExecutableName { get; init; }
+        public required string WeedWorkingDirName { get; init; }
+        public required string DataDirName { get; init; }
         public required string AssetsDirName { get; init; }
         public required string ProcessRegistryPath { get; init; }
         public int MaxVolumes { get; init; }

@@ -4,6 +4,8 @@
 ## Get latest from `dotnet new gitignore`
 
 src/ComfyUI.Scribe.Server/ffmpeg/ffmpeg.exe
+src/ComfyUI.Scribe.Server/seaweed/weed.exe
+src/ComfyUI.Scribe.Server/ComfyUI.Scribe.Server.db
 
 # dotenv files
 .env
