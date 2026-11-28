@@ -32,16 +32,15 @@ namespace ComfyUI.Scribe.Server
 
         public async Task StartAsync(CancellationToken cancellationToken)
         {
-            if (await IsMasterRunning(cancellationToken, 1))
+            if (await IsMasterRunning(cancellationToken, true))
             {
                 AdoptOwnedProcesses();
 
                 if (await IsVolumeRunning(cancellationToken) &&
-                    await IsFilerRunning(cancellationToken))
+                    await IsFilerRunning(cancellationToken) &&
+                    await IsEndToEndTestsPass(cancellationToken))
                 {
                     _logger.LogInformation("SeaweedFS is already running on this computer.");
-
-                    await InitializeAsync(cancellationToken);
 
                     return;
                 }
@@ -63,19 +62,41 @@ namespace ComfyUI.Scribe.Server
                     "-filer",
                     "-dir=" + Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.DataDirName));
 
-                if (!await IsMasterRunning(cancellationToken) ||
-                    !await IsVolumeRunning(cancellationToken) ||
-                    !await IsFilerRunning(cancellationToken) ||
-                    !await IsEndToEndTestsPass(cancellationToken))
+                if (!await IsMasterRunning(cancellationToken))
                 {
                     _logger.LogWarning("SeaweedFS master did not start.");
 
                     StopOwned();
 
-                    throw new InvalidOperationException("Failed to start SeaweedFS.");
+                    throw new InvalidOperationException("Failed to start SeaweedFS master.");
                 }
 
-                await InitializeAsync(cancellationToken);
+                if (!await IsVolumeRunning(cancellationToken))
+                {
+                    _logger.LogWarning("SeaweedFS volume did not start.");
+
+                    StopOwned();
+
+                    throw new InvalidOperationException("Failed to start SeaweedFS volume.");
+                }
+
+                if (!await IsFilerRunning(cancellationToken))
+                {
+                    _logger.LogWarning("SeaweedFS filer did not start.");
+
+                    StopOwned();
+
+                    throw new InvalidOperationException("Failed to start SeaweedFS filer.");
+                }
+
+                if (!await IsEndToEndTestsPass(cancellationToken))
+                {
+                    _logger.LogWarning("End-to-end tests on SeaweedFS failed.");
+
+                    StopOwned();
+
+                    throw new InvalidOperationException("Failed to start SeaweedFS.");
+                }
 
                 File.WriteAllText(
                     Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.ProcessRegistryPath),
@@ -83,7 +104,7 @@ namespace ComfyUI.Scribe.Server
             }
             catch (Exception exception)
             {
-                _logger.LogWarning(exception, "SeaweedFS did not start. Files stay in the library database.");
+                _logger.LogWarning(exception, "SeaweedFS did not start.");
 
                 StopOwned();
 
@@ -141,7 +162,9 @@ namespace ComfyUI.Scribe.Server
 
         private void AdoptOwnedProcesses()
         {
-            if (!File.Exists(_options.ProcessRegistryPath))
+            var registryPath = Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.ProcessRegistryPath);
+
+            if (!File.Exists(registryPath))
             {
                 return;
             }
@@ -149,7 +172,7 @@ namespace ComfyUI.Scribe.Server
             try
             {
                 using var document = JsonDocument.Parse(
-                    File.ReadAllText(_options.ProcessRegistryPath));
+                    File.ReadAllText(registryPath));
 
                 var seaweedId = document.RootElement.GetProperty("seaweedId").GetInt32();
                 var seaweed = Process.GetProcessById(seaweedId);
@@ -160,6 +183,7 @@ namespace ComfyUI.Scribe.Server
                 }
 
                 _seaweedProcess = seaweed;
+                _logger.LogInformation("Adopted running SeaweedFS process.");
             }
             catch (Exception exception)
             when (exception is
@@ -175,15 +199,17 @@ namespace ComfyUI.Scribe.Server
 
         private void StopOwned()
         {
+            var registryPath = Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.ProcessRegistryPath);
+
             Stop(_seaweedProcess);
 
             _seaweedProcess = null;
 
             try
             {
-                if (File.Exists(_options.ProcessRegistryPath))
+                if (File.Exists(registryPath))
                 {
-                    File.Delete(_options.ProcessRegistryPath);
+                    File.Delete(registryPath);
                 }
             }
             catch (IOException) { }
@@ -222,28 +248,10 @@ namespace ComfyUI.Scribe.Server
             return Task.CompletedTask;
         }
 
-        private async Task InitializeAsync(CancellationToken cancellationToken)
+        private async Task<bool> IsMasterRunning(CancellationToken cancellationToken, bool noRetry = false)
         {
-            var uri = new UriBuilder
-            {
-                Host = _options.Host,
-                Port = _options.FilerPort,
-                Path = _options.AssetsDirName + "/",
-                Scheme = "http"
-            };
+            _logger.LogInformation("Testing SeaweedFS master.");
 
-            using var createAssetsDirResponse = await _httpClient.PostAsync(uri.Uri, null, cancellationToken);
-
-            if (createAssetsDirResponse is null ||
-                (createAssetsDirResponse.StatusCode != HttpStatusCode.Created &&
-                createAssetsDirResponse.StatusCode != HttpStatusCode.Conflict))
-            {
-                throw new InvalidOperationException("SeaweedFS Filer - faield to create Assets dir.");
-            }
-        }
-
-        private async Task<bool> IsMasterRunning(CancellationToken cancellationToken, byte retryCount = 3)
-        {
             var uri = new UriBuilder
             {
                 Host = _options.Host,
@@ -252,15 +260,26 @@ namespace ComfyUI.Scribe.Server
                 Scheme = "http"
             };
 
-            var retryPipeline = GetRetryPipepline(retryCount);
-
             try
             {
-                using var healthResponse = await retryPipeline.ExecuteAsync(
-                    async token =>
-                    {
-                        return await _httpClient.GetAsync(uri.Uri, token);
-                    }, cancellationToken);
+                HttpResponseMessage? healthResponse = null;
+                _logger.LogInformation("SeaweedFS Master - health");
+
+                if (noRetry)
+                {
+                    healthResponse = await _httpClient.GetAsync(uri.Uri, cancellationToken);
+                }
+
+                else
+                {
+                    var retryPipeline = GetRetryPipepline();
+
+                    healthResponse = await retryPipeline.ExecuteAsync(
+                        async token =>
+                        {
+                            return await _httpClient.GetAsync(uri.Uri, token);
+                        }, cancellationToken);
+                }
 
                 if (healthResponse is null ||
                     healthResponse.StatusCode != HttpStatusCode.OK)
@@ -277,16 +296,29 @@ namespace ComfyUI.Scribe.Server
 
             try
             {
-                using var readinessResponse = await retryPipeline.ExecuteAsync(
-                    async token =>
-                    {
-                        return await _httpClient.GetAsync(uri.Uri, token);
-                    }, cancellationToken);
+                HttpResponseMessage? readinessResponse = null;
+                _logger.LogInformation("SeaweedFS Master - readiness");
 
-                if (readinessResponse is null ||
-                    readinessResponse.StatusCode != HttpStatusCode.OK)
+                if (noRetry)
                 {
-                    return false;
+                    readinessResponse = await _httpClient.GetAsync(uri.Uri, cancellationToken);
+                }
+
+                else
+                {
+                    var retryPipeline = GetRetryPipepline();
+
+                    readinessResponse = await retryPipeline.ExecuteAsync(
+                        async token =>
+                        {
+                            return await _httpClient.GetAsync(uri.Uri, token);
+                        }, cancellationToken);
+
+                    if (readinessResponse is null ||
+                        readinessResponse.StatusCode != HttpStatusCode.OK)
+                    {
+                        return false;
+                    }
                 }
             }
             catch
@@ -294,11 +326,81 @@ namespace ComfyUI.Scribe.Server
                 return false;
             }
 
+            uri.Path = SeaweedConstants.ClusterRoute + "/" + SeaweedConstants.StatusRoute;
+            _logger.LogInformation("SeaweedFS Master - cluster status");
+
+            try
+            {
+                var retryPipeline = GetRetryPipepline();
+                HttpResponseMessage? clusterStatusResponse = null;
+
+                if (noRetry)
+                {
+                    await _httpClient.GetAsync(uri.Uri, cancellationToken);
+                }
+
+                else
+                {
+                    clusterStatusResponse = await retryPipeline.ExecuteAsync(
+                        async token =>
+                        {
+                            return await _httpClient.GetAsync(uri.Uri, token);
+                        }, cancellationToken);
+
+                    if (clusterStatusResponse is null ||
+                        clusterStatusResponse.StatusCode != HttpStatusCode.OK)
+                    {
+                        return false;
+                    }
+                }
+            }
+            catch
+            {
+                return false;
+            }
+
+            uri.Path = SeaweedConstants.ClusterRoute + "/" + SeaweedConstants.HealthRoute;
+            _logger.LogInformation("SeaweedFS Master - cluster health");
+
+            try
+            {
+                var retryPipeline = GetRetryPipepline();
+                HttpResponseMessage? clusterHealthResponse = null;
+
+                if (noRetry)
+                {
+                    await _httpClient.GetAsync(uri.Uri, cancellationToken);
+                }
+
+                else
+                {
+                    clusterHealthResponse = await retryPipeline.ExecuteAsync(
+                        async token =>
+                        {
+                            return await _httpClient.GetAsync(uri.Uri, token);
+                        }, cancellationToken);
+
+                    if (clusterHealthResponse is null ||
+                        clusterHealthResponse.StatusCode != HttpStatusCode.OK)
+                    {
+                        return false;
+                    }
+                }
+            }
+            catch
+            {
+                return false;
+            }
+
+            _logger.LogInformation("SeaweedFS Master is up and ready.");
+
             return true;
         }
 
         private async Task<bool> IsVolumeRunning(CancellationToken cancellationToken)
         {
+            _logger.LogInformation("Testing SeaweedFS volume.");
+
             var uri = new UriBuilder
             {
                 Host = _options.Host,
@@ -328,11 +430,15 @@ namespace ComfyUI.Scribe.Server
                 return false;
             }
 
+            _logger.LogInformation("SeaweedFS Volume is up and ready.");
+
             return true;
         }
 
         private async Task<bool> IsFilerRunning(CancellationToken cancellationToken)
         {
+            _logger.LogInformation("Testing SeaweedFS filer.");
+
             var uri = new UriBuilder
             {
                 Host = _options.Host,
@@ -383,11 +489,15 @@ namespace ComfyUI.Scribe.Server
                 return false;
             }
 
+            _logger.LogInformation("SeaweedFS Filer is up and ready.");
+
             return true;
         }
 
         private async Task<bool> IsEndToEndTestsPass(CancellationToken cancellationToken)
         {
+            _logger.LogInformation("Running end-to-end SeaweedFS tests.");
+
             try
             {
                 var uri = new UriBuilder
@@ -412,6 +522,8 @@ namespace ComfyUI.Scribe.Server
                     return false;
                 }
 
+                _logger.LogInformation("SeaweedFS test dir creation - success.");
+
                 // upload file
                 var testFilePath = Path.Combine(_options.ContentRootPath!, "appsettings.json");
 
@@ -434,6 +546,8 @@ namespace ComfyUI.Scribe.Server
                     }
                 }
 
+                _logger.LogInformation("SeaweedFS test file upload - success.");
+
                 // read file
                 using var readFromSeaweedFSResponse = await retryPipeline.ExecuteAsync(
                     async token =>
@@ -446,6 +560,8 @@ namespace ComfyUI.Scribe.Server
                 {
                     return false;
                 }
+
+                _logger.LogInformation("SeaweedFS test file read - success.");
 
                 // compare files
                 var downloadedFileBytes = await readFromSeaweedFSResponse
@@ -463,6 +579,8 @@ namespace ComfyUI.Scribe.Server
                     return false;
                 }
 
+                _logger.LogInformation("SeaweedFS test files comparasion - success.");
+
                 // delete file
                 using var deleteResponse = await retryPipeline.ExecuteAsync(
                     async token =>
@@ -475,6 +593,8 @@ namespace ComfyUI.Scribe.Server
                 {
                     return false;
                 }
+
+                _logger.LogInformation("SeaweedFS test file deleteion - success.");
 
                 // delete directory
                 uri.Path = "test-dir";
@@ -490,6 +610,8 @@ namespace ComfyUI.Scribe.Server
                 {
                     return false;
                 }
+
+                _logger.LogInformation("SeaweedFS test dir deletion - success.");
             }
             catch
             {
@@ -499,14 +621,14 @@ namespace ComfyUI.Scribe.Server
             return true;
         }
 
-        private static ResiliencePipeline<HttpResponseMessage> GetRetryPipepline(byte retryCount = 3)
+        private static ResiliencePipeline<HttpResponseMessage> GetRetryPipepline()
         {
             return new ResiliencePipelineBuilder<HttpResponseMessage>()
                 .AddRetry(new RetryStrategyOptions<HttpResponseMessage>
                 {
-                    MaxRetryAttempts = retryCount,
-                    Delay = TimeSpan.FromMilliseconds(500),
-                    BackoffType = DelayBackoffType.Exponential,
+                    MaxRetryAttempts = 10,
+                    Delay = TimeSpan.FromMilliseconds(1000),
+                    BackoffType = DelayBackoffType.Linear,
                     UseJitter = true,
                     ShouldHandle = new PredicateBuilder<HttpResponseMessage>()
                         .Handle<HttpRequestException>()

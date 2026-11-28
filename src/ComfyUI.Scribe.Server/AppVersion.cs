@@ -9,9 +9,9 @@ namespace ComfyUI.Scribe.Server;
 /// </summary>
 public static class AppVersion
 {
-    public const int Major = 1;
-    public const int Feature = 11;
-    public const int BugFix = 5;
+    public const int Major = 2;
+    public const int Feature = 0;
+    public const int BugFix = 0;
 
     public static readonly string Display = $"v{Major}.{Feature}.{BugFix}";
 }

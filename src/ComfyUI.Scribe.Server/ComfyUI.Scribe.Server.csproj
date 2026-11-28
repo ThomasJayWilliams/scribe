@@ -9,10 +9,10 @@
     <Product>ComfyUI Scribe</Product>
     <AssemblyTitle>ComfyUI Scribe</AssemblyTitle>
     <!-- Same numbers as AppVersion. Scheme: Major.Feature.BugFix -->
-    <Version>1.11.5</Version>
-    <AssemblyVersion>1.11.5</AssemblyVersion>
-    <FileVersion>1.11.5</FileVersion>
-    <InformationalVersion>v1.11.5</InformationalVersion>
+    <Version>2.0.0</Version>
+    <AssemblyVersion>2.0.0</AssemblyVersion>
+    <FileVersion>2.0.0</FileVersion>
+    <InformationalVersion>v2.0.0</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- Precompressed static files were served empty to browsers that send Accept-Encoding. -->
     <CompressionEnabled>false</CompressionEnabled>

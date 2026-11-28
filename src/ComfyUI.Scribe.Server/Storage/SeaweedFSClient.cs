@@ -1,9 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using ComfyUI.Scribe.Server;
-using Microsoft.AspNetCore.Http.Extensions;
 
 namespace ConfyUI.Scribe.Server
 {

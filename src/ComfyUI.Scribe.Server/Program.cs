@@ -60,6 +60,7 @@ namespace ComfyUI.Scribe.Server
 
             builder.Services.AddSingleton<TagCommands>();
             builder.Services.AddSingleton<TagQueries>();
+            builder.Services.AddSingleton<AssetQueries>();
 
             builder.Services.AddTransient<TagAddUpdateRequestValidator>();
             builder.Services.AddTransient<TagGetRequestValidator>();
