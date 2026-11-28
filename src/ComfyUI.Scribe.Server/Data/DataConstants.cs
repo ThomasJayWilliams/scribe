@@ -10,8 +10,6 @@ namespace ComfyUI.Scribe.Server
         public const string TAssets_FileType = "FileType";
         public const string TAssets_ContentHash = "ContentHash";
         public const string TAssets_Thumbnail = "Thumbnail";
-        public const string TAssets_Positive = "Positive";
-        public const string TAssets_Negative = "Negative";
         public const string TAssets_IsNSFW = "IsNSFW";
         public const string TAssets_SizeBytes = "SizeBytes";
         public const string TAssets_Comment = "Comment";
@@ -21,12 +19,7 @@ namespace ComfyUI.Scribe.Server
         public const string TAssets_Duration = "Duration";
         public const string TAssets_HasComfy = "HasComfy";
         public const string TAssets_Megapixels = "Megapixels";
-        public const string TAssets_KSamplerScheduler = "KSamplerScheduler";
-        public const string TAssets_KSamplerSampler = "KSamplerSampler";
-        public const string TAssets_KSamplerSeed = "KSamplerSeed";
-        public const string TAssets_KSamplerDenoise = "KSamplerDenoise";
-        public const string TAssets_KSamplerSteps = "KSamplerSteps";
-        public const string TAssets_KSamplerCFG = "KSamplerCFG";
+        public const string TAssets_FrameRate = "FrameRate";
 
         public const string TAssetNodes = "AssetNodes";
         public const string TAssetNodes_Id = "Id";

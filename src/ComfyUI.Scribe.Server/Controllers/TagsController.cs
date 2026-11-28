@@ -36,7 +36,7 @@ public sealed class TagsController : ControllerBase
         await _tagGetValidator.ValidateAndThrowAsync(request);
 
         var tags = await _tagQueries.GetAsync(request, cancellationToken);
-        
+
         return Ok(tags);
     }
 

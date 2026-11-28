@@ -14,7 +14,6 @@
         TagDoesNotExist,
         PageSizeCannotBeLessThanOrEqualToZero,
         PageNumberCannotBeLessThanOrEqualToZero,
-        EmptyCivitAIModelUrl,
-        FailedToFetchCivitAIModel
+        FailedToParseComfyUIPrompt
     }
 }

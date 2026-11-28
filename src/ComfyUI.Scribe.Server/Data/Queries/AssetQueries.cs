@@ -63,11 +63,11 @@ namespace ComfyUI.Scribe.Server
             return result;
         }
 
-        private static List<AssetNodeViewModel> ParseNodes(string json)
+        private static IEnumerable<AssetNodeModel> ParseNodes(string json)
         {
             using var document = JsonDocument.Parse(json);
 
-            var nodes = new List<AssetNodeViewModel>();
+            var nodes = new List<AssetNodeModel>();
             var jsonSettings = new JsonSerializerOptions
             {
                 PropertyNameCaseInsensitive = true
@@ -75,24 +75,21 @@ namespace ComfyUI.Scribe.Server
 
             foreach (var property in document.RootElement.EnumerateObject())
             {
-                var node = new AssetNodeViewModel();
-
-                node.ComfyUIId = long.Parse(property.Name);
-                node.Title = property.Value
-                    .GetProperty("_meta")
-                    .GetProperty("title")
-                    .GetString();
-                node.ClassType = property.Value
-                    .GetProperty("class_type")
-                    .GetString();
-                node.Inputs = property.Value
-                    .GetProperty("inputs")
-                    .GetRawText();
-
-                nodes.Add(node);
+                yield return new AssetNodeModel
+                {
+                    ComfyUIId = property.Name,
+                    Title = property.Value
+                        .GetProperty("_meta")
+                        .GetProperty("title")
+                        .GetString(),
+                    ClassType = property.Value
+                        .GetProperty("class_type")
+                        .GetString(),
+                    Inputs = property.Value
+                        .GetProperty("inputs")
+                        .GetRawText()
+                };
             }
-
-            return nodes;
         }
 
         private static bool TryTextChunk(string? description, string prefix, out string? text)

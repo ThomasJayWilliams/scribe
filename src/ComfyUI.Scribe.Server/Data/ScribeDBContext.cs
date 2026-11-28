@@ -52,8 +52,6 @@ namespace ComfyUI.Scribe.Server
                     {TAssets_FileType} TEXT NOT NULL,
                     {TAssets_ContentHash} BLOB NOT NULL UNIQUE,
                     {TAssets_Thumbnail} BLOB NOT NULL,
-                    {TAssets_Positive} TEXT NULL COLLATE NOCASE,
-                    {TAssets_Negative} TEXT NULL COLLATE NOCASE,
                     {TAssets_IsNSFW} INTEGER NOT NULL DEFAULT 0,
                     {TAssets_SizeBytes} INTEGER NOT NULL,
                     {TAssets_Comment} TEXT NULL COLLATE NOCASE,
@@ -63,12 +61,7 @@ namespace ComfyUI.Scribe.Server
                     {TAssets_Duration} INTEGER NOT NULL DEFAULT 0,
                     {TAssets_HasComfy} INTEGER NOT NULL DEFAULT 0,
                     {TAssets_Megapixels} TEXT NULL,
-                    {TAssets_KSamplerScheduler} TEXT NULL COLLATE NOCASE,
-                    {TAssets_KSamplerSampler} TEXT NULL COLLATE NOCASE,
-                    {TAssets_KSamplerSeed} TEXT NULL COLLATE NOCASE,
-                    {TAssets_KSamplerDenoise} REAL NULL,
-                    {TAssets_KSamplerSteps} INTEGER NULL,
-                    {TAssets_KSamplerCFG} REAL NULL
+                    {TAssets_FrameRate} REAL NULL
                 );
                 """;
             assets.ExecuteNonQuery();
@@ -79,36 +72,21 @@ namespace ComfyUI.Scribe.Server
             assetsSearch.CommandText = $"""
                     CREATE VIRTUAL TABLE IF NOT EXISTS {TFTSAssets} USING fts5(
                         {TFTSAssets_FileName},
-                        {TFTSAssets_Positive},
-                        {TFTSAssets_Negative},
                         {TFTSAssets_Comment},
                         {TFTSAssets_FileType},
-                        {TFTSAssets_KSamplerScheduler},
-                        {TFTSAssets_KSamplerSampler},
-                        {TFTSAssets_KSamplerSeed},
                         tokenize = 'trigram');
 
                     CREATE TRIGGER IF NOT EXISTS assets_ai AFTER INSERT ON {TAssets} BEGIN
                         INSERT INTO {TFTSAssets}(
                             {TFTSAssets_RowId},
                             {TFTSAssets_FileName},
-                            {TFTSAssets_Positive},
-                            {TFTSAssets_Negative},
                             {TFTSAssets_Comment},
-                            {TFTSAssets_FileType},
-                            {TFTSAssets_KSamplerScheduler},
-                            {TFTSAssets_KSamplerSampler},
-                            {TFTSAssets_KSamplerSeed})
+                            {TFTSAssets_FileType})
                         VALUES (
                             new.{TAssets_Id},
                             new.{TAssets_FileName},
-                            new.{TAssets_Positive},
-                            new.{TAssets_Negative},
                             new.{TAssets_Comment},
-                            new.{TAssets_FileType},
-                            new.{TAssets_KSamplerScheduler},
-                            new.{TAssets_KSamplerSampler},
-                            new.{TAssets_KSamplerSeed});
+                            new.{TAssets_FileType});
                     END;
 
                     CREATE TRIGGER IF NOT EXISTS assets_ad AFTER DELETE ON {TAssets} BEGIN
@@ -119,13 +97,8 @@ namespace ComfyUI.Scribe.Server
                     CREATE TRIGGER IF NOT EXISTS assets_au AFTER UPDATE ON {TAssets} BEGIN
                         UPDATE {TFTSAssets}
                         SET {TFTSAssets_FileName} = new.{TAssets_FileName},
-                            {TFTSAssets_Positive} = new.{TAssets_Positive},
-                            {TFTSAssets_Negative} = new.{TAssets_Negative},
                             {TFTSAssets_Comment} = new.{TAssets_Comment},
-                            {TFTSAssets_Comment} = new.{TAssets_FileType},
-                            {TFTSAssets_KSamplerScheduler} = new.{TAssets_KSamplerScheduler},
-                            {TFTSAssets_KSamplerSampler} = new.{TAssets_KSamplerSampler},
-                            {TFTSAssets_KSamplerSeed} = new.{TAssets_KSamplerSeed}
+                            {TFTSAssets_FileType} = new.{TAssets_FileType}
                         WHERE {TFTSAssets_RowId} = old.{TAssets_Id};
                     END;
                 """;

@@ -78,7 +78,7 @@ namespace ComfyUI.Scribe.Server
                 await InitializeAsync(cancellationToken);
 
                 File.WriteAllText(
-                    _options.ProcessRegistryPath,
+                    Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.ProcessRegistryPath),
                     "{\"seaweedId\":" + _seaweedProcess.Id.ToString(CultureInfo.InvariantCulture) + "}");
             }
             catch (Exception exception)
