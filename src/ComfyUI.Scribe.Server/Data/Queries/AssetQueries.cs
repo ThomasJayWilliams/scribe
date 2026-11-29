@@ -1,65 +1,66 @@
-using MetadataExtractor;
-using MetadataExtractor.Formats.Png;
-using MetadataExtractor.Formats.QuickTime;
-using MetadataExtractor.Util;
-using Microsoft.Data.Sqlite;
 using System.Text.Json;
 
 namespace ComfyUI.Scribe.Server
 {
-    sealed record CommonMetadata
-    {
-        public int Width { get; init; }
-        public int Height { get; init; }
-        public double? Duration { get; init; }
-        public string? FileType { get; init; }
-    }
-
     public sealed class AssetQueries
     {
-        private readonly FileType[] AllowedTypes =
-        [
-            FileType.Mp4, FileType.Png
-        ];
+        private readonly ExiftoolWrapper _exiftoolWrapper;
 
-        private readonly string _connectionString;
-
-        public AssetQueries(ScribeDBOptions options)
+        public AssetQueries(ExiftoolWrapper exiftoolWrapper)
         {
-            _connectionString = new SqliteConnectionStringBuilder
-            {
-                DataSource = options.DatabasePath,
-                Mode = SqliteOpenMode.ReadWriteCreate,
-                ForeignKeys = true
-            }.ConnectionString;
+            _exiftoolWrapper = exiftoolWrapper;
         }
 
         public async Task<AssetViewModel> PreviewAssetAsync(IFormFile file, CancellationToken cancellationToken)
         {
             var result = new AssetViewModel
             {
-                FileName = file.FileName
+                FileName = file.FileName,
+                SizeBytes = file.Length
             };
 
-            using var stream = file.OpenReadStream();
-            var commonMetadata = ExtractCommonMetadata(stream);
+            var metadata = await _exiftoolWrapper.GetMetadataAsync(file, cancellationToken);
 
-            if (commonMetadata is null)
+            if (string.IsNullOrWhiteSpace(metadata))
             {
                 return result;
             }
 
-            result.FileType = commonMetadata.FileType;
-            result.PixelWidth = commonMetadata.Width;
-            result.PixelHeight = commonMetadata.Height;
-            result.DurationSeconds = commonMetadata.Duration;
-            result.Megapixels = ((commonMetadata.Width * commonMetadata.Height) / 1000000).ToString();
+            var fileMetadata = JsonDocument.Parse(metadata);
 
-            var prompt = ExtractPrompt(stream);
-
-            if (!string.IsNullOrWhiteSpace(prompt))
+            if (fileMetadata is null)
             {
-                result.Nodes = ParseNodes(prompt);
+                return result;
+            }
+
+            var tags = fileMetadata.RootElement
+                .EnumerateArray()
+                .FirstOrDefault();
+
+            result.FileType = tags.GetProperty(ExiftoolWrapper.FileTypePropertyName).GetString();
+            result.MIMEType = tags.GetProperty(ExiftoolWrapper.MIMETypePropertyName).GetString();
+            result.PixelWidth = tags.GetProperty(ExiftoolWrapper.WidthPropertyName).GetInt32();
+            result.PixelHeight = tags.GetProperty(ExiftoolWrapper.HeightPropertyName).GetInt32();
+            result.Megapixels = tags.GetProperty(ExiftoolWrapper.MegapixelsPropertyName).GetDouble();
+
+            if (tags.TryGetProperty(ExiftoolWrapper.DurationPropertyName, out var durationElem))
+            {
+                result.DurationSeconds = durationElem.GetDouble();
+            }
+
+            if (tags.TryGetProperty(ExiftoolWrapper.VideoFrameRatePropertyName, out var frameRateElem))
+            {
+                result.FrameRate = frameRateElem.GetDouble();
+            }
+
+            if (tags.TryGetProperty(ExiftoolWrapper.PromptPropertyName, out var promptElem))
+            {
+                var prompt = promptElem.GetString();
+
+                if (!string.IsNullOrWhiteSpace(prompt))
+                {
+                    result.ComfyUINodes = ParseNodes(prompt);
+                }
             }
 
             return result;
@@ -87,144 +88,11 @@ namespace ComfyUI.Scribe.Server
                     ClassType = property.Value
                         .GetProperty("class_type")
                         .GetString(),
-                    Inputs = property.Value
+                    Inputs = JsonDocument.Parse(property.Value
                         .GetProperty("inputs")
-                        .GetRawText()
+                        .GetRawText())
                 };
             }
-        }
-
-        private static bool TryTextChunk(string? description, string prefix, out string? text)
-        {
-            text = null;
-
-            if (description is null || !description.StartsWith(prefix, StringComparison.Ordinal))
-            {
-                return false;
-            }
-
-            var value = description[prefix.Length..];
-
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                return false;
-            }
-
-            text = value;
-
-            return true;
-        }
-
-        private string? ExtractPrompt(Stream stream)
-        {
-            stream.Position = 0;
-
-            var contentType = FileTypeDetector.DetectFileType(stream);
-
-            if (!AllowedTypes.Contains(contentType))
-            {
-                return null;
-            }
-
-            string? prompt = null;
-            var directories = ImageMetadataReader.ReadMetadata(stream);
-
-            if (contentType == FileType.Mp4)
-            {
-                foreach (var directory in directories)
-                {
-                    foreach (var tag in directory.Tags)
-                    {
-                        if (tag.Name.Equals("prompt",
-                            StringComparison.OrdinalIgnoreCase))
-                        {
-                            return tag.Description;
-                        }
-                    }
-                }
-
-                return null;
-            }
-
-            else if (contentType == FileType.Png)
-            {
-                foreach (var directory in directories)
-                {
-                    if (!string.Equals(directory.Name, "PNG-tEXt", StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-
-                    foreach (var tag in directory.Tags)
-                    {
-                        var description = tag.Description;
-
-                        if (prompt is null && TryTextChunk(description, "prompt: ", out var promptText))
-                        {
-                            prompt = promptText;
-                        }
-                    }
-
-                    if (prompt is not null)
-                    {
-                        break;
-                    }
-                }
-            }
-
-            return prompt;
-        }
-
-        private CommonMetadata? ExtractCommonMetadata(Stream stream)
-        {
-            stream.Position = 0;
-
-            var contentType = FileTypeDetector.DetectFileType(stream);
-
-            if (!AllowedTypes.Contains(contentType))
-            {
-                return null;
-            }
-
-            if (contentType == FileType.Png)
-            {
-                var directories = ImageMetadataReader.ReadMetadata(stream);
-                var png = directories.OfType<PngDirectory>().FirstOrDefault()
-                    ?? throw new InvalidDataException("Invalid PNG file.");
-
-                return new CommonMetadata
-                {
-                    Width = png.GetInt32(PngDirectory.TagImageWidth),
-                    Height = png.GetInt32(PngDirectory.TagImageHeight),
-                    FileType = contentType.ToString().ToUpperInvariant()
-                };
-            }
-
-            if (contentType == FileType.Mp4)
-            {
-                var directories = ImageMetadataReader.ReadMetadata(stream);
-                var movie = directories
-                    .OfType<QuickTimeMovieHeaderDirectory>()
-                    .FirstOrDefault()
-                    ?? throw new InvalidDataException("Invalid MP4 file.");
-                var videoTrack = directories
-                    .OfType<QuickTimeTrackHeaderDirectory>()
-                    .FirstOrDefault()
-                    ?? throw new InvalidDataException("Video track not found.");
-
-                return new CommonMetadata
-                {
-                    Width = (int)videoTrack.GetDouble(
-                        QuickTimeTrackHeaderDirectory.TagWidth),
-                    Height = (int)videoTrack.GetDouble(
-                        QuickTimeTrackHeaderDirectory.TagHeight),
-                    Duration = ((TimeSpan)movie.GetObject(
-                        QuickTimeMovieHeaderDirectory.TagDuration)!).TotalSeconds,
-                    FileType = contentType.ToString().ToUpperInvariant()
-                };
-            }
-
-            return null;
         }
     }
 }

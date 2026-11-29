@@ -55,8 +55,8 @@ namespace ComfyUI.Scribe.Server
             builder.Services.AddSingleton(scribeDbOptions);
             builder.Services.AddSingleton<SeaweedFSClient>();
             builder.Services.AddSingleton<ImageThumbnails>();
-            builder.Services.AddSingleton<ComfyMetadata>();
             builder.Services.AddSingleton<ExifTool>();
+            builder.Services.AddSingleton<ExiftoolWrapper>();
 
             builder.Services.AddSingleton<TagCommands>();
             builder.Services.AddSingleton<TagQueries>();

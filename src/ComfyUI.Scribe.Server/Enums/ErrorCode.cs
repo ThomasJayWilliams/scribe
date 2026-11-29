@@ -14,6 +14,7 @@
         TagDoesNotExist,
         PageSizeCannotBeLessThanOrEqualToZero,
         PageNumberCannotBeLessThanOrEqualToZero,
-        FailedToParseComfyUIPrompt
+        FailedToParseComfyUIPrompt,
+        FailedToExtractMetadata
     }
 }

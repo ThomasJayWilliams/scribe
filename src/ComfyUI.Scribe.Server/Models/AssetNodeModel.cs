@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace ComfyUI.Scribe.Server
 {
     public class AssetNodeModel
@@ -6,6 +8,6 @@ namespace ComfyUI.Scribe.Server
         public string? ComfyUIId { get; set; }
         public string? Title { get; set; }
         public string? ClassType { get; set; }
-        public string? Inputs { get; set; }
+        public JsonDocument? Inputs { get; set; }
     }
 }

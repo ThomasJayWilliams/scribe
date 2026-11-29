@@ -14,7 +14,7 @@ namespace ComfyUI.Scribe.Server
         }
 
         [HttpPut]
-        [Route("review")]
+        [Route("preview")]
         public async Task<IActionResult> PreviewAsset(IFormFile asset, CancellationToken cancellationToken)
         {
             return Ok(await _queries.PreviewAssetAsync(asset, cancellationToken));
