@@ -1,5 +1,4 @@
 using ComfyUI.Scribe.Server.Media;
-using ConfyUI.Scribe.Server;
 using FluentValidation;
 using Microsoft.AspNetCore.Http.Features;
 
@@ -54,13 +53,14 @@ namespace ComfyUI.Scribe.Server
             builder.Services.AddSingleton(seaweedOptions);
             builder.Services.AddSingleton(scribeDbOptions);
             builder.Services.AddSingleton<SeaweedFSClient>();
-            builder.Services.AddSingleton<ImageThumbnails>();
             builder.Services.AddSingleton<ExifTool>();
             builder.Services.AddSingleton<ExiftoolWrapper>();
+            builder.Services.AddSingleton<ThumbnailGenerator>();
 
             builder.Services.AddSingleton<TagCommands>();
             builder.Services.AddSingleton<TagQueries>();
             builder.Services.AddSingleton<AssetQueries>();
+            builder.Services.AddSingleton<AssetCommands>();
 
             builder.Services.AddTransient<TagAddUpdateRequestValidator>();
             builder.Services.AddTransient<TagGetRequestValidator>();

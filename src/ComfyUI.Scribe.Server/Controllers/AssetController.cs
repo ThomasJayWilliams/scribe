@@ -7,10 +7,12 @@ namespace ComfyUI.Scribe.Server
     public class AssetController : ControllerBase
     {
         private readonly AssetQueries _queries;
+        private readonly AssetCommands _commands;
 
-        public AssetController(AssetQueries queries)
+        public AssetController(AssetQueries queries, AssetCommands commands)
         {
             _queries = queries;
+            _commands = commands;
         }
 
         [HttpPut]
@@ -18,6 +20,13 @@ namespace ComfyUI.Scribe.Server
         public async Task<IActionResult> PreviewAsset(IFormFile asset, CancellationToken cancellationToken)
         {
             return Ok(await _queries.PreviewAssetAsync(asset, cancellationToken));
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> UploadAsset([FromForm] AssetAddRequest request,
+            CancellationToken cancellationToken)
+        {
+            return Ok(await _commands.InsertAssetAsync(request, cancellationToken));
         }
     }
 }

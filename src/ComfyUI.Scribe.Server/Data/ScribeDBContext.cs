@@ -27,6 +27,7 @@ namespace ComfyUI.Scribe.Server
             {
                 InitializeAssets(con);
                 InitializeTags(con);
+                InitializeSeaweedFS(con);
                 InitializeAssetTags(con);
                 InitializeAssetNodes(con);
             }
@@ -56,12 +57,14 @@ namespace ComfyUI.Scribe.Server
                     {TAssets_IsNSFW} INTEGER NOT NULL DEFAULT 0,
                     {TAssets_SizeBytes} INTEGER NOT NULL,
                     {TAssets_Comment} TEXT NULL COLLATE NOCASE,
-                    {TAssets_StorageKey} TEXT NOT NULL,
+                    {TAssets_AssetStorageKey} TEXT NOT NULL,
+                    {TAssets_ThumbnailStorageKey} TEXT NOT NULL,
                     {TAssets_PixelWidth} INTEGER NOT NULL,
                     {TAssets_PixelHeight} INTEGER NOT NULL,
                     {TAssets_Duration} REAL NULL,
                     {TAssets_Megapixels} REAL NULL,
-                    {TAssets_FrameRate} REAL NULL
+                    {TAssets_FrameRate} REAL NULL,
+                    {TAssets_UploadDate} INTEGER NOT NULL
                 );
                 """;
             assets.ExecuteNonQuery();
@@ -116,6 +119,43 @@ namespace ComfyUI.Scribe.Server
             """;
 
             command.ExecuteNonQuery();
+        }
+
+        private static void InitializeSeaweedFS(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TSeaweedFS} (
+                    {TSeaweedFS_Id} INTEGER PRIMARY KEY,
+                    {TSeaweedFS_ActiveAssetDirectory} INTEGER NOT NULL,
+                    {TSeaweedFS_ActiveThumbnailDirectory} INTEGER NOT NULL
+                );
+
+                SELECT * FROM {TSeaweedFS}
+            """;
+
+            using var reader = command.ExecuteReader();
+
+            if (reader.HasRows)
+            {
+                return;
+            }
+
+            reader.Close();
+
+            var unixTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var insert = con.CreateCommand();
+
+            insert.CommandText = $"""
+                INSERT INTO {TSeaweedFS} ({TSeaweedFS_ActiveAssetDirectory}, {TSeaweedFS_ActiveThumbnailDirectory})
+                VALUES ($assetDir, $thumbnailDir);
+            """;
+
+            insert.Parameters.AddWithValue("$assetDir", unixTime);
+            insert.Parameters.AddWithValue("$thumbnailDir", unixTime + 1);
+
+            insert.ExecuteNonQuery();
         }
 
         private static void InitializeAssetTags(SqliteConnection con)

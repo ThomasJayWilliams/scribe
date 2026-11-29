@@ -14,12 +14,14 @@ namespace ComfyUI.Scribe.Server
         public const string TAssets_IsNSFW = "IsNSFW";
         public const string TAssets_SizeBytes = "SizeBytes";
         public const string TAssets_Comment = "Comment";
-        public const string TAssets_StorageKey = "StorageKey";
+        public const string TAssets_AssetStorageKey = "AssetStorageKey";
+        public const string TAssets_ThumbnailStorageKey = "ThumbnailStorageKey";
         public const string TAssets_PixelWidth = "PixelWidth";
         public const string TAssets_PixelHeight = "PixelHeight";
         public const string TAssets_Duration = "Duration";
         public const string TAssets_Megapixels = "Megapixels";
         public const string TAssets_FrameRate = "FrameRate";
+        public const string TAssets_UploadDate = "UploadDate";
 
         public const string TAssetNodes = "AssetNodes";
         public const string TAssetNodes_Id = "Id";
@@ -48,5 +50,10 @@ namespace ComfyUI.Scribe.Server
         public const string TAssetTags = "AssetTags";
         public const string TAssetTags_AssetId = "AssetId";
         public const string TAssetTags_TagId = "TagId";
+
+        public const string TSeaweedFS = "SeaweedFS";
+        public const string TSeaweedFS_Id = "Id";
+        public const string TSeaweedFS_ActiveAssetDirectory = "ActiveAssetDirectory";
+        public const string TSeaweedFS_ActiveThumbnailDirectory = "ActiveThumbnailDirectory";
     }
 }

@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
-using ComfyUI.Scribe.Server;
+using System.Text.Json;
 
-namespace ConfyUI.Scribe.Server
+namespace ComfyUI.Scribe.Server
 {
     public sealed class SeaweedFSClient
     {
@@ -22,21 +22,51 @@ namespace ConfyUI.Scribe.Server
             _options = options;
         }
 
-        public async Task UploadAsync(byte[] content, string storageKey, CancellationToken token)
+        public async Task<int> GetFileCountAsync(string dirName, CancellationToken cancellationToken)
         {
-            var uriBuilder = new UriBuilder("http", _options.FilerUrl)
+            var uriBuilder = new UriBuilder("http", _options.Host)
             {
+                Port = _options.FilerPort,
+                Path = dirName
+            };
+
+            using var response = await _http.GetAsync(uriBuilder.Uri, cancellationToken);
+
+            if (response is null ||
+                response.Content is null)
+            {
+                throw new InvalidOperationException("Dir not found.");
+            }
+
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return 0;
+            }
+
+            using var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var document = await JsonDocument.ParseAsync(contentStream, cancellationToken: cancellationToken);
+
+            var entries = document.RootElement.GetProperty("Entries");
+
+            return entries.EnumerateArray().Count();
+        }
+
+        public async Task UploadAsync(Stream content, string storageKey, CancellationToken token)
+        {
+            var uriBuilder = new UriBuilder("http", _options.Host)
+            {
+                Port = _options.FilerPort,
                 Path = storageKey
             };
 
             try
             {
-                var byteContent = new ByteArrayContent(content);
+                using var streamContent = new StreamContent(content);
 
-                byteContent.Headers.ContentType = MediaTypeHeaderValue
+                streamContent.Headers.ContentType = MediaTypeHeaderValue
                     .Parse("application/octet-stream");
 
-                var result = await _http.PutAsync(uriBuilder.Uri, new ByteArrayContent(content), token);
+                var result = await _http.PutAsync(uriBuilder.Uri, streamContent, token);
 
                 if (result.StatusCode != HttpStatusCode.Created)
                 {
@@ -53,8 +83,9 @@ namespace ConfyUI.Scribe.Server
         public async Task UploadBatchAsync(IDictionary<string, byte[]> content,
             string dirName, CancellationToken cancellationToken)
         {
-            var uriBuilder = new UriBuilder("http", _options.FilerUrl)
+            var uriBuilder = new UriBuilder("http", _options.Host)
             {
+                Port = _options.FilerPort,
                 Path = dirName + "/"
             };
 
@@ -87,8 +118,9 @@ namespace ConfyUI.Scribe.Server
 
         public async Task<bool> DeleteAsync(string storageKey, CancellationToken cancellationToken)
         {
-            var uriBuilder = new UriBuilder("http", _options.FilerUrl)
+            var uriBuilder = new UriBuilder("http", _options.Host)
             {
+                Port = _options.FilerPort,
                 Path = storageKey
             };
 
@@ -104,8 +136,9 @@ namespace ConfyUI.Scribe.Server
 
         public async Task<bool> DeleteBatchAsync(string dirName, CancellationToken cancellationToken)
         {
-            var uriBuilder = new UriBuilder("http", _options.FilerUrl)
+            var uriBuilder = new UriBuilder("http", _options.Host)
             {
+                Port = _options.FilerPort,
                 Path = dirName
             };
 
@@ -117,8 +150,9 @@ namespace ConfyUI.Scribe.Server
 
         public async Task<byte[]> ReadAsync(string storageKey, CancellationToken cancellationToken)
         {
-            var uriBuilder = new UriBuilder("http", _options.FilerUrl)
+            var uriBuilder = new UriBuilder("http", _options.Host)
             {
+                Port = _options.FilerPort,
                 Path = storageKey
             };
 

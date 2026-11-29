@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Text.Json;
 
 namespace ComfyUI.Scribe.Server
 {
@@ -97,6 +98,106 @@ namespace ComfyUI.Scribe.Server
             }
 
             return output.Trim();
+        }
+
+        public async Task<AssetViewModel> PreviewAssetAsync(IFormFile file, CancellationToken cancellationToken)
+        {
+            var result = new AssetViewModel
+            {
+                FileName = file.FileName,
+                SizeBytes = file.Length
+            };
+
+            var metadata = await GetMetadataAsync(file, cancellationToken);
+
+            if (string.IsNullOrWhiteSpace(metadata))
+            {
+                return result;
+            }
+
+            var fileMetadata = JsonDocument.Parse(metadata);
+
+            if (fileMetadata is null)
+            {
+                return result;
+            }
+
+            var tags = fileMetadata.RootElement
+                .EnumerateArray()
+                .FirstOrDefault();
+
+            if (tags.TryGetProperty(FileTypePropertyName, out var fileTypeElem))
+            {
+                result.FileType = fileTypeElem.GetString();
+            }
+
+            if (tags.TryGetProperty(MIMETypePropertyName, out var mimeTypeElem))
+            {
+                result.MIMEType = mimeTypeElem.GetString();
+            }
+
+            if (tags.TryGetProperty(WidthPropertyName, out var widthElem))
+            {
+                result.PixelWidth = widthElem.GetInt32();
+            }
+
+            if (tags.TryGetProperty(HeightPropertyName, out var heightElem))
+            {
+                result.PixelHeight = heightElem.GetInt32();
+            }
+
+            if (tags.TryGetProperty(MegapixelsPropertyName, out var mpElem))
+            {
+                result.Megapixels = mpElem.GetDouble();
+            }
+
+            if (tags.TryGetProperty(DurationPropertyName, out var durationElem))
+            {
+                result.Duration = durationElem.GetDouble();
+            }
+
+            if (tags.TryGetProperty(VideoFrameRatePropertyName, out var frameRateElem))
+            {
+                result.FrameRate = frameRateElem.GetDouble();
+            }
+
+            if (tags.TryGetProperty(PromptPropertyName, out var promptElem))
+            {
+                var prompt = promptElem.GetString();
+
+                if (!string.IsNullOrWhiteSpace(prompt))
+                {
+                    using var document = JsonDocument.Parse(prompt);
+
+                    var nodes = new List<AssetNodeModel>();
+                    var jsonSettings = new JsonSerializerOptions
+                    {
+                        PropertyNameCaseInsensitive = true
+                    };
+
+                    foreach (var property in document.RootElement.EnumerateObject())
+                    {
+                        nodes.Add(new AssetNodeModel
+                        {
+                            ComfyUIId = property.Name,
+                            Title = property.Value
+                                .GetProperty("_meta")
+                                .GetProperty("title")
+                                .GetString(),
+                            ClassType = property.Value
+                                .GetProperty("class_type")
+                                .GetString(),
+                            Inputs = JsonDocument.Parse(property.Value
+                                .GetProperty("inputs")
+                                .GetRawText())
+                        });
+                    }
+
+                    result.ComfyUINodes = nodes;
+                }
+            }
+
+            return result;
         }
     }
 }

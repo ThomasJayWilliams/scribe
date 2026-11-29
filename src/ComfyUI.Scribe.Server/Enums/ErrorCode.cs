@@ -15,6 +15,7 @@
         PageSizeCannotBeLessThanOrEqualToZero,
         PageNumberCannotBeLessThanOrEqualToZero,
         FailedToParseComfyUIPrompt,
-        FailedToExtractMetadata
+        FailedToExtractMetadata,
+        UnsupportedMediaType
     }
 }
