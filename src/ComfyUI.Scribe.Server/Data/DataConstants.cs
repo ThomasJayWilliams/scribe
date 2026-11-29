@@ -8,6 +8,7 @@ namespace ComfyUI.Scribe.Server
         public const string TAssets_Id = "Id";
         public const string TAssets_FileName = "FileName";
         public const string TAssets_FileType = "FileType";
+        public const string TAssets_MIMEType = "MIMEType";
         public const string TAssets_ContentHash = "ContentHash";
         public const string TAssets_Thumbnail = "Thumbnail";
         public const string TAssets_IsNSFW = "IsNSFW";
@@ -17,7 +18,6 @@ namespace ComfyUI.Scribe.Server
         public const string TAssets_PixelWidth = "PixelWidth";
         public const string TAssets_PixelHeight = "PixelHeight";
         public const string TAssets_Duration = "Duration";
-        public const string TAssets_HasComfy = "HasComfy";
         public const string TAssets_Megapixels = "Megapixels";
         public const string TAssets_FrameRate = "FrameRate";
 
@@ -38,13 +38,7 @@ namespace ComfyUI.Scribe.Server
         public const string TFTSAssets = "Assets_FTS";
         public const string TFTSAssets_RowId = "rowid";
         public const string TFTSAssets_FileName = "FileName";
-        public const string TFTSAssets_Positive = "Positive";
-        public const string TFTSAssets_Negative = "Negative";
         public const string TFTSAssets_Comment = "Comment";
-        public const string TFTSAssets_FileType = "FileType";
-        public const string TFTSAssets_KSamplerScheduler = "KSamplerScheduler";
-        public const string TFTSAssets_KSamplerSampler = "KSamplerSampler";
-        public const string TFTSAssets_KSamplerSeed = "KSamplerSeed";
 
         public const string TTags = "Tags";
         public const string TTags_Id = "Id";

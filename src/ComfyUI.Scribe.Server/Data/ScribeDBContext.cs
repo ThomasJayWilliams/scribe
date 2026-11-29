@@ -50,6 +50,7 @@ namespace ComfyUI.Scribe.Server
                     {TAssets_Id} INTEGER PRIMARY KEY,
                     {TAssets_FileName} TEXT NOT NULL COLLATE NOCASE,
                     {TAssets_FileType} TEXT NOT NULL,
+                    {TAssets_MIMEType} TEXT NOT NULL,
                     {TAssets_ContentHash} BLOB NOT NULL UNIQUE,
                     {TAssets_Thumbnail} BLOB NOT NULL,
                     {TAssets_IsNSFW} INTEGER NOT NULL DEFAULT 0,
@@ -58,9 +59,8 @@ namespace ComfyUI.Scribe.Server
                     {TAssets_StorageKey} TEXT NOT NULL,
                     {TAssets_PixelWidth} INTEGER NOT NULL,
                     {TAssets_PixelHeight} INTEGER NOT NULL,
-                    {TAssets_Duration} INTEGER NOT NULL DEFAULT 0,
-                    {TAssets_HasComfy} INTEGER NOT NULL DEFAULT 0,
-                    {TAssets_Megapixels} TEXT NULL,
+                    {TAssets_Duration} REAL NULL,
+                    {TAssets_Megapixels} REAL NULL,
                     {TAssets_FrameRate} REAL NULL
                 );
                 """;
@@ -73,15 +73,13 @@ namespace ComfyUI.Scribe.Server
                     CREATE VIRTUAL TABLE IF NOT EXISTS {TFTSAssets} USING fts5(
                         {TFTSAssets_FileName},
                         {TFTSAssets_Comment},
-                        {TFTSAssets_FileType},
                         tokenize = 'trigram');
 
                     CREATE TRIGGER IF NOT EXISTS assets_ai AFTER INSERT ON {TAssets} BEGIN
                         INSERT INTO {TFTSAssets}(
                             {TFTSAssets_RowId},
                             {TFTSAssets_FileName},
-                            {TFTSAssets_Comment},
-                            {TFTSAssets_FileType})
+                            {TFTSAssets_Comment})
                         VALUES (
                             new.{TAssets_Id},
                             new.{TAssets_FileName},
@@ -97,8 +95,7 @@ namespace ComfyUI.Scribe.Server
                     CREATE TRIGGER IF NOT EXISTS assets_au AFTER UPDATE ON {TAssets} BEGIN
                         UPDATE {TFTSAssets}
                         SET {TFTSAssets_FileName} = new.{TAssets_FileName},
-                            {TFTSAssets_Comment} = new.{TAssets_Comment},
-                            {TFTSAssets_FileType} = new.{TAssets_FileType}
+                            {TFTSAssets_Comment} = new.{TAssets_Comment}
                         WHERE {TFTSAssets_RowId} = old.{TAssets_Id};
                     END;
                 """;
@@ -147,7 +144,7 @@ namespace ComfyUI.Scribe.Server
                     {TAssetNodes_ComfyUIId} INTEGER NOT NULL,
                     {TAssetNodes_Title} TEXT NOT NULL,
                     {TAssetNodes_ClassType} TEXT NOT NULL,
-                    {TAssetNodes_Inputs} TEXT NOT NULL
+                    {TAssetNodes_Inputs} TEXT NULL COLLATE NOCASE
                 );
             """;
             assetNodes.ExecuteNonQuery();
