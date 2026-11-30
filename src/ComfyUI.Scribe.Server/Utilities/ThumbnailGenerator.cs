@@ -68,11 +68,9 @@ namespace ComfyUI.Scribe.Server
                 var capturePosition = TimeSpan.FromSeconds(1);
 
                 // Extract one frame.
-                FFMpeg.Snapshot(
-                    inputPath,
-                    framePath,
-                    new System.Drawing.Size(width, height),
-                    capturePosition);
+                await FFMpeg
+                    .Snapshot(inputPath, framePath, new System.Drawing.Size(width, height), capturePosition)
+                    .ProcessAsynchronously(cancellationToken: cancellationToken);
 
                 // Resize and encode as WebP.
                 using var image = await Image.LoadAsync(

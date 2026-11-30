@@ -18,6 +18,7 @@
         FailedToExtractMetadata,
         UnsupportedMediaType,
         FailedToSaveAssetToDatabase,
-        DuplicateAsset
+        DuplicateAsset,
+        AssetNotFound
     }
 }

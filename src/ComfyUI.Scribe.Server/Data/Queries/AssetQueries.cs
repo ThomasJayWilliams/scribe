@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using static ComfyUI.Scribe.Server.DataConstants;
 
@@ -23,6 +24,84 @@ namespace ComfyUI.Scribe.Server
         public Task<AssetViewModel> PreviewAssetAsync(IFormFile file, CancellationToken cancellationToken)
         {
             return _exiftoolWrapper.PreviewAssetAsync(file, cancellationToken);
+        }
+
+        public async Task<AssetViewModel> GetAssetByIdAsync(long id, CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+
+            read.CommandText = $"""
+                SELECT a.*,
+                    n.{TAssetNodes_ComfyUIId},
+                    n.{TAssetNodes_Title},
+                    n.{TAssetNodes_ClassType},
+                    n.{TAssetNodes_Inputs}
+                FROM {TAssets} AS a
+                LEFT JOIN {TAssetNodes} AS n
+                ON n.{TAssetNodes_AssetId} = $id              
+                WHERE a.{TAssets_Id} = $id
+            """;
+            read.Parameters.AddWithValue("$id", id);
+
+            using var reader = await read.ExecuteReaderAsync(cancellationToken);
+
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                throw new ServerException(ErrorCode.AssetNotFound,
+                    "Asset is not found.", StatusCodes.Status404NotFound);
+            }
+
+            var result = new AssetViewModel
+            {
+                Id = reader.GetInt64(0),
+                FileName = reader.GetString(1),
+                FileType = reader.GetString(2),
+                MIMEType = reader.GetString(3),
+                ContentHash = reader.GetString(4),
+                IsNSFW = reader.GetInt16(5) > 0,
+                SizeBytes = reader.GetInt64(6),
+                Comment = reader.IsDBNull(7)
+                    ? null
+                    : reader.GetString(7),
+                AssetStorageKey = reader.GetString(8),
+                ThumbnailStorageKey = reader.GetString(9),
+                PixelWidth = reader.GetInt32(10),
+                PixelHeight = reader.GetInt32(11),
+                Duration = reader.IsDBNull(12)
+                    ? null
+                    : reader.GetDouble(12),
+                Megapixels = reader.IsDBNull(13)
+                    ? null
+                    : reader.GetDouble(13),
+                FrameRate = reader.IsDBNull(14)
+                    ? null
+                    : reader.GetDouble(14),
+                UploadDate = reader.GetInt64(15)
+            };
+
+            if (!await reader.IsDBNullAsync(16, cancellationToken))
+            {
+                var nodes = new List<AssetNodeModel>();
+                
+                do
+                {
+                    nodes.Add(new AssetNodeModel
+                    {
+                        ComfyUIId = reader.GetString(16),
+                        Title = reader.GetString(17),
+                        ClassType = reader.GetString(18),
+                        Inputs = JsonDocument.Parse(reader.GetString(19))
+                    });
+                } while (await reader.ReadAsync(cancellationToken));
+
+                result.ComfyUINodes = nodes;
+            }
+
+            return result;
         }
 
         public async Task<PagedResponse<AssetShortViewModel>> GetShortAssetsAsync(
@@ -102,12 +181,12 @@ namespace ComfyUI.Scribe.Server
 
                     if (request.Filter.MediaKind.Value == MediaKind.Video)
                     {
-                        read.CommandText += $"""{TAssets_Duration} IS NOT NULL AND a.{TAssets_Duration} > 0 """;
+                        read.CommandText += $"""{TAssets_Duration} IS NOT NULL AND {TAssets_Duration} > 0 """;
                     }
 
                     else
                     {
-                        read.CommandText += $"""{TAssets_Duration} IS NULL OR a.{TAssets_Duration} = 0 """;
+                        read.CommandText += $"""{TAssets_Duration} IS NULL OR {TAssets_Duration} = 0 """;
                     }
 
                     firstClause = false;

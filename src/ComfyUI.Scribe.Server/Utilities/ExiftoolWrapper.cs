@@ -163,41 +163,46 @@ namespace ComfyUI.Scribe.Server
 
             if (tags.TryGetProperty(PromptPropertyName, out var promptElem))
             {
-                var prompt = promptElem.GetString();
-
-                if (!string.IsNullOrWhiteSpace(prompt))
-                {
-                    using var document = JsonDocument.Parse(prompt);
-
-                    var nodes = new List<AssetNodeModel>();
-                    var jsonSettings = new JsonSerializerOptions
-                    {
-                        PropertyNameCaseInsensitive = true
-                    };
-
-                    foreach (var property in document.RootElement.EnumerateObject())
-                    {
-                        nodes.Add(new AssetNodeModel
-                        {
-                            ComfyUIId = property.Name,
-                            Title = property.Value
-                                .GetProperty("_meta")
-                                .GetProperty("title")
-                                .GetString(),
-                            ClassType = property.Value
-                                .GetProperty("class_type")
-                                .GetString(),
-                            Inputs = JsonDocument.Parse(property.Value
-                                .GetProperty("inputs")
-                                .GetRawText())
-                        });
-                    }
-
-                    result.ComfyUINodes = nodes;
-                }
+                result.ComfyUINodes = ParseNodes(promptElem.GetString());
             }
 
             return result;
+        }
+
+        public IEnumerable<AssetNodeModel>? ParseNodes(string? json)
+        {
+            if (!string.IsNullOrWhiteSpace(json))
+            {
+                using var document = JsonDocument.Parse(json);
+
+                var nodes = new List<AssetNodeModel>();
+                var jsonSettings = new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                };
+
+                foreach (var property in document.RootElement.EnumerateObject())
+                {
+                    nodes.Add(new AssetNodeModel
+                    {
+                        ComfyUIId = property.Name,
+                        Title = property.Value
+                            .GetProperty("_meta")
+                            .GetProperty("title")
+                            .GetString(),
+                        ClassType = property.Value
+                            .GetProperty("class_type")
+                            .GetString(),
+                        Inputs = JsonDocument.Parse(property.Value
+                            .GetProperty("inputs")
+                            .GetRawText())
+                    });
+                }
+
+                return nodes;
+            }
+
+            return null;
         }
     }
 }

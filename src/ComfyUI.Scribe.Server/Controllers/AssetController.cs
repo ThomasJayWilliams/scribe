@@ -36,5 +36,13 @@ namespace ComfyUI.Scribe.Server
         {
             return Ok(await _queries.GetShortAssetsAsync(request, cancellationToken));
         }
+
+        [HttpGet("{id:long}")]
+        public async Task<IActionResult> GetByIdAsync(
+            [FromRoute] long id,
+            CancellationToken cancellationToken)
+        {
+            return Ok(await _queries.GetAssetByIdAsync(id, cancellationToken));
+        }
     }
 }

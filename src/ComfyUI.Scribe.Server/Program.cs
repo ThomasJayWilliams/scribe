@@ -1,4 +1,5 @@
 using ComfyUI.Scribe.Server.Media;
+using FFMpegCore;
 using FluentValidation;
 using Microsoft.AspNetCore.Http.Features;
 
@@ -9,6 +10,10 @@ namespace ComfyUI.Scribe.Server
         public static void Main(string[] args)
         {
             ValidatorOptions.Global.LanguageManager.Enabled = false;
+            GlobalFFOptions.Configure(o =>
+            {
+                o.BinaryFolder = "./ffmpeg";
+            });
             
             var builder = WebApplication.CreateBuilder(args);
 
