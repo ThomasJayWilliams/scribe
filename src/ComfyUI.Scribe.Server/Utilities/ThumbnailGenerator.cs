@@ -24,7 +24,7 @@ namespace ComfyUI.Scribe.Server
                 .AutoOrient()
                 .Resize(new ResizeOptions
                 {
-                    Size = new Size(width, height),
+                    Size = new Size(thumbnailWidth, thumbnailHeight),
                     Mode = ResizeMode.Max
                 }));
 
@@ -32,7 +32,9 @@ namespace ComfyUI.Scribe.Server
 
             await image.SaveAsync(output, new WebpEncoder
             {
-                Quality = 80
+                Quality = 0,
+                NearLossless = true,
+                NearLosslessQuality = 100
             }, cancellationToken);
 
             output.Position = 0;
@@ -94,7 +96,9 @@ namespace ComfyUI.Scribe.Server
                     output,
                     new WebpEncoder
                     {
-                        Quality = 80
+                        Quality = 0,
+                        NearLossless = true,
+                        NearLosslessQuality = 100
                     },
                     cancellationToken);
 

@@ -35,99 +35,138 @@ namespace ComfyUI.Scribe.Server
             await using var read = connection.CreateCommand();
 
             read.CommandText = $"""
-                WITH FilteredAssets AS (
-                SELECT DISTINCT a.{TAssets_Id}, a.{TAssets_IsNSFW},
-                    a.{TAssets_ThumbnailStorageKey},
-                    a.{TAssets_Duration} IS NOT NULL AND
-                        a.{TAssets_Duration} > 0 AS IsVideo,
-                    a.{TAssets_UploadDate}
-                FROM {TAssets} AS a
-                LEFT JOIN {TAssetTags} AS at
-                ON at.{TAssetTags_AssetId} = a.{TAssets_Id}
-                LEFT JOIN {TTags} AS t
-                ON t.{TTags_Id} = at.{TAssetTags_TagId} 
+                WITH Base AS (
+                SELECT DISTINCT *
+                FROM {TAssets})
             """;
-
-            var whereClauseAdded = false;
 
             if (!string.IsNullOrWhiteSpace(request.Search))
             {
-                read.CommandText += $"""
-                    JOIN (SELECT {TFTSAssets_RowId} FROM {TFTSAssets} WHERE {TFTSAssets} MATCH $search) AS afts
-                    ON afts.{TFTSAssets_RowId} = a.{TAssets_Id}
-                    LEFT JOIN {TAssetNodes} AS an
-                    ON a.{TAssets_Id} = an.{TAssetNodes_AssetId}
-                    LEFT JOIN (SELECT {TFTSAssetNodes_RowId} FROM {TFTSAssetNodes} WHERE {TFTSAssetNodes} MATCH $search) AS anfts
-                    ON anfts.{TFTSAssetNodes_RowId} = an.{TAssetNodes_Id}
-                    WHERE t.{TTags_Name} LIKE $likeSearch OR t.{TTags_Name} IS NULL 
+                read.CommandText = $"""
+                    WITH
+                    FilteredByAssetFTS AS (
+                        SELECT DISTINCT a.*
+                        FROM {TAssets} AS a
+                        JOIN (SELECT {TFTSAssets_RowId} FROM {TFTSAssets} WHERE {TFTSAssets} MATCH $search) AS afts
+                        ON afts.{TFTSAssets_RowId} = a.{TAssets_Id}),
+                    FilteredByAssetNodeFTS AS (
+                        SELECT DISTINCT a.*
+                        FROM {TAssets} AS a
+                        JOIN {TAssetNodes} AS an
+                        ON a.{TAssets_Id} = an.{TAssetNodes_AssetId}
+                        JOIN (SELECT {TFTSAssetNodes_RowId} FROM {TFTSAssetNodes} WHERE {TFTSAssetNodes} MATCH $search) AS anfts
+                        ON anfts.{TFTSAssetNodes_RowId} = an.{TAssetNodes_Id}),
+                    FilteredByTag AS (
+                        SELECT DISTINCT a.*
+                        FROM {TAssets} AS a
+                        JOIN {TAssetTags} AS at
+                        ON at.{TAssetTags_AssetId} = a.{TAssets_Id}
+                        JOIN {TTags} AS t
+                        ON t.{TTags_Id} = at.{TAssetTags_TagId} 
+                        WHERE t.{TTags_Name} LIKE $likeSearch OR t.{TTags_Name} IS NULL),
+                    Base AS (
+                        SELECT DISTINCT * FROM FilteredByAssetFTS
+                        UNION
+                        SELECT DISTINCT * FROM FilteredByAssetNodeFTS
+                        UNION
+                        SELECT DISTINCT * FROM FilteredByTag)
                 """;
 
                 read.Parameters.AddWithValue("$likeSearch", $"%{request.Search}%");
                 read.Parameters.AddWithValue("$search", "\"" + request.Search.Replace("\"", "\"\"") + "\"");
-                whereClauseAdded = true;
             }
 
-            if (request.HideNSFW)
+            if (request.Filter is not null)
             {
-                read.CommandText += whereClauseAdded ? "ADD " : "WHERE ";
                 read.CommandText += $"""
-                    a.{TAssets_IsNSFW} = 0 
-                """;
-            }
-
-            if (request.MediaKind.HasValue &&
-                request.MediaKind.Value != MediaKind.Unknown)
-            {
-                read.CommandText += whereClauseAdded ? "ADD " : "WHERE ";
-                read.CommandText += $"""
-                    IsVideo = $isVideo 
+                    , Filtered AS (
+                        SELECT * FROM Base
+                        WHERE 
                 """;
 
-                if (request.MediaKind.Value == MediaKind.Video)
+                var firstClause = true;
+
+                if (request.Filter.HideNSFW)
                 {
-                    read.Parameters.AddWithValue("$isVideo", 1);
+                    read.CommandText += $"""{TAssets_IsNSFW} = 0 """;
+                    firstClause = false;
                 }
 
-                else
+                if (request.Filter.MediaKind.HasValue &&
+                    request.Filter.MediaKind.Value != MediaKind.Unknown)
                 {
-                    read.Parameters.AddWithValue("$isVideo", 0);
+                    if (!firstClause)
+                    {
+                        read.CommandText += "AND ";
+                    }
+
+                    if (request.Filter.MediaKind.Value == MediaKind.Video)
+                    {
+                        read.CommandText += $"""{TAssets_Duration} IS NOT NULL AND a.{TAssets_Duration} > 0 """;
+                    }
+
+                    else
+                    {
+                        read.CommandText += $"""{TAssets_Duration} IS NULL OR a.{TAssets_Duration} = 0 """;
+                    }
+
+                    firstClause = false;
                 }
+
+                if (request.Filter.TagId.HasValue)
+                {
+                    if (!firstClause)
+                    {
+                        read.CommandText += "AND ";
+                    }
+
+                    read.CommandText += $"""{TTags_Id} = $tagId """;
+                    read.Parameters.AddWithValue("$tagId", request.Filter.TagId.Value);
+
+                    firstClause = false;
+                }
+
+                if (request.Filter.From.HasValue)
+                {
+                    if (!firstClause)
+                    {
+                        read.CommandText += "AND ";
+                    }
+
+                    read.CommandText += $"""{TAssets_UploadDate} >= $from """;
+                    read.Parameters.AddWithValue("$from", request.Filter.From.Value);
+
+                    firstClause = false;
+                }
+
+                if (request.Filter.To.HasValue)
+                {
+                    if (!firstClause)
+                    {
+                        read.CommandText += "AND ";
+                    }
+
+                    read.CommandText += $"""{TAssets_UploadDate} <= $to """;
+                    read.Parameters.AddWithValue("$from", request.Filter.To.Value);
+
+                    firstClause = false;
+                }
+
+                read.CommandText += ") ";
             }
 
-            if (request.TagId.HasValue)
-            {
-                read.CommandText += whereClauseAdded ? "ADD " : "WHERE ";
-                read.CommandText += $"""
-                    t.{TTags_Id} = $tagId 
-                """;
-
-                read.Parameters.AddWithValue("$tagId", request.TagId.Value);
-            }
-
-            if (request.From.HasValue)
-            {
-                read.CommandText += whereClauseAdded ? "ADD " : "WHERE ";
-                read.CommandText += $"""
-                    a.{TAssets_UploadDate} >= $from 
-                """;
-
-                read.Parameters.AddWithValue("$from", request.From.Value);
-            }
-
-            if (request.To.HasValue)
-            {
-                read.CommandText += whereClauseAdded ? "ADD " : "WHERE ";
-                read.CommandText += $"""
-                    a.{TAssets_UploadDate} <= $to 
-                """;
-
-                read.Parameters.AddWithValue("$from", request.To.Value);
-            }
+            var unionToSelectFrom = request.Filter is null
+                ? "Base"
+                : "Filtered";
 
             read.CommandText += $"""
-                )
-                SELECT *, COUNT(*) OVER() AS TotalCount
-                FROM FilteredAssets
+                SELECT DISTINCT {TAssets_Id}, {TAssets_IsNSFW},
+                    {TAssets_ThumbnailStorageKey},
+                    {TAssets_Duration} IS NOT NULL AND
+                        {TAssets_Duration} > 0 AS IsVideo,
+                    {TAssets_UploadDate},
+                    COUNT(*) OVER() AS TotalCount
+                FROM {unionToSelectFrom}
                 ORDER BY {TAssets_UploadDate} DESC
                 LIMIT $pageSize
                 OFFSET $offset
