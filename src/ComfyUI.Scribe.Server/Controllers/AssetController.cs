@@ -28,5 +28,13 @@ namespace ComfyUI.Scribe.Server
         {
             return Ok(await _commands.InsertAssetAsync(request, cancellationToken));
         }
+
+        [HttpGet]
+        public async Task<IActionResult> GetShortAsync(
+            [FromQuery] AssetShortGetRequest request,
+            CancellationToken cancellationToken)
+        {
+            return Ok(await _queries.GetShortAssetsAsync(request, cancellationToken));
+        }
     }
 }

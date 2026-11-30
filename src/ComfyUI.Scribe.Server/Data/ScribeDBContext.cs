@@ -197,7 +197,7 @@ namespace ComfyUI.Scribe.Server
                     {TFTSAssetNodes_Inputs},
                     tokenize = 'trigram');
 
-                CREATE TRIGGER IF NOT EXISTS assets_ai AFTER INSERT ON {TAssetNodes} BEGIN
+                CREATE TRIGGER IF NOT EXISTS assetnodes_ai AFTER INSERT ON {TAssetNodes} BEGIN
                     INSERT INTO {TFTSAssetNodes}(
                         {TFTSAssets_RowId},
                         {TFTSAssetNodes_Title},
@@ -210,12 +210,12 @@ namespace ComfyUI.Scribe.Server
                         new.{TAssetNodes_Inputs});
                 END;
 
-                CREATE TRIGGER IF NOT EXISTS assets_ad AFTER DELETE ON {TAssetNodes} BEGIN
+                CREATE TRIGGER IF NOT EXISTS assetnodes_ad AFTER DELETE ON {TAssetNodes} BEGIN
                     DELETE FROM {TFTSAssetNodes}
                     WHERE {TFTSAssetNodes_RowId} = old.{TAssetNodes_Id};
                 END;
 
-                CREATE TRIGGER IF NOT EXISTS assets_au AFTER UPDATE ON {TAssetNodes} BEGIN
+                CREATE TRIGGER IF NOT EXISTS assetnodes_au AFTER UPDATE ON {TAssetNodes} BEGIN
                     UPDATE {TFTSAssetNodes}
                     SET {TFTSAssetNodes_Title} = new.{TAssetNodes_Title},
                         {TFTSAssetNodes_ClassType} = new.{TAssetNodes_ClassType},

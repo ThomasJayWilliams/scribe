@@ -40,7 +40,7 @@ namespace ComfyUI.Scribe.Server
 
             queryBuilder.Append("ORDER BY " + TTags_Name + " ");
             queryBuilder.Append("LIMIT " + request.PageSize + " ");
-            queryBuilder.Append("OFFSET $offset ");
+            queryBuilder.Append("OFFSET $offset");
 
             fetch.CommandText = queryBuilder.ToString();
 
