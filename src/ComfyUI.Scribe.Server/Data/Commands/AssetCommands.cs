@@ -54,7 +54,8 @@ namespace ComfyUI.Scribe.Server
             if (!GeneralConstants.SupportedMediaTypes.Contains(
                 asset.FileType, StringComparer.InvariantCultureIgnoreCase))
             {
-                throw new ServerException(ErrorCode.UnsupportedMediaType, string.Empty, StatusCodes.Status400BadRequest);
+                throw new ServerException(ErrorCode.UnsupportedMediaType,
+                    "Media format is not supported.", StatusCodes.Status400BadRequest);
             }
 
             asset.IsNSFW = request.IsNSFW;

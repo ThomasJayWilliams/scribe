@@ -160,11 +160,13 @@ namespace ComfyUI.Scribe.Server
                 : "Filtered";
 
             read.CommandText += $"""
-                SELECT DISTINCT {TAssets_Id}, {TAssets_IsNSFW},
+                SELECT DISTINCT {TAssets_Id},
+                    {TAssets_IsNSFW},
                     {TAssets_ThumbnailStorageKey},
-                    {TAssets_Duration} IS NOT NULL AND
-                        {TAssets_Duration} > 0 AS IsVideo,
+                    {TAssets_AssetStorageKey},
                     {TAssets_UploadDate},
+                    {TAssets_Duration} IS NOT NULL AND
+                        {TAssets_Duration} > 0 AS IsVideo, 
                     COUNT(*) OVER() AS TotalCount
                 FROM {unionToSelectFrom}
                 ORDER BY {TAssets_UploadDate} DESC
@@ -185,7 +187,7 @@ namespace ComfyUI.Scribe.Server
             {
                 if (!totalCount.HasValue)
                 {
-                    totalCount = reader.GetInt32(5);
+                    totalCount = reader.GetInt32(6);
                 }
 
                 items.Add(new AssetShortViewModel
@@ -193,7 +195,8 @@ namespace ComfyUI.Scribe.Server
                     Id = reader.GetInt64(0),
                     IsNSFW = reader.GetInt16(1) > 0,
                     ThumbnailStorageKey = reader.GetString(2),
-                    IsVideo = reader.GetInt16(3) > 0
+                    AssetStorageKey = reader.GetString(3),
+                    IsVideo = reader.GetInt16(5) > 0
                 });
             }
 
