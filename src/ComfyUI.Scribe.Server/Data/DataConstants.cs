@@ -10,7 +10,6 @@ namespace ComfyUI.Scribe.Server
         public const string TAssets_FileType = "FileType";
         public const string TAssets_MIMEType = "MIMEType";
         public const string TAssets_ContentHash = "ContentHash";
-        public const string TAssets_Thumbnail = "Thumbnail";
         public const string TAssets_IsNSFW = "IsNSFW";
         public const string TAssets_SizeBytes = "SizeBytes";
         public const string TAssets_Comment = "Comment";

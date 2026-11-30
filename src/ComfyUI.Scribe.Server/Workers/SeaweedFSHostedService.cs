@@ -48,19 +48,20 @@ namespace ComfyUI.Scribe.Server
                 throw new InvalidOperationException("SeaweedFS is not running properly.");
             }
 
-            if (!File.Exists(Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.WeedExecutableName)))
+            if (!File.Exists(Path.Combine(_options.WeedWorkingDirName, _options.WeedExecutableName)))
             {
                 throw new InvalidOperationException("SeaweedFS is not running properly.");
             }
 
             try
             {
-                Directory.CreateDirectory(Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.DataDirName));
+                Directory.CreateDirectory(Path.Combine(_options.WeedWorkingDirName, _options.DataDirName));
 
                 _seaweedProcess = StartProcess(
                     "server",
                     "-filer",
-                    "-dir=" + Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.DataDirName));
+                    "-dir=./" + _options.DataDirName,
+                    "-master.raftHashicorp");
 
                 if (!await IsMasterRunning(cancellationToken))
                 {
@@ -99,7 +100,7 @@ namespace ComfyUI.Scribe.Server
                 }
 
                 File.WriteAllText(
-                    Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.ProcessRegistryPath),
+                    Path.Combine(_options.WeedWorkingDirName, _options.ProcessRegistryPath),
                     "{\"seaweedId\":" + _seaweedProcess.Id.ToString(CultureInfo.InvariantCulture) + "}");
             }
             catch (Exception exception)
@@ -118,8 +119,8 @@ namespace ComfyUI.Scribe.Server
             {
                 StartInfo = new ProcessStartInfo
                 {
-                    FileName = Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.WeedExecutableName),
-                    WorkingDirectory = Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName),
+                    FileName = Path.Combine(_options.WeedWorkingDirName, _options.WeedExecutableName),
+                    WorkingDirectory = Path.Combine(_options.WeedWorkingDirName),
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
@@ -162,7 +163,7 @@ namespace ComfyUI.Scribe.Server
 
         private void AdoptOwnedProcesses()
         {
-            var registryPath = Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.ProcessRegistryPath);
+            var registryPath = Path.Combine(_options.WeedWorkingDirName, _options.ProcessRegistryPath);
 
             if (!File.Exists(registryPath))
             {
@@ -199,7 +200,7 @@ namespace ComfyUI.Scribe.Server
 
         private void StopOwned()
         {
-            var registryPath = Path.Combine(_options.ContentRootPath!, _options.WeedWorkingDirName, _options.ProcessRegistryPath);
+            var registryPath = Path.Combine(_options.WeedWorkingDirName, _options.ProcessRegistryPath);
 
             Stop(_seaweedProcess);
 
@@ -525,7 +526,7 @@ namespace ComfyUI.Scribe.Server
                 _logger.LogInformation("SeaweedFS test dir creation - success.");
 
                 // upload file
-                var testFilePath = Path.Combine(_options.ContentRootPath!, "appsettings.json");
+                var testFilePath = "appsettings.json";
 
                 uri.Path = testFilePath;
 

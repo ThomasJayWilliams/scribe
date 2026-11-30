@@ -35,6 +35,19 @@ namespace ComfyUI.Scribe.Server
 
         public async Task<AssetViewModel> InsertAssetAsync(AssetAddRequest request, CancellationToken cancellationToken)
         {
+            var contentHash = string.Empty;
+
+            using (var fileStream = request.File.OpenReadStream())
+            {
+                contentHash = BitConverter.ToString(
+                    await SHA256.HashDataAsync(fileStream, cancellationToken));
+
+                if (await IsDuplicateAsync(contentHash, cancellationToken))
+                {
+                    throw new ServerException(ErrorCode.DuplicateAsset,
+                        "Exactly the same asset already exists.", StatusCodes.Status409Conflict);
+                }
+            }
             var asset = await _exiftoolWrapper.PreviewAssetAsync(request.File, cancellationToken)
                 ?? throw new ServerException(ErrorCode.FailedToExtractMetadata, string.Empty, StatusCodes.Status400BadRequest);
 
@@ -44,14 +57,9 @@ namespace ComfyUI.Scribe.Server
                 throw new ServerException(ErrorCode.UnsupportedMediaType, string.Empty, StatusCodes.Status400BadRequest);
             }
 
-            asset.UploadDate = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             asset.IsNSFW = request.IsNSFW;
             asset.Comment = request.Comment;
-
-            using (var fileStream = request.File.OpenReadStream())
-            {
-                asset.ContentHash = (await SHA256.HashDataAsync(fileStream, cancellationToken)).ToString();
-            }
+            asset.ContentHash = contentHash;
 
             Stream thumbnail;
 
@@ -59,24 +67,12 @@ namespace ComfyUI.Scribe.Server
             {
                 thumbnail = await _thumbnailGenerator.GenerateThumbnailForVideoAsync(
                     request.File.OpenReadStream(), asset.PixelWidth, asset.PixelHeight, cancellationToken);
-
-                var ms = new MemoryStream();
-
-                await thumbnail.CopyToAsync(ms, cancellationToken);
-
-                asset.Thumbnail = ms.ToArray();
             }
 
             else
             {
                 thumbnail = await _thumbnailGenerator.GenerateThumbnailForImageAsync(
                     request.File.OpenReadStream(), asset.PixelWidth, asset.PixelHeight, cancellationToken);
-
-                var ms = new MemoryStream();
-
-                await thumbnail.CopyToAsync(ms, cancellationToken);
-
-                asset.Thumbnail = ms.ToArray();
             }
 
             thumbnail.Position = 0;
@@ -89,7 +85,151 @@ namespace ComfyUI.Scribe.Server
             await _seaweedFSClient.UploadAsync(request.File.OpenReadStream(), asset.AssetStorageKey, cancellationToken);
             await _seaweedFSClient.UploadAsync(thumbnail, asset.ThumbnailStorageKey, cancellationToken);
 
+            asset.UploadDate = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+            await SaveAssetToDatabaseAsync(asset, cancellationToken);
+
             return asset;
+        }
+
+        private async Task<bool> IsDuplicateAsync(string contentHash, CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+
+            read.CommandText = $"""
+                SELECT {TAssets_Id}
+                FROM {TAssets}
+                WHERE {TAssets_ContentHash} = $hash
+            """;
+
+            read.Parameters.AddWithValue("$hash", contentHash);
+
+            using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            var isDuplicate = reader.HasRows;
+
+            await connection.CloseAsync();
+
+            return isDuplicate;
+        }
+
+        private async Task SaveAssetToDatabaseAsync(AssetViewModel asset, CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+
+            await connection.OpenAsync(cancellationToken);
+
+            await using var insert = connection.CreateCommand();
+
+            insert.CommandText = $"""
+                INSERT INTO {TAssets} (
+                    {TAssets_FileName},
+                    {TAssets_AssetStorageKey},
+                    {TAssets_Comment},
+                    {TAssets_ContentHash},
+                    {TAssets_Duration},
+                    {TAssets_FileType},
+                    {TAssets_FrameRate},
+                    {TAssets_IsNSFW},
+                    {TAssets_Megapixels},
+                    {TAssets_MIMEType},
+                    {TAssets_PixelWidth},
+                    {TAssets_PixelHeight},
+                    {TAssets_SizeBytes},
+                    {TAssets_ThumbnailStorageKey},
+                    {TAssets_UploadDate}
+                ) VALUES (
+                    $fileName,
+                    $assetSK,
+                    $comment,
+                    $hash,
+                    $duration,
+                    $fileType,
+                    $frameRate,
+                    $isNSFW,
+                    $megapixels,
+                    $mimeType,
+                    $width,
+                    $height,
+                    $sizeBytes,
+                    $thumbnailSK,
+                    $uploadDate
+                )
+                ON CONFLICT ({TAssets_ContentHash}) DO NOTHING
+                RETURNING {TAssets_Id}
+            """;
+
+            insert.Parameters.AddWithValue("$fileName", asset.FileName);
+            insert.Parameters.AddWithValue("$assetSK", asset.AssetStorageKey);
+            insert.Parameters.AddWithValue("$comment", string.IsNullOrWhiteSpace(asset.Comment) ? DBNull.Value : asset.Comment);
+            insert.Parameters.AddWithValue("$hash", asset.ContentHash);
+            insert.Parameters.AddWithValue("$duration", asset.Duration is null ? DBNull.Value : asset.Duration);
+            insert.Parameters.AddWithValue("$fileType", asset.FileType);
+            insert.Parameters.AddWithValue("$frameRate", asset.FrameRate is null ? DBNull.Value : asset.FrameRate);
+            insert.Parameters.AddWithValue("$isNSFW", asset.IsNSFW);
+            insert.Parameters.AddWithValue("$megapixels", asset.Megapixels is null ? DBNull.Value : asset.Megapixels);
+            insert.Parameters.AddWithValue("$mimeType", asset.MIMEType);
+            insert.Parameters.AddWithValue("$width", asset.PixelWidth);
+            insert.Parameters.AddWithValue("$height", asset.PixelHeight);
+            insert.Parameters.AddWithValue("$sizeBytes", asset.SizeBytes);
+            insert.Parameters.AddWithValue("$thumbnailSK", asset.ThumbnailStorageKey);
+            insert.Parameters.AddWithValue("$uploadDate", asset.UploadDate);
+
+            using var reader = await insert.ExecuteReaderAsync(cancellationToken);
+
+            _ = await reader.ReadAsync(cancellationToken);
+
+            if (!reader.HasRows)
+            {
+                throw new ServerException(
+                    ErrorCode.FailedToSaveAssetToDatabase, "No rows inserted.", StatusCodes.Status400BadRequest);
+            }
+
+            var assetId = reader.GetInt64(0);
+
+            if (asset.ComfyUINodes is not null &&
+                asset.ComfyUINodes.Any())
+            {
+                using var insertNodes = connection.CreateCommand();
+
+                insertNodes.CommandText = $"""
+                    INSERT INTO {TAssetNodes} (
+                        {TAssetNodes_AssetId},
+                        {TAssetNodes_ClassType},
+                        {TAssetNodes_ComfyUIId},
+                        {TAssetNodes_Title},
+                        {TAssetNodes_Inputs}
+                    ) VALUES 
+                """;
+
+                insertNodes.Parameters.AddWithValue("$assetId", assetId);
+                var counter = 1;
+
+                foreach (var node in asset.ComfyUINodes)
+                {
+                    var inputsString = node.Inputs?.RootElement.ToString();
+
+                    insertNodes.CommandText += $"""
+                        ($assetId, $classType_{counter}, $comfyUIId_{counter}, $title_{counter}, $inputs_{counter}), 
+                    """;
+
+                    insertNodes.Parameters.AddWithValue($"$classType_{counter}", node.ClassType);
+                    insertNodes.Parameters.AddWithValue($"$comfyUIId_{counter}", node.ComfyUIId);
+                    insertNodes.Parameters.AddWithValue($"$title_{counter}", node.Title);
+                    insertNodes.Parameters.AddWithValue($"$inputs_{counter}", node.Inputs?.RootElement.ToString());
+
+                    counter++;
+                }
+                
+                insertNodes.CommandText = insertNodes.CommandText.TrimEnd(',', ' ', '\r', '\n');
+
+                _ = await insertNodes.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await connection.CloseAsync();
         }
 
         private async Task<Tuple<string, string>> BuildStorageKeysAsync(CancellationToken cancellationToken)
@@ -149,17 +289,15 @@ namespace ComfyUI.Scribe.Server
                 await update.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            var assetUT = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
-            var assetSKFirstPart = assetUT.Substring(assetUT.Length - 3, 3);
-            var assetSKSecondPart = assetUT.Substring(assetUT.Length - 6, 3);
+            await connection.CloseAsync();
 
-            assetSK = $"{AssetDirName}/{assetActiveDir}/{assetSKFirstPart}_a_{assetSKSecondPart}";
+            var unixTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
+            var firstPart = unixTime.Substring(unixTime.Length - 3, 3);
+            var secondPart = unixTime.Substring(unixTime.Length - 6, 3);
 
-            var thumbnailUT = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
-            var thumbnailSKFirstPart = thumbnailUT.Substring(thumbnailUT.Length - 3, 3);
-            var thumbnailSKSecondPart = thumbnailUT.Substring(thumbnailUT.Length - 6, 3);
+            assetSK = $"{AssetDirName}/{assetActiveDir}/{firstPart}_a_{secondPart}";
 
-            thumbnailSK = $"{ThumbnailDirName}/{thumbnailActiveDir}/{thumbnailSKFirstPart}_t_{thumbnailSKSecondPart}";
+            thumbnailSK = $"{ThumbnailDirName}/{thumbnailActiveDir}/{firstPart}_t_{secondPart}";
 
             return new Tuple<string, string>(assetSK, thumbnailSK);
         }

@@ -7,7 +7,6 @@ namespace ComfyUI.Scribe.Server
         public string? FileType { get; set; }
         public string? MIMEType { get; set; }
         public string? ContentHash { get; set; }
-        public byte[]? Thumbnail { get; set; }
         public bool IsNSFW { get; set; }
         public long SizeBytes { get; set; }
         public string? Comment { get; set; }

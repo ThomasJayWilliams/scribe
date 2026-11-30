@@ -30,7 +30,14 @@ namespace ComfyUI.Scribe.Server
                 Path = dirName
             };
 
-            using var response = await _http.GetAsync(uriBuilder.Uri, cancellationToken);
+            var request = new HttpRequestMessage
+            {
+                RequestUri = uriBuilder.Uri
+            };
+
+            request.Headers.Add("Accept", "application/json");
+
+            using var response = await _http.SendAsync(request, cancellationToken);
 
             if (response is null ||
                 response.Content is null)
@@ -47,6 +54,11 @@ namespace ComfyUI.Scribe.Server
             using var document = await JsonDocument.ParseAsync(contentStream, cancellationToken: cancellationToken);
 
             var entries = document.RootElement.GetProperty("Entries");
+
+            if (entries.ValueKind == JsonValueKind.Null)
+            {
+                return 0;
+            }
 
             return entries.EnumerateArray().Count();
         }

@@ -52,8 +52,7 @@ namespace ComfyUI.Scribe.Server
                     {TAssets_FileName} TEXT NOT NULL COLLATE NOCASE,
                     {TAssets_FileType} TEXT NOT NULL,
                     {TAssets_MIMEType} TEXT NOT NULL,
-                    {TAssets_ContentHash} BLOB NOT NULL UNIQUE,
-                    {TAssets_Thumbnail} BLOB NOT NULL,
+                    {TAssets_ContentHash} TEXT NOT NULL UNIQUE,
                     {TAssets_IsNSFW} INTEGER NOT NULL DEFAULT 0,
                     {TAssets_SizeBytes} INTEGER NOT NULL,
                     {TAssets_Comment} TEXT NULL COLLATE NOCASE,
@@ -86,8 +85,7 @@ namespace ComfyUI.Scribe.Server
                         VALUES (
                             new.{TAssets_Id},
                             new.{TAssets_FileName},
-                            new.{TAssets_Comment},
-                            new.{TAssets_FileType});
+                            new.{TAssets_Comment});
                     END;
 
                     CREATE TRIGGER IF NOT EXISTS assets_ad AFTER DELETE ON {TAssets} BEGIN

@@ -16,6 +16,8 @@
         PageNumberCannotBeLessThanOrEqualToZero,
         FailedToParseComfyUIPrompt,
         FailedToExtractMetadata,
-        UnsupportedMediaType
+        UnsupportedMediaType,
+        FailedToSaveAssetToDatabase,
+        DuplicateAsset
     }
 }
