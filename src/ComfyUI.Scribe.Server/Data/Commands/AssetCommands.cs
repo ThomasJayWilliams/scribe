@@ -15,11 +15,13 @@ namespace ComfyUI.Scribe.Server
         private readonly ExiftoolWrapper _exiftoolWrapper;
         private readonly SeaweedFSClient _seaweedFSClient;
         private readonly ThumbnailGenerator _thumbnailGenerator;
+        private readonly TagCommands _tagCommands;
 
         public AssetCommands(ScribeDBOptions options,
             ExiftoolWrapper exiftoolWrapper,
             SeaweedFSClient seaweedFSClient,
-            ThumbnailGenerator thumbnailGenerator)
+            ThumbnailGenerator thumbnailGenerator,
+            TagCommands tagCommands)
         {
             _connectionString = new SqliteConnectionStringBuilder
             {
@@ -31,10 +33,47 @@ namespace ComfyUI.Scribe.Server
             _exiftoolWrapper = exiftoolWrapper;
             _seaweedFSClient = seaweedFSClient;
             _thumbnailGenerator = thumbnailGenerator;
+            _tagCommands = tagCommands;
+        }
+
+        public async Task DeleteAssetAsync(long id, CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+
+            await connection.OpenAsync(cancellationToken);
+
+            await using var delete = connection.CreateCommand();
+
+            delete.CommandText = $"""
+                DELETE FROM {TAssets}
+                WHERE {TAssets_Id} = $id
+            """;
+
+            delete.Parameters.AddWithValue("$id", id);
+
+            var result = await delete.ExecuteNonQueryAsync(cancellationToken);
+
+            if (result == 0)
+            {
+                throw new ServerException(ErrorCode.AssetNotFound, "Asset is not found.", StatusCodes.Status404NotFound);
+            }
         }
 
         public async Task<AssetViewModel> InsertAssetAsync(AssetAddRequest request, CancellationToken cancellationToken)
         {
+            IEnumerable<TagViewModel>? tags = null;
+
+            if (request.Tags is not null && request.Tags.Any())
+            {
+                tags = await _tagCommands.InsertManyTagsAsync(new TagBatchAddRequest
+                {
+                    Tags = request.Tags.Select(t => new TagAddUpdateRequest
+                    {
+                        Name = t.Name
+                    }).ToArray()
+                }, cancellationToken);
+            }
+
             var contentHash = string.Empty;
 
             using (var fileStream = request.File.OpenReadStream())
@@ -88,7 +127,15 @@ namespace ComfyUI.Scribe.Server
 
             asset.UploadDate = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-            await SaveAssetToDatabaseAsync(asset, cancellationToken);
+            var assetId = await SaveAssetToDatabaseAsync(asset, cancellationToken);
+
+            if (tags is not null && tags.Any())
+            {
+                await _tagCommands.AttachTagsToAssetAsync(
+                    assetId, tags.Select(t => t.Id), cancellationToken);
+
+                asset.Tags = tags;
+            }
 
             return asset;
         }
@@ -117,7 +164,7 @@ namespace ComfyUI.Scribe.Server
             return isDuplicate;
         }
 
-        private async Task SaveAssetToDatabaseAsync(AssetViewModel asset, CancellationToken cancellationToken)
+        private async Task<long> SaveAssetToDatabaseAsync(AssetViewModel asset, CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);
 
@@ -224,13 +271,15 @@ namespace ComfyUI.Scribe.Server
 
                     counter++;
                 }
-                
+
                 insertNodes.CommandText = insertNodes.CommandText.TrimEnd(',', ' ', '\r', '\n');
 
                 _ = await insertNodes.ExecuteNonQueryAsync(cancellationToken);
             }
 
             await connection.CloseAsync();
+
+            return assetId;
         }
 
         private async Task<Tuple<string, string>> BuildStorageKeysAsync(CancellationToken cancellationToken)

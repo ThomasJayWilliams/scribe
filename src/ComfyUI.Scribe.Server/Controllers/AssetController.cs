@@ -23,6 +23,7 @@ namespace ComfyUI.Scribe.Server
         }
 
         [HttpPost]
+        [Consumes("multipart/form-data")]
         public async Task<IActionResult> UploadAsset([FromForm] AssetAddRequest request,
             CancellationToken cancellationToken)
         {
@@ -43,6 +44,21 @@ namespace ComfyUI.Scribe.Server
             CancellationToken cancellationToken)
         {
             return Ok(await _queries.GetAssetByIdAsync(id, cancellationToken));
+        }
+
+        [HttpDelete("{id:long}")]
+        public async Task<IActionResult> DeleteAsync(
+            [FromRoute] long id,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(id))
+            {
+                return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Asset id is invalid."));
+            }
+
+            await _commands.DeleteAssetAsync(id, cancellationToken);
+
+            return NoContent();
         }
     }
 }

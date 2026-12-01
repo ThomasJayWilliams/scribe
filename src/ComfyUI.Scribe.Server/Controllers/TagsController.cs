@@ -84,7 +84,7 @@ public sealed class TagsController : ControllerBase
 
         if (!CommonValidator.IsIdValid(id))
         {
-            throw new ServerException(ErrorCode.TagIdIsInvalid, "Tag id is invalid.", StatusCodes.Status400BadRequest);
+            throw new ServerException(ErrorCode.IdIsInvalid, "Tag id is invalid.", StatusCodes.Status400BadRequest);
         }
 
         await _tagAddUpdateValidator.ValidateAndThrowAsync(request);
@@ -98,11 +98,11 @@ public sealed class TagsController : ControllerBase
     {
         if (!CommonValidator.IsIdValid(id))
         {
-            return BadRequest(new JsonError(ErrorCode.TagIdIsInvalid, "Tag id is invalid."));
+            return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Tag id is invalid."));
         }
 
         await _tagCommnads.DeleteTagAsync(id, cancellationToken);
 
-        return Ok();
+        return NoContent();
     }
 }

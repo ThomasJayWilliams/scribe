@@ -38,8 +38,13 @@ namespace ComfyUI.Scribe.Server
 
             for (int i = 0; i < request.Tags.Length; i++)
             {
+                if (i > 0)
+                {
+                    insert.CommandText += ", ";
+                }
+
                 insert.CommandText += $"""
-                    ('$name{i}', '$color{i}'), 
+                    ($name{i}, $color{i}) 
                 """;
 
                 insert.Parameters.AddWithValue($"$name{i}", request.Tags[i].Name);
@@ -145,7 +150,7 @@ namespace ComfyUI.Scribe.Server
                 WHERE {TTags_Id} = $id
             """;
 
-            delete.Parameters.AddWithValue("id", id);
+            delete.Parameters.AddWithValue("$id", id);
 
             var result = await delete.ExecuteNonQueryAsync(cancellationToken);
 
@@ -154,6 +159,39 @@ namespace ComfyUI.Scribe.Server
                 throw new ServerException(ErrorCode.TagDoesNotExist, "Tag is not found.", StatusCodes.Status404NotFound);
             }
         }
+
+        public async Task AttachTagsToAssetAsync(long assetId, IEnumerable<long> ids,
+            CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+
+            await connection.OpenAsync(cancellationToken);
+
+            await using var insert = connection.CreateCommand();
+
+            insert.CommandText = $"""
+                INSERT INTO {TAssetTags} (
+                    {TAssetTags_AssetId}, {TAssetTags_TagId}
+                ) VALUES 
+            """;
+
+            var tags = ids.ToArray();
+
+            for (int i = 0; i < ids.Count(); i++)
+            {
+                if (i > 0)
+                {
+                    insert.CommandText += ", ";
+                }
+
+                insert.CommandText += $"""($assetId_{i}, $tagId_{i})""";
+                insert.Parameters.AddWithValue($"$assetId_{i}", assetId);
+                insert.Parameters.AddWithValue($"$tagId_{i}", tags[i]);
+            }
+
+            var result = await insert.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         public static string RandomColor()
         {
             return HslToHex(Random.Shared.Next(360), 0.64, 0.62);

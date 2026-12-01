@@ -19,5 +19,6 @@ namespace ComfyUI.Scribe.Server
         public double? FrameRate { get; set; }
         public long UploadDate { get; set; }
         public IEnumerable<AssetNodeModel>? ComfyUINodes { get; set; }
+        public IEnumerable<TagViewModel>? Tags { get; set; }
     }
 }

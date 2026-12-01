@@ -3,7 +3,7 @@
     public enum ErrorCode
     {
         Unknown = 0,
-        TagIdIsInvalid,
+        IdIsInvalid,
         TagNameIsOccupied,
         TagAddRequestBodyIsNull,
         TagUpdateRequestBodyIsNull,
