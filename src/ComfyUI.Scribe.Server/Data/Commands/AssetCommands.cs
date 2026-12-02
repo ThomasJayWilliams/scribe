@@ -36,6 +36,76 @@ namespace ComfyUI.Scribe.Server
             _tagCommands = tagCommands;
         }
 
+        public async Task UpdateAssetAsync(long assetId, AssetUpdateRequest request, CancellationToken cancellationToken)
+        {
+            await using (var connection = new SqliteConnection(_connectionString))
+            {
+                await connection.OpenAsync(cancellationToken);
+
+                await using var exists = connection.CreateCommand();
+
+                exists.CommandText = $"""
+                    EXISTS (SELECT 1 FROM {TAssets} WHERE {TAssets_Id} = $id)
+                """;
+                exists.Parameters.AddWithValue("$id", assetId);
+
+                var result = await exists.ExecuteNonQueryAsync(cancellationToken);
+
+                if (result == 0)
+                {
+                    throw new ServerException(ErrorCode.AssetNotFound,
+                        "Asset is not found.", StatusCodes.Status404NotFound);
+                }
+            }
+
+            if (request.Tags is not null && request.Tags.Any())
+            {
+                var tagIds = await _tagCommands.InsertManyTagsAsync(new TagBatchAddRequest
+                {
+                    Tags = request.Tags.Select(t => new TagAddUpdateRequest
+                    {
+                        Name = t
+                    }).ToArray()
+                }, cancellationToken);
+
+                await _tagCommands.AttachTagsToAssetAsync(
+                    assetId, tagIds.Select(t => t.Id), cancellationToken);
+            }
+
+            await using (var connection = new SqliteConnection(_connectionString))
+            {
+                await connection.OpenAsync(cancellationToken);
+
+                await using var update = connection.CreateCommand();
+
+                update.CommandText = $"""
+                    UPDATE {TAssets} SET
+                        {TAssets_Comment} = $comment,
+                        {TAssets_IsNSFW} = $isNSFW
+                    WHERE {TAssets_Id} = $id
+                """;
+
+                update.Parameters.AddWithValue("$id", assetId);
+                update.Parameters.AddWithValue("$comment", request.Comment);
+
+                var nsfw = request.IsNSFW.HasValue
+                    ? request.IsNSFW.Value
+                        ? 1
+                        : 0
+                    : 0;
+
+                update.Parameters.AddWithValue("$isNSFW", nsfw);
+
+                var result = await update.ExecuteNonQueryAsync(cancellationToken);
+
+                if (result == 0)
+                {
+                    throw new ServerException(ErrorCode.AssetNotFound,
+                        "Asset is not found.", StatusCodes.Status404NotFound);
+                }
+            }
+        }
+
         public async Task DeleteAssetAsync(long id, CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);

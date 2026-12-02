@@ -18,7 +18,8 @@ namespace ComfyUI.Scribe.Server
             }.ConnectionString;
         }
 
-        public async Task<IEnumerable<TagViewModel>> InsertManyTagsAsync(TagBatchAddRequest request, CancellationToken cancellationToken)
+        public async Task<IEnumerable<TagViewModel>> InsertManyTagsAsync(
+            TagBatchAddRequest request, CancellationToken cancellationToken)
         {
             if (request.Tags is null)
             {

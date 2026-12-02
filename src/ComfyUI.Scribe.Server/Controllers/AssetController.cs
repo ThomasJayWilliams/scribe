@@ -15,6 +15,18 @@ namespace ComfyUI.Scribe.Server
             _commands = commands;
         }
 
+        [HttpPut("{id:long}")]
+        [Consumes("application/json")]
+        public async Task<IActionResult> UpdateAsync(
+            [FromRoute] long id,
+            [FromBody] AssetUpdateRequest request,
+            CancellationToken cancellationToken)
+        {
+            await _commands.UpdateAssetAsync(id, request, cancellationToken);
+
+            return Ok();
+        }
+
         [HttpPut]
         [Route("preview")]
         public async Task<IActionResult> PreviewAsset(IFormFile asset, CancellationToken cancellationToken)

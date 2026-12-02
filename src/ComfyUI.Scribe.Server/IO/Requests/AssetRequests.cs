@@ -9,6 +9,13 @@
         public List<TagViewModel>? Tags { get; set; }
     }
 
+    public sealed record AssetUpdateRequest
+    {
+        public string? Comment { get; set; }
+        public bool? IsNSFW { get; set; }
+        public IEnumerable<string>? Tags { get; set; }
+    }
+
     public sealed class AssetShortGetRequest
     {
         public string? Search { get; set; } = null;
