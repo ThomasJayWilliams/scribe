@@ -1296,7 +1296,9 @@
                 } else {
                     const chip = document.createElement("span");
                     chip.className = "recipe-value node-array-item";
-                    chip.textContent = String(entry);
+                    const text = String(entry);
+                    chip.dataset.searchText = text;
+                    chip.textContent = text;
                     list.append(chip);
                 }
             });
@@ -1314,7 +1316,9 @@
         }
         const chip = document.createElement("span");
         chip.className = "recipe-value";
-        chip.textContent = String(value);
+        const text = String(value);
+        chip.dataset.searchText = text;
+        chip.textContent = text;
         host.append(chip);
     }
 
@@ -1552,8 +1556,29 @@
         hits += applySidebarTagsSearch(needle);
         hits += applySidebarPayloadSearch(list, needle);
 
+        if (!needle) {
+            // Empty query must leave no leftover first-letter / prior-match marks.
+            clearSidebarSearchHighlights(list);
+        }
+
         markSearch(input, !needle || hits > 0);
         showFindCount(input, hits);
+    }
+
+    function clearSidebarSearchHighlights(list) {
+        const roots = [sidebarTitle, sidebarTags, list].filter(Boolean);
+        for (const root of roots) {
+            let mark;
+            while ((mark = root.querySelector("mark.prompt-hit"))) {
+                const parent = mark.parentElement;
+                if (parent && parent.dataset.searchText != null) {
+                    parent.textContent = parent.dataset.searchText;
+                    continue;
+                }
+                mark.replaceWith(document.createTextNode(mark.textContent || ""));
+            }
+            root.normalize();
+        }
     }
 
     function applySidebarTitleSearch(needle) {
@@ -1719,10 +1744,13 @@
             }
             if (plain && !host) {
                 writeHighlightedText(plain, valueRaw, needle && (rowHits > 0 || parentHits > 0) ? needle : "");
-            } else if (host && needle && (rowHits > 0 || parentHits > 0)) {
-                highlightStructuredHost(host, needle);
-            } else if (host && !needle) {
-                // Structured hosts keep their DOM; searchText is enough for matching.
+            } else if (host) {
+                // Always repaint host chips so clearing the query removes prior marks.
+                if (needle && (rowHits > 0 || parentHits > 0)) {
+                    highlightStructuredHost(host, needle);
+                } else {
+                    clearStructuredHostHighlights(host);
+                }
             }
             if (!needle) {
                 row.hidden = false;
@@ -1736,13 +1764,34 @@
         return hits;
     }
 
+    function chipSearchText(chip) {
+        const stored = chip.dataset.searchText;
+        if (stored != null && stored !== "") {
+            return stored;
+        }
+        // Fall back without mark wrappers if searchText was never stamped.
+        const raw = String(chip.textContent || "");
+        chip.dataset.searchText = raw;
+        return raw;
+    }
+
     function highlightStructuredHost(host, needle) {
         for (const chip of host.querySelectorAll(".recipe-value")) {
-            const raw = String(chip.dataset.searchText || chip.textContent || "");
-            if (!chip.dataset.searchText) {
-                chip.dataset.searchText = raw;
-            }
+            const raw = chipSearchText(chip);
             writeHighlightedText(chip, raw, countNeedleHits(raw, needle) > 0 ? needle : "");
+        }
+    }
+
+    function clearStructuredHostHighlights(host) {
+        for (const chip of host.querySelectorAll(".recipe-value")) {
+            writeHighlightedText(chip, chipSearchText(chip), "");
+        }
+        // Nested object keys may have been painted by an earlier search pass.
+        for (const key of host.querySelectorAll(".recipe-key")) {
+            const raw = String(key.dataset.searchText || "");
+            if (raw || key.querySelector("mark.prompt-hit")) {
+                writeHighlightedText(key, raw || String(key.textContent || ""), "");
+            }
         }
     }
 
