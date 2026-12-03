@@ -27,7 +27,7 @@ namespace ComfyUI.Scribe.Server
 
     public class TagAddUpdateRequestValidator : AbstractValidator<string>
     {
-        public const int MaxLength = 50;
+        public const int MaxLength = 30;
         public const int MinLength = 3;
 
         public TagAddUpdateRequestValidator()

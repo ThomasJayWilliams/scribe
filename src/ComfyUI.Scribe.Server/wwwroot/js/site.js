@@ -2038,7 +2038,7 @@
         nameLabel.append(document.createTextNode("Name"));
         const input = document.createElement("input");
         input.type = "text";
-        input.maxLength = 50;
+        input.maxLength = 30;
         input.autocomplete = "off";
         input.spellcheck = false;
         input.setAttribute("aria-label", "Tag name");
@@ -2415,7 +2415,7 @@
 
     function syncTagSheetCreate() {
         const length = tagSheetSearch.value.trim().length;
-        tagSheetCreate.disabled = tagSheetBusy || length < 3 || length > 50;
+        tagSheetCreate.disabled = tagSheetBusy || length < 3 || length > 30;
     }
 
     async function fetchAllTags(search) {
@@ -2502,7 +2502,7 @@
             const input = document.createElement("input");
             input.type = "text";
             input.className = "tag-sheet-rename";
-            input.maxLength = 50;
+            input.maxLength = 30;
             input.autocomplete = "off";
             input.spellcheck = false;
             input.value = tagSheetDraft;
@@ -2771,7 +2771,7 @@
 
     function isTagName(name) {
         return name.length >= 3
-            && name.length <= 50
+            && name.length <= 30
             && /[\p{L}\p{Nd}]/u.test(name)
             && /^[\p{L}\p{Nd} ]+$/u.test(name);
     }
@@ -2784,11 +2784,11 @@
         if (name.length < 3) {
             return { name: name, error: "Tag names need at least 3 characters." };
         }
-        if (name.length > 50) {
-            return { name: name, error: "Tag names can be at most 50 characters." };
+        if (name.length > 30) {
+            return { name: name, error: "Tag names can be at most 30 characters." };
         }
         if (!isTagName(name)) {
-            return { name: name, error: "Tag names can use letters, numbers, and spaces, 3 to 50 characters." };
+            return { name: name, error: "Tag names can use letters, numbers, and spaces, 3 to 30 characters." };
         }
         return { name: name, error: "" };
     }
