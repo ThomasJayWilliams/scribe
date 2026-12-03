@@ -1001,12 +1001,29 @@
 
     function buildComfyNodeSubsection(node) {
         const title = node.title || node.classType || node.comfyUIId || "Node";
+        const classType = String(node.classType || "").trim();
         const section = document.createElement("section");
         section.className = "comfy-node";
         const heading = document.createElement("h4");
         heading.className = "comfy-node-title";
-        heading.dataset.searchText = String(title || "");
-        heading.textContent = title;
+        const titleText = document.createElement("span");
+        titleText.className = "comfy-node-title-text";
+        titleText.dataset.searchText = String(title || "");
+        titleText.textContent = title;
+        heading.append(titleText);
+        if (classType) {
+            const ignore = document.createElement("button");
+            ignore.type = "button";
+            ignore.className = "comfy-ignore-pill";
+            ignore.setAttribute("aria-label", "Add " + classType + " to ignore list");
+            ignore.textContent = "Add to Ignore List";
+            ignore.addEventListener("click", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                addComfyIgnoreClassType(classType, { fromNode: true });
+            });
+            heading.append(ignore);
+        }
         const grid = document.createElement("ul");
         grid.className = "recipe-grid";
 
@@ -1014,8 +1031,8 @@
         if (node.comfyUIId != null && node.comfyUIId !== "") {
             rows.push({ label: "id", value: node.comfyUIId });
         }
-        if (node.classType) {
-            rows.push({ label: "class_type", value: node.classType });
+        if (classType) {
+            rows.push({ label: "class_type", value: classType });
         }
         const inputs = normalizeNodeInputs(node.inputs);
         if (inputs && typeof inputs === "object" && !Array.isArray(inputs)) {
@@ -1035,7 +1052,7 @@
         section.dataset.searchText = [
             title,
             node.comfyUIId || "",
-            node.classType || "",
+            classType,
             searchTextFromValue(inputs)
         ].join(" ");
         section.append(heading, grid);
@@ -1444,7 +1461,8 @@
         const nodes = Array.from(detail.querySelectorAll(":scope > .comfy-nodes-body > .comfy-node"));
         let matchedNodes = 0;
         for (const node of nodes) {
-            const title = node.querySelector(".comfy-node-title");
+            const title = node.querySelector(".comfy-node-title-text")
+                || node.querySelector(".comfy-node-title");
             const titleRaw = title ? String(title.dataset.searchText || title.textContent || "") : "";
             if (title && !title.dataset.searchText) {
                 title.dataset.searchText = titleRaw;
@@ -2457,18 +2475,31 @@
         }
     }
 
+    function normalizeClassTypeKey(value) {
+        return String(value || "").trim().toLowerCase();
+    }
+
     function uniqueClassTypes(values) {
         const seen = new Set();
         const list = [];
         for (const value of values) {
             const name = String(value || "").trim();
-            if (!name || seen.has(name)) {
+            const key = normalizeClassTypeKey(name);
+            if (!name || seen.has(key)) {
                 continue;
             }
-            seen.add(name);
+            seen.add(key);
             list.push(name);
         }
         return list;
+    }
+
+    function hasComfyIgnoreClassType(name) {
+        const key = normalizeClassTypeKey(name);
+        if (!key) {
+            return false;
+        }
+        return comfyIgnoreClassTypes.some((entry) => normalizeClassTypeKey(entry) === key);
     }
 
     function visibleComfyNodes(nodes) {
@@ -2476,8 +2507,8 @@
         if (!globalFiltersEnabled || comfyIgnoreClassTypes.length === 0) {
             return source;
         }
-        const ignored = new Set(comfyIgnoreClassTypes);
-        return source.filter((node) => !ignored.has(String(node && node.classType || "").trim()));
+        const ignored = new Set(comfyIgnoreClassTypes.map(normalizeClassTypeKey));
+        return source.filter((node) => !ignored.has(normalizeClassTypeKey(node && node.classType)));
     }
 
     function refreshActivePayload() {
@@ -2523,28 +2554,36 @@
         }
     }
 
-    function addComfyIgnoreClassType() {
-        if (!comfyIgnoreInput) {
-            return;
-        }
-        const name = comfyIgnoreInput.value.trim();
+    function addComfyIgnoreClassType(rawName, options) {
+        const fromNode = Boolean(options && options.fromNode);
+        const name = String(
+            rawName != null
+                ? rawName
+                : (comfyIgnoreInput ? comfyIgnoreInput.value : "")
+        ).trim();
         if (!name) {
-            if (comfyIgnoreError) {
+            if (!fromNode && comfyIgnoreError) {
                 comfyIgnoreError.textContent = "Enter a ClassType to ignore.";
             }
-            comfyIgnoreInput.focus();
+            if (!fromNode && comfyIgnoreInput) {
+                comfyIgnoreInput.focus();
+            }
             syncComfyIgnoreAdd();
             return;
         }
-        if (comfyIgnoreClassTypes.includes(name)) {
-            if (comfyIgnoreError) {
+        if (hasComfyIgnoreClassType(name)) {
+            if (!fromNode && comfyIgnoreError) {
                 comfyIgnoreError.textContent = "This ClassType is already ignored.";
             }
-            comfyIgnoreInput.focus();
+            if (!fromNode && comfyIgnoreInput) {
+                comfyIgnoreInput.focus();
+            }
             return;
         }
         comfyIgnoreClassTypes = comfyIgnoreClassTypes.concat(name);
-        comfyIgnoreInput.value = "";
+        if (!fromNode && comfyIgnoreInput) {
+            comfyIgnoreInput.value = "";
+        }
         if (comfyIgnoreError) {
             comfyIgnoreError.textContent = "";
         }
@@ -2552,15 +2591,19 @@
         renderComfyIgnoreList();
         syncComfyIgnoreAdd();
         refreshActivePayload();
-        comfyIgnoreInput.focus();
+        if (!fromNode && comfyIgnoreInput) {
+            comfyIgnoreInput.focus();
+        }
     }
 
     function removeComfyIgnoreClassType(name) {
-        const target = String(name || "").trim();
-        if (!target) {
+        const targetKey = normalizeClassTypeKey(name);
+        if (!targetKey) {
             return;
         }
-        const next = comfyIgnoreClassTypes.filter((entry) => entry !== target);
+        const next = comfyIgnoreClassTypes.filter(
+            (entry) => normalizeClassTypeKey(entry) !== targetKey
+        );
         if (next.length === comfyIgnoreClassTypes.length) {
             return;
         }
