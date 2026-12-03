@@ -1,4 +1,3 @@
-using ComfyUI.Scribe.Server.Media;
 using FFMpegCore;
 using FluentValidation;
 using Microsoft.AspNetCore.Http.Features;
@@ -58,7 +57,6 @@ namespace ComfyUI.Scribe.Server
             builder.Services.AddSingleton(seaweedOptions);
             builder.Services.AddSingleton(scribeDbOptions);
             builder.Services.AddSingleton<SeaweedFSClient>();
-            builder.Services.AddSingleton<ExifTool>();
             builder.Services.AddSingleton<ExiftoolWrapper>();
             builder.Services.AddSingleton<ThumbnailGenerator>();
 

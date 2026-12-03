@@ -58,6 +58,33 @@ namespace ComfyUI.Scribe.Server
             return Ok(await _queries.GetAssetByIdAsync(id, cancellationToken));
         }
 
+        /// <summary>
+        /// Publish an asset: strip embedded metadata with ExifTool and download the cleaned file bytes.
+        /// </summary>
+        [HttpGet("{id:long}/publish")]
+        [Produces("application/octet-stream", "image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(JsonError[]), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(JsonError[]), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(JsonError[]), StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> PublishAsync(
+            [FromRoute] long id,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(id))
+            {
+                return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Asset id is invalid."));
+            }
+
+            var published = await _queries.PublishAssetAsync(id, cancellationToken);
+
+            Response.Headers.CacheControl = "private, no-store";
+            var downloadName = string.IsNullOrWhiteSpace(published.FileName)
+                ? "published" + ExiftoolWrapper.ExtensionFor(published.MimeType)
+                : published.FileName;
+            return File(published.Content, published.MimeType, downloadName);
+        }
+
         [HttpDelete("{id:long}")]
         public async Task<IActionResult> DeleteAsync(
             [FromRoute] long id,
