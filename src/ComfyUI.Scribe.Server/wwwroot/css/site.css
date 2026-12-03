@@ -40,6 +40,7 @@
 .batch-pick button,
 .tag-sheet-actions button,
 #tag-sheet-create,
+#tag-picker-create,
 #comfy-ignore-add,
 #filters-clear,
 #reference-clear,
@@ -90,6 +91,7 @@
 .batch-pick button:hover:not(:disabled),
 .tag-sheet-actions button:hover:not(:disabled),
 #tag-sheet-create:hover:not(:disabled),
+#tag-picker-create:hover:not(:disabled),
 #comfy-ignore-add:hover:not(:disabled),
 #filters-clear:hover:not(:disabled),
 #reference-clear:hover:not(:disabled),
@@ -135,6 +137,7 @@
 #sidebar-upload,
 #upload-submit,
 #tag-sheet-create,
+#tag-picker-create,
 .tag-sheet-actions .tag-sheet-save,
 .tag-editor .tag-add,
 #comfy-ignore-add,
@@ -3548,6 +3551,10 @@ button:focus-visible {
     width: 100%;
 }
 
+.tag-editor.is-browse-only .tag-editor-add {
+    justify-content: flex-start;
+}
+
 .tag-editor-field {
     position: relative;
     display: flex;
@@ -3626,6 +3633,13 @@ button:focus-visible {
     flex: 1 1 auto;
     min-width: 0;
     height: 40px;
+}
+
+#tag-picker-create {
+    flex: 0 0 auto;
+    align-self: center;
+    height: 40px;
+    padding: 8px 14px;
 }
 
 .tag-picker .sidebar-x,

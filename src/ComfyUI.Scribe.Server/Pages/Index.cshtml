@@ -301,11 +301,12 @@
     <div class="dialog tag-picker-sheet" role="dialog" aria-modal="true" aria-label="Tags">
         <div class="tag-picker-top">
             <div class="search-field">
-                <input id="tag-picker-search" type="search" placeholder="Search..." aria-label="Search tags" />
+                <input id="tag-picker-search" type="search" maxlength="30" placeholder="Search..." aria-label="Search tags" />
                 <span class="search-trail">
                     <button type="button" class="search-clear" aria-label="Clear search">&times;</button>
                 </span>
             </div>
+            <button type="button" id="tag-picker-create" disabled>Add</button>
             <button type="button" id="tag-picker-close" class="app-x sidebar-x" aria-label="Close">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
@@ -452,7 +453,8 @@
                         <path d="M5 13 L10 18 L19 7" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" />
                     </svg>
                     <svg class="batch-toast-icon is-fail" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M7 7 L17 17 M17 7 L7 17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" />
+                        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
+                        <path d="M12 8 V13.5 M12 16.2 V17.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
                     </svg>
                 </span>
                 <div class="batch-toast-copy">
