@@ -86,16 +86,21 @@ namespace ComfyUI.Scribe.Server
 
                 await process.WaitForExitAsync(cancellationToken);
             }
-            catch (Exception ex)
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception)
             {
                 throw new ServerException(ErrorCode.FailedToExtractMetadata,
-                    ex.Message, StatusCodes.Status400BadRequest);
+                    "ExifTool failed while reading this file.", StatusCodes.Status400BadRequest);
             }
 
             if (process.ExitCode != 0)
             {
+                var detail = SummarizeExiftoolError(error);
                 throw new ServerException(ErrorCode.FailedToExtractMetadata,
-                    error, StatusCodes.Status400BadRequest);
+                    detail, StatusCodes.Status400BadRequest);
             }
 
             return output.Trim();
@@ -418,6 +423,26 @@ namespace ComfyUI.Scribe.Server
                 "video/x-matroska" => ".mkv",
                 _ => ".bin"
             };
+        }
+
+        private static string SummarizeExiftoolError(string? error)
+        {
+            var trimmed = (error ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(trimmed))
+            {
+                return "ExifTool could not read this file.";
+            }
+
+            var firstLine = trimmed
+                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .FirstOrDefault() ?? trimmed;
+
+            if (firstLine.Length > 180)
+            {
+                firstLine = firstLine[..177] + "...";
+            }
+
+            return "ExifTool error: " + firstLine;
         }
 
         private static void TryKill(Process process)

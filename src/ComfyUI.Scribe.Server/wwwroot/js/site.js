@@ -65,7 +65,13 @@
     const uploadForm = document.querySelector("#upload-form");
     const uploadFile = document.querySelector("#upload-file");
     const uploadBrowse = document.querySelector("#upload-browse");
-    const uploadFileName = document.querySelector("#upload-file-name");
+    const uploadDrop = document.querySelector("#upload-drop");
+    const uploadProgress = document.querySelector("#upload-progress");
+    const uploadProgressFill = document.querySelector("#upload-progress-fill");
+    const uploadProgressLabel = document.querySelector("#upload-progress-label");
+    const uploadQueueEl = document.querySelector("#upload-queue");
+    const uploadQueueActions = document.querySelector("#upload-queue-actions");
+    const uploadRetryFailed = document.querySelector("#upload-retry-failed");
     const uploadPreview = document.querySelector("#upload-preview");
     const uploadPreviewMedia = document.querySelector("#upload-preview-media");
     const uploadReveal = document.querySelector("#upload-reveal");
@@ -170,6 +176,16 @@
     let removalKind = "library";
     let uploadPreviewUrl = null;
     let uploadPreviewShown = false;
+    let uploadQueue = [];
+    let uploadQueueSeq = 1;
+    let uploadBusy = false;
+    const UPLOAD_ERROR_BY_CODE = {
+        13: "ExifTool could not read this file.",
+        14: "This media format is not supported.",
+        15: "Could not save the asset to the database.",
+        16: "This file is already in the library.",
+        21: "Seaweed Filer is down or unreachable."
+    };
     let lightboxZoomed = false;
     let lightboxX = 0;
     let lightboxY = 0;
@@ -373,13 +389,75 @@
     uploadCancel.addEventListener("click", () => closeUpload());
     uploadBrowse.addEventListener("click", () => uploadFile.click());
     uploadFile.addEventListener("change", () => {
-        const files = [...(uploadFile.files || [])];
-        uploadFileName.textContent = files.length === 0
-            ? "No file chosen"
-            : files.length === 1
-                ? files[0].name
-                : files.length + " files chosen";
-        showUploadPreview(files[0] || null);
+        addFilesToUploadQueue([...(uploadFile.files || [])]);
+        uploadFile.value = "";
+    });
+    uploadDrop.addEventListener("dragenter", (event) => {
+        event.preventDefault();
+        uploadDrop.classList.add("is-dragover");
+    });
+    uploadDrop.addEventListener("dragover", (event) => {
+        event.preventDefault();
+        uploadDrop.classList.add("is-dragover");
+    });
+    uploadDrop.addEventListener("dragleave", (event) => {
+        if (!uploadDrop.contains(event.relatedTarget)) {
+            uploadDrop.classList.remove("is-dragover");
+        }
+    });
+    uploadDrop.addEventListener("drop", (event) => {
+        event.preventDefault();
+        uploadDrop.classList.remove("is-dragover");
+        if (uploadBusy) {
+            return;
+        }
+        const files = [...(event.dataTransfer && event.dataTransfer.files ? event.dataTransfer.files : [])];
+        addFilesToUploadQueue(files);
+    });
+    uploadRetryFailed.addEventListener("click", () => {
+        for (const item of uploadQueue) {
+            if (item.status === "failed") {
+                item.status = "pending";
+                item.error = "";
+                item.progress = 0;
+                item.phase = "queued";
+            }
+        }
+        renderUploadQueue();
+        submitUpload({ retryFailedOnly: true });
+    });
+    uploadQueueEl.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-upload-action]");
+        if (!button) {
+            return;
+        }
+        const id = Number(button.getAttribute("data-upload-id"));
+        const action = button.getAttribute("data-upload-action");
+        const item = uploadQueue.find((entry) => entry.id === id);
+        if (!item) {
+            return;
+        }
+        if (action === "retry") {
+            if (uploadBusy || item.status !== "failed") {
+                return;
+            }
+            item.status = "pending";
+            item.error = "";
+            item.progress = 0;
+            item.phase = "queued";
+            renderUploadQueue();
+            submitUpload({ onlyIds: [item.id] });
+            return;
+        }
+        if (action === "remove") {
+            if (uploadBusy && (item.status === "uploading" || item.status === "processing")) {
+                return;
+            }
+            uploadQueue = uploadQueue.filter((entry) => entry.id !== id);
+            renderUploadQueue();
+            const previewFile = uploadQueue.find((entry) => entry.status !== "done");
+            showUploadPreview(previewFile ? previewFile.file : (uploadQueue[0] && uploadQueue[0].file) || null);
+        }
     });
     uploadReveal.addEventListener("click", () => {
         uploadPreviewShown = !uploadPreviewShown;
@@ -2251,16 +2329,28 @@
         uploadComment.value = "";
         uploadNsfw.checked = false;
         uploadFile.value = "";
-        uploadFileName.textContent = "No file chosen";
+        uploadQueue = [];
+        uploadBusy = false;
+        uploadDrop.classList.remove("is-dragover");
         clearEditorTags(uploadForm);
         clearUploadPreview();
+        renderUploadQueue();
+        setUploadProgress(null);
     }
 
     function closeUpload() {
+        if (uploadBusy) {
+            uploadError.textContent = "Wait for the current upload to finish. Failed files can be retried after.";
+            return;
+        }
         uploadDialog.hidden = true;
         uploadLoadMark.hidden = true;
         uploadSubmit.disabled = false;
+        uploadDrop.classList.remove("is-dragover");
+        uploadQueue = [];
         clearUploadPreview();
+        renderUploadQueue();
+        setUploadProgress(null);
     }
 
     function clearUploadPreview() {
@@ -2317,10 +2407,238 @@
         }
     });
 
-    async function submitUpload() {
-        const files = [...(uploadFile.files || [])];
-        if (files.length === 0) {
-            uploadError.textContent = "Choose at least one file.";
+    function isUploadableMedia(file) {
+        const type = (file.type || "").toLowerCase();
+        if (type.startsWith("image/") || type.startsWith("video/")) {
+            return true;
+        }
+        return /\.(bmp|cur|exr|gif|ico|jpe?g|pbm|pgm|ppm|png|tiff?|webp|3gp|3g2|asf|avi|dv|flv|f4v|m2ts|m4v|mkv|mov|mp4|mpg|mxf|ogv|webm)$/i
+            .test(file.name || "");
+    }
+
+    function addFilesToUploadQueue(files) {
+        const accepted = [];
+        for (const file of files) {
+            if (!file || !isUploadableMedia(file)) {
+                continue;
+            }
+            accepted.push({
+                id: uploadQueueSeq++,
+                file,
+                status: "pending",
+                phase: "queued",
+                progress: 0,
+                error: "",
+                assetId: 0
+            });
+        }
+        if (accepted.length === 0) {
+            if (files.length) {
+                uploadError.textContent = "Only image and video files can be added.";
+            }
+            return;
+        }
+        uploadError.textContent = "";
+        uploadQueue.push(...accepted);
+        renderUploadQueue();
+        const previewSource = uploadQueue.find((entry) => entry.status === "pending") || uploadQueue[0];
+        showUploadPreview(previewSource ? previewSource.file : null);
+    }
+
+    function renderUploadQueue() {
+        const hasItems = uploadQueue.length > 0;
+        uploadQueueEl.hidden = !hasItems;
+        uploadQueueEl.replaceChildren();
+        for (const item of uploadQueue) {
+            const row = document.createElement("li");
+            row.className = "upload-queue-item is-" + item.status;
+            row.dataset.uploadId = String(item.id);
+
+            const main = document.createElement("div");
+            main.className = "upload-queue-main";
+
+            const name = document.createElement("span");
+            name.className = "upload-queue-name";
+            name.textContent = item.file.name || "Untitled file";
+            main.append(name);
+
+            const meta = document.createElement("span");
+            meta.className = "upload-queue-meta";
+            meta.textContent = uploadQueueStatusLabel(item);
+            main.append(meta);
+
+            if (item.error) {
+                const error = document.createElement("span");
+                error.className = "upload-queue-error";
+                error.textContent = item.error;
+                main.append(error);
+            }
+
+            row.append(main);
+
+            const actions = document.createElement("div");
+            actions.className = "upload-queue-item-actions";
+            if (item.status === "failed") {
+                const retry = document.createElement("button");
+                retry.type = "button";
+                retry.className = "upload-queue-retry";
+                retry.dataset.uploadAction = "retry";
+                retry.dataset.uploadId = String(item.id);
+                retry.textContent = "Retry";
+                retry.disabled = uploadBusy;
+                actions.append(retry);
+            }
+            if (item.status !== "uploading" && item.status !== "processing") {
+                const remove = document.createElement("button");
+                remove.type = "button";
+                remove.className = "upload-queue-remove";
+                remove.dataset.uploadAction = "remove";
+                remove.dataset.uploadId = String(item.id);
+                remove.setAttribute("aria-label", "Remove " + (item.file.name || "file"));
+                remove.textContent = "Remove";
+                actions.append(remove);
+            }
+            row.append(actions);
+            uploadQueueEl.append(row);
+        }
+
+        const failedCount = uploadQueue.filter((entry) => entry.status === "failed").length;
+        uploadQueueActions.hidden = failedCount === 0;
+        uploadRetryFailed.disabled = uploadBusy || failedCount === 0;
+        uploadBrowse.disabled = uploadBusy;
+        uploadSubmit.disabled = uploadBusy || !uploadQueue.some((entry) => entry.status === "pending" || entry.status === "failed");
+        if (!uploadBusy) {
+            const pendingCount = uploadQueue.filter((entry) => entry.status === "pending").length;
+            const failedOnly = pendingCount === 0 && failedCount > 0;
+            uploadSubmit.textContent = failedOnly ? "Retry failed" : "Add";
+        }
+    }
+
+    function uploadQueueStatusLabel(item) {
+        if (item.status === "pending") {
+            return "Waiting";
+        }
+        if (item.status === "uploading") {
+            const pct = Math.max(0, Math.min(100, Math.round((item.progress || 0) * 100)));
+            return pct > 0 ? "Uploading " + pct + "%" : "Uploading…";
+        }
+        if (item.status === "processing") {
+            return "Processing metadata…";
+        }
+        if (item.status === "done") {
+            return "Added";
+        }
+        if (item.status === "failed") {
+            return "Failed";
+        }
+        return item.status;
+    }
+
+    function setUploadProgress(state) {
+        if (!state) {
+            uploadProgress.hidden = true;
+            uploadProgressFill.style.width = "0%";
+            uploadProgressLabel.textContent = "";
+            return;
+        }
+        uploadProgress.hidden = false;
+        const pct = Math.max(0, Math.min(100, Math.round((state.ratio || 0) * 100)));
+        uploadProgressFill.style.width = pct + "%";
+        uploadProgressLabel.textContent = state.label || (pct + "%");
+    }
+
+    function updateOverallUploadProgress(currentItem) {
+        const total = uploadQueue.length;
+        if (!total) {
+            setUploadProgress(null);
+            return;
+        }
+        const done = uploadQueue.filter((entry) => entry.status === "done").length;
+        const failed = uploadQueue.filter((entry) => entry.status === "failed").length;
+        const finished = done + failed;
+        let ratio = finished / total;
+        if (currentItem && (currentItem.status === "uploading" || currentItem.status === "processing")) {
+            const fileRatio = currentItem.status === "processing"
+                ? 1
+                : Math.max(0, Math.min(1, currentItem.progress || 0));
+            ratio = (finished + fileRatio) / total;
+        }
+        const currentName = currentItem && currentItem.file ? currentItem.file.name : "";
+        let label = done + " of " + total + " added";
+        if (currentItem && currentItem.status === "uploading") {
+            label = "Uploading " + currentName + " (" + (done + 1) + " of " + total + ")";
+        } else if (currentItem && currentItem.status === "processing") {
+            label = "Processing " + currentName + " (" + (done + 1) + " of " + total + ")";
+        } else if (failed && finished === total) {
+            label = done + " added, " + failed + " failed";
+        }
+        setUploadProgress({ ratio, label });
+    }
+
+    function friendlyUploadError(detail, fallback) {
+        if (detail && detail.message) {
+            const message = String(detail.message).trim();
+            if (message && !/^System\./.test(message) && message.length < 400) {
+                return message;
+            }
+        }
+        if (detail && detail.code != null && UPLOAD_ERROR_BY_CODE[detail.code]) {
+            return UPLOAD_ERROR_BY_CODE[detail.code];
+        }
+        return fallback || "The file could not be added.";
+    }
+
+    function postAssetUpload(formData, onProgress) {
+        return new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open("POST", "/api/assets");
+            xhr.responseType = "text";
+            xhr.upload.onprogress = (event) => {
+                if (!event.lengthComputable || typeof onProgress !== "function") {
+                    return;
+                }
+                onProgress(event.loaded / event.total);
+            };
+            xhr.onload = () => {
+                resolve({
+                    ok: xhr.status >= 200 && xhr.status < 300,
+                    status: xhr.status,
+                    bodyText: xhr.responseText || ""
+                });
+            };
+            xhr.onerror = () => reject(new Error("Network error while uploading."));
+            xhr.onabort = () => reject(new Error("Upload was cancelled."));
+            xhr.send(formData);
+        });
+    }
+
+    async function submitUpload(options) {
+        options = options || {};
+        if (uploadBusy) {
+            return;
+        }
+        let targets;
+        if (Array.isArray(options.onlyIds) && options.onlyIds.length) {
+            const wanted = new Set(options.onlyIds.map(Number));
+            targets = uploadQueue.filter((entry) => wanted.has(entry.id) && (entry.status === "pending" || entry.status === "failed"));
+        } else if (options.retryFailedOnly) {
+            targets = uploadQueue.filter((entry) => entry.status === "pending" || entry.status === "failed");
+        } else {
+            targets = uploadQueue.filter((entry) => entry.status === "pending" || entry.status === "failed");
+        }
+        for (const item of targets) {
+            if (item.status === "failed") {
+                item.status = "pending";
+                item.error = "";
+                item.progress = 0;
+                item.phase = "queued";
+            }
+        }
+        if (targets.length === 0) {
+            uploadError.textContent = uploadQueue.length
+                ? "Nothing left to upload."
+                : "Choose at least one file.";
+            renderUploadQueue();
             return;
         }
         const comment = readComment(uploadComment.value);
@@ -2329,14 +2647,28 @@
             return;
         }
         uploadError.textContent = "";
+        uploadBusy = true;
         uploadSubmit.disabled = true;
         uploadLoadMark.hidden = false;
+        uploadBrowse.disabled = true;
+        renderUploadQueue();
         const tags = tagsOf(uploadForm);
         let lastId = 0;
+        let addedCount = 0;
         try {
-            for (const file of files) {
+            for (const item of targets) {
+                if (!uploadQueue.includes(item)) {
+                    continue;
+                }
+                item.status = "uploading";
+                item.phase = "upload";
+                item.progress = 0;
+                item.error = "";
+                renderUploadQueue();
+                updateOverallUploadProgress(item);
+
                 const data = new FormData();
-                data.append("File", file);
+                data.append("File", item.file);
                 if (comment.comment) {
                     data.append("Comment", comment.comment);
                 }
@@ -2344,23 +2676,113 @@
                 for (const tag of tags) {
                     data.append("Tags", tag);
                 }
-                const response = await fetch("/api/assets", { method: "POST", body: data });
-                if (!response.ok) {
-                    uploadError.textContent = await errorMessage(response, "The file could not be added.");
-                    return;
+
+                let result;
+                try {
+                    result = await postAssetUpload(data, (ratio) => {
+                        item.progress = ratio;
+                        if (ratio >= 0.999) {
+                            item.status = "processing";
+                            item.phase = "processing";
+                        } else {
+                            item.status = "uploading";
+                            item.phase = "upload";
+                        }
+                        renderUploadQueue();
+                        updateOverallUploadProgress(item);
+                    });
+                } catch (error) {
+                    item.status = "failed";
+                    item.phase = "failed";
+                    item.progress = 0;
+                    item.error = error && error.message
+                        ? error.message
+                        : "Network error while uploading.";
+                    renderUploadQueue();
+                    updateOverallUploadProgress(item);
+                    continue;
                 }
-                const body = await response.json();
-                lastId = Number(body && body.id) || lastId;
+
+                item.status = "processing";
+                item.phase = "processing";
+                item.progress = 1;
+                renderUploadQueue();
+                updateOverallUploadProgress(item);
+
+                if (!result.ok) {
+                    let message = "The file could not be added.";
+                    try {
+                        const parsed = JSON.parse(result.bodyText || "null");
+                        if (Array.isArray(parsed) && parsed[0]) {
+                            message = friendlyUploadError(parsed[0], message);
+                        } else if (parsed && typeof parsed === "object") {
+                            message = friendlyUploadError(parsed, message);
+                        } else if (result.status === 503) {
+                            message = "Seaweed Filer is down or unreachable.";
+                        } else if (result.status === 409) {
+                            message = "This file is already in the library.";
+                        }
+                    } catch (error) {
+                        if (result.status === 503) {
+                            message = "Seaweed Filer is down or unreachable.";
+                        } else if (/filer|connection refused|seaweed/i.test(result.bodyText || "")) {
+                            message = "Seaweed Filer is down or unreachable.";
+                        } else if (/exiftool/i.test(result.bodyText || "")) {
+                            message = "ExifTool could not read this file.";
+                        }
+                    }
+                    item.status = "failed";
+                    item.phase = "failed";
+                    item.error = message;
+                    renderUploadQueue();
+                    updateOverallUploadProgress(item);
+                    continue;
+                }
+
+                let body = null;
+                try {
+                    body = JSON.parse(result.bodyText || "null");
+                } catch (error) {
+                    body = null;
+                }
+                item.status = "done";
+                item.phase = "done";
+                item.progress = 1;
+                item.assetId = Number(body && body.id) || 0;
+                if (item.assetId) {
+                    lastId = item.assetId;
+                }
+                addedCount += 1;
+                renderUploadQueue();
+                updateOverallUploadProgress(item);
             }
-            closeUpload();
-            await loadTagCatalog();
-            assetPage = 1;
-            await refresh(lastId ? { keepId: lastId } : undefined);
-        } catch (error) {
-            uploadError.textContent = "The file could not be added.";
+
+            const failedLeft = uploadQueue.filter((entry) => entry.status === "failed");
+            if (addedCount > 0) {
+                await loadTagCatalog();
+                assetPage = 1;
+                await refresh(lastId ? { keepId: lastId } : undefined);
+            }
+            if (failedLeft.length === 0 && uploadQueue.every((entry) => entry.status === "done")) {
+                uploadBusy = false;
+                closeUpload();
+                return;
+            }
+            if (failedLeft.length) {
+                uploadError.textContent = failedLeft.length === 1
+                    ? "1 file failed. Retry it without re-adding the batch."
+                    : failedLeft.length + " files failed. Retry them without re-adding the batch.";
+            }
         } finally {
-            uploadSubmit.disabled = false;
+            uploadBusy = false;
             uploadLoadMark.hidden = true;
+            uploadBrowse.disabled = false;
+            renderUploadQueue();
+            if (uploadQueue.some((entry) => entry.status === "failed" || entry.status === "pending")) {
+                updateOverallUploadProgress(null);
+            } else if (!uploadDialog.hidden) {
+                setUploadProgress(null);
+            }
         }
     }
 

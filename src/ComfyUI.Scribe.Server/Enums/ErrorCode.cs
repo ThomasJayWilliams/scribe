@@ -22,6 +22,7 @@
         AssetNotFound,
         AssetPublishFailed,
         AssetHasNoWorkflow,
-        AssetWorkflowFailed
+        AssetWorkflowFailed,
+        SeaweedFilerUnavailable
     }
 }
