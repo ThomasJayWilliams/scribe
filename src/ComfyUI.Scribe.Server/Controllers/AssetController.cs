@@ -60,27 +60,6 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
-        /// Gallery place for an asset: 1-based index in the current filtered order, total count,
-        /// and previous/next short cards (filer storage keys) for the neighbor thumbnails strip.
-        /// </summary>
-        [HttpGet("{id:long}/place")]
-        [ProducesResponseType(typeof(AssetPlaceViewModel), StatusCodes.Status200OK)]
-        [ProducesResponseType(typeof(JsonError[]), StatusCodes.Status400BadRequest)]
-        [ProducesResponseType(typeof(JsonError[]), StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> PlaceAsync(
-            [FromRoute] long id,
-            [FromQuery] AssetShortGetRequest request,
-            CancellationToken cancellationToken)
-        {
-            if (!CommonValidator.IsIdValid(id))
-            {
-                return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Asset id is invalid."));
-            }
-
-            return Ok(await _queries.GetAssetPlaceAsync(id, request, cancellationToken));
-        }
-
-        /// <summary>
         /// Export ComfyUI workflow JSON from the ExifTool Workflow tag on the stored asset bytes.
         /// </summary>
         [HttpGet("{id:long}/workflow")]

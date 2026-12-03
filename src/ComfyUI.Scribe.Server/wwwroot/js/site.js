@@ -145,6 +145,8 @@
     let placeTicket = 0;
     let placeMove = false;
     let placeBody = null;
+    let galleryItems = [];
+    let galleryTotal = 0;
     let removalKind = "library";
     let uploadPreviewUrl = null;
     let uploadPreviewShown = false;
@@ -510,14 +512,6 @@
         return "?" + params.toString();
     }
 
-    function placeQuery() {
-        const params = new URLSearchParams(assetQuery().replace(/^\?/, ""));
-        params.delete("PageNumber");
-        params.delete("PageSize");
-        const text = params.toString();
-        return text ? "?" + text : "";
-    }
-
     function syncPlaceLock() {
         if (!place) {
             return;
@@ -573,6 +567,58 @@
         applyBlur();
     }
 
+    function galleryQueryForPage(page) {
+        const params = new URLSearchParams(assetQuery().replace(/^\?/, ""));
+        params.set("PageNumber", String(Math.max(1, Number(page) || 1)));
+        params.set("PageSize", String(PAGE_SIZE));
+        return "?" + params.toString();
+    }
+
+    async function fetchGalleryPageItems(page) {
+        const response = await fetch("/api/assets" + galleryQueryForPage(page));
+        if (!response.ok) {
+            return [];
+        }
+        const body = await response.json();
+        return (body.items || []).map(normalizeShort);
+    }
+
+    function galleryIndexOf(id) {
+        return galleryItems.findIndex((entry) => String(entry.id) === String(id));
+    }
+
+    async function resolveGalleryNeighbors(id) {
+        const localIndex = galleryIndexOf(id);
+        if (localIndex < 0) {
+            return null;
+        }
+        const total = Math.max(0, Number(galleryTotal) || 0);
+        const globalIndex = (assetPage - 1) * PAGE_SIZE + localIndex + 1;
+        let previous = localIndex > 0 ? galleryItems[localIndex - 1] : null;
+        let next = localIndex + 1 < galleryItems.length ? galleryItems[localIndex + 1] : null;
+
+        // Page edges: pull the adjacent gallery page via the existing list API (not /place).
+        if (!previous && assetPage > 1) {
+            const prior = await fetchGalleryPageItems(assetPage - 1);
+            if (prior.length) {
+                previous = prior[prior.length - 1];
+            }
+        }
+        if (!next && globalIndex < total) {
+            const following = await fetchGalleryPageItems(assetPage + 1);
+            if (following.length) {
+                next = following[0];
+            }
+        }
+
+        return {
+            index: globalIndex,
+            total: total,
+            previous: previous,
+            next: next
+        };
+    }
+
     async function loadPlace() {
         const item = activeItem;
         if (!item || !place || sidebar.hidden) {
@@ -580,20 +626,13 @@
         }
         const ticket = ++placeTicket;
         try {
-            const response = await fetch("/api/assets/" + item.id + "/place" + placeQuery());
+            const body = await resolveGalleryNeighbors(item.id);
             if (ticket !== placeTicket) {
                 return;
             }
-            if (!response.ok || !activeItem || String(activeItem.id) !== String(item.id)) {
+            if (!body || !activeItem || String(activeItem.id) !== String(item.id)) {
                 renderPlace(null);
                 return;
-            }
-            const body = await response.json();
-            if (body.previous) {
-                body.previous = normalizeShort(body.previous);
-            }
-            if (body.next) {
-                body.next = normalizeShort(body.next);
             }
             renderPlace(body);
         } catch (error) {
@@ -637,24 +676,14 @@
     }
 
     async function readRemovalFollow() {
-        let current = placeBody;
         const currentId = activeItem && activeItem.id;
-        if (!current || current.index == null || !currentId) {
-            if (!currentId) {
-                return null;
-            }
+        if (!currentId) {
+            return null;
+        }
+        let current = placeBody;
+        if (!current || current.index == null) {
             try {
-                const response = await fetch("/api/assets/" + currentId + "/place" + placeQuery());
-                if (!response.ok) {
-                    return null;
-                }
-                current = await response.json();
-                if (current.previous) {
-                    current.previous = normalizeShort(current.previous);
-                }
-                if (current.next) {
-                    current.next = normalizeShort(current.next);
-                }
+                current = await resolveGalleryNeighbors(currentId);
             } catch (error) {
                 return null;
             }
@@ -782,6 +811,8 @@
                 return;
             }
             if (!response.ok) {
+                galleryItems = [];
+                galleryTotal = 0;
                 endListLoad("The list could not be loaded.");
                 showPager(1, 0);
                 return;
@@ -791,7 +822,9 @@
                 return;
             }
             const items = (body.items || []).map(normalizeShort);
-            assetPage = showPager(assetPage, body.totalCount);
+            galleryItems = items;
+            galleryTotal = Math.max(0, Number(body.totalCount) || 0);
+            assetPage = showPager(assetPage, galleryTotal);
             endListLoad("");
             for (const item of items) {
                 cards.append(renderCard(item));
@@ -799,6 +832,9 @@
             settleBatchPick();
             if (keepOpen && keepId) {
                 markOpenCard(keepId);
+                if (activeItem && String(activeItem.id) === String(keepId)) {
+                    loadPlace();
+                }
             } else if (keepId) {
                 const match = items.find((item) => item.id === keepId);
                 const card = [...cards.querySelectorAll(".card")].find((entry) => entry.dataset.id === String(keepId));
@@ -813,6 +849,8 @@
             if (error.name === "AbortError" || ticket !== listTicket) {
                 return;
             }
+            galleryItems = [];
+            galleryTotal = 0;
             endListLoad("The list could not be loaded.");
             showPager(1, 0);
         }
