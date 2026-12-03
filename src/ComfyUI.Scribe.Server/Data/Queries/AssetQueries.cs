@@ -103,12 +103,22 @@ namespace ComfyUI.Scribe.Server
 
                     if (seenNodeIds.Add(comfyUIId))
                     {
+                        JsonDocument? inputs = null;
+                        if (!await reader.IsDBNullAsync(19, cancellationToken))
+                        {
+                            var inputsJson = reader.GetString(19);
+                            if (!string.IsNullOrWhiteSpace(inputsJson))
+                            {
+                                inputs = JsonDocument.Parse(inputsJson);
+                            }
+                        }
+
                         nodes.Add(new AssetNodeModel
                         {
                             ComfyUIId = comfyUIId,
                             Title = reader.GetString(17),
                             ClassType = reader.GetString(18),
-                            Inputs = JsonDocument.Parse(reader.GetString(19))
+                            Inputs = inputs
                         });
                     }
                 }

@@ -452,16 +452,16 @@ namespace ComfyUI.Scribe.Server
 
                 foreach (var node in asset.ComfyUINodes)
                 {
-                    var inputsString = node.Inputs?.RootElement.ToString();
-
                     insertNodes.CommandText += $"""
                         ($assetId, $classType_{counter}, $comfyUIId_{counter}, $title_{counter}, $inputs_{counter}), 
                     """;
 
-                    insertNodes.Parameters.AddWithValue($"$classType_{counter}", node.ClassType);
-                    insertNodes.Parameters.AddWithValue($"$comfyUIId_{counter}", node.ComfyUIId);
-                    insertNodes.Parameters.AddWithValue($"$title_{counter}", node.Title);
-                    insertNodes.Parameters.AddWithValue($"$inputs_{counter}", node.Inputs?.RootElement.ToString());
+                    insertNodes.Parameters.AddWithValue($"$classType_{counter}", node.ClassType ?? string.Empty);
+                    insertNodes.Parameters.AddWithValue($"$comfyUIId_{counter}", node.ComfyUIId ?? string.Empty);
+                    insertNodes.Parameters.AddWithValue($"$title_{counter}", node.Title ?? string.Empty);
+                    insertNodes.Parameters.AddWithValue(
+                        $"$inputs_{counter}",
+                        (object?)node.Inputs?.RootElement.GetRawText() ?? DBNull.Value);
 
                     counter++;
                 }

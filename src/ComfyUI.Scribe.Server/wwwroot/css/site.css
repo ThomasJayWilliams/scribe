@@ -916,6 +916,20 @@ main {
     overflow: auto;
 }
 
+.sidebar-payload > dt,
+.sidebar-payload > dd {
+    flex: 0 0 auto;
+}
+
+/* Author display rules beat UA [hidden]; keep client-side sidebar filter working. */
+.sidebar-payload dt[hidden],
+.sidebar-payload dd[hidden],
+.sidebar-payload .recipe-grid > li[hidden],
+.sidebar-payload .comfy-node[hidden],
+.sidebar-tags .tag[hidden] {
+    display: none !important;
+}
+
 .sidebar-payload dt,
 .card-meta dt {
     color: var(--muted);
@@ -1091,11 +1105,27 @@ main {
     gap: 6px 8px;
 }
 
+.recipe-grid li.is-multiline,
+.recipe-grid li.is-structured {
+    flex-direction: column;
+    align-items: stretch;
+}
+
 .recipe-key {
     color: var(--muted);
     font-size: 0.72rem;
     letter-spacing: 0.04em;
     text-transform: uppercase;
+}
+
+.recipe-value-host {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .recipe-value {
@@ -1109,6 +1139,128 @@ main {
     line-height: 1.5;
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
+}
+
+.node-array {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+}
+
+.node-array-item {
+    border-radius: 10px;
+}
+
+.node-nested {
+    display: flex;
+    flex: 1 1 100%;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.18);
+}
+
+.recipe-grid.node-object {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.18);
+}
+
+.sidebar-payload .recipe-heading.recipe-comfy {
+    cursor: pointer;
+    user-select: none;
+}
+
+.sidebar-payload .section-toggle {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.sidebar-payload .section-toggle:hover {
+    border-color: rgba(214, 192, 122, 0.35);
+    background: rgba(214, 192, 122, 0.12);
+}
+
+.sidebar-payload .section-toggle svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+    transition: transform 140ms ease;
+}
+
+.sidebar-payload .section-toggle[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+}
+
+.sidebar-payload .section-count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    margin-left: 4px;
+    padding: 0 0.4rem;
+    border: 1px solid rgba(214, 192, 122, 0.4);
+    border-radius: 999px;
+    background: rgba(214, 192, 122, 0.14);
+    color: var(--accent);
+    font-size: 0.72rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.sidebar-payload .recipe-card.recipe-comfy {
+    padding: 0;
+}
+
+.sidebar-payload .recipe-card.recipe-comfy.is-collapsed {
+    overflow: hidden;
+}
+
+.sidebar-payload .recipe-card.recipe-comfy.is-collapsed .comfy-nodes-body {
+    display: none;
+}
+
+.sidebar-payload .comfy-nodes-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px;
+}
+
+.sidebar-payload .comfy-node {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.1), transparent 58%),
+        #121618;
+}
+
+.sidebar-payload .comfy-node-title {
+    margin: 0;
+    color: var(--accent);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
 }
 
 .lora-use {
@@ -1273,6 +1425,14 @@ main {
     color: var(--accent-ink);
     background: var(--accent);
     border-color: var(--accent);
+}
+
+.sidebar .sidebar-payload button.copy-prompt.is-copied .icon-check {
+    display: block;
+}
+
+.sidebar .sidebar-payload button.copy-prompt.is-copied .icon-copy {
+    display: none !important;
 }
 
 .sidebar .sidebar-payload button.copy-prompt.is-failed {
@@ -5162,7 +5322,8 @@ button:focus-visible {
 }
 
 #tag-sheet-create:hover:not(:disabled),
-.tag-sheet-actions button:hover:not(:disabled):not(.tag-sheet-delete):not(.tag-sheet-cancel) {
+.tag-sheet-actions .tag-sheet-edit:hover:not(:disabled),
+.tag-sheet-actions .tag-sheet-save:hover:not(:disabled) {
     color: #f3e7c2;
     border-color: rgba(214, 192, 122, 0.75);
     background:
@@ -5171,7 +5332,7 @@ button:focus-visible {
 }
 
 .tag-sheet.is-loras #tag-sheet-create,
-.tag-sheet.is-loras .tag-sheet-actions button:not(.tag-sheet-delete):not(.tag-sheet-cancel) {
+.tag-sheet.is-loras .tag-sheet-actions button:not(.tag-sheet-cancel) {
     color: var(--lora);
     border-color: rgba(126, 200, 195, 0.55);
     background:
@@ -5180,7 +5341,7 @@ button:focus-visible {
 }
 
 .tag-sheet.is-loras #tag-sheet-create:hover:not(:disabled),
-.tag-sheet.is-loras .tag-sheet-actions button:hover:not(:disabled):not(.tag-sheet-delete):not(.tag-sheet-cancel) {
+.tag-sheet.is-loras .tag-sheet-actions button:hover:not(:disabled):not(.tag-sheet-cancel) {
     color: #d8fffb;
     border-color: rgba(126, 200, 195, 0.8);
     background:
@@ -5189,7 +5350,7 @@ button:focus-visible {
 }
 
 .tag-sheet.is-models #tag-sheet-create,
-.tag-sheet.is-models .tag-sheet-actions button:not(.tag-sheet-delete):not(.tag-sheet-cancel) {
+.tag-sheet.is-models .tag-sheet-actions button:not(.tag-sheet-cancel) {
     color: var(--model);
     border-color: rgba(179, 157, 219, 0.55);
     background:
@@ -5198,7 +5359,7 @@ button:focus-visible {
 }
 
 .tag-sheet.is-models #tag-sheet-create:hover:not(:disabled),
-.tag-sheet.is-models .tag-sheet-actions button:hover:not(:disabled):not(.tag-sheet-delete):not(.tag-sheet-cancel) {
+.tag-sheet.is-models .tag-sheet-actions button:hover:not(:disabled):not(.tag-sheet-cancel) {
     color: #efe6ff;
     border-color: rgba(179, 157, 219, 0.8);
     background:
@@ -5246,7 +5407,9 @@ button:focus-visible {
     flex-direction: column;
     gap: 8px;
     box-sizing: border-box;
+    /* Constant card width; grow only when the tag name needs more room. */
     width: max-content;
+    min-width: 10.5rem;
     max-width: 100%;
     padding: 12px;
     border: 1px solid var(--line);
@@ -5259,7 +5422,7 @@ button:focus-visible {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
-    width: max-content;
+    width: 100%;
     max-width: 100%;
     min-width: 0;
 }
@@ -5332,28 +5495,6 @@ button:focus-visible {
         0 0 12px rgba(214, 192, 122, 0.22);
 }
 
-.tag-sheet button.explore-pill {
-    display: inline-flex;
-    align-items: center;
-    flex: none;
-    width: auto;
-    height: auto;
-    margin: 0;
-    padding: 0 10px;
-    border: 2px solid var(--accent);
-    border-radius: 999px;
-    background: transparent;
-    color: var(--accent);
-    box-shadow: none;
-    font: 700 0.75rem/1.7 "Segoe UI", sans-serif;
-    cursor: pointer;
-}
-
-.tag-sheet button.explore-pill:hover:not(:disabled) {
-    background: #3a3424;
-    color: #fff8e8;
-}
-
 .tag-sheet-actions {
     display: flex;
     flex-direction: column;
@@ -5364,6 +5505,40 @@ button:focus-visible {
 .tag-sheet-actions button {
     align-self: stretch;
     width: auto;
+}
+
+/* Shared sizing; colors differ per action. */
+.tag-sheet-actions .tag-sheet-action {
+    height: 40px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    font: inherit;
+    cursor: pointer;
+}
+
+.tag-sheet-actions .tag-sheet-edit {
+    color: var(--accent);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.2), transparent 58%),
+        #161a1d;
+    border: 1px solid rgba(214, 192, 122, 0.45);
+}
+
+.tag-sheet-actions .tag-sheet-explore {
+    color: #c5d8ff;
+    background:
+        linear-gradient(160deg, rgba(76, 141, 255, 0.24), transparent 58%),
+        #141820;
+    border: 1px solid rgba(76, 141, 255, 0.55);
+}
+
+.tag-sheet-actions .tag-sheet-explore:hover:not(:disabled) {
+    color: #eef4ff;
+    border-color: rgba(76, 141, 255, 0.85);
+    background:
+        linear-gradient(160deg, rgba(76, 141, 255, 0.38), transparent 55%),
+        #172033;
 }
 
 .tag-sheet-actions .tag-sheet-delete {
