@@ -2688,8 +2688,10 @@ input[type="search"]::-webkit-search-decoration {
 
 .toolbar .blur-switch,
 .sidebar .nsfw-switch,
-.dialog .nsfw-switch {
+.dialog .nsfw-switch,
+.cloud-wizard .nsfw-switch {
     position: relative;
+    display: flex;
     flex-direction: row;
     align-items: center;
     align-self: center;
@@ -2714,7 +2716,8 @@ input[type="search"]::-webkit-search-decoration {
 
 .toolbar .blur-switch:has(input:checked),
 .sidebar .nsfw-switch:has(input:checked),
-.dialog .nsfw-switch:has(input:checked) {
+.dialog .nsfw-switch:has(input:checked),
+.cloud-wizard .nsfw-switch:has(input:checked) {
     border-left-color: var(--accent);
     color: var(--accent);
     background:
@@ -2727,7 +2730,8 @@ input[type="search"]::-webkit-search-decoration {
 }
 
 .sidebar .nsfw-switch,
-.dialog .nsfw-switch {
+.dialog .nsfw-switch,
+.cloud-wizard .nsfw-switch {
     align-self: flex-start;
     width: auto;
     height: 52px;
@@ -4102,7 +4106,8 @@ button:focus-visible {
 }
 
 .sidebar .nsfw-switch input,
-.dialog .nsfw-switch input {
+.dialog .nsfw-switch input,
+.cloud-wizard .nsfw-switch input {
     position: absolute;
     width: 1px;
     min-width: 0;
@@ -5947,86 +5952,103 @@ button:focus-visible {
 .cloud-wizard-nodes {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    max-width: 52rem;
-}
-
-.cloud-wizard-node {
-    padding: 14px 14px 12px;
-    border: 1px solid rgba(214, 192, 122, 0.34);
-    border-left: 3px solid var(--accent);
+    gap: 10px;
+    max-width: 48rem;
+    padding: 10px;
+    border: 1px solid rgba(214, 192, 122, 0.28);
     border-radius: 12px;
     background:
-        linear-gradient(165deg, rgba(214, 192, 122, 0.1), transparent 62%),
-        #161a1d;
+        linear-gradient(165deg, rgba(214, 192, 122, 0.08), transparent 62%),
+        #14181b;
 }
 
+.cloud-wizard-node.comfy-node {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 10px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.1), transparent 58%),
+        #121618;
+}
+
+.cloud-wizard-node .comfy-node-title,
 .cloud-wizard-node-title {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 8px 12px;
-    margin: 0 0 12px;
-    color: var(--ink);
-    font: 700 1rem/1.25 "Segoe UI", sans-serif;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--accent);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
 }
 
 .cloud-wizard-node-id {
     color: var(--muted);
-    font: 600 0.78rem/1 "Segoe UI", monospace;
+    font: 600 0.72rem/1 "Segoe UI", monospace;
     letter-spacing: 0.03em;
+    text-transform: none;
 }
 
-.cloud-wizard-node-class {
-    color: var(--accent);
-    font: 650 0.82rem/1 "Segoe UI", monospace;
-}
-
-.cloud-wizard-grid {
-    display: grid;
-    grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
-    gap: 8px 12px;
+.cloud-wizard-grid.recipe-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
-.cloud-wizard-grid > li {
-    display: contents;
+.cloud-wizard-grid.recipe-grid > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 8px;
+}
+
+.cloud-wizard-grid.recipe-grid > li.is-multiline,
+.cloud-wizard-grid.recipe-grid > li.is-structured {
+    flex-direction: column;
+    align-items: stretch;
 }
 
 .cloud-wizard-grid .recipe-key {
-    align-self: start;
-    padding-top: 10px;
     color: var(--muted);
-    font: 650 0.78rem/1.2 "Segoe UI", sans-serif;
+    font-size: 0.72rem;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    overflow-wrap: anywhere;
 }
 
 .cloud-wizard-grid .recipe-value-host {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px;
     min-width: 0;
+    max-width: 100%;
 }
 
 .cloud-wizard-grid .node-object,
 .cloud-wizard-grid .node-array {
-    display: grid;
-    gap: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
     margin: 0;
     padding: 8px 10px;
-    border: 1px solid rgba(214, 192, 122, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 10px;
     background: rgba(8, 10, 12, 0.28);
-}
-
-.cloud-wizard-grid .node-object {
-    grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr);
     list-style: none;
-}
-
-.cloud-wizard-grid .node-array {
-    grid-template-columns: 1fr;
 }
 
 .cloud-wizard-field,
@@ -6036,6 +6058,7 @@ button:focus-visible {
     gap: 8px;
     align-items: center;
     min-width: 0;
+    width: 100%;
 }
 
 .cloud-wizard-field input[type="text"],
@@ -6057,10 +6080,13 @@ button:focus-visible {
     font: 500 0.95rem/1.35 "Segoe UI", sans-serif;
 }
 
-.cloud-wizard-field textarea {
-    min-height: 5.5rem;
+.cloud-wizard-field textarea,
+.cloud-wizard-field .cloud-wizard-textarea {
+    min-height: 9rem;
     resize: vertical;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
 }
 
 .cloud-wizard-field input[type="checkbox"] {
@@ -6086,20 +6112,46 @@ button:focus-visible {
 }
 
 .cloud-wizard-ingest .add-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
     margin: 0;
+    padding: 18px 18px 16px;
+    border: 1px solid rgba(214, 192, 122, 0.34);
+    border-left: 3px solid var(--accent);
+    border-radius: 12px;
+    background:
+        linear-gradient(165deg, rgba(214, 192, 122, 0.12), transparent 62%),
+        #161a1d;
 }
 
-.cloud-wizard-ingest label:not(.blur-switch) {
+.cloud-wizard-ingest .add-heading {
+    margin: 0;
+    color: var(--accent);
+    font: 700 0.95rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+}
+
+.cloud-wizard-ingest .comment-edit {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    color: var(--muted);
-    font: 650 0.78rem/1.2 "Segoe UI", sans-serif;
-    letter-spacing: 0.04em;
+}
+
+.cloud-wizard-ingest .comment-edit-label {
+    display: flex;
+    align-items: center;
+    padding-left: 8px;
+    border-left: 3px solid var(--accent);
+    color: var(--accent);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
 }
 
-.cloud-wizard-ingest textarea {
+.cloud-wizard-ingest .comment-edit textarea,
+.cloud-wizard-ingest #cloud-wizard-comment {
     box-sizing: border-box;
     width: 100%;
     min-height: 7rem;
@@ -6116,6 +6168,10 @@ button:focus-visible {
     text-transform: none;
     letter-spacing: 0;
     resize: vertical;
+}
+
+.cloud-wizard-ingest .tag-editor.is-browse-only .tag-editor-add {
+    justify-content: flex-start;
 }
 
 .cloud-wizard-foot {

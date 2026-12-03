@@ -386,27 +386,28 @@
         showConfirm("library", "Delete this asset?", "This asset will be removed.", "Delete");
     });
     exportButton.addEventListener("click", () => {
-        if (!activeItem || previewing || !hasComfyMetadata(activeItem)) {
+        if (!activeItem || !hasComfyMetadata(activeItem)) {
+            return;
+        }
+        if (previewing) {
+            exportCloudPreview();
             return;
         }
         exportWorkflow(activeItem);
     });
     publishButton.addEventListener("click", () => {
-        if (!activeItem) {
+        if (!activeItem || !hasComfyMetadata(activeItem)) {
             return;
         }
         if (previewing) {
             publishCloudPreview();
             return;
         }
-        if (!hasComfyMetadata(activeItem)) {
-            return;
-        }
         publishAsset(activeItem);
     });
     if (cloudRunButton) {
         cloudRunButton.addEventListener("click", () => {
-            if (!activeItem || !canRunOnCloud(activeItem) || cloudRunBusy) {
+            if (!activeItem || !canRunOnCloud(activeItem) || cloudRunBusy || cloudWizardLoading) {
                 return;
             }
             openCloudWizard(activeItem);
@@ -2401,20 +2402,18 @@
     }
 
     function setComfySidebarActions(open) {
-        if (previewing) {
-            exportButton.hidden = true;
-            publishButton.hidden = !open;
-            if (cloudRunButton) {
-                cloudRunButton.hidden = true;
-            }
-            return;
-        }
         const showExport = Boolean(open && hasComfyMetadata(activeItem));
         exportButton.hidden = !showExport;
+        exportButton.disabled = !showExport || sidebar.classList.contains("is-editing") || previewBusy;
         publishButton.hidden = !showExport;
+        publishButton.disabled = !showExport || sidebar.classList.contains("is-editing") || previewBusy;
         if (cloudRunButton) {
-            cloudRunButton.hidden = !(open && canRunOnCloud(activeItem));
-            cloudRunButton.disabled = cloudRunBusy || sidebar.classList.contains("is-editing");
+            // Preview is unsaved — no Cloud re-run from this shell.
+            cloudRunButton.hidden = previewing || !(open && canRunOnCloud(activeItem));
+            cloudRunButton.disabled = cloudRunBusy
+                || cloudWizardLoading
+                || previewing
+                || sidebar.classList.contains("is-editing");
         }
     }
 
@@ -2452,6 +2451,9 @@
                 || button.classList.contains("view-action")
                 || button.classList.contains("edit-action")
                 || button.classList.contains("preview-action")
+                || button === exportButton
+                || button === publishButton
+                || button === cloudRunButton
             ) {
                 continue;
             }
@@ -2462,6 +2464,7 @@
         }
         editForm.hidden = !on;
         sidebarPayload.hidden = on;
+        setComfySidebarActions(!sidebar.hidden);
     }
 
     function setToolPreviewing(on) {
@@ -4624,7 +4627,11 @@
         }
         const tone = host.dataset.tone || "asset";
         // Asset sidebar edit: Browse-only; create tags in the Browse modal.
-        const browseOnly = Boolean(host.closest(".edit-section"));
+        const browseOnly = Boolean(
+            host.dataset.browseOnly === "true"
+            || host.closest(".edit-section")
+            || host.closest("#cloud-wizard-ingest-form")
+        );
         const section = document.createElement("section");
         section.className = "tag-editor tone-" + tone + (browseOnly ? " is-browse-only" : "");
         const pills = document.createElement("div");
@@ -5998,54 +6005,62 @@
             return;
         }
 
+        // Prefetch Prompt first (toast only). Modal opens only after load succeeds.
         cloudWizardLoading = true;
-        cloudWizardAsset = item;
-        cloudWizard.hidden = false;
-        setCloudWizardStep(1);
-        if (cloudWizardNodes) {
-            cloudWizardNodes.replaceChildren();
-            const loading = document.createElement("p");
-            loading.className = "settings-placeholder";
-            loading.textContent = "Loading Prompt…";
-            cloudWizardNodes.append(loading);
-        }
-        if (cloudWizardNodesEmpty) {
-            cloudWizardNodesEmpty.hidden = true;
-        }
-        if (cloudWizardComment) {
-            cloudWizardComment.value = "";
-        }
-        if (cloudWizardNsfw) {
-            cloudWizardNsfw.checked = false;
-        }
-        clearEditorTags(cloudWizardIngestForm);
+        setComfySidebarActions(!sidebar.hidden);
+        showBatchToast({
+            kind: "cloud-prompt",
+            title: "Loading Prompt…",
+            detail: item.fileName || "Preparing runner",
+            indeterminate: true
+        });
 
         try {
             const response = await fetch("/api/assets/" + item.id + "/prompt");
             if (!response.ok) {
-                closeCloudWizardForced();
+                hideBatchToastIf("cloud-prompt");
                 showErrorToast(await errorMessage(response, "Could not load Prompt."), {
                     title: "Run on Cloud"
                 });
                 return;
             }
             const data = await response.json();
-            cloudWizardPrompt = data && data.prompt && typeof data.prompt === "object"
+            const prompt = data && data.prompt && typeof data.prompt === "object"
                 ? structuredClone(data.prompt)
                 : null;
-            if (!cloudWizardPrompt) {
-                closeCloudWizardForced();
+            if (!prompt) {
+                hideBatchToastIf("cloud-prompt");
                 showErrorToast("This asset has no Prompt metadata for Cloud run.", {
                     title: "Run on Cloud"
                 });
                 return;
             }
+
+            cloudWizardAsset = item;
+            cloudWizardPrompt = prompt;
+            if (cloudWizardNodes) {
+                cloudWizardNodes.replaceChildren();
+            }
+            if (cloudWizardNodesEmpty) {
+                cloudWizardNodesEmpty.hidden = true;
+            }
+            if (cloudWizardComment) {
+                cloudWizardComment.value = "";
+            }
+            if (cloudWizardNsfw) {
+                cloudWizardNsfw.checked = false;
+            }
+            clearEditorTags(cloudWizardIngestForm);
             renderCloudWizardNodes();
+            setCloudWizardStep(1);
+            hideBatchToastIf("cloud-prompt");
+            cloudWizard.hidden = false;
         } catch (error) {
-            closeCloudWizardForced();
+            hideBatchToastIf("cloud-prompt");
             showErrorToast("Could not load Prompt.", { title: "Run on Cloud" });
         } finally {
             cloudWizardLoading = false;
+            setComfySidebarActions(!sidebar.hidden);
         }
     }
 
@@ -6120,24 +6135,25 @@
         }
 
         // Show ALL nodes — Global Filters intentionally ignored in the runner wizard.
+        // Layout mirrors sidebar ComfyUI node subsections (title + recipe-grid).
         for (const [nodeId, node] of entries) {
             if (!node || typeof node !== "object" || Array.isArray(node)) {
                 continue;
             }
             const section = document.createElement("section");
-            section.className = "cloud-wizard-node";
-            const heading = document.createElement("h3");
-            heading.className = "cloud-wizard-node-title";
+            section.className = "cloud-wizard-node comfy-node";
+            const heading = document.createElement("h4");
+            heading.className = "comfy-node-title cloud-wizard-node-title";
+            const titleText = document.createElement("span");
+            titleText.className = "comfy-node-title-text";
+            titleText.textContent = String(node.class_type || "Node");
             const idLabel = document.createElement("span");
             idLabel.className = "cloud-wizard-node-id";
             idLabel.textContent = "#" + nodeId;
-            const classLabel = document.createElement("span");
-            classLabel.className = "cloud-wizard-node-class";
-            classLabel.textContent = String(node.class_type || "Node");
-            heading.append(idLabel, classLabel);
+            heading.append(titleText, idLabel);
 
             const grid = document.createElement("ul");
-            grid.className = "cloud-wizard-grid";
+            grid.className = "recipe-grid cloud-wizard-grid";
             const inputs = node.inputs && typeof node.inputs === "object" && !Array.isArray(node.inputs)
                 ? node.inputs
                 : null;
@@ -6163,6 +6179,14 @@
 
     function buildCloudWizardInputRow(label, value, assign) {
         const item = document.createElement("li");
+        const structured = value !== null && typeof value === "object";
+        const longText = typeof value === "string" && (value.length > 48 || value.includes("\n"));
+        if (structured || longText) {
+            item.classList.add("is-multiline");
+        }
+        if (structured) {
+            item.classList.add("is-structured");
+        }
         const key = document.createElement("span");
         key.className = "recipe-key";
         key.textContent = label;
@@ -6230,7 +6254,7 @@
 
         if (value !== null && typeof value === "object") {
             const nest = document.createElement("ul");
-            nest.className = "recipe-grid node-object cloud-wizard-grid";
+            nest.className = "recipe-grid node-object";
             for (const [key, entry] of Object.entries(value)) {
                 nest.append(buildCloudWizardInputRow(key, entry, (next) => {
                     value[key] = next;
@@ -6267,9 +6291,11 @@
             return field;
         }
         const text = value == null ? "" : String(value);
-        if (text.length > 80 || text.includes("\n")) {
+        // Prompt-like / long strings get a large editor; short scalars stay single-line.
+        if (text.length > 48 || text.includes("\n")) {
             const area = document.createElement("textarea");
-            area.rows = 4;
+            area.className = "cloud-wizard-textarea";
+            area.rows = Math.min(18, Math.max(8, Math.ceil(text.length / 70) + (text.includes("\n") ? 2 : 0)));
             area.value = text;
             area.addEventListener("input", () => assign(area.value));
             field.append(area);
@@ -6593,8 +6619,94 @@
         }
     }
 
+    async function exportCloudPreview() {
+        if (!previewing || !previewFile || !activeItem || previewBusy) {
+            return;
+        }
+        if (!activeItem.hasWorkflow) {
+            showErrorToast("This asset has no workflow.", { title: "Export WF" });
+            return;
+        }
+        if (typeof window.showSaveFilePicker !== "function") {
+            showErrorToast("This browser cannot ask for a file name.", { title: "Export WF" });
+            return;
+        }
+        previewBusy = true;
+        setComfySidebarActions(!sidebar.hidden);
+        showBatchToast({
+            kind: "export",
+            title: "Exporting workflow…",
+            detail: "Preparing download",
+            indeterminate: true
+        });
+        const form = new FormData();
+        form.append("asset", previewFile);
+        const responsePromise = fetch("/api/assets/preview/workflow", {
+            method: "POST",
+            body: form
+        });
+        let handle;
+        try {
+            try {
+                handle = await window.showSaveFilePicker({
+                    suggestedName: workflowSuggestedName(activeItem),
+                    excludeAcceptAllOption: true,
+                    types: [{
+                        description: "JSON",
+                        accept: { "application/json": [".json"] }
+                    }]
+                });
+            } catch (error) {
+                responsePromise.catch(() => {});
+                hideBatchToastIf("export");
+                if (error && error.name === "AbortError") {
+                    return;
+                }
+                showErrorToast("The workflow could not be saved.", { title: "Export failed" });
+                return;
+            }
+            const response = await responsePromise;
+            if (response.status === 404) {
+                await discardSavedFile(handle);
+                hideBatchToastIf("export");
+                showErrorToast("This asset has no workflow.", { title: "Export WF" });
+                return;
+            }
+            if (!response.ok) {
+                await discardSavedFile(handle);
+                hideBatchToastIf("export");
+                showErrorToast(await errorMessage(response, "The workflow could not be exported."), {
+                    title: "Export failed"
+                });
+                return;
+            }
+            const text = await response.text();
+            const writable = await handle.createWritable();
+            await writable.write(new Blob([text], { type: "application/json" }));
+            await writable.close();
+            settleBatchToast({
+                state: "success",
+                title: "Exported",
+                detail: "Workflow exported.",
+                ratio: 1,
+                pctText: "100%"
+            });
+        } catch (error) {
+            await discardSavedFile(handle);
+            hideBatchToastIf("export");
+            showErrorToast("The workflow could not be exported.", { title: "Export failed" });
+        } finally {
+            previewBusy = false;
+            setComfySidebarActions(!sidebar.hidden);
+        }
+    }
+
     async function publishCloudPreview() {
         if (!previewing || !previewFile || previewBusy) {
+            return;
+        }
+        if (!hasComfyMetadata(activeItem)) {
+            showErrorToast("This asset has no ComfyUI metadata.", { title: "Publish" });
             return;
         }
         if (typeof window.showSaveFilePicker !== "function") {
@@ -6602,7 +6714,7 @@
             return;
         }
         previewBusy = true;
-        publishButton.disabled = true;
+        setComfySidebarActions(!sidebar.hidden);
         showBatchToast({
             kind: "publish",
             title: "Publishing…",
@@ -6660,7 +6772,7 @@
             showErrorToast("The asset could not be published.", { title: "Publish failed" });
         } finally {
             previewBusy = false;
-            publishButton.disabled = false;
+            setComfySidebarActions(!sidebar.hidden);
         }
     }
 

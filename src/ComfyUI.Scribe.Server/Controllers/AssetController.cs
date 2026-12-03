@@ -62,6 +62,30 @@ namespace ComfyUI.Scribe.Server
             return File(published.Content, published.MimeType, downloadName);
         }
 
+        /// <summary>
+        /// Export Workflow JSON from an unsaved preview upload (Cloud Preview → Export WF).
+        /// </summary>
+        [HttpPost("preview/workflow")]
+        [Consumes("multipart/form-data")]
+        [Produces("application/json")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public async Task<IActionResult> ExportPreviewWorkflowAsync(
+            IFormFile asset,
+            CancellationToken cancellationToken)
+        {
+            if (asset is null || asset.Length <= 0)
+            {
+                return BadRequest(new JsonError(
+                    ErrorCode.FailedToExtractMetadata,
+                    "Asset file is required."));
+            }
+
+            var workflow = await _queries.ExportPreviewWorkflowAsync(asset, cancellationToken);
+            Response.Headers.CacheControl = "private, no-store";
+            var bytes = Encoding.UTF8.GetBytes(workflow.Json);
+            return File(bytes, "application/json; charset=utf-8", workflow.FileName);
+        }
+
         [HttpPost]
         [Consumes("multipart/form-data")]
         [ProducesResponseType(typeof(AssetUploadResult), StatusCodes.Status200OK)]

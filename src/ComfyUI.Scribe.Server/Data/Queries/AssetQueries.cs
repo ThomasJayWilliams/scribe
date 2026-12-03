@@ -105,6 +105,53 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
+        /// Export Workflow JSON from an unsaved preview upload (Cloud Preview → Export WF).
+        /// </summary>
+        public async Task<AssetWorkflowResult> ExportPreviewWorkflowAsync(
+            IFormFile file,
+            CancellationToken cancellationToken)
+        {
+            if (file is null || file.Length <= 0)
+            {
+                throw new ServerException(
+                    ErrorCode.FailedToExtractMetadata,
+                    "Asset file is required.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            byte[] content;
+            await using (var stream = file.OpenReadStream())
+            {
+                using var memory = new MemoryStream();
+                await stream.CopyToAsync(memory, cancellationToken);
+                content = memory.ToArray();
+            }
+
+            string? workflow;
+            try
+            {
+                workflow = await _exiftoolWrapper.ReadWorkflowAsync(content, cancellationToken);
+            }
+            catch (InvalidOperationException)
+            {
+                throw new ServerException(
+                    ErrorCode.AssetWorkflowFailed,
+                    "The workflow could not be exported.",
+                    StatusCodes.Status500InternalServerError);
+            }
+
+            if (string.IsNullOrWhiteSpace(workflow))
+            {
+                throw new ServerException(
+                    ErrorCode.AssetHasNoWorkflow,
+                    "This asset has no workflow.",
+                    StatusCodes.Status404NotFound);
+            }
+
+            return new AssetWorkflowResult(workflow, WorkflowDownloadName(file.FileName));
+        }
+
+        /// <summary>
         /// Strip metadata from an unsaved preview upload (Cloud output Preview → Publish).
         /// </summary>
         public async Task<AssetPublishResult> PublishPreviewAsync(
