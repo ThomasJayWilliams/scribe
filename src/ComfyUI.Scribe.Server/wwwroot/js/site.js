@@ -105,7 +105,6 @@
         : null;
     const uploadFailSummary = document.querySelector("#upload-fail-summary");
     const uploadFailList = document.querySelector("#upload-fail-list");
-    const uploadFailCount = document.querySelector("#upload-fail-count");
     const uploadFailClose = document.querySelector("#upload-fail-close");
     const toastHost = document.querySelector("#toast-host");
     const toastStack = document.querySelector("#toast-stack");
@@ -114,7 +113,6 @@
     const batchToastDetail = document.querySelector("#batch-toast-detail");
     const batchToastPct = document.querySelector("#batch-toast-pct");
     const batchToastFill = document.querySelector("#batch-toast-fill");
-    const batchToastDismiss = document.querySelector("#batch-toast-dismiss");
     const batchToastActions = document.querySelector("#batch-toast-actions");
     const batchToastAction = document.querySelector("#batch-toast-action");
     const tagPicker = document.querySelector("#tag-picker");
@@ -217,7 +215,6 @@
     const BATCH_TOAST_SETTLE_MS = 2000;
     const TOAST_INFO_MS = 2000;
     const TOAST_ERROR_MS = 2000;
-    const TOAST_DISMISS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" /></svg>';
     const TOAST_ICON_INFO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 10 V17 M12 7 V8.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>';
     const TOAST_ICON_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13 L10 18 L19 7" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" /></svg>';
     const TOAST_ICON_ERR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7 L17 17 M17 7 L7 17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" /></svg>';
@@ -506,9 +503,6 @@
         event.preventDefault();
         submitUpload();
     });
-    if (batchToastDismiss) {
-        batchToastDismiss.addEventListener("click", () => hideBatchToast());
-    }
     if (batchToastAction) {
         batchToastAction.addEventListener("click", () => {
             const handler = batchToastActionHandler;
@@ -2790,14 +2784,6 @@
             title.textContent = detailText;
         }
         head.append(copy);
-
-        const dismiss = document.createElement("button");
-        dismiss.type = "button";
-        dismiss.className = "app-x toast-dismiss";
-        dismiss.setAttribute("aria-label", "Dismiss");
-        dismiss.innerHTML = TOAST_DISMISS_SVG;
-        dismiss.addEventListener("click", () => dismissToastElement(toast));
-        head.append(dismiss);
         card.append(head);
 
         const hasAction = Boolean(options.actionLabel) && typeof options.onAction === "function";
@@ -2904,9 +2890,6 @@
         if (batchToastDetail) {
             batchToastDetail.textContent = "";
         }
-        if (batchToastDismiss) {
-            batchToastDismiss.hidden = true;
-        }
         if (batchToastActions) {
             batchToastActions.hidden = true;
         }
@@ -2938,9 +2921,6 @@
         }
         if (batchToastDetail) {
             batchToastDetail.textContent = options.detail || "";
-        }
-        if (batchToastDismiss) {
-            batchToastDismiss.hidden = true;
         }
         if (batchToastActions) {
             batchToastActions.hidden = true;
@@ -3037,9 +3017,6 @@
         }
         if (batchToastAction) {
             batchToastAction.textContent = "";
-        }
-        if (batchToastDismiss) {
-            batchToastDismiss.hidden = false;
         }
         syncToastHostOffset();
 
@@ -4087,18 +4064,10 @@
                     ? (rows.length === 1 ? "1 duplicate asset was skipped." : rows.length + " duplicate assets were skipped.")
                     : (rows.length === 1 ? "1 asset failed." : rows.length + " assets failed."));
         }
-        if (uploadFailCount) {
-            uploadFailCount.hidden = rows.length === 0;
-            uploadFailCount.textContent = String(rows.length);
-        }
         rows.forEach((row, index) => {
             const item = document.createElement("li");
             item.className = "upload-fail-item";
             item.style.setProperty("--fail-i", String(index));
-            const badge = document.createElement("span");
-            badge.className = "upload-fail-badge";
-            badge.setAttribute("aria-hidden", "true");
-            badge.textContent = String(index + 1).padStart(2, "0");
             const body = document.createElement("div");
             body.className = "upload-fail-body";
             const name = document.createElement("p");
@@ -4111,7 +4080,7 @@
                 error.textContent = row.error;
                 body.append(error);
             }
-            item.append(badge, body);
+            item.append(body);
             uploadFailList.append(item);
         });
         uploadFailDialog.hidden = false;
@@ -4139,10 +4108,6 @@
         }
         if (uploadFailSummary) {
             uploadFailSummary.textContent = "";
-        }
-        if (uploadFailCount) {
-            uploadFailCount.hidden = true;
-            uploadFailCount.textContent = "";
         }
     }
 
