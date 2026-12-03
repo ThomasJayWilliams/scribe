@@ -445,3 +445,39 @@
         </div>
     </div>
 </div>
+
+<div id="toast-host" class="toast-host" aria-live="polite" aria-relevant="additions text">
+    <div id="toast-stack" class="toast-stack"></div>
+    <div id="batch-toast" class="batch-toast" hidden aria-atomic="true">
+        <div class="batch-toast-card">
+            <div class="batch-toast-glow" aria-hidden="true"></div>
+            <div class="batch-toast-head">
+                <span id="batch-toast-mark" class="batch-toast-mark" aria-hidden="true">
+                    <span class="batch-toast-spinner"></span>
+                    <svg class="batch-toast-icon is-ok" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M5 13 L10 18 L19 7" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <svg class="batch-toast-icon is-fail" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M7 7 L17 17 M17 7 L7 17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" />
+                    </svg>
+                </span>
+                <div class="batch-toast-copy">
+                    <p id="batch-toast-title" class="batch-toast-title">Working…</p>
+                    <p id="batch-toast-detail" class="batch-toast-detail"></p>
+                </div>
+                <span id="batch-toast-pct" class="batch-toast-pct"></span>
+                <button type="button" id="batch-toast-dismiss" class="batch-toast-dismiss" hidden aria-label="Dismiss">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M7 7 L17 17 M17 7 L7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                    </svg>
+                </button>
+            </div>
+            <div class="batch-toast-track" aria-hidden="true">
+                <span id="batch-toast-fill" class="batch-toast-fill"></span>
+            </div>
+            <div id="batch-toast-actions" class="batch-toast-actions" hidden>
+                <button type="button" id="batch-toast-action"></button>
+            </div>
+        </div>
+    </div>
+</div>

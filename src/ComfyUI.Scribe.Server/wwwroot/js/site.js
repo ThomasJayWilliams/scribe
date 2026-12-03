@@ -109,6 +109,16 @@
     const confirmText = document.querySelector("#confirm-text");
     const confirmDelete = document.querySelector("#confirm-delete");
     const confirmCancel = document.querySelector("#confirm-cancel");
+    const toastHost = document.querySelector("#toast-host");
+    const toastStack = document.querySelector("#toast-stack");
+    const batchToast = document.querySelector("#batch-toast");
+    const batchToastTitle = document.querySelector("#batch-toast-title");
+    const batchToastDetail = document.querySelector("#batch-toast-detail");
+    const batchToastPct = document.querySelector("#batch-toast-pct");
+    const batchToastFill = document.querySelector("#batch-toast-fill");
+    const batchToastDismiss = document.querySelector("#batch-toast-dismiss");
+    const batchToastActions = document.querySelector("#batch-toast-actions");
+    const batchToastAction = document.querySelector("#batch-toast-action");
     const tagPicker = document.querySelector("#tag-picker");
     const tagPickerSearch = document.querySelector("#tag-picker-search");
     const tagPickerList = document.querySelector("#tag-picker-list");
@@ -201,6 +211,19 @@
     let lightboxY = 0;
     let lightboxDrag = null;
     let lightboxIgnoreClick = false;
+    let batchToastKind = "";
+    let batchToastTimer = 0;
+    let batchToastActionHandler = null;
+    let toastSeq = 1;
+    const toastTimers = new Map();
+    const BATCH_TOAST_SUCCESS_MS = 2200;
+    const BATCH_TOAST_PARTIAL_MS = 6500;
+    const TOAST_INFO_MS = 3400;
+    const TOAST_ERROR_MS = 7000;
+    const TOAST_DISMISS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7 L17 17 M17 7 L7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>';
+    const TOAST_ICON_INFO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 10 V17 M12 7 V8.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>';
+    const TOAST_ICON_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13 L10 18 L19 7" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" /></svg>';
+    const TOAST_ICON_ERR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7 L17 17 M17 7 L7 17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" /></svg>';
 
     form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -478,6 +501,18 @@
         event.preventDefault();
         submitUpload();
     });
+    if (batchToastDismiss) {
+        batchToastDismiss.addEventListener("click", () => hideBatchToast());
+    }
+    if (batchToastAction) {
+        batchToastAction.addEventListener("click", () => {
+            const handler = batchToastActionHandler;
+            hideBatchToast();
+            if (typeof handler === "function") {
+                handler();
+            }
+        });
+    }
     batchToggle.addEventListener("click", () => {
         const open = batchPanel.hidden;
         batchPanel.hidden = !open;
@@ -1292,7 +1327,7 @@
                 return;
             }
             if (!response.ok) {
-                status.textContent = "The file could not be loaded.";
+                showErrorToast("The file could not be loaded.", { title: "Open failed" });
                 return;
             }
             const detail = normalizeDetail(await response.json());
@@ -1310,7 +1345,7 @@
             if (ticket !== loadTicket) {
                 return;
             }
-            status.textContent = "The file could not be loaded.";
+            showErrorToast("The file could not be loaded.", { title: "Open failed" });
         } finally {
             if (ticket === loadTicket) {
                 sidebarLoadMark.hidden = true;
@@ -2308,7 +2343,8 @@
         }
         const comment = readComment(editComment.value);
         if (comment.error) {
-            editError.textContent = comment.error;
+            editError.textContent = "";
+            showErrorToast(comment.error, { title: "Cannot save" });
             return;
         }
         editError.textContent = "";
@@ -2326,15 +2362,18 @@
                 body: JSON.stringify(body)
             });
             if (!response.ok) {
-                editError.textContent = await errorMessage(response, "The file could not be saved.");
+                editError.textContent = "";
+                showErrorToast(await errorMessage(response, "The file could not be saved."), { title: "Save failed" });
                 return;
             }
             const id = activeItem.id;
             exitEdit();
             await loadTagCatalog();
             await refresh({ keepId: id });
+            showInfoToast("File details saved.", { title: "Saved", success: true });
         } catch (error) {
-            editError.textContent = "The file could not be saved.";
+            editError.textContent = "";
+            showErrorToast("The file could not be saved.", { title: "Save failed" });
         } finally {
             saveButton.disabled = false;
             sidebarLoadMark.hidden = true;
@@ -2372,7 +2411,10 @@
                 uploadDialog.hidden = true;
                 return;
             }
-            uploadError.textContent = "Wait for the current upload to finish. Failed files can be retried after.";
+            uploadError.textContent = "";
+            showErrorToast("Wait for the current upload to finish. Failed files can be retried after.", {
+                title: "Upload in progress"
+            });
             return;
         }
         uploadDialog.hidden = true;
@@ -2463,7 +2505,10 @@
         options = options || {};
         const room = UPLOAD_QUEUE_MAX - uploadQueue.length;
         if (room <= 0) {
-            uploadError.textContent = "Upload queue is full (max " + UPLOAD_QUEUE_MAX + " files).";
+            uploadError.textContent = "";
+            showErrorToast("Upload queue is full (max " + UPLOAD_QUEUE_MAX + " files).", {
+                title: "Queue full"
+            });
             return 0;
         }
         const accepted = [];
@@ -2491,10 +2536,15 @@
             });
         }
         if (accepted.length === 0) {
+            uploadError.textContent = "";
             if (skippedCap) {
-                uploadError.textContent = "Upload queue is full (max " + UPLOAD_QUEUE_MAX + " files).";
+                showErrorToast("Upload queue is full (max " + UPLOAD_QUEUE_MAX + " files).", {
+                    title: "Queue full"
+                });
             } else if (files.length) {
-                uploadError.textContent = "Only image and video files can be added.";
+                showErrorToast("Only image and video files can be added.", {
+                    title: "Unsupported files"
+                });
             }
             return 0;
         }
@@ -2510,7 +2560,10 @@
                 ? "1 file was not queued (max " + UPLOAD_QUEUE_MAX + ")."
                 : skippedCap + " files were not queued (max " + UPLOAD_QUEUE_MAX + ").");
         }
-        uploadError.textContent = notes.join(" ");
+        uploadError.textContent = "";
+        if (notes.length) {
+            showInfoToast(notes.join(" "), { title: "Some files skipped" });
+        }
         renderUploadQueue();
         const previewSource = uploadQueue.find((entry) => entry.status === "pending") || uploadQueue[0];
         showUploadPreview(previewSource ? previewSource.file : null);
@@ -2525,7 +2578,7 @@
         uploadSharedNsfw = Boolean(uploadNsfw.checked);
         concealUploadForBackground();
         if (note) {
-            status.textContent = note;
+            showInfoToast(note, { title: "Upload note" });
         }
         submitUpload({
             omitComment: true,
@@ -2624,6 +2677,345 @@
         return item.status;
     }
 
+    function clearBatchToastTimer() {
+        if (batchToastTimer) {
+            window.clearTimeout(batchToastTimer);
+            batchToastTimer = 0;
+        }
+    }
+
+    function syncToastHostOffset() {
+        if (!toastHost) {
+            return;
+        }
+        const raised = Boolean(selectBar && !selectBar.hidden)
+            || Boolean(batchPickBar && !batchPickBar.hidden);
+        toastHost.classList.toggle("is-raised", raised);
+    }
+
+    function syncBatchToastOffset() {
+        syncToastHostOffset();
+    }
+
+    function clearToastTimer(id) {
+        const timer = toastTimers.get(id);
+        if (timer) {
+            window.clearTimeout(timer);
+            toastTimers.delete(id);
+        }
+    }
+
+    function dismissToastElement(el) {
+        if (!el) {
+            return;
+        }
+        const id = el.dataset.toastId;
+        if (id) {
+            clearToastTimer(id);
+        }
+        el.classList.remove("is-visible");
+        window.setTimeout(() => {
+            if (el.parentNode) {
+                el.remove();
+            }
+        }, 200);
+    }
+
+    function showMessageToast(options) {
+        if (!toastStack) {
+            return null;
+        }
+        options = options || {};
+        const type = options.type === "error"
+            ? "error"
+            : (options.type === "success" ? "success" : "info");
+        const id = String(toastSeq++);
+        const toast = document.createElement("div");
+        toast.className = "toast is-" + type;
+        toast.dataset.toastId = id;
+        toast.setAttribute("role", type === "error" ? "alert" : "status");
+
+        const card = document.createElement("div");
+        card.className = "toast-card";
+
+        const head = document.createElement("div");
+        head.className = "toast-head";
+
+        const mark = document.createElement("span");
+        mark.className = "toast-mark";
+        mark.setAttribute("aria-hidden", "true");
+        mark.innerHTML = type === "error"
+            ? TOAST_ICON_ERR
+            : (type === "success" ? TOAST_ICON_OK : TOAST_ICON_INFO);
+        head.append(mark);
+
+        const copy = document.createElement("div");
+        copy.className = "toast-copy";
+        const titleText = options.title
+            || (type === "error" ? "Error" : (type === "success" ? "Done" : "Notice"));
+        const title = document.createElement("p");
+        title.className = "toast-title";
+        title.textContent = titleText;
+        copy.append(title);
+        const detailText = options.detail || options.message || "";
+        if (detailText && detailText !== titleText) {
+            const detail = document.createElement("p");
+            detail.className = "toast-detail";
+            detail.textContent = detailText;
+            copy.append(detail);
+        } else if (!options.title && detailText) {
+            title.textContent = detailText;
+        }
+        head.append(copy);
+
+        const dismiss = document.createElement("button");
+        dismiss.type = "button";
+        dismiss.className = "toast-dismiss";
+        dismiss.setAttribute("aria-label", "Dismiss");
+        dismiss.innerHTML = TOAST_DISMISS_SVG;
+        dismiss.addEventListener("click", () => dismissToastElement(toast));
+        head.append(dismiss);
+        card.append(head);
+
+        const hasAction = Boolean(options.actionLabel) && typeof options.onAction === "function";
+        if (hasAction) {
+            const actions = document.createElement("div");
+            actions.className = "toast-actions";
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = options.actionLabel;
+            button.addEventListener("click", () => {
+                const handler = options.onAction;
+                dismissToastElement(toast);
+                if (typeof handler === "function") {
+                    handler();
+                }
+            });
+            actions.append(button);
+            card.append(actions);
+        }
+
+        toast.append(card);
+        toastStack.append(toast);
+        syncToastHostOffset();
+        void toast.offsetWidth;
+        requestAnimationFrame(() => toast.classList.add("is-visible"));
+
+        const autoHide = Object.prototype.hasOwnProperty.call(options, "autoHideMs")
+            ? options.autoHideMs
+            : (type === "error"
+                ? (hasAction ? 0 : TOAST_ERROR_MS)
+                : TOAST_INFO_MS);
+        if (autoHide > 0) {
+            toastTimers.set(id, window.setTimeout(() => {
+                toastTimers.delete(id);
+                dismissToastElement(toast);
+            }, autoHide));
+        }
+        return toast;
+    }
+
+    function showErrorToast(message, options) {
+        options = options || {};
+        const detail = message || options.detail || options.message || "Something went wrong.";
+        return showMessageToast({
+            type: "error",
+            title: options.title || "Error",
+            detail: detail,
+            actionLabel: options.actionLabel,
+            onAction: options.onAction,
+            autoHideMs: options.autoHideMs
+        });
+    }
+
+    function showInfoToast(message, options) {
+        options = options || {};
+        const detail = message || options.detail || options.message || "";
+        if (!detail && !options.title) {
+            return null;
+        }
+        return showMessageToast({
+            type: options.success ? "success" : "info",
+            title: options.title || (options.success ? "Done" : "Notice"),
+            detail: detail,
+            actionLabel: options.actionLabel,
+            onAction: options.onAction,
+            autoHideMs: options.autoHideMs
+        });
+    }
+
+    function hideBatchToast() {
+        if (!batchToast) {
+            return;
+        }
+        clearBatchToastTimer();
+        batchToastKind = "";
+        batchToastActionHandler = null;
+        batchToast.classList.remove("is-visible", "is-success", "is-error", "is-partial", "is-indeterminate");
+        batchToast.hidden = true;
+        if (batchToastFill) {
+            batchToastFill.style.width = "0%";
+        }
+        if (batchToastPct) {
+            batchToastPct.textContent = "";
+        }
+        if (batchToastDetail) {
+            batchToastDetail.textContent = "";
+        }
+        if (batchToastDismiss) {
+            batchToastDismiss.hidden = true;
+        }
+        if (batchToastActions) {
+            batchToastActions.hidden = true;
+        }
+        if (batchToastAction) {
+            batchToastAction.textContent = "";
+        }
+        syncToastHostOffset();
+    }
+
+    function showBatchToast(options) {
+        if (!batchToast) {
+            return;
+        }
+        options = options || {};
+        clearBatchToastTimer();
+        batchToastKind = options.kind || "";
+        batchToastActionHandler = null;
+        batchToast.hidden = false;
+        batchToast.classList.remove("is-visible", "is-success", "is-error", "is-partial");
+        batchToast.classList.toggle("is-indeterminate", Boolean(options.indeterminate));
+        if (batchToastTitle) {
+            batchToastTitle.textContent = options.title || "Working…";
+        }
+        if (batchToastDetail) {
+            batchToastDetail.textContent = options.detail || "";
+        }
+        if (batchToastDismiss) {
+            batchToastDismiss.hidden = true;
+        }
+        if (batchToastActions) {
+            batchToastActions.hidden = true;
+        }
+        if (batchToastAction) {
+            batchToastAction.textContent = "";
+        }
+        updateBatchToast(options);
+        void batchToast.offsetWidth;
+        requestAnimationFrame(() => {
+            if (!batchToast.hidden) {
+                batchToast.classList.add("is-visible");
+                syncToastHostOffset();
+            }
+        });
+    }
+
+    function updateBatchToast(options) {
+        if (!batchToast || batchToast.hidden) {
+            return;
+        }
+        options = options || {};
+        if (options.title && batchToastTitle) {
+            batchToastTitle.textContent = options.title;
+        }
+        if (Object.prototype.hasOwnProperty.call(options, "detail") && batchToastDetail) {
+            batchToastDetail.textContent = options.detail || "";
+        }
+        if (Object.prototype.hasOwnProperty.call(options, "indeterminate")) {
+            batchToast.classList.toggle("is-indeterminate", Boolean(options.indeterminate));
+        }
+        let ratio = null;
+        if (typeof options.ratio === "number" && !Number.isNaN(options.ratio)) {
+            ratio = Math.max(0, Math.min(1, options.ratio));
+        } else if (typeof options.current === "number" && typeof options.total === "number" && options.total > 0) {
+            ratio = Math.max(0, Math.min(1, options.current / options.total));
+        }
+        if (ratio != null && batchToastFill && !batchToast.classList.contains("is-indeterminate")) {
+            batchToastFill.style.width = Math.round(ratio * 1000) / 10 + "%";
+        }
+        if (batchToastPct) {
+            if (options.pctText) {
+                batchToastPct.textContent = options.pctText;
+            } else if (typeof options.current === "number" && typeof options.total === "number" && options.total > 0) {
+                batchToastPct.textContent = options.current + "/" + options.total;
+            } else if (ratio != null && !batchToast.classList.contains("is-indeterminate")) {
+                batchToastPct.textContent = Math.round(ratio * 100) + "%";
+            } else if (Object.prototype.hasOwnProperty.call(options, "pctText")) {
+                batchToastPct.textContent = "";
+            }
+        }
+        syncToastHostOffset();
+    }
+
+    function settleBatchToast(options) {
+        if (!batchToast) {
+            return;
+        }
+        options = options || {};
+        clearBatchToastTimer();
+        const state = options.state === "error"
+            ? "error"
+            : (options.state === "partial" ? "partial" : "success");
+        const detail = options.detail || "";
+        const title = options.title || (state === "success" ? "Done" : "Finished");
+        const hasAction = Boolean(options.actionLabel) && typeof options.onAction === "function";
+
+        // Finish the progress card briefly, then hand off to info/error toasts.
+        if (batchToast.hidden) {
+            batchToast.hidden = false;
+            batchToast.classList.add("is-visible");
+        }
+        batchToast.classList.remove("is-indeterminate", "is-success", "is-error", "is-partial");
+        batchToast.classList.add("is-" + state);
+        if (batchToastTitle) {
+            batchToastTitle.textContent = title;
+        }
+        if (batchToastDetail) {
+            batchToastDetail.textContent = detail;
+        }
+        if (batchToastFill) {
+            if (typeof options.ratio === "number") {
+                batchToastFill.style.width = Math.round(Math.max(0, Math.min(1, options.ratio)) * 100) + "%";
+            } else if (state === "success") {
+                batchToastFill.style.width = "100%";
+            }
+        }
+        if (batchToastPct) {
+            batchToastPct.textContent = options.pctText || (state === "success" ? "100%" : "");
+        }
+        batchToastActionHandler = null;
+        if (batchToastActions) {
+            batchToastActions.hidden = true;
+        }
+        if (batchToastAction) {
+            batchToastAction.textContent = "";
+        }
+        if (batchToastDismiss) {
+            batchToastDismiss.hidden = false;
+        }
+        syncToastHostOffset();
+
+        const handoffMs = state === "success" ? BATCH_TOAST_SUCCESS_MS : 900;
+        batchToastTimer = window.setTimeout(() => {
+            batchToastTimer = 0;
+            hideBatchToast();
+            if (state === "success") {
+                showInfoToast(detail || title, {
+                    title: title,
+                    success: true,
+                    autoHideMs: TOAST_INFO_MS
+                });
+                return;
+            }
+            showErrorToast(detail || title, {
+                title: title,
+                actionLabel: hasAction ? options.actionLabel : undefined,
+                onAction: hasAction ? options.onAction : undefined,
+                autoHideMs: hasAction ? 0 : TOAST_ERROR_MS
+            });
+        }, handoffMs);
+    }
+
     function setUploadProgress(state) {
         if (!state) {
             uploadProgress.hidden = true;
@@ -2668,8 +3060,15 @@
             label = done + " added, " + failed + " failed";
         }
         setUploadProgress({ ratio, label });
-        if (uploadBackground) {
-            status.textContent = label;
+        if (batchToastKind === "upload" && !batchToast.hidden) {
+            const current = Math.min(total, finished + (currentItem || chunkMeta ? 1 : 0));
+            updateBatchToast({
+                detail: label,
+                ratio,
+                current: Math.max(done, Math.min(total, current)),
+                total,
+                pctText: Math.round(ratio * 100) + "%"
+            });
         }
     }
 
@@ -2980,9 +3379,11 @@
             }
         }
         if (targets.length === 0) {
-            uploadError.textContent = uploadQueue.length
-                ? "Nothing left to upload."
-                : "Choose at least one file.";
+            uploadError.textContent = "";
+            showErrorToast(
+                uploadQueue.length ? "Nothing left to upload." : "Choose at least one file.",
+                { title: "Cannot upload" }
+            );
             renderUploadQueue();
             return;
         }
@@ -2991,7 +3392,8 @@
         if (!omitComment) {
             const comment = readComment(uploadComment.value);
             if (comment.error) {
-                uploadError.textContent = comment.error;
+                uploadError.textContent = "";
+                showErrorToast(comment.error, { title: "Cannot upload" });
                 return;
             }
             commentText = comment.comment;
@@ -3001,12 +3403,23 @@
         if (options.background) {
             uploadBackground = true;
         }
+        const showToast = uploadBackground || targets.length > 1;
         uploadError.textContent = "";
         uploadBusy = true;
         uploadSubmit.disabled = true;
         uploadLoadMark.hidden = uploadBackground;
         uploadBrowse.disabled = true;
         renderUploadQueue();
+        if (showToast) {
+            showBatchToast({
+                kind: "upload",
+                title: targets.length === 1 ? "Adding file" : "Adding " + targets.length + " files",
+                detail: "Preparing upload…",
+                current: 0,
+                total: targets.length,
+                ratio: 0
+            });
+        }
         let lastId = 0;
         let addedCount = 0;
         try {
@@ -3042,12 +3455,20 @@
                 await refresh(lastId ? { keepId: lastId } : undefined);
             }
             if (failedLeft.length === 0 && uploadQueue.every((entry) => entry.status === "done")) {
-                const wasBackground = uploadBackground;
                 uploadBusy = false;
-                if (wasBackground) {
-                    status.textContent = addedCount === 1
-                        ? "1 file added."
-                        : addedCount + " files added.";
+                const successText = addedCount === 1
+                    ? "1 asset uploaded."
+                    : addedCount + " assets uploaded.";
+                if (showToast) {
+                    settleBatchToast({
+                        state: "success",
+                        title: "Upload complete",
+                        detail: successText,
+                        ratio: 1,
+                        pctText: "100%"
+                    });
+                } else {
+                    showInfoToast(successText, { title: "Upload complete", success: true });
                 }
                 closeUpload();
                 return;
@@ -3056,11 +3477,37 @@
                 const message = failedLeft.length === 1
                     ? "1 file failed. Retry it without re-adding the batch."
                     : failedLeft.length + " files failed. Retry them without re-adding the batch.";
-                uploadError.textContent = message;
+                uploadError.textContent = "";
                 if (uploadBackground) {
-                    status.textContent = message;
                     uploadBackground = false;
                     uploadDialog.hidden = false;
+                }
+                const doneCount = uploadQueue.filter((entry) => entry.status === "done").length;
+                const reviewAction = {
+                    actionLabel: "Review queue",
+                    onAction: () => {
+                        uploadDialog.hidden = false;
+                        renderUploadQueue();
+                    }
+                };
+                if (showToast) {
+                    settleBatchToast({
+                        state: doneCount > 0 ? "partial" : "error",
+                        title: doneCount > 0 ? "Upload finished with errors" : "Upload failed",
+                        detail: message,
+                        ratio: uploadQueue.length ? doneCount / uploadQueue.length : 0,
+                        pctText: doneCount + "/" + uploadQueue.length,
+                        actionLabel: reviewAction.actionLabel,
+                        onAction: reviewAction.onAction,
+                        autoHideMs: 0
+                    });
+                } else {
+                    showErrorToast(message, {
+                        title: doneCount > 0 ? "Upload finished with errors" : "Upload failed",
+                        actionLabel: reviewAction.actionLabel,
+                        onAction: reviewAction.onAction,
+                        autoHideMs: 0
+                    });
                 }
             }
         } finally {
@@ -3124,6 +3571,7 @@
             }
         }
         batchDelete.setAttribute("aria-pressed", "false");
+        syncBatchToastOffset();
     }
 
     function settleBatchPick() {
@@ -3248,6 +3696,7 @@
             library.classList.toggle("has-select-bar", open);
         }
         setSelectBarBusy(selectBusy);
+        syncBatchToastOffset();
     }
 
     function setSelectBarBusy(busy) {
@@ -3341,10 +3790,14 @@
         const tags = tagsOf(bulkTagForm);
         if (!tags.length) {
             if (bulkTagError) {
-                bulkTagError.textContent = bulkTagMode === "remove"
-                    ? "Choose at least one tag to remove."
-                    : "Add or browse at least one tag.";
+                bulkTagError.textContent = "";
             }
+            showErrorToast(
+                bulkTagMode === "remove"
+                    ? "Choose at least one tag to remove."
+                    : "Add or browse at least one tag.",
+                { title: "Cannot apply tags" }
+            );
             return;
         }
         if (bulkTagError) {
@@ -3360,7 +3813,17 @@
         if (bulkTagLoadMark) {
             bulkTagLoadMark.hidden = false;
         }
+        closeBulkTagDialog();
+        showBatchToast({
+            kind: "bulk-tag",
+            title: mode === "remove" ? "Removing tags" : "Adding tags",
+            detail: "Updating 0 of " + ids.length + "…",
+            current: 0,
+            total: ids.length,
+            ratio: 0
+        });
         let failed = 0;
+        let completed = 0;
         let lastError = "";
         try {
             for (const id of ids) {
@@ -3391,18 +3854,38 @@
                     failed += 1;
                     lastError = error && error.message ? error.message : lastError;
                 }
+                completed += 1;
+                updateBatchToast({
+                    detail: "Updating " + completed + " of " + ids.length + "…",
+                    current: completed,
+                    total: ids.length,
+                    ratio: completed / ids.length
+                });
             }
-            closeBulkTagDialog();
             await loadTagCatalog();
             await refresh({ keepSelect: true, keepOpen: true });
             if (failed) {
-                status.textContent = failed === ids.length
+                const failText = failed === ids.length
                     ? (lastError || "The selected files could not be updated.")
                     : failed + " of " + ids.length + " files could not be updated.";
+                settleBatchToast({
+                    state: failed === ids.length ? "error" : "partial",
+                    title: failed === ids.length ? "Tag update failed" : "Tag update partial",
+                    detail: failText,
+                    ratio: (ids.length - failed) / ids.length,
+                    pctText: (ids.length - failed) + "/" + ids.length
+                });
             } else {
-                status.textContent = mode === "remove"
+                const okText = mode === "remove"
                     ? (ids.length === 1 ? "Tag removed from 1 file." : "Tag removed from " + ids.length + " files.")
                     : (ids.length === 1 ? "Tag added to 1 file." : "Tag added to " + ids.length + " files.");
+                settleBatchToast({
+                    state: "success",
+                    title: mode === "remove" ? "Tags removed" : "Tags added",
+                    detail: okText,
+                    ratio: 1,
+                    pctText: "100%"
+                });
             }
         } finally {
             if (bulkTagLoadMark) {
@@ -3422,7 +3905,16 @@
         }
         const ids = [...selectedIds];
         setSelectBarBusy(true);
+        showBatchToast({
+            kind: "bulk-nsfw",
+            title: value ? "Marking NSFW" : "Clearing NSFW",
+            detail: "Updating 0 of " + ids.length + "…",
+            current: 0,
+            total: ids.length,
+            ratio: 0
+        });
         let failed = 0;
+        let completed = 0;
         let lastError = "";
         try {
             for (const id of ids) {
@@ -3437,16 +3929,37 @@
                     failed += 1;
                     lastError = error && error.message ? error.message : lastError;
                 }
+                completed += 1;
+                updateBatchToast({
+                    detail: "Updating " + completed + " of " + ids.length + "…",
+                    current: completed,
+                    total: ids.length,
+                    ratio: completed / ids.length
+                });
             }
             await refresh({ keepSelect: true, keepOpen: true });
             if (failed) {
-                status.textContent = failed === ids.length
+                const failText = failed === ids.length
                     ? (lastError || "The selected files could not be updated.")
                     : failed + " of " + ids.length + " files could not be updated.";
+                settleBatchToast({
+                    state: failed === ids.length ? "error" : "partial",
+                    title: "NSFW update incomplete",
+                    detail: failText,
+                    ratio: (ids.length - failed) / ids.length,
+                    pctText: (ids.length - failed) + "/" + ids.length
+                });
             } else {
-                status.textContent = value
+                const okText = value
                     ? (ids.length === 1 ? "Marked 1 file NSFW." : "Marked " + ids.length + " files NSFW.")
                     : (ids.length === 1 ? "Cleared NSFW on 1 file." : "Cleared NSFW on " + ids.length + " files.");
+                settleBatchToast({
+                    state: "success",
+                    title: value ? "NSFW marked" : "NSFW cleared",
+                    detail: okText,
+                    ratio: 1,
+                    pctText: "100%"
+                });
             }
         } finally {
             setSelectBarBusy(false);
@@ -3482,7 +3995,8 @@
             try {
                 const response = await fetch("/api/tags/" + id, { method: "DELETE" });
                 if (!response.ok) {
-                    confirmText.textContent = await errorMessage(response, "The tag could not be deleted.");
+                    const message = await errorMessage(response, "The tag could not be deleted.");
+                    showErrorToast(message, { title: "Delete failed" });
                     return;
                 }
                 closeConfirm();
@@ -3498,9 +4012,10 @@
                 if (!tagSheet.hidden) {
                     await loadTagSheet();
                 }
+                showInfoToast("Tag deleted.", { title: "Deleted", success: true });
                 refresh();
             } catch (error) {
-                confirmText.textContent = "The tag could not be deleted.";
+                showErrorToast("The tag could not be deleted.", { title: "Delete failed" });
             } finally {
                 confirmDelete.disabled = false;
             }
@@ -3516,20 +4031,23 @@
         try {
             const response = await fetch("/api/assets/" + removedId, { method: "DELETE" });
             if (!response.ok) {
-                confirmText.textContent = await errorMessage(response, "The file could not be deleted.");
+                const message = await errorMessage(response, "The file could not be deleted.");
+                showErrorToast(message, { title: "Delete failed" });
                 return;
             }
             closeConfirm();
             if (follow) {
                 await openRemovedNeighbor(follow, removedId);
                 if (!sidebar.hidden && activeItem && String(activeItem.id) !== String(removedId)) {
+                    showInfoToast("File deleted.", { title: "Deleted", success: true });
                     return;
                 }
             }
             closeSidebar();
+            showInfoToast("File deleted.", { title: "Deleted", success: true });
             refresh();
         } catch (error) {
-            confirmText.textContent = "The file could not be deleted.";
+            showErrorToast("The file could not be deleted.", { title: "Delete failed" });
         } finally {
             confirmDelete.disabled = false;
         }
@@ -3542,6 +4060,13 @@
             return;
         }
         batchPickBusy = true;
+        showBatchToast({
+            kind: "batch-delete",
+            title: ids.length === 1 ? "Deleting file" : "Deleting " + ids.length + " files",
+            detail: "Removing from library…",
+            indeterminate: true,
+            pctText: ids.length === 1 ? "1" : "0/" + ids.length
+        });
         try {
             const params = new URLSearchParams();
             for (const id of ids) {
@@ -3549,16 +4074,39 @@
             }
             const response = await fetch("/api/assets?" + params.toString(), { method: "DELETE" });
             if (!response.ok) {
-                status.textContent = await errorMessage(response, "The files could not be deleted.");
+                const message = await errorMessage(response, "The files could not be deleted.");
+                settleBatchToast({
+                    state: "error",
+                    title: "Delete failed",
+                    detail: message,
+                    ratio: 0,
+                    pctText: "0/" + ids.length
+                });
                 return;
             }
             if (activeItem && ids.includes(Number(activeItem.id))) {
                 closeSidebar();
             }
             leaveBatchPick();
+            const okText = ids.length === 1
+                ? "1 file deleted."
+                : ids.length + " files deleted.";
+            settleBatchToast({
+                state: "success",
+                title: "Deleted",
+                detail: okText,
+                ratio: 1,
+                pctText: "100%"
+            });
             refresh();
         } catch (error) {
-            status.textContent = "The files could not be deleted.";
+            settleBatchToast({
+                state: "error",
+                title: "Delete failed",
+                detail: "The files could not be deleted.",
+                ratio: 0,
+                pctText: "0/" + ids.length
+            });
         }
     }
 
@@ -4197,8 +4745,11 @@
                 : (comfyIgnoreInput ? comfyIgnoreInput.value : "")
         ).trim();
         if (!name) {
-            if (!fromNode && comfyIgnoreError) {
-                comfyIgnoreError.textContent = "Enter a ClassType to ignore.";
+            if (comfyIgnoreError) {
+                comfyIgnoreError.textContent = "";
+            }
+            if (!fromNode) {
+                showErrorToast("Enter a ClassType to ignore.", { title: "Cannot add ignore" });
             }
             if (!fromNode && comfyIgnoreInput) {
                 comfyIgnoreInput.focus();
@@ -4207,8 +4758,11 @@
             return;
         }
         if (hasComfyIgnoreClassType(name)) {
-            if (!fromNode && comfyIgnoreError) {
-                comfyIgnoreError.textContent = "This ClassType is already ignored.";
+            if (comfyIgnoreError) {
+                comfyIgnoreError.textContent = "";
+            }
+            if (!fromNode) {
+                showErrorToast("This ClassType is already ignored.", { title: "Already ignored" });
             }
             if (!fromNode && comfyIgnoreInput) {
                 comfyIgnoreInput.focus();
@@ -4298,7 +4852,8 @@
             renderTagSheet();
         } catch (error) {
             if (ticket === tagSheetTicket && !tagSheet.hidden) {
-                tagSheetError.textContent = "The tags could not be loaded.";
+                tagSheetError.textContent = "";
+                showErrorToast("The tags could not be loaded.", { title: "Tags failed" });
             }
         }
     }
@@ -4455,12 +5010,14 @@
         }
         const read = readTagName(tagSheetSearch.value);
         if (read.error) {
-            tagSheetError.textContent = read.error;
+            tagSheetError.textContent = "";
+            showErrorToast(read.error, { title: "Cannot add tag" });
             tagSheetSearch.focus();
             return;
         }
         if (tagSheetItems.some((entry) => String(entry.name || "").toLowerCase() === read.name.toLowerCase())) {
-            tagSheetError.textContent = "This tag already exists.";
+            tagSheetError.textContent = "";
+            showErrorToast("This tag already exists.", { title: "Cannot add tag" });
             tagSheetSearch.focus();
             return;
         }
@@ -4474,7 +5031,10 @@
                 tagSheetBusy = false;
                 syncTagSheetCreate();
                 if (ticket === tagSheetTicket && !tagSheet.hidden) {
-                    tagSheetError.textContent = await errorMessage(response, "The tag could not be added.");
+                    tagSheetError.textContent = "";
+                    showErrorToast(await errorMessage(response, "The tag could not be added."), {
+                        title: "Add tag failed"
+                    });
                 }
                 return;
             }
@@ -4485,11 +5045,13 @@
             if (!tagSheet.hidden) {
                 await loadTagSheet();
             }
+            showInfoToast("Tag \"" + read.name + "\" added.", { title: "Tag added", success: true });
         } catch (error) {
             tagSheetBusy = false;
             syncTagSheetCreate();
             if (ticket === tagSheetTicket && !tagSheet.hidden) {
-                tagSheetError.textContent = "The tag could not be added.";
+                tagSheetError.textContent = "";
+                showErrorToast("The tag could not be added.", { title: "Add tag failed" });
             }
         }
     }
@@ -4525,8 +5087,10 @@
             if (!response.ok) {
                 tagSheetBusy = false;
                 if (ticket === tagSheetTicket && !tagSheet.hidden) {
-                    tagSheetRowError = await errorMessage(response, "The tag could not be renamed.");
+                    const message = await errorMessage(response, "The tag could not be renamed.");
+                    tagSheetRowError = "";
                     renderTagSheet({ focusEdit: true });
+                    showErrorToast(message, { title: "Rename failed" });
                 }
                 return;
             }
@@ -4538,12 +5102,14 @@
             if (!tagSheet.hidden) {
                 await loadTagSheet();
             }
+            showInfoToast("Tag renamed to \"" + read.name + "\".", { title: "Renamed", success: true });
             refresh();
         } catch (error) {
             tagSheetBusy = false;
             if (ticket === tagSheetTicket && !tagSheet.hidden) {
-                tagSheetRowError = "The tag could not be renamed.";
+                tagSheetRowError = "";
                 renderTagSheet({ focusEdit: true });
+                showErrorToast("The tag could not be renamed.", { title: "Rename failed" });
             }
         }
     }
@@ -4713,11 +5279,11 @@
             return;
         }
         if (!item.hasWorkflow) {
-            status.textContent = "This asset has no workflow.";
+            showErrorToast("This asset has no workflow.", { title: "Export WF" });
             return;
         }
         if (typeof window.showSaveFilePicker !== "function") {
-            status.textContent = "This browser cannot ask for a file name.";
+            showErrorToast("This browser cannot ask for a file name.", { title: "Export WF" });
             return;
         }
         exportButton.disabled = true;
@@ -4739,28 +5305,30 @@
                 if (error && error.name === "AbortError") {
                     return;
                 }
-                status.textContent = "The workflow could not be saved.";
+                showErrorToast("The workflow could not be saved.", { title: "Export failed" });
                 return;
             }
             const response = await responsePromise;
             if (response.status === 404) {
                 await discardSavedFile(handle);
-                status.textContent = "This asset has no workflow.";
+                showErrorToast("This asset has no workflow.", { title: "Export WF" });
                 return;
             }
             if (!response.ok) {
                 await discardSavedFile(handle);
-                status.textContent = await errorMessage(response, "The workflow could not be exported.");
+                showErrorToast(await errorMessage(response, "The workflow could not be exported."), {
+                    title: "Export failed"
+                });
                 return;
             }
             const text = await response.text();
             const writable = await handle.createWritable();
             await writable.write(new Blob([text], { type: "application/json" }));
             await writable.close();
-            status.textContent = "Workflow exported.";
+            showInfoToast("Workflow exported.", { title: "Exported", success: true });
         } catch (error) {
             await discardSavedFile(handle);
-            status.textContent = "The workflow could not be exported.";
+            showErrorToast("The workflow could not be exported.", { title: "Export failed" });
         } finally {
             exportButton.disabled = sidebar.classList.contains("is-editing");
             sidebarLoadMark.hidden = true;
@@ -4772,11 +5340,11 @@
             return;
         }
         if (!hasComfyMetadata(item)) {
-            status.textContent = "This asset has no ComfyUI metadata.";
+            showErrorToast("This asset has no ComfyUI metadata.", { title: "Publish" });
             return;
         }
         if (typeof window.showSaveFilePicker !== "function") {
-            status.textContent = "This browser cannot ask for a file name.";
+            showErrorToast("This browser cannot ask for a file name.", { title: "Publish" });
             return;
         }
         publishButton.disabled = true;
@@ -4797,23 +5365,25 @@
                 if (error && error.name === "AbortError") {
                     return;
                 }
-                status.textContent = "The asset could not be published.";
+                showErrorToast("The asset could not be published.", { title: "Publish failed" });
                 return;
             }
             const response = await responsePromise;
             if (!response.ok) {
                 await discardSavedFile(handle);
-                status.textContent = await errorMessage(response, "The asset could not be published.");
+                showErrorToast(await errorMessage(response, "The asset could not be published."), {
+                    title: "Publish failed"
+                });
                 return;
             }
             const blob = await response.blob();
             const writable = await handle.createWritable();
             await writable.write(blob);
             await writable.close();
-            status.textContent = "Published.";
+            showInfoToast("Published.", { title: "Published", success: true });
         } catch (error) {
             await discardSavedFile(handle);
-            status.textContent = "The asset could not be published.";
+            showErrorToast("The asset could not be published.", { title: "Publish failed" });
         } finally {
             publishButton.disabled = sidebar.classList.contains("is-editing");
             sidebarLoadMark.hidden = true;
