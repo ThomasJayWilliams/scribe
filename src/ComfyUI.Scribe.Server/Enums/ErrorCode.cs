@@ -20,6 +20,7 @@
         FailedToSaveAssetToDatabase,
         DuplicateAsset,
         AssetNotFound,
-        AssetPublishFailed
+        AssetPublishFailed,
+        AssetHasNoWorkflow
     }
 }

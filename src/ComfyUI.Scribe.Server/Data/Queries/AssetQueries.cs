@@ -30,6 +30,117 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
+        /// Rebuilds ComfyUI API-prompt JSON from stored AssetNodes (v1 GET /api/files/{id}/workflow intent).
+        /// Returns JSON text for download — not a Seaweed storage key and not bytes from filer.
+        /// </summary>
+        public async Task<AssetWorkflowResult> ExportWorkflowAsync(long id, CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var exists = connection.CreateCommand();
+            exists.CommandText = $"""
+                SELECT {TAssets_FileName}
+                FROM {TAssets}
+                WHERE {TAssets_Id} = $id
+                """;
+            exists.Parameters.AddWithValue("$id", id);
+
+            var fileNameObj = await exists.ExecuteScalarAsync(cancellationToken);
+            if (fileNameObj is null || fileNameObj is DBNull)
+            {
+                throw new ServerException(ErrorCode.AssetNotFound,
+                    "Asset is not found.", StatusCodes.Status404NotFound);
+            }
+
+            var fileName = Convert.ToString(fileNameObj) ?? string.Empty;
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TAssetNodes_ComfyUIId},
+                    {TAssetNodes_Title},
+                    {TAssetNodes_ClassType},
+                    {TAssetNodes_Inputs}
+                FROM {TAssetNodes}
+                WHERE {TAssetNodes_AssetId} = $id
+                ORDER BY {TAssetNodes_Id}
+                """;
+            read.Parameters.AddWithValue("$id", id);
+
+            using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            using var stream = new MemoryStream();
+            await using (var writer = new Utf8JsonWriter(stream))
+            {
+                writer.WriteStartObject();
+                var any = false;
+
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    any = true;
+                    var comfyId = reader.GetString(0);
+                    var title = reader.IsDBNull(1) ? null : reader.GetString(1);
+                    var classType = reader.IsDBNull(2) ? null : reader.GetString(2);
+                    var inputsJson = reader.IsDBNull(3) ? null : reader.GetString(3);
+
+                    writer.WritePropertyName(string.IsNullOrWhiteSpace(comfyId) ? Guid.NewGuid().ToString("N") : comfyId);
+                    writer.WriteStartObject();
+
+                    writer.WriteString("class_type", classType ?? string.Empty);
+
+                    if (!string.IsNullOrWhiteSpace(inputsJson))
+                    {
+                        using var inputsDoc = JsonDocument.Parse(inputsJson);
+                        writer.WritePropertyName("inputs");
+                        inputsDoc.RootElement.WriteTo(writer);
+                    }
+                    else
+                    {
+                        writer.WriteStartObject("inputs");
+                        writer.WriteEndObject();
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(title))
+                    {
+                        writer.WriteStartObject("_meta");
+                        writer.WriteString("title", title);
+                        writer.WriteEndObject();
+                    }
+
+                    writer.WriteEndObject();
+                }
+
+                writer.WriteEndObject();
+                await writer.FlushAsync(cancellationToken);
+
+                if (!any)
+                {
+                    throw new ServerException(ErrorCode.AssetHasNoWorkflow,
+                        "This asset has no workflow.", StatusCodes.Status404NotFound);
+                }
+            }
+
+            var json = System.Text.Encoding.UTF8.GetString(stream.ToArray());
+            var downloadName = WorkflowDownloadName(fileName);
+            return new AssetWorkflowResult(json, downloadName);
+        }
+
+        private static string WorkflowDownloadName(string? fileName)
+        {
+            if (string.IsNullOrWhiteSpace(fileName))
+            {
+                return "workflow.json";
+            }
+
+            var stem = Path.GetFileNameWithoutExtension(fileName.Trim());
+            if (string.IsNullOrWhiteSpace(stem))
+            {
+                return "workflow.json";
+            }
+
+            return stem + ".json";
+        }
+
+        /// <summary>
         /// Loads the asset from Seaweed and returns bytes with metadata stripped via ExifTool
         /// (same intent as v1 GET /api/files/{id}/publish). Returns file content, not a storage key.
         /// </summary>

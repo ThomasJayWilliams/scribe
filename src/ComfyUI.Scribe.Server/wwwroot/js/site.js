@@ -35,6 +35,7 @@
     const sidebarTitle = document.querySelector("#sidebar-title");
     const sidebarHead = document.querySelector("#sidebar-head");
     const sidebarTags = document.querySelector("#sidebar-tags");
+    const exportButton = document.querySelector("#sidebar-export");
     const publishButton = document.querySelector("#sidebar-publish");
     const editButton = document.querySelector("#sidebar-edit");
     const deleteButton = document.querySelector("#sidebar-delete");
@@ -190,8 +191,14 @@
         }
         showConfirm("library", "Delete this file?", "This file will be removed.", "Delete");
     });
+    exportButton.addEventListener("click", () => {
+        if (!activeItem || !hasComfyMetadata(activeItem)) {
+            return;
+        }
+        exportWorkflow(activeItem);
+    });
     publishButton.addEventListener("click", () => {
-        if (!activeItem) {
+        if (!activeItem || !hasComfyMetadata(activeItem)) {
             return;
         }
         publishAsset(activeItem);
@@ -667,6 +674,7 @@
     async function openAsset(item, card) {
         const ticket = ++loadTicket;
         exitEdit();
+        activeItem = null;
         sidebarLoadMark.hidden = false;
         setSidebarOpen(true);
         markOpenCard(item.id);
@@ -1524,10 +1532,21 @@
         badge.classList.toggle("is-zero", count === 0);
     }
 
+    function hasComfyMetadata(item) {
+        return Boolean(item && Array.isArray(item.nodes) && item.nodes.length > 0);
+    }
+
+    function setComfySidebarActions(open) {
+        const show = Boolean(open && hasComfyMetadata(activeItem));
+        exportButton.hidden = !show;
+        publishButton.hidden = !show;
+    }
+
     function setSidebarOpen(open) {
         sidebar.hidden = !open;
         scrim.hidden = !open;
         libraryMenu.hidden = open;
+        setComfySidebarActions(open);
         if (!open) {
             setToolEditing(false);
         }
@@ -2756,8 +2775,80 @@
         };
     }
 
+    function workflowSuggestedName(item) {
+        const name = String(item && item.fileName || "").trim();
+        if (!name) {
+            return "workflow.json";
+        }
+        const base = name.replace(/\.[^.]+$/, "");
+        return (base || "workflow") + ".json";
+    }
+
+    async function exportWorkflow(item) {
+        if (!item) {
+            return;
+        }
+        if (!hasComfyMetadata(item)) {
+            status.textContent = "This asset has no workflow.";
+            return;
+        }
+        if (typeof window.showSaveFilePicker !== "function") {
+            status.textContent = "This browser cannot ask for a file name.";
+            return;
+        }
+        exportButton.disabled = true;
+        sidebarLoadMark.hidden = false;
+        const responsePromise = fetch("/api/assets/" + item.id + "/workflow");
+        let handle;
+        try {
+            try {
+                handle = await window.showSaveFilePicker({
+                    suggestedName: workflowSuggestedName(item),
+                    excludeAcceptAllOption: true,
+                    types: [{
+                        description: "JSON",
+                        accept: { "application/json": [".json"] }
+                    }]
+                });
+            } catch (error) {
+                responsePromise.catch(() => {});
+                if (error && error.name === "AbortError") {
+                    return;
+                }
+                status.textContent = "The workflow could not be saved.";
+                return;
+            }
+            const response = await responsePromise;
+            if (response.status === 404) {
+                await discardSavedFile(handle);
+                status.textContent = "This asset has no workflow.";
+                return;
+            }
+            if (!response.ok) {
+                await discardSavedFile(handle);
+                status.textContent = await errorMessage(response, "The workflow could not be exported.");
+                return;
+            }
+            const text = await response.text();
+            const writable = await handle.createWritable();
+            await writable.write(new Blob([text], { type: "application/json" }));
+            await writable.close();
+            status.textContent = "Workflow exported.";
+        } catch (error) {
+            await discardSavedFile(handle);
+            status.textContent = "The workflow could not be exported.";
+        } finally {
+            exportButton.disabled = sidebar.classList.contains("is-editing");
+            sidebarLoadMark.hidden = true;
+        }
+    }
+
     async function publishAsset(item) {
         if (!item) {
+            return;
+        }
+        if (!hasComfyMetadata(item)) {
+            status.textContent = "This asset has no ComfyUI metadata.";
             return;
         }
         if (typeof window.showSaveFilePicker !== "function") {
