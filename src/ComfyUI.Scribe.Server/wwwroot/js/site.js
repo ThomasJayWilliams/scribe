@@ -710,7 +710,13 @@
             return;
         }
 
-        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
+        // Sidebar neighbor strip is vertical; accept ↑↓ as well as ←→.
+        if (
+            event.key !== "ArrowLeft"
+            && event.key !== "ArrowRight"
+            && event.key !== "ArrowUp"
+            && event.key !== "ArrowDown"
+        ) {
             return;
         }
         if (event.shiftKey || isFieldTarget(event.target) || overlayBlocksAssetNav()) {
@@ -719,7 +725,8 @@
         if (sidebar.hidden || !placeBody) {
             return;
         }
-        const neighbor = event.key === "ArrowLeft" ? placeBody.previous : placeBody.next;
+        const goPrev = event.key === "ArrowLeft" || event.key === "ArrowUp";
+        const neighbor = goPrev ? placeBody.previous : placeBody.next;
         if (!neighbor) {
             return;
         }

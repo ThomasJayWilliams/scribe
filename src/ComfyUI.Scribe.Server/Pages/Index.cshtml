@@ -23,9 +23,7 @@
                     </div>
                 </div>
                 <button type="button" id="sidebar-close" class="app-x sidebar-x" aria-label="Close">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-                    </svg>
+                    <partial name="_DismissXIcon" />
                 </button>
             </div>
             <div class="sidebar-tools">
@@ -35,7 +33,9 @@
                     <span class="find-line search-field">
                         <input id="sidebar-find" class="sidebar-find" type="search" placeholder="Search..." aria-label="Search" />
                         <span class="search-trail">
-                            <button type="button" class="search-clear" aria-label="Clear search">&times;</button>
+                            <button type="button" class="app-x search-clear" aria-label="Clear search">
+                                <partial name="_DismissXIcon" />
+                            </button>
                             <span class="find-count" hidden></span>
                         </span>
                     </span>
@@ -104,7 +104,9 @@
                     <div class="search-field">
                         <input id="search" type="search" placeholder="Search..." aria-label="Search" />
                         <span class="search-trail">
-                            <button type="button" class="search-clear" aria-label="Clear search">&times;</button>
+                            <button type="button" class="app-x search-clear" aria-label="Clear search">
+                                <partial name="_DismissXIcon" />
+                            </button>
                             <span id="search-count" class="find-count" hidden></span>
                         </span>
                     </div>
@@ -225,9 +227,7 @@
 
 <div id="lightbox" class="lightbox" hidden>
     <button type="button" id="lightbox-close" class="app-x" aria-label="Close">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-        </svg>
+        <partial name="_DismissXIcon" />
     </button>
     <img id="lightbox-image" alt="" draggable="false" />
 </div>
@@ -303,14 +303,14 @@
             <div class="search-field">
                 <input id="tag-picker-search" type="search" maxlength="30" placeholder="Search..." aria-label="Search tags" />
                 <span class="search-trail">
-                    <button type="button" class="search-clear" aria-label="Clear search">&times;</button>
+                    <button type="button" class="app-x search-clear" aria-label="Clear search">
+                        <partial name="_DismissXIcon" />
+                    </button>
                 </span>
             </div>
             <button type="button" id="tag-picker-create" disabled>Add</button>
             <button type="button" id="tag-picker-close" class="app-x sidebar-x" aria-label="Close">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-                </svg>
+                <partial name="_DismissXIcon" />
             </button>
         </div>
         <div id="tag-picker-list" class="tag-picker-list"></div>
@@ -322,9 +322,7 @@
 <div id="tag-list" class="overlay tag-list" hidden>
     <div class="dialog tag-list-sheet" role="dialog" aria-modal="true" aria-label="Tags">
         <button type="button" id="tag-list-close" class="app-x sidebar-x" aria-label="Close">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-            </svg>
+            <partial name="_DismissXIcon" />
         </button>
         <div id="tag-list-pills" class="tags tag-list-pills"></div>
     </div>
@@ -339,16 +337,16 @@
                     <div class="search-field">
                         <input id="tag-sheet-search" type="search" maxlength="30" placeholder="Search..." aria-label="Search tags" />
                         <span class="search-trail">
-                            <button type="button" class="search-clear" aria-label="Clear search">&times;</button>
+                            <button type="button" class="app-x search-clear" aria-label="Clear search">
+                                <partial name="_DismissXIcon" />
+                            </button>
                             <span id="tag-sheet-count" class="find-count" hidden></span>
                         </span>
                     </div>
                 </div>
                 <button type="button" id="tag-sheet-create">Add</button>
                 <button type="button" id="tag-sheet-close" class="app-x picker-close" aria-label="Close">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-                    </svg>
+                    <partial name="_DismissXIcon" />
                 </button>
             </div>
         </div>
@@ -377,9 +375,7 @@
         <div class="settings-work">
             <div class="settings-work-head">
                 <button type="button" id="settings-sheet-close" class="app-x picker-close" aria-label="Close">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-                    </svg>
+                    <partial name="_DismissXIcon" />
                 </button>
             </div>
             <div class="settings-work-body">
@@ -415,9 +411,7 @@
 <div id="upload-fail-dialog" class="overlay" hidden>
     <div class="dialog upload-fail-dialog is-error" role="dialog" aria-modal="true" aria-labelledby="upload-fail-title">
         <button type="button" id="upload-fail-close" class="app-x upload-fail-x" aria-label="Close">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-            </svg>
+            <partial name="_DismissXIcon" />
         </button>
         <div class="upload-fail-glow" aria-hidden="true"></div>
         <header class="upload-fail-head">

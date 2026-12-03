@@ -34,7 +34,7 @@
 
 /* Shared M3 inner-glow CTA — gold by default; tint with role vars/classes */
 .app-cta,
-.sidebar-tools button:not(.app-x):not(.search-clear),
+.sidebar-tools button:not(.app-x),
 .sidebar-tools-end button,
 .select-bar button,
 .batch-pick button,
@@ -85,7 +85,7 @@
 }
 
 .app-cta:hover:not(:disabled),
-.sidebar-tools button:not(.app-x):not(.search-clear):hover:not(:disabled),
+.sidebar-tools button:not(.app-x):hover:not(:disabled),
 .sidebar-tools-end button:hover:not(:disabled),
 .select-bar button:hover:not(:disabled),
 .batch-pick button:hover:not(:disabled),
@@ -120,7 +120,7 @@
 }
 
 .app-cta:active:not(:disabled),
-.sidebar-tools button:not(.app-x):not(.search-clear):active:not(:disabled),
+.sidebar-tools button:not(.app-x):active:not(:disabled),
 .select-bar button:active:not(:disabled),
 .batch-pick button:active:not(:disabled),
 .tag-sheet-actions button:active:not(:disabled),
@@ -426,16 +426,19 @@ main {
     display: none !important;
 }
 
-/* Unified X close — same gold M3 inner-glow outline as Details CTA */
+/* Reusable dismiss X — one alignment model for modal / lightbox / search clear */
 .app-x {
     position: relative;
     overflow: hidden;
     display: inline-grid;
     place-items: center;
+    place-content: center;
+    align-self: center;
     flex: none;
     box-sizing: border-box;
     width: 2.25rem;
     height: 2.25rem;
+    min-width: 2.25rem;
     margin: 0;
     padding: 0;
     color: var(--cta-ink);
@@ -443,6 +446,8 @@ main {
     border: 1px solid var(--cta-border);
     border-radius: 11px;
     box-shadow: var(--cta-glow);
+    font: inherit;
+    line-height: 0;
     cursor: pointer;
     transition:
         background-color 160ms ease,
@@ -451,12 +456,15 @@ main {
         color 160ms ease;
 }
 
-.app-x svg {
+.app-x > svg {
     position: relative;
     z-index: 1;
     display: block;
     width: 1rem;
     height: 1rem;
+    margin: 0;
+    padding: 0;
+    pointer-events: none;
 }
 
 .app-x:hover:not(:disabled) {
@@ -472,7 +480,7 @@ main {
     min-width: 3.25rem;
 }
 
-.sidebar .sidebar-top > .sidebar-x svg {
+.sidebar .sidebar-top > .sidebar-x > svg {
     width: 24px;
     height: 24px;
 }
@@ -2505,45 +2513,35 @@ main {
     pointer-events: none;
 }
 
-.search-trail > .search-clear {
-    display: inline-grid;
-    place-items: center;
-    align-self: center;
-    box-sizing: border-box;
+/* Compact search clear — same .app-x family, smaller round hit target */
+.search-trail > .app-x.search-clear {
     width: 1.7rem;
     height: 1.7rem;
-    margin: 0;
-    padding: 0;
-    color: var(--accent);
-    font: 700 1rem/1 "Segoe UI", sans-serif;
-    border: 1px solid rgba(214, 192, 122, 0.55);
+    min-width: 1.7rem;
     border-radius: 999px;
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.34), transparent 62%),
-        #161a1d;
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.08),
-        0 0 12px rgba(214, 192, 122, 0.22);
-    cursor: pointer;
     pointer-events: auto;
 }
 
-.search-field:has(input:placeholder-shown) > .search-trail > .search-clear,
-.search-field:has(input:disabled) > .search-trail > .search-clear,
-.search-field:has(input[hidden]) > .search-trail > .search-clear {
+.search-trail > .app-x.search-clear > svg {
+    width: 0.72rem;
+    height: 0.72rem;
+}
+
+.search-field:has(input:placeholder-shown) > .search-trail > .app-x.search-clear,
+.search-field:has(input:disabled) > .search-trail > .app-x.search-clear,
+.search-field:has(input[hidden]) > .search-trail > .app-x.search-clear {
     display: none;
 }
 
-.search-trail > .search-clear:hover {
+.search-trail > .app-x.search-clear:hover:not(:disabled) {
     color: #fff8e8;
     border-color: rgba(214, 192, 122, 0.8);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.5), transparent 58%),
-        #1c1912;
+    background: var(--cta-fill-hover);
+    box-shadow: var(--cta-glow-hover);
 }
 
-.viewer.is-loras .search-trail > .search-clear,
-#lora-layer .search-trail > .search-clear {
+.viewer.is-loras .search-trail > .app-x.search-clear,
+#lora-layer .search-trail > .app-x.search-clear {
     color: var(--lora);
     border-color: rgba(126, 200, 195, 0.55);
     background:
@@ -2554,8 +2552,8 @@ main {
         0 0 12px rgba(126, 200, 195, 0.22);
 }
 
-.viewer.is-loras .search-trail > .search-clear:hover,
-#lora-layer .search-trail > .search-clear:hover {
+.viewer.is-loras .search-trail > .app-x.search-clear:hover:not(:disabled),
+#lora-layer .search-trail > .app-x.search-clear:hover:not(:disabled) {
     color: #f4fffe;
     border-color: rgba(126, 200, 195, 0.8);
     background:
@@ -2563,8 +2561,8 @@ main {
         #142221;
 }
 
-.viewer.is-models .search-trail > .search-clear,
-#model-layer .search-trail > .search-clear {
+.viewer.is-models .search-trail > .app-x.search-clear,
+#model-layer .search-trail > .app-x.search-clear {
     color: var(--model);
     border-color: rgba(179, 157, 219, 0.58);
     background:
@@ -2575,8 +2573,8 @@ main {
         0 0 12px rgba(179, 157, 219, 0.24);
 }
 
-.viewer.is-models .search-trail > .search-clear:hover,
-#model-layer .search-trail > .search-clear:hover {
+.viewer.is-models .search-trail > .app-x.search-clear:hover:not(:disabled),
+#model-layer .search-trail > .app-x.search-clear:hover:not(:disabled) {
     color: #f6f1ff;
     border-color: rgba(179, 157, 219, 0.82);
     background:
@@ -3649,8 +3647,8 @@ button:focus-visible {
     min-width: 36px;
 }
 
-.tag-picker .sidebar-x svg,
-.tag-list .sidebar-x svg {
+.tag-picker .sidebar-x > svg,
+.tag-list .sidebar-x > svg {
     width: 18px;
     height: 18px;
 }
@@ -3965,9 +3963,10 @@ button:focus-visible {
     z-index: 2;
     width: 40px;
     height: 40px;
+    min-width: 40px;
 }
 
-#lightbox-close svg {
+#lightbox-close > svg {
     width: 18px;
     height: 18px;
 }
@@ -4332,23 +4331,6 @@ button:focus-visible {
     padding-right: 2.75rem;
 }
 
-.upload-fail-x.app-x {
-    display: inline-grid;
-    place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
-    min-width: 2.25rem;
-    padding: 0;
-    line-height: 0;
-}
-
-.upload-fail-x.app-x svg {
-    display: block;
-    margin: 0;
-    width: 1rem;
-    height: 1rem;
-}
-
 .upload-fail-mark {
     flex: none;
     display: grid;
@@ -4584,8 +4566,8 @@ button:focus-visible {
     min-width: 36px;
 }
 
-#civitai-dialog .sidebar-x svg,
-#info-dialog .sidebar-x svg {
+#civitai-dialog .sidebar-x > svg,
+#info-dialog .sidebar-x > svg {
     width: 16px;
     height: 16px;
 }
@@ -5244,7 +5226,7 @@ button:focus-visible {
     height: 46px;
 }
 
-.picker-close svg {
+.picker-close > svg {
     width: 16px;
     height: 16px;
 }
@@ -5329,7 +5311,7 @@ button:focus-visible {
         0 0 12px rgba(179, 157, 219, 0.24);
 }
 
-.tag-sheet.is-loras .search-trail > .search-clear {
+.tag-sheet.is-loras .search-trail > .app-x.search-clear {
     color: var(--lora);
     border-color: rgba(126, 200, 195, 0.55);
     background:
@@ -5340,7 +5322,7 @@ button:focus-visible {
         0 0 12px rgba(126, 200, 195, 0.22);
 }
 
-.tag-sheet.is-models .search-trail > .search-clear {
+.tag-sheet.is-models .search-trail > .app-x.search-clear {
     color: var(--model);
     border-color: rgba(179, 157, 219, 0.58);
     background:
@@ -6208,7 +6190,7 @@ button:focus-visible {
 @media (prefers-reduced-motion: reduce) {
     .app-cta,
     .app-x,
-    .sidebar-tools button:not(.app-x):not(.search-clear),
+    .sidebar-tools button:not(.app-x),
     .select-bar button,
     .batch-pick button,
     .tag-sheet-actions button,
