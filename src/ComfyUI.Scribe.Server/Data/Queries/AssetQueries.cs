@@ -39,10 +39,16 @@ namespace ComfyUI.Scribe.Server
                     n.{TAssetNodes_ComfyUIId},
                     n.{TAssetNodes_Title},
                     n.{TAssetNodes_ClassType},
-                    n.{TAssetNodes_Inputs}
+                    n.{TAssetNodes_Inputs},
+                    t.{TTags_Name},
+                    t.{TTags_Color}
                 FROM {TAssets} AS a
                 LEFT JOIN {TAssetNodes} AS n
-                ON n.{TAssetNodes_AssetId} = $id              
+                ON n.{TAssetNodes_AssetId} = $id
+                LEFT JOIN {TAssetTags} AS at
+                ON at.{TAssetTags_AssetId} = a.Id
+                LEFT JOIN {TTags} AS t
+                ON t.{TTags_Id} = at.{TAssetTags_TagId}
                 WHERE a.{TAssets_Id} = $id
             """;
             read.Parameters.AddWithValue("$id", id);
@@ -83,11 +89,12 @@ namespace ComfyUI.Scribe.Server
                 UploadDate = reader.GetInt64(15)
             };
 
-            if (!await reader.IsDBNullAsync(16, cancellationToken))
+            var nodes = new List<AssetNodeModel>();
+            var tags = new List<TagViewModel>();
+
+            do
             {
-                var nodes = new List<AssetNodeModel>();
-                
-                do
+                if (!await reader.IsDBNullAsync(16, cancellationToken))
                 {
                     nodes.Add(new AssetNodeModel
                     {
@@ -96,10 +103,20 @@ namespace ComfyUI.Scribe.Server
                         ClassType = reader.GetString(18),
                         Inputs = JsonDocument.Parse(reader.GetString(19))
                     });
-                } while (await reader.ReadAsync(cancellationToken));
+                }
 
-                result.ComfyUINodes = nodes;
-            }
+                if (!await reader.IsDBNullAsync(20, cancellationToken))
+                {
+                    tags.Add(new TagViewModel
+                    {
+                        Name = reader.GetString(20),
+                        Color = reader.GetString(21)
+                    });
+                }
+            } while (await reader.ReadAsync(cancellationToken));
+
+            result.ComfyUINodes = nodes;
+            result.Tags = tags;
 
             return result;
         }

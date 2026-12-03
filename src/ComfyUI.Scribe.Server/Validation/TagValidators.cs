@@ -25,14 +25,14 @@ namespace ComfyUI.Scribe.Server
         }
     }
 
-    public class TagAddUpdateRequestValidator : AbstractValidator<TagAddUpdateRequest>
+    public class TagAddUpdateRequestValidator : AbstractValidator<string>
     {
         public const int MaxLength = 30;
         public const int MinLength = 3;
 
         public TagAddUpdateRequestValidator()
         {
-            RuleFor(t => t.Name)
+            RuleFor(t => t)
                 .NotEmpty()
                 .WithErrorCode(ErrorCode.TagNameIsEmpty.ToString())
                 .MaximumLength(MaxLength)

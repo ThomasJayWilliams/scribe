@@ -45,7 +45,7 @@ namespace ComfyUI.Scribe.Server
                 await using var exists = connection.CreateCommand();
 
                 exists.CommandText = $"""
-                    EXISTS (SELECT 1 FROM {TAssets} WHERE {TAssets_Id} = $id)
+                    SELECT EXISTS (SELECT 1 FROM {TAssets} WHERE {TAssets_Id} = $id)
                 """;
                 exists.Parameters.AddWithValue("$id", assetId);
 
@@ -58,19 +58,15 @@ namespace ComfyUI.Scribe.Server
                 }
             }
 
+            TagViewModel[]? newTags = null;
+
             if (request.Tags is not null && request.Tags.Any())
             {
-                var tagIds = await _tagCommands.InsertManyTagsAsync(new TagBatchAddRequest
-                {
-                    Tags = request.Tags.Select(t => new TagAddUpdateRequest
-                    {
-                        Name = t
-                    }).ToArray()
-                }, cancellationToken);
-
-                await _tagCommands.AttachTagsToAssetAsync(
-                    assetId, tagIds.Select(t => t.Id), cancellationToken);
+                newTags = await _tagCommands.InsertManyTagsAsync(request.Tags, cancellationToken);
             }
+
+            await _tagCommands.UpdateAssetTagsAsync(
+                assetId, newTags?.Select(t => t.Id)?.ToArray(), cancellationToken);
 
             await using (var connection = new SqliteConnection(_connectionString))
             {
@@ -86,7 +82,8 @@ namespace ComfyUI.Scribe.Server
                 """;
 
                 update.Parameters.AddWithValue("$id", assetId);
-                update.Parameters.AddWithValue("$comment", request.Comment);
+                update.Parameters.AddWithValue("$comment", string.IsNullOrWhiteSpace(request.Comment)
+                    ? DBNull.Value : request.Comment);
 
                 var nsfw = request.IsNSFW.HasValue
                     ? request.IsNSFW.Value
@@ -135,13 +132,7 @@ namespace ComfyUI.Scribe.Server
 
             if (request.Tags is not null && request.Tags.Any())
             {
-                tags = await _tagCommands.InsertManyTagsAsync(new TagBatchAddRequest
-                {
-                    Tags = request.Tags.Select(t => new TagAddUpdateRequest
-                    {
-                        Name = t.Name
-                    }).ToArray()
-                }, cancellationToken);
+                tags = await _tagCommands.InsertManyTagsAsync(request.Tags, cancellationToken);
             }
 
             var contentHash = string.Empty;
@@ -201,8 +192,8 @@ namespace ComfyUI.Scribe.Server
 
             if (tags is not null && tags.Any())
             {
-                await _tagCommands.AttachTagsToAssetAsync(
-                    assetId, tags.Select(t => t.Id), cancellationToken);
+                await _tagCommands.UpdateAssetTagsAsync(
+                    assetId, tags.Select(t => t.Id).ToArray(), cancellationToken);
 
                 asset.Tags = tags;
             }

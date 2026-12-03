@@ -1,4 +1,9 @@
 ﻿namespace ComfyUI.Scribe.Server
 {
-    public sealed record TagViewModel(long Id, string Name, string Color);
+    public sealed record TagViewModel
+    {
+        public long Id { get; set; }
+        public string? Name { get; set; }
+        public string? Color { get; set; }
+    }
 }

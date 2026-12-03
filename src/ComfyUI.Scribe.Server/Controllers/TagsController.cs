@@ -31,7 +31,12 @@ public sealed class TagsController : ControllerBase
         [FromQuery] int? pageNumber,
         CancellationToken cancellationToken)
     {
-        var request = new TagGetRequest(search, pageSize, pageNumber);
+        var request = new TagGetRequest
+        {
+            Name = search,
+            PageNumber = pageNumber ?? 1,
+            PageSize = pageSize ?? 50
+        };
 
         await _tagGetValidator.ValidateAndThrowAsync(request);
 
@@ -42,42 +47,45 @@ public sealed class TagsController : ControllerBase
 
     [HttpPost]
     [Route("many")]
-    public async Task<IActionResult> PostBatch([FromBody] TagBatchAddRequest? request, CancellationToken cancellationToken)
+    public async Task<IActionResult> PostBatch([FromBody] string[] tagNames,
+        CancellationToken cancellationToken)
     {
-        if (request is null || request.Tags is null || !(request.Tags.Length > 0))
+        if (tagNames is null || tagNames.Length == 0)
         {
             throw new ServerException(ErrorCode.TagAddRequestBodyIsNull, "Request body is null.", StatusCodes.Status400BadRequest);
         }
 
-        foreach (var tag in request.Tags)
+        foreach (var tagName in tagNames)
         {
-            await _tagAddUpdateValidator.ValidateAndThrowAsync(tag);
+            await _tagAddUpdateValidator.ValidateAndThrowAsync(tagName);
         }
 
-        var result = await _tagCommnads.InsertManyTagsAsync(request, cancellationToken);
+        var result = await _tagCommnads.InsertManyTagsAsync(tagNames, cancellationToken);
 
         return Ok(result);
     }
 
     [HttpPost]
-    public async Task<IActionResult> Post([FromBody] TagAddUpdateRequest? request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Post([FromQuery] string tagName, CancellationToken cancellationToken)
     {
-        if (request is null)
+        if (string.IsNullOrWhiteSpace(tagName))
         {
             throw new ServerException(ErrorCode.TagAddRequestBodyIsNull, "Request body is null.", StatusCodes.Status400BadRequest);
         }
 
-        await _tagAddUpdateValidator.ValidateAndThrowAsync(request);
+        await _tagAddUpdateValidator.ValidateAndThrowAsync(tagName);
 
-        var result = await _tagCommnads.InsertTagAsync(request, cancellationToken);
+        var result = await _tagCommnads.InsertTagAsync(tagName, cancellationToken);
 
         return Ok(result);
     }
 
     [HttpPut("{id:long}")]
-    public async Task<IActionResult> Put(long id, [FromBody] TagAddUpdateRequest? request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Put(
+        [FromRoute] long id, [FromQuery] string tagName,
+        CancellationToken cancellationToken)
     {
-        if (request is null)
+        if (string.IsNullOrWhiteSpace(tagName))
         {
             throw new ServerException(ErrorCode.TagUpdateRequestBodyIsNull, "Request body is null.", StatusCodes.Status400BadRequest);
         }
@@ -87,14 +95,15 @@ public sealed class TagsController : ControllerBase
             throw new ServerException(ErrorCode.IdIsInvalid, "Tag id is invalid.", StatusCodes.Status400BadRequest);
         }
 
-        await _tagAddUpdateValidator.ValidateAndThrowAsync(request);
-        await _tagCommnads.UpdateTagAsync(id, request, cancellationToken);
+        await _tagAddUpdateValidator.ValidateAndThrowAsync(tagName);
+        await _tagCommnads.UpdateTagAsync(id, tagName, cancellationToken);
 
         return Ok();
     }
 
     [HttpDelete("{id:long}")]
-    public async Task<IActionResult> Delete(long id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete([FromRoute] long id,
+        CancellationToken cancellationToken)
     {
         if (!CommonValidator.IsIdValid(id))
         {

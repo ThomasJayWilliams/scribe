@@ -18,10 +18,10 @@ namespace ComfyUI.Scribe.Server
             }.ConnectionString;
         }
 
-        public async Task<IEnumerable<TagViewModel>> InsertManyTagsAsync(
-            TagBatchAddRequest request, CancellationToken cancellationToken)
+        public async Task<TagViewModel[]> InsertManyTagsAsync(
+           string[] tagNames, CancellationToken cancellationToken)
         {
-            if (request.Tags is null)
+            if (!tagNames.Any())
             {
                 throw new ServerException(ErrorCode.TagAddRequestBodyIsNull, "Tags collection is null.");
             }
@@ -33,11 +33,11 @@ namespace ComfyUI.Scribe.Server
             await using var insert = connection.CreateCommand();
 
             insert.CommandText = $"""
-                INSERT INTO {TTags} ({TTags_Name}, {TTags_Color})
+                INSERT OR IGNORE INTO {TTags} ({TTags_Name}, {TTags_Color})
                 VALUES 
             """;
 
-            for (int i = 0; i < request.Tags.Length; i++)
+            for (int i = 0; i < tagNames.Length; i++)
             {
                 if (i > 0)
                 {
@@ -45,30 +45,49 @@ namespace ComfyUI.Scribe.Server
                 }
 
                 insert.CommandText += $"""
-                    ($name{i}, $color{i}) 
+                    ($name_{i}, $color_{i}) 
                 """;
 
-                insert.Parameters.AddWithValue($"$name{i}", request.Tags[i].Name);
-                insert.Parameters.AddWithValue($"$color{i}", RandomColor());
+                insert.Parameters.AddWithValue($"$name_{i}", tagNames[i]);
+                insert.Parameters.AddWithValue($"$color_{i}", RandomColor());
             }
 
             insert.CommandText += $"""
-                ON CONFLICT({TTags_Name}) DO NOTHING
-                RETURNING {TTags_Id}, {TTags_Name}, {TTags_Color};
+                ON CONFLICT({TTags_Name}) DO NOTHING;
+
+                SELECT * FROM {TTags}
+                WHERE 
             """;
+
+            for (int i = 0; i < tagNames.Length; i++)
+            {
+                if (i > 0)
+                {
+                    insert.CommandText += " OR ";
+                }
+
+                insert.CommandText += $"""
+                    {TTags_Name} = $name_{i}
+                """;
+            }
 
             var reader = await insert.ExecuteReaderAsync(cancellationToken);
             var tags = new List<TagViewModel>();
 
             while (await reader.ReadAsync(cancellationToken))
             {
-                tags.Add(new TagViewModel(reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
+                tags.Add(new TagViewModel
+                {
+                    Id = reader.GetInt64(0),
+                    Name = reader.GetString(1),
+                    Color = reader.GetString(2)
+                });
             }
 
-            return tags;
+            return tags.ToArray();
         }
 
-        public async Task<TagViewModel> InsertTagAsync(TagAddUpdateRequest request, CancellationToken cancellationToken)
+        public async Task<TagViewModel> InsertTagAsync(string tagName, CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);
 
@@ -85,7 +104,7 @@ namespace ComfyUI.Scribe.Server
                 RETURNING {TTags_Id};
             """;
 
-            insert.Parameters.AddWithValue("$name", request.Name);
+            insert.Parameters.AddWithValue("$name", tagName);
             insert.Parameters.AddWithValue("$color", color);
 
             var reader = await insert.ExecuteReaderAsync(cancellationToken);
@@ -95,10 +114,15 @@ namespace ComfyUI.Scribe.Server
                 throw new ServerException(ErrorCode.TagNameIsOccupied, "Name is already occuopied.", StatusCodes.Status409Conflict);
             }
 
-            return new TagViewModel(reader.GetInt64(0), request.Name!, color);
+            return new TagViewModel
+            {
+                Id = reader.GetInt64(0),
+                Name = tagName!,
+                Color = color
+            };
         }
 
-        public async Task UpdateTagAsync(long id, TagAddUpdateRequest request, CancellationToken cancellationToken)
+        public async Task UpdateTagAsync(long id, string tagName, CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);
 
@@ -112,7 +136,7 @@ namespace ComfyUI.Scribe.Server
                 WHERE {TTags_Id} = $id
             """;
 
-            update.Parameters.AddWithValue("$name", request.Name);
+            update.Parameters.AddWithValue("$name", tagName);
             update.Parameters.AddWithValue("$id", id);
 
             try
@@ -161,7 +185,7 @@ namespace ComfyUI.Scribe.Server
             }
         }
 
-        public async Task AttachTagsToAssetAsync(long assetId, IEnumerable<long> ids,
+        public async Task UpdateAssetTagsAsync(long assetId, long[]? ids,
             CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);
@@ -171,23 +195,30 @@ namespace ComfyUI.Scribe.Server
             await using var insert = connection.CreateCommand();
 
             insert.CommandText = $"""
-                INSERT INTO {TAssetTags} (
-                    {TAssetTags_AssetId}, {TAssetTags_TagId}
-                ) VALUES 
+                DELETE FROM {TAssetTags}
+                WHERE {TAssetTags_AssetId} = $assetId;
             """;
 
-            var tags = ids.ToArray();
+            insert.Parameters.AddWithValue($"$assetId", assetId);
 
-            for (int i = 0; i < ids.Count(); i++)
+            if (ids is not null && ids.Length > 0)
             {
-                if (i > 0)
+                insert.CommandText += $"""
+                    INSERT INTO {TAssetTags} (
+                        {TAssetTags_AssetId}, {TAssetTags_TagId}
+                    ) VALUES 
+                """;
+                
+                for (int i = 0; i < ids.Count(); i++)
                 {
-                    insert.CommandText += ", ";
-                }
+                    if (i > 0)
+                    {
+                        insert.CommandText += ", ";
+                    }
 
-                insert.CommandText += $"""($assetId_{i}, $tagId_{i})""";
-                insert.Parameters.AddWithValue($"$assetId_{i}", assetId);
-                insert.Parameters.AddWithValue($"$tagId_{i}", tags[i]);
+                    insert.CommandText += $"""($assetId, $tagId_{i})""";
+                    insert.Parameters.AddWithValue($"$tagId_{i}", ids[i]);
+                }
             }
 
             var result = await insert.ExecuteNonQueryAsync(cancellationToken);

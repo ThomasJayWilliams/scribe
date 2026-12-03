@@ -53,10 +53,12 @@ namespace ComfyUI.Scribe.Server
 
             while (await reader.ReadAsync(token))
             {
-                items.Add(new TagViewModel(
-                    reader.GetInt64(0),
-                    reader.GetCSharpString(1),
-                    reader.GetCSharpString(2)));
+                items.Add(new TagViewModel
+                {
+                    Id = reader.GetInt64(0),
+                    Name = reader.GetCSharpString(1),
+                    Color = reader.GetCSharpString(2)
+                });
                 totalCount = reader.GetInt32(3);
             }
 
