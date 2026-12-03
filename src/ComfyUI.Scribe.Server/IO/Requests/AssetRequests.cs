@@ -8,6 +8,18 @@
         public string[]? Tags { get; set; }
     }
 
+    /// <summary>
+    /// Multipart batch upload. Shared Comment/IsNSFW/Tags apply to every file.
+    /// Form field name for files: <c>Files</c> (repeated). Cap: <see cref="GeneralConstants.MaxBatchUploadFiles"/>.
+    /// </summary>
+    public sealed class AssetBatchAddRequest
+    {
+        public List<IFormFile> Files { get; set; } = [];
+        public string? Comment { get; set; }
+        public bool IsNSFW { get; set; }
+        public string[]? Tags { get; set; }
+    }
+
     public sealed record AssetUpdateRequest
     {
         public string? Comment { get; set; }

@@ -43,6 +43,25 @@ namespace ComfyUI.Scribe.Server
             return Ok(await _commands.InsertAssetAsync(request, cancellationToken));
         }
 
+        /// <summary>
+        /// Upload many assets in one multipart request (chunk of up to 30 files).
+        /// Shared Comment/IsNSFW/Tags apply to every file. Returns per-file success/error.
+        /// Request body remains capped at <see cref="GeneralConstants.MaxUploadBytes"/> (1 GiB);
+        /// clients should chunk by count (20–30) and keep total payload under that limit.
+        /// </summary>
+        [HttpPost("batch")]
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(GeneralConstants.MaxUploadBytes)]
+        [RequestFormLimits(MultipartBodyLengthLimit = GeneralConstants.MaxUploadBytes)]
+        [ProducesResponseType(typeof(AssetBatchUploadResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(JsonError[]), StatusCodes.Status400BadRequest)]
+        public async Task<IActionResult> UploadAssetsBatchAsync(
+            [FromForm] AssetBatchAddRequest request,
+            CancellationToken cancellationToken)
+        {
+            return Ok(await _commands.InsertAssetsBatchAsync(request, cancellationToken));
+        }
+
         [HttpGet]
         public async Task<IActionResult> GetShortAsync(
             [FromQuery] AssetShortGetRequest request,

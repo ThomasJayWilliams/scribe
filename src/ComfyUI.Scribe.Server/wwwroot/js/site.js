@@ -181,12 +181,17 @@
     let uploadQueue = [];
     let uploadQueueSeq = 1;
     let uploadBusy = false;
+    // Keep under server MaxBatchUploadFiles (30) and MaxUploadBytes (1 GiB) per request.
+    const UPLOAD_BATCH_CHUNK_SIZE = 25;
+    const UPLOAD_QUEUE_MAX = 1000;
     const UPLOAD_ERROR_BY_CODE = {
         13: "ExifTool could not read this file.",
         14: "This media format is not supported.",
         15: "Could not save the asset to the database.",
         16: "This file is already in the library.",
-        21: "Seaweed Filer is down or unreachable."
+        21: "Seaweed Filer is down or unreachable.",
+        22: "Send at least one file.",
+        23: "Too many files in one batch request."
     };
     let lightboxZoomed = false;
     let lightboxX = 0;
@@ -2426,9 +2431,23 @@
     }
 
     function addFilesToUploadQueue(files) {
+        const room = UPLOAD_QUEUE_MAX - uploadQueue.length;
+        if (room <= 0) {
+            uploadError.textContent = "Upload queue is full (max " + UPLOAD_QUEUE_MAX + " files).";
+            return;
+        }
         const accepted = [];
+        let skippedType = 0;
+        let skippedCap = 0;
         for (const file of files) {
             if (!file || !isUploadableMedia(file)) {
+                if (file) {
+                    skippedType += 1;
+                }
+                continue;
+            }
+            if (accepted.length >= room) {
+                skippedCap += 1;
                 continue;
             }
             accepted.push({
@@ -2442,13 +2461,26 @@
             });
         }
         if (accepted.length === 0) {
-            if (files.length) {
+            if (skippedCap) {
+                uploadError.textContent = "Upload queue is full (max " + UPLOAD_QUEUE_MAX + " files).";
+            } else if (files.length) {
                 uploadError.textContent = "Only image and video files can be added.";
             }
             return;
         }
-        uploadError.textContent = "";
         uploadQueue.push(...accepted);
+        const notes = [];
+        if (skippedType) {
+            notes.push(skippedType === 1
+                ? "1 non-media file was skipped."
+                : skippedType + " non-media files were skipped.");
+        }
+        if (skippedCap) {
+            notes.push(skippedCap === 1
+                ? "1 file was not queued (max " + UPLOAD_QUEUE_MAX + ")."
+                : skippedCap + " files were not queued (max " + UPLOAD_QUEUE_MAX + ").");
+        }
+        uploadError.textContent = notes.join(" ");
         renderUploadQueue();
         const previewSource = uploadQueue.find((entry) => entry.status === "pending") || uploadQueue[0];
         showUploadPreview(previewSource ? previewSource.file : null);
@@ -2556,7 +2588,7 @@
         uploadProgressLabel.textContent = state.label || (pct + "%");
     }
 
-    function updateOverallUploadProgress(currentItem) {
+    function updateOverallUploadProgress(currentItem, chunkMeta) {
         const total = uploadQueue.length;
         if (!total) {
             setUploadProgress(null);
@@ -2566,7 +2598,10 @@
         const failed = uploadQueue.filter((entry) => entry.status === "failed").length;
         const finished = done + failed;
         let ratio = finished / total;
-        if (currentItem && (currentItem.status === "uploading" || currentItem.status === "processing")) {
+        if (chunkMeta && chunkMeta.size > 0) {
+            const chunkRatio = Math.max(0, Math.min(1, chunkMeta.ratio || 0));
+            ratio = (finished + chunkRatio * chunkMeta.size) / total;
+        } else if (currentItem && (currentItem.status === "uploading" || currentItem.status === "processing")) {
             const fileRatio = currentItem.status === "processing"
                 ? 1
                 : Math.max(0, Math.min(1, currentItem.progress || 0));
@@ -2574,7 +2609,9 @@
         }
         const currentName = currentItem && currentItem.file ? currentItem.file.name : "";
         let label = done + " of " + total + " added";
-        if (currentItem && currentItem.status === "uploading") {
+        if (chunkMeta && chunkMeta.label) {
+            label = chunkMeta.label;
+        } else if (currentItem && currentItem.status === "uploading") {
             label = "Uploading " + currentName + " (" + (done + 1) + " of " + total + ")";
         } else if (currentItem && currentItem.status === "processing") {
             label = "Processing " + currentName + " (" + (done + 1) + " of " + total + ")";
@@ -2597,10 +2634,35 @@
         return fallback || "The file could not be added.";
     }
 
-    function postAssetUpload(formData, onProgress) {
+    function parseUploadFailureMessage(result, fallback) {
+        let message = fallback || "The file could not be added.";
+        try {
+            const parsed = JSON.parse(result.bodyText || "null");
+            if (Array.isArray(parsed) && parsed[0]) {
+                message = friendlyUploadError(parsed[0], message);
+            } else if (parsed && typeof parsed === "object") {
+                message = friendlyUploadError(parsed, message);
+            } else if (result.status === 503) {
+                message = "Seaweed Filer is down or unreachable.";
+            } else if (result.status === 409) {
+                message = "This file is already in the library.";
+            }
+        } catch (error) {
+            if (result.status === 503) {
+                message = "Seaweed Filer is down or unreachable.";
+            } else if (/filer|connection refused|seaweed/i.test(result.bodyText || "")) {
+                message = "Seaweed Filer is down or unreachable.";
+            } else if (/exiftool/i.test(result.bodyText || "")) {
+                message = "ExifTool could not read this file.";
+            }
+        }
+        return message;
+    }
+
+    function postMultipartUpload(url, formData, onProgress) {
         return new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
-            xhr.open("POST", "/api/assets");
+            xhr.open("POST", url);
             xhr.responseType = "text";
             xhr.upload.onprogress = (event) => {
                 if (!event.lengthComputable || typeof onProgress !== "function") {
@@ -2619,6 +2681,228 @@
             xhr.onabort = () => reject(new Error("Upload was cancelled."));
             xhr.send(formData);
         });
+    }
+
+    function appendSharedUploadFields(data, comment, tags) {
+        if (comment) {
+            data.append("Comment", comment);
+        }
+        data.append("IsNSFW", uploadNsfw.checked ? "true" : "false");
+        for (const tag of tags) {
+            data.append("Tags", tag);
+        }
+    }
+
+    function chunkUploadTargets(targets) {
+        const chunks = [];
+        for (let i = 0; i < targets.length; i += UPLOAD_BATCH_CHUNK_SIZE) {
+            chunks.push(targets.slice(i, i + UPLOAD_BATCH_CHUNK_SIZE));
+        }
+        return chunks;
+    }
+
+    function markUploadItemsFailed(items, message) {
+        for (const item of items) {
+            if (!uploadQueue.includes(item) || item.status === "done") {
+                continue;
+            }
+            item.status = "failed";
+            item.phase = "failed";
+            item.progress = 0;
+            item.error = message;
+        }
+    }
+
+    async function uploadSingleQueuedItem(item, comment, tags) {
+        item.status = "uploading";
+        item.phase = "upload";
+        item.progress = 0;
+        item.error = "";
+        renderUploadQueue();
+        updateOverallUploadProgress(item);
+
+        const data = new FormData();
+        data.append("File", item.file);
+        appendSharedUploadFields(data, comment, tags);
+
+        let result;
+        try {
+            result = await postMultipartUpload("/api/assets", data, (ratio) => {
+                item.progress = ratio;
+                if (ratio >= 0.999) {
+                    item.status = "processing";
+                    item.phase = "processing";
+                } else {
+                    item.status = "uploading";
+                    item.phase = "upload";
+                }
+                renderUploadQueue();
+                updateOverallUploadProgress(item);
+            });
+        } catch (error) {
+            item.status = "failed";
+            item.phase = "failed";
+            item.progress = 0;
+            item.error = error && error.message
+                ? error.message
+                : "Network error while uploading.";
+            renderUploadQueue();
+            updateOverallUploadProgress(item);
+            return { added: 0, lastId: 0 };
+        }
+
+        item.status = "processing";
+        item.phase = "processing";
+        item.progress = 1;
+        renderUploadQueue();
+        updateOverallUploadProgress(item);
+
+        if (!result.ok) {
+            item.status = "failed";
+            item.phase = "failed";
+            item.error = parseUploadFailureMessage(result, "The file could not be added.");
+            renderUploadQueue();
+            updateOverallUploadProgress(item);
+            return { added: 0, lastId: 0 };
+        }
+
+        let body = null;
+        try {
+            body = JSON.parse(result.bodyText || "null");
+        } catch (error) {
+            body = null;
+        }
+        item.status = "done";
+        item.phase = "done";
+        item.progress = 1;
+        item.assetId = Number(body && body.id) || 0;
+        renderUploadQueue();
+        updateOverallUploadProgress(item);
+        return { added: 1, lastId: item.assetId || 0 };
+    }
+
+    async function uploadBatchChunk(chunkItems, comment, tags, chunkOrdinal, chunkTotal) {
+        const active = chunkItems.filter((entry) => uploadQueue.includes(entry));
+        if (active.length === 0) {
+            return { added: 0, lastId: 0 };
+        }
+
+        for (const item of active) {
+            item.status = "uploading";
+            item.phase = "upload";
+            item.progress = 0;
+            item.error = "";
+        }
+        renderUploadQueue();
+        updateOverallUploadProgress(active[0], {
+            size: active.length,
+            ratio: 0,
+            label: "Uploading chunk " + chunkOrdinal + " of " + chunkTotal
+                + " (" + active.length + " files)"
+        });
+
+        const data = new FormData();
+        for (const item of active) {
+            data.append("Files", item.file, item.file.name || "file");
+        }
+        appendSharedUploadFields(data, comment, tags);
+
+        let result;
+        try {
+            result = await postMultipartUpload("/api/assets/batch", data, (ratio) => {
+                for (const item of active) {
+                    item.progress = ratio;
+                    if (ratio >= 0.999) {
+                        item.status = "processing";
+                        item.phase = "processing";
+                    } else {
+                        item.status = "uploading";
+                        item.phase = "upload";
+                    }
+                }
+                renderUploadQueue();
+                updateOverallUploadProgress(active[0], {
+                    size: active.length,
+                    ratio: ratio,
+                    label: ratio >= 0.999
+                        ? "Processing chunk " + chunkOrdinal + " of " + chunkTotal
+                        : "Uploading chunk " + chunkOrdinal + " of " + chunkTotal
+                            + " (" + Math.round(ratio * 100) + "%)"
+                });
+            });
+        } catch (error) {
+            const message = error && error.message
+                ? error.message
+                : "Network error while uploading.";
+            markUploadItemsFailed(active, message);
+            renderUploadQueue();
+            updateOverallUploadProgress(null);
+            return { added: 0, lastId: 0 };
+        }
+
+        for (const item of active) {
+            item.status = "processing";
+            item.phase = "processing";
+            item.progress = 1;
+        }
+        renderUploadQueue();
+        updateOverallUploadProgress(active[0], {
+            size: active.length,
+            ratio: 1,
+            label: "Processing chunk " + chunkOrdinal + " of " + chunkTotal
+        });
+
+        if (!result.ok) {
+            const message = parseUploadFailureMessage(result, "The batch could not be uploaded.");
+            markUploadItemsFailed(active, message);
+            renderUploadQueue();
+            updateOverallUploadProgress(null);
+            return { added: 0, lastId: 0 };
+        }
+
+        let body = null;
+        try {
+            body = JSON.parse(result.bodyText || "null");
+        } catch (error) {
+            body = null;
+        }
+
+        const results = body && Array.isArray(body.results) ? body.results : null;
+        if (!results || results.length === 0) {
+            markUploadItemsFailed(active, "The server returned no batch results.");
+            renderUploadQueue();
+            updateOverallUploadProgress(null);
+            return { added: 0, lastId: 0 };
+        }
+
+        let added = 0;
+        let lastId = 0;
+        for (let i = 0; i < active.length; i++) {
+            const item = active[i];
+            const row = results.find((entry) => Number(entry.index) === i) || results[i];
+            if (row && row.ok) {
+                item.status = "done";
+                item.phase = "done";
+                item.progress = 1;
+                item.error = "";
+                item.assetId = Number(row.asset && row.asset.id) || 0;
+                if (item.assetId) {
+                    lastId = item.assetId;
+                }
+                added += 1;
+            } else {
+                item.status = "failed";
+                item.phase = "failed";
+                item.progress = 0;
+                item.error = friendlyUploadError(
+                    row && row.error,
+                    "The file could not be added."
+                );
+            }
+        }
+        renderUploadQueue();
+        updateOverallUploadProgress(null);
+        return { added, lastId };
     }
 
     async function submitUpload(options) {
@@ -2665,105 +2949,28 @@
         let lastId = 0;
         let addedCount = 0;
         try {
-            for (const item of targets) {
-                if (!uploadQueue.includes(item)) {
-                    continue;
+            if (targets.length === 1) {
+                // Keep single-file POST for clearer per-file progress.
+                const single = await uploadSingleQueuedItem(targets[0], comment.comment, tags);
+                addedCount += single.added;
+                if (single.lastId) {
+                    lastId = single.lastId;
                 }
-                item.status = "uploading";
-                item.phase = "upload";
-                item.progress = 0;
-                item.error = "";
-                renderUploadQueue();
-                updateOverallUploadProgress(item);
-
-                const data = new FormData();
-                data.append("File", item.file);
-                if (comment.comment) {
-                    data.append("Comment", comment.comment);
-                }
-                data.append("IsNSFW", uploadNsfw.checked ? "true" : "false");
-                for (const tag of tags) {
-                    data.append("Tags", tag);
-                }
-
-                let result;
-                try {
-                    result = await postAssetUpload(data, (ratio) => {
-                        item.progress = ratio;
-                        if (ratio >= 0.999) {
-                            item.status = "processing";
-                            item.phase = "processing";
-                        } else {
-                            item.status = "uploading";
-                            item.phase = "upload";
-                        }
-                        renderUploadQueue();
-                        updateOverallUploadProgress(item);
-                    });
-                } catch (error) {
-                    item.status = "failed";
-                    item.phase = "failed";
-                    item.progress = 0;
-                    item.error = error && error.message
-                        ? error.message
-                        : "Network error while uploading.";
-                    renderUploadQueue();
-                    updateOverallUploadProgress(item);
-                    continue;
-                }
-
-                item.status = "processing";
-                item.phase = "processing";
-                item.progress = 1;
-                renderUploadQueue();
-                updateOverallUploadProgress(item);
-
-                if (!result.ok) {
-                    let message = "The file could not be added.";
-                    try {
-                        const parsed = JSON.parse(result.bodyText || "null");
-                        if (Array.isArray(parsed) && parsed[0]) {
-                            message = friendlyUploadError(parsed[0], message);
-                        } else if (parsed && typeof parsed === "object") {
-                            message = friendlyUploadError(parsed, message);
-                        } else if (result.status === 503) {
-                            message = "Seaweed Filer is down or unreachable.";
-                        } else if (result.status === 409) {
-                            message = "This file is already in the library.";
-                        }
-                    } catch (error) {
-                        if (result.status === 503) {
-                            message = "Seaweed Filer is down or unreachable.";
-                        } else if (/filer|connection refused|seaweed/i.test(result.bodyText || "")) {
-                            message = "Seaweed Filer is down or unreachable.";
-                        } else if (/exiftool/i.test(result.bodyText || "")) {
-                            message = "ExifTool could not read this file.";
-                        }
+            } else {
+                const chunks = chunkUploadTargets(targets);
+                for (let c = 0; c < chunks.length; c++) {
+                    const outcome = await uploadBatchChunk(
+                        chunks[c],
+                        comment.comment,
+                        tags,
+                        c + 1,
+                        chunks.length
+                    );
+                    addedCount += outcome.added;
+                    if (outcome.lastId) {
+                        lastId = outcome.lastId;
                     }
-                    item.status = "failed";
-                    item.phase = "failed";
-                    item.error = message;
-                    renderUploadQueue();
-                    updateOverallUploadProgress(item);
-                    continue;
                 }
-
-                let body = null;
-                try {
-                    body = JSON.parse(result.bodyText || "null");
-                } catch (error) {
-                    body = null;
-                }
-                item.status = "done";
-                item.phase = "done";
-                item.progress = 1;
-                item.assetId = Number(body && body.id) || 0;
-                if (item.assetId) {
-                    lastId = item.assetId;
-                }
-                addedCount += 1;
-                renderUploadQueue();
-                updateOverallUploadProgress(item);
             }
 
             const failedLeft = uploadQueue.filter((entry) => entry.status === "failed");

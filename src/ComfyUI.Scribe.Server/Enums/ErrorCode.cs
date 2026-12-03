@@ -23,6 +23,8 @@
         AssetPublishFailed,
         AssetHasNoWorkflow,
         AssetWorkflowFailed,
-        SeaweedFilerUnavailable
+        SeaweedFilerUnavailable,
+        BatchUploadEmpty,
+        BatchUploadTooManyFiles
     }
 }

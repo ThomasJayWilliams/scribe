@@ -186,9 +186,143 @@ namespace ComfyUI.Scribe.Server
                 tags = await _tagCommands.InsertManyTagsAsync(request.Tags, cancellationToken);
             }
 
+            return await InsertOneAssetAsync(
+                request.File,
+                request.Comment,
+                request.IsNSFW,
+                tags,
+                cancellationToken);
+        }
+
+        /// <summary>
+        /// Insert many assets from one multipart request. Shared tags/comment/NSFW apply to every file.
+        /// Files are processed sequentially so ExifTool, Seaweed, and SQLite stay stable.
+        /// Per-file failures are returned in the result; they do not abort the rest of the batch.
+        /// </summary>
+        public async Task<AssetBatchUploadResult> InsertAssetsBatchAsync(
+            AssetBatchAddRequest request,
+            CancellationToken cancellationToken)
+        {
+            var files = (request.Files ?? [])
+                .Where(file => file is not null && file.Length >= 0)
+                .ToList();
+
+            if (files.Count == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.BatchUploadEmpty,
+                    "Send at least one file in the Files field.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            if (files.Count > GeneralConstants.MaxBatchUploadFiles)
+            {
+                throw new ServerException(
+                    ErrorCode.BatchUploadTooManyFiles,
+                    $"A batch may contain at most {GeneralConstants.MaxBatchUploadFiles} files. Send chunks of 20–30.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            IEnumerable<TagViewModel>? tags = null;
+
+            if (request.Tags is not null && request.Tags.Any())
+            {
+                // Resolve shared tags once for the whole chunk.
+                tags = await _tagCommands.InsertManyTagsAsync(request.Tags, cancellationToken);
+            }
+
+            var results = new List<AssetBatchItemResult>(files.Count);
+            var succeeded = 0;
+            var failed = 0;
+
+            for (var index = 0; index < files.Count; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var file = files[index];
+                var fileName = string.IsNullOrWhiteSpace(file.FileName)
+                    ? $"file-{index + 1}"
+                    : Path.GetFileName(file.FileName);
+
+                try
+                {
+                    if (file.Length == 0)
+                    {
+                        throw new ServerException(
+                            ErrorCode.UnsupportedMediaType,
+                            "The file is empty.",
+                            StatusCodes.Status400BadRequest);
+                    }
+
+                    var asset = await InsertOneAssetAsync(
+                        file,
+                        request.Comment,
+                        request.IsNSFW,
+                        tags,
+                        cancellationToken);
+
+                    results.Add(new AssetBatchItemResult
+                    {
+                        Index = index,
+                        FileName = fileName,
+                        Ok = true,
+                        Asset = asset
+                    });
+                    succeeded += 1;
+                }
+                catch (ServerException ex)
+                {
+                    results.Add(new AssetBatchItemResult
+                    {
+                        Index = index,
+                        FileName = fileName,
+                        Ok = false,
+                        Error = ex.ToJsonError()
+                    });
+                    failed += 1;
+                    _logger.LogWarning(
+                        ex,
+                        "Batch upload item {Index} ({FileName}) failed with {ErrorCode}.",
+                        index,
+                        fileName,
+                        ex.Code);
+                }
+                catch (Exception ex)
+                {
+                    results.Add(new AssetBatchItemResult
+                    {
+                        Index = index,
+                        FileName = fileName,
+                        Ok = false,
+                        Error = new JsonError(ErrorCode.Unknown, ex.Message)
+                    });
+                    failed += 1;
+                    _logger.LogError(
+                        ex,
+                        "Batch upload item {Index} ({FileName}) failed unexpectedly.",
+                        index,
+                        fileName);
+                }
+            }
+
+            return new AssetBatchUploadResult
+            {
+                Results = results,
+                Succeeded = succeeded,
+                Failed = failed
+            };
+        }
+
+        private async Task<AssetViewModel> InsertOneAssetAsync(
+            IFormFile file,
+            string? comment,
+            bool isNsfw,
+            IEnumerable<TagViewModel>? tags,
+            CancellationToken cancellationToken)
+        {
             var contentHash = string.Empty;
 
-            using (var fileStream = request.File.OpenReadStream())
+            using (var fileStream = file.OpenReadStream())
             {
                 contentHash = BitConverter.ToString(
                     await SHA256.HashDataAsync(fileStream, cancellationToken));
@@ -199,7 +333,7 @@ namespace ComfyUI.Scribe.Server
                         "Exactly the same asset already exists.", StatusCodes.Status409Conflict);
                 }
             }
-            var asset = await _exiftoolWrapper.PreviewAssetAsync(request.File, cancellationToken)
+            var asset = await _exiftoolWrapper.PreviewAssetAsync(file, cancellationToken)
                 ?? throw new ServerException(
                     ErrorCode.FailedToExtractMetadata,
                     "ExifTool could not read metadata from this file.",
@@ -214,8 +348,8 @@ namespace ComfyUI.Scribe.Server
                     $"Unsupported media type ({format}).", StatusCodes.Status400BadRequest);
             }
 
-            asset.IsNSFW = request.IsNSFW;
-            asset.Comment = request.Comment;
+            asset.IsNSFW = isNsfw;
+            asset.Comment = comment;
             asset.ContentHash = contentHash;
 
             Stream thumbnail;
@@ -223,13 +357,13 @@ namespace ComfyUI.Scribe.Server
             if (asset.Duration > 0 && asset.FrameRate > 0)
             {
                 thumbnail = await _thumbnailGenerator.GenerateThumbnailForVideoAsync(
-                    request.File.OpenReadStream(), asset.PixelWidth, asset.PixelHeight, cancellationToken);
+                    file.OpenReadStream(), asset.PixelWidth, asset.PixelHeight, cancellationToken);
             }
 
             else
             {
                 thumbnail = await _thumbnailGenerator.GenerateThumbnailForImageAsync(
-                    request.File.OpenReadStream(), asset.PixelWidth, asset.PixelHeight, cancellationToken);
+                    file.OpenReadStream(), asset.PixelWidth, asset.PixelHeight, cancellationToken);
             }
 
             thumbnail.Position = 0;
@@ -239,7 +373,7 @@ namespace ComfyUI.Scribe.Server
             asset.AssetStorageKey = storageKeys.Item1;
             asset.ThumbnailStorageKey = storageKeys.Item2;
 
-            await _seaweedFSClient.UploadAsync(request.File.OpenReadStream(), asset.AssetStorageKey, cancellationToken);
+            await _seaweedFSClient.UploadAsync(file.OpenReadStream(), asset.AssetStorageKey, cancellationToken);
             await _seaweedFSClient.UploadAsync(thumbnail, asset.ThumbnailStorageKey, cancellationToken);
 
             asset.UploadDate = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -546,10 +680,12 @@ namespace ComfyUI.Scribe.Server
             var unixTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
             var firstPart = unixTime.Substring(unixTime.Length - 3, 3);
             var secondPart = unixTime.Substring(unixTime.Length - 6, 3);
+            // Unique suffix so sequential batch inserts in the same millisecond do not collide.
+            var unique = Guid.NewGuid().ToString("N")[..8];
 
-            assetSK = $"{AssetDirName}/{assetActiveDir}/{firstPart}_a_{secondPart}";
+            assetSK = $"{AssetDirName}/{assetActiveDir}/{firstPart}_a_{secondPart}_{unique}";
 
-            thumbnailSK = $"{ThumbnailDirName}/{thumbnailActiveDir}/{firstPart}_t_{secondPart}";
+            thumbnailSK = $"{ThumbnailDirName}/{thumbnailActiveDir}/{firstPart}_t_{secondPart}_{unique}";
 
             return new Tuple<string, string>(assetSK, thumbnailSK);
         }
