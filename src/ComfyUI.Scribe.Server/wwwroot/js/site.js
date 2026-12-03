@@ -122,19 +122,12 @@
     const tagsPanel = document.querySelector("#tags-panel");
     const tagsOpen = document.querySelector("#tags-open");
     const tagSheet = document.querySelector("#tag-sheet");
-    const tagSheetMenu = document.querySelector("#tag-sheet-menu");
-    const tagSheetTitle = document.querySelector("#tag-sheet-title");
     const tagSheetSearch = document.querySelector("#tag-sheet-search");
     const tagSheetCount = document.querySelector("#tag-sheet-count");
     const tagSheetClose = document.querySelector("#tag-sheet-close");
     const tagSheetCreate = document.querySelector("#tag-sheet-create");
     const tagSheetError = document.querySelector("#tag-sheet-error");
     const tagSheetList = document.querySelector("#tag-sheet-list");
-    const tagPanelTags = document.querySelector("#tag-panel-tags");
-    const tagPanelBrowse = document.querySelector("#tag-panel-browse");
-    const tagSheetBrowseList = document.querySelector("#tag-sheet-browse-list");
-    const tagSheetBrowseEmpty = document.querySelector("#tag-sheet-browse-empty");
-    const tagSheetNavButtons = Array.from(document.querySelectorAll(".tag-sheet-nav"));
     const settingsOpen = document.querySelector("#settings-open");
     const settingsSheet = document.querySelector("#settings-sheet");
     const settingsSheetClose = document.querySelector("#settings-sheet-close");
@@ -168,7 +161,6 @@
     let selectMode = false;
     let selectBusy = false;
     let bulkTagMode = "";
-    let tagSheetPanel = "tags";
     const selectedIds = new Set();
     let assetPage = 1;
     let appliedSearch = "";
@@ -551,22 +543,9 @@
     tagSheetSearch.addEventListener("input", () => {
         syncTagSheetCreate();
         if (!tagSheet.hidden) {
-            if (tagSheetPanel === "browse") {
-                renderTagSheetBrowse();
-            } else {
-                renderTagSheet();
-            }
+            renderTagSheet();
         }
     });
-    if (tagSheetMenu) {
-        tagSheetMenu.addEventListener("click", (event) => {
-            const button = event.target.closest(".tag-sheet-nav");
-            if (!button || !tagSheetMenu.contains(button)) {
-                return;
-            }
-            selectTagSheetPanel(button.dataset.tagPanel || "tags");
-        });
-    }
     settingsOpen.addEventListener("click", () => openSettingsSheet());
     settingsSheetClose.addEventListener("click", () => closeSettingsSheet());
     if (settingsMenu) {
@@ -3734,7 +3713,7 @@
         tagListPills.replaceChildren();
     }
 
-    function openTagSheet(panel) {
+    function openTagSheet() {
         leaveBatchPick();
         leaveSelectMode();
         tagSheetError.textContent = "";
@@ -3744,12 +3723,8 @@
         tagSheetRowError = "";
         tagSheetItems = [];
         tagSheetList.replaceChildren();
-        if (tagSheetBrowseList) {
-            tagSheetBrowseList.replaceChildren();
-        }
         tagSheetCount.hidden = true;
         tagSheet.hidden = false;
-        selectTagSheetPanel(panel || "tags");
         syncTagSheetCreate();
         tagSheetSearch.focus();
         loadTagSheet();
@@ -3763,43 +3738,10 @@
         tagSheetItems = [];
         tagSheetTicket += 1;
         tagSheetBusy = false;
-        tagSheetPanel = "tags";
         tagSheetList.replaceChildren();
-        if (tagSheetBrowseList) {
-            tagSheetBrowseList.replaceChildren();
-        }
         tagSheetCount.hidden = true;
         tagSheetError.textContent = "";
         syncTagSheetCreate();
-    }
-
-    function selectTagSheetPanel(panelId) {
-        const next = panelId === "browse" ? "browse" : "tags";
-        tagSheetPanel = next;
-        for (const button of tagSheetNavButtons) {
-            const active = (button.dataset.tagPanel || "") === next;
-            button.setAttribute("aria-pressed", active ? "true" : "false");
-        }
-        if (tagPanelTags) {
-            tagPanelTags.hidden = next !== "tags";
-        }
-        if (tagPanelBrowse) {
-            tagPanelBrowse.hidden = next !== "browse";
-        }
-        if (tagSheetTitle) {
-            tagSheetTitle.textContent = next === "browse" ? "Browse" : "Tags";
-        }
-        if (tagSheetCreate) {
-            tagSheetCreate.hidden = next !== "tags";
-        }
-        tagSheetSearch.placeholder = next === "browse" ? "Search..." : "Search...";
-        tagSheetSearch.setAttribute("aria-label", next === "browse" ? "Search tags" : "Search tags");
-        syncTagSheetCreate();
-        if (next === "browse") {
-            renderTagSheetBrowse();
-        } else {
-            renderTagSheet();
-        }
     }
 
     function openSettingsSheet() {
@@ -4028,13 +3970,6 @@
     }
 
     function syncTagSheetCreate() {
-        if (!tagSheetCreate) {
-            return;
-        }
-        if (tagSheetPanel !== "tags") {
-            tagSheetCreate.disabled = true;
-            return;
-        }
         const length = tagSheetSearch.value.trim().length;
         tagSheetCreate.disabled = tagSheetBusy || length < 3 || length > 30;
     }
@@ -4077,11 +4012,7 @@
                 tagSheetDraft = "";
                 tagSheetRowError = "";
             }
-            if (tagSheetPanel === "browse") {
-                renderTagSheetBrowse();
-            } else {
-                renderTagSheet();
-            }
+            renderTagSheet();
         } catch (error) {
             if (ticket === tagSheetTicket && !tagSheet.hidden) {
                 tagSheetError.textContent = "The tags could not be loaded.";
@@ -4089,22 +4020,14 @@
         }
     }
 
-    function tagSheetShownItems() {
+    function renderTagSheet(options) {
+        const focusEdit = Boolean(options && options.focusEdit);
         const needle = tagSheetSearch.value.trim().toLowerCase();
         const shown = tagSheetItems.filter((entry) => {
             const name = String(entry && entry.name || "");
             return !needle || name.toLowerCase().includes(needle);
         });
         shown.sort((left, right) => String(left.name || "").localeCompare(String(right.name || ""), undefined, { sensitivity: "base" }));
-        return shown;
-    }
-
-    function renderTagSheet(options) {
-        if (tagSheetPanel !== "tags") {
-            return;
-        }
-        const focusEdit = Boolean(options && options.focusEdit);
-        const shown = tagSheetShownItems();
         const count = shown.length;
         tagSheetCount.hidden = false;
         tagSheetCount.textContent = String(count);
@@ -4119,50 +4042,6 @@
         }
         for (const entry of shown) {
             tagSheetList.append(tagSheetItem(entry, focusEdit));
-        }
-    }
-
-    function renderTagSheetBrowse() {
-        if (!tagSheetBrowseList || tagSheetPanel !== "browse") {
-            return;
-        }
-        const shown = tagSheetShownItems();
-        const count = shown.length;
-        tagSheetCount.hidden = false;
-        tagSheetCount.textContent = String(count);
-        tagSheetCount.classList.toggle("is-zero", count === 0);
-        tagSheetBrowseList.replaceChildren();
-        if (tagSheetBrowseEmpty) {
-            tagSheetBrowseEmpty.hidden = count > 0;
-        }
-        if (!shown.length) {
-            return;
-        }
-        for (const entry of shown) {
-            const id = Number(entry.id) || 0;
-            const name = String(entry.name || "");
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "tag-picker-option";
-            const pill = document.createElement("span");
-            pill.className = "tag tag-custom";
-            if (entry.color) {
-                pill.style.setProperty("--tag-color", entry.color);
-            }
-            pill.textContent = name;
-            button.append(pill);
-            button.addEventListener("click", () => {
-                if (!id) {
-                    return;
-                }
-                closeTagSheet();
-                tagFilter.value = String(id);
-                filterPanel.hidden = false;
-                filtersToggle.setAttribute("aria-expanded", "true");
-                assetPage = 1;
-                refresh();
-            });
-            tagSheetBrowseList.append(button);
         }
     }
 

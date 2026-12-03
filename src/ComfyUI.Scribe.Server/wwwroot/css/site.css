@@ -5606,7 +5606,7 @@ button:focus-visible {
 .tag-sheet-panel {
     position: relative;
     display: flex;
-    align-items: stretch;
+    flex-direction: column;
     width: 100%;
     height: 100%;
     min-height: 0;
@@ -5614,127 +5614,24 @@ button:focus-visible {
     background: var(--bg);
 }
 
-.tag-sheet-menu {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    flex: 0 0 15rem;
-    flex-direction: column;
-    box-sizing: border-box;
-    width: 15rem;
-    min-height: 0;
-    overflow-x: hidden;
-    overflow-y: auto;
-    background:
-        linear-gradient(180deg, rgba(214, 192, 122, 0.16), transparent 28%),
-        #1c2024;
-    border-right: 1px solid var(--line);
-    border-left: 3px solid var(--accent);
+.tag-sheet-panel::before {
+    content: "";
+    position: absolute;
+    z-index: 6;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 3px;
+    background: var(--accent);
+    pointer-events: none;
 }
 
-.tag-sheet.is-loras .tag-sheet-menu {
-    border-left-color: var(--lora);
-    background:
-        linear-gradient(180deg, rgba(126, 200, 195, 0.16), transparent 28%),
-        #1c2024;
+.tag-sheet.is-loras .tag-sheet-panel::before {
+    background: var(--lora);
 }
 
-.tag-sheet.is-models .tag-sheet-menu {
-    border-left-color: var(--model);
-    background:
-        linear-gradient(180deg, rgba(179, 157, 219, 0.18), transparent 28%),
-        #1c2024;
-}
-
-.tag-sheet-menu > * {
-    flex-shrink: 0;
-}
-
-.tag-sheet-menu .tag-sheet-nav {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    min-width: 0;
-    height: 52px;
-    margin: 0;
-    padding: 0 16px;
-    color: var(--ink);
-    background: transparent;
-    border: 0;
-    border-left: 3px solid transparent;
-    border-radius: 0;
-    box-shadow: none;
-    font: 600 1.05rem/1 "Segoe UI", sans-serif;
-    text-align: left;
-    cursor: pointer;
-}
-
-.tag-sheet-menu .tag-sheet-nav svg {
-    display: block;
-    flex: 0 0 auto;
-    width: 22px;
-    height: 22px;
-}
-
-.tag-sheet-menu .tag-sheet-nav:hover {
-    color: var(--accent);
-    background: rgba(214, 192, 122, 0.1);
-}
-
-.tag-sheet-menu .tag-sheet-nav[aria-pressed="true"] {
-    color: var(--accent);
-    border-left-color: var(--accent);
-    background: rgba(214, 192, 122, 0.12);
-    outline: none;
-}
-
-.tag-sheet.is-loras .tag-sheet-menu .tag-sheet-nav:hover,
-.tag-sheet.is-loras .tag-sheet-menu .tag-sheet-nav[aria-pressed="true"] {
-    color: var(--lora);
-    background: rgba(126, 200, 195, 0.12);
-}
-
-.tag-sheet.is-loras .tag-sheet-menu .tag-sheet-nav[aria-pressed="true"] {
-    border-left-color: var(--lora);
-}
-
-.tag-sheet.is-models .tag-sheet-menu .tag-sheet-nav:hover,
-.tag-sheet.is-models .tag-sheet-menu .tag-sheet-nav[aria-pressed="true"] {
-    color: var(--model);
-    background: rgba(179, 157, 219, 0.14);
-}
-
-.tag-sheet.is-models .tag-sheet-menu .tag-sheet-nav[aria-pressed="true"] {
-    border-left-color: var(--model);
-}
-
-.tag-sheet-work {
-    position: relative;
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    background: var(--bg);
-}
-
-.tag-sheet-panel-view {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
-}
-
-.tag-sheet-panel-view[hidden] {
-    display: none !important;
-}
-
-.tag-sheet-browse-list {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: auto;
-    padding: 4px 0 16px;
+.tag-sheet.is-models .tag-sheet-panel::before {
+    background: var(--model);
 }
 
 .tag-sheet .toolbar {
