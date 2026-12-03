@@ -21,6 +21,7 @@ namespace ComfyUI.Scribe.Server
         public const string TAssets_Megapixels = "Megapixels";
         public const string TAssets_FrameRate = "FrameRate";
         public const string TAssets_UploadDate = "UploadDate";
+        public const string TAssets_HasWorkflow = "HasWorkflow";
 
         public const string TAssetNodes = "AssetNodes";
         public const string TAssetNodes_Id = "Id";

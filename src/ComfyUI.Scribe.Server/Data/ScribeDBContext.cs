@@ -63,7 +63,8 @@ namespace ComfyUI.Scribe.Server
                     {TAssets_Duration} REAL NULL,
                     {TAssets_Megapixels} REAL NULL,
                     {TAssets_FrameRate} REAL NULL,
-                    {TAssets_UploadDate} INTEGER NOT NULL
+                    {TAssets_UploadDate} INTEGER NOT NULL,
+                    {TAssets_HasWorkflow} INTEGER NOT NULL DEFAULT 0
                 );
                 """;
             assets.ExecuteNonQuery();

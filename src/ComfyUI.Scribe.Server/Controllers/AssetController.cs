@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using System.Text;
+using Microsoft.AspNetCore.Mvc;
 
 namespace ComfyUI.Scribe.Server
 {
@@ -56,6 +57,31 @@ namespace ComfyUI.Scribe.Server
             CancellationToken cancellationToken)
         {
             return Ok(await _queries.GetAssetByIdAsync(id, cancellationToken));
+        }
+
+        /// <summary>
+        /// Export ComfyUI workflow JSON from the ExifTool Workflow tag on the stored asset bytes.
+        /// </summary>
+        [HttpGet("{id:long}/workflow")]
+        [Produces("application/json")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(JsonError[]), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(JsonError[]), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(JsonError[]), StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> ExportWorkflowAsync(
+            [FromRoute] long id,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(id))
+            {
+                return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Asset id is invalid."));
+            }
+
+            var workflow = await _queries.ExportWorkflowAsync(id, cancellationToken);
+
+            Response.Headers.CacheControl = "private, no-store";
+            var bytes = Encoding.UTF8.GetBytes(workflow.Json);
+            return File(bytes, "application/json; charset=utf-8", workflow.FileName);
         }
 
         /// <summary>

@@ -18,6 +18,7 @@ namespace ComfyUI.Scribe.Server
         public double? Megapixels { get; set; }
         public double? FrameRate { get; set; }
         public long UploadDate { get; set; }
+        public bool HasWorkflow { get; set; }
         public IEnumerable<AssetNodeModel>? ComfyUINodes { get; set; }
         public IEnumerable<TagViewModel>? Tags { get; set; }
     }
