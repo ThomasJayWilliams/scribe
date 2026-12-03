@@ -11,27 +11,40 @@
     --lora-ink: #102226;
     --model: rgb(179, 157, 219);
     --model-ink: #241833;
-    /* Filled sheen CTAs (toast Details look), role-tinted via --cta-* */
-    --cta-ink: #1d1808;
-    --cta-border: rgba(243, 231, 194, 0.72);
-    --cta-fill: linear-gradient(110deg, #8f7840 0%, #d6c07a 42%, #f0e0a8 58%, #d6c07a 100%);
-    --cta-shadow: 0 8px 18px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.34);
-    --cta-shadow-hover: 0 10px 22px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.4);
-    --cta-green-ink: #0d1f14;
-    --cta-green-border: rgba(180, 240, 200, 0.78);
-    --cta-green-fill: linear-gradient(110deg, #2f7a4a 0%, #3dba6f 42%, #9aecc0 58%, #3dba6f 100%);
-    --cta-red-ink: #2a1013;
-    --cta-red-border: rgba(255, 186, 192, 0.78);
-    --cta-red-fill: linear-gradient(110deg, #8a3038 0%, #e45460 42%, #f0a8ae 58%, #e45460 100%);
-    --cta-blue-ink: #0e1728;
-    --cta-blue-border: rgba(180, 210, 255, 0.78);
-    --cta-blue-fill: linear-gradient(110deg, #2f5aa0 0%, #4c8dff 42%, #a8c8ff 58%, #4c8dff 100%);
-    --cta-yellow-ink: #1d1808;
-    --cta-yellow-border: rgba(255, 230, 150, 0.78);
-    --cta-yellow-fill: linear-gradient(110deg, #a88820 0%, #e4c23a 42%, #ffe9a0 58%, #e4c23a 100%);
+    /* M3 inner-glow CTAs — outline + soft inset role tint (no outer neon / sheen) */
+    --cta-ink: #f0e0a8;
+    --cta-border: rgba(214, 192, 122, 0.72);
+    --cta-fill: rgba(214, 192, 122, 0.1);
+    --cta-glow: inset 0 0 18px rgba(214, 192, 122, 0.28), inset 0 0 5px rgba(214, 192, 122, 0.16);
+    --cta-glow-hover: inset 0 0 26px rgba(214, 192, 122, 0.42), inset 0 0 8px rgba(214, 192, 122, 0.24);
+    --cta-fill-hover: rgba(214, 192, 122, 0.16);
+    --cta-green-ink: #9aecc0;
+    --cta-green-border: rgba(61, 186, 111, 0.72);
+    --cta-green-fill: rgba(61, 186, 111, 0.1);
+    --cta-green-glow: inset 0 0 18px rgba(61, 186, 111, 0.28), inset 0 0 5px rgba(61, 186, 111, 0.16);
+    --cta-green-glow-hover: inset 0 0 26px rgba(61, 186, 111, 0.42), inset 0 0 8px rgba(61, 186, 111, 0.24);
+    --cta-green-fill-hover: rgba(61, 186, 111, 0.16);
+    --cta-red-ink: #ffb6bc;
+    --cta-red-border: rgba(228, 84, 96, 0.72);
+    --cta-red-fill: rgba(228, 84, 96, 0.1);
+    --cta-red-glow: inset 0 0 18px rgba(228, 84, 96, 0.28), inset 0 0 5px rgba(228, 84, 96, 0.16);
+    --cta-red-glow-hover: inset 0 0 26px rgba(228, 84, 96, 0.42), inset 0 0 8px rgba(228, 84, 96, 0.24);
+    --cta-red-fill-hover: rgba(228, 84, 96, 0.16);
+    --cta-blue-ink: #a8c8ff;
+    --cta-blue-border: rgba(76, 141, 255, 0.72);
+    --cta-blue-fill: rgba(76, 141, 255, 0.1);
+    --cta-blue-glow: inset 0 0 18px rgba(76, 141, 255, 0.28), inset 0 0 5px rgba(76, 141, 255, 0.16);
+    --cta-blue-glow-hover: inset 0 0 26px rgba(76, 141, 255, 0.42), inset 0 0 8px rgba(76, 141, 255, 0.24);
+    --cta-blue-fill-hover: rgba(76, 141, 255, 0.16);
+    --cta-yellow-ink: #ffe9a0;
+    --cta-yellow-border: rgba(228, 194, 58, 0.78);
+    --cta-yellow-fill: rgba(228, 194, 58, 0.1);
+    --cta-yellow-glow: inset 0 0 18px rgba(228, 194, 58, 0.3), inset 0 0 5px rgba(228, 194, 58, 0.16);
+    --cta-yellow-glow-hover: inset 0 0 26px rgba(228, 194, 58, 0.44), inset 0 0 8px rgba(228, 194, 58, 0.26);
+    --cta-yellow-fill-hover: rgba(228, 194, 58, 0.16);
 }
 
-/* Shared filled sheen CTA — gold by default; tint with role vars/classes */
+/* Shared M3 inner-glow CTA — gold by default; tint with role vars/classes */
 .app-cta,
 .sidebar-tools button:not(.app-x):not(.search-clear),
 .sidebar-tools-end button,
@@ -67,56 +80,19 @@
     padding: 10px 14px;
     color: var(--cta-ink);
     background: var(--cta-fill);
-    background-size: 180% 100%;
     border: 1px solid var(--cta-border);
     border-radius: 11px;
-    box-shadow: var(--cta-shadow);
+    box-shadow: var(--cta-glow);
     font: 750 0.84rem/1 "Segoe UI", sans-serif;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     text-align: center;
     cursor: pointer;
     transition:
-        filter 160ms ease,
-        transform 160ms ease,
-        box-shadow 160ms ease;
-}
-
-.app-cta::after,
-.sidebar-tools button:not(.app-x):not(.search-clear)::after,
-.sidebar-tools-end button::after,
-.select-bar button::after,
-.batch-pick button::after,
-.tag-sheet-actions button::after,
-#tag-sheet-create::after,
-#comfy-ignore-add::after,
-#filters-clear::after,
-#reference-clear::after,
-#tag-picker-select::after,
-#upload-browse::after,
-#batch-save::after,
-.global-filter-remove::after,
-.tag-editor .tag-add::after,
-.tag-editor .tag-browse::after,
-.dialog .dialog-actions button:not(.app-x)::after,
-.dialog #upload-submit::after,
-.dialog #upload-cancel::after,
-.dialog #bulk-tag-apply::after,
-.dialog #bulk-tag-cancel::after,
-.dialog #confirm-delete::after,
-.dialog #confirm-cancel::after,
-.dialog #upload-retry-failed::after,
-.dialog button.upload-queue-retry::after,
-.dialog button.upload-queue-remove::after,
-.toast-actions button::after,
-.batch-toast-actions button::after,
-.search-go::after,
-.card-actions button::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 42%);
-    pointer-events: none;
+        background-color 160ms ease,
+        border-color 160ms ease,
+        box-shadow 160ms ease,
+        color 160ms ease;
 }
 
 .app-cta:hover:not(:disabled),
@@ -149,9 +125,8 @@
 .batch-toast-actions button:hover,
 .search-go:hover:not(:disabled),
 .card-actions button:hover:not(:disabled) {
-    filter: brightness(1.06);
-    transform: translateY(-1px);
-    box-shadow: var(--cta-shadow-hover);
+    background: var(--cta-fill-hover);
+    box-shadow: var(--cta-glow-hover);
 }
 
 .app-cta:active:not(:disabled),
@@ -162,8 +137,8 @@
 .toast-actions button:active,
 .batch-toast-actions button:active,
 .search-go:active:not(:disabled) {
-    transform: translateY(0);
-    filter: brightness(0.98);
+    background: var(--cta-fill);
+    box-shadow: var(--cta-glow);
 }
 
 /* Green — Save / Add */
@@ -183,6 +158,9 @@
     --cta-ink: var(--cta-green-ink);
     --cta-border: var(--cta-green-border);
     --cta-fill: var(--cta-green-fill);
+    --cta-glow: var(--cta-green-glow);
+    --cta-glow-hover: var(--cta-green-glow-hover);
+    --cta-fill-hover: var(--cta-green-fill-hover);
 }
 
 /* Red — Delete / Cancel / Discard / Clear / remove */
@@ -212,6 +190,9 @@
     --cta-ink: var(--cta-red-ink);
     --cta-border: var(--cta-red-border);
     --cta-fill: var(--cta-red-fill);
+    --cta-glow: var(--cta-red-glow);
+    --cta-glow-hover: var(--cta-red-glow-hover);
+    --cta-fill-hover: var(--cta-red-fill-hover);
 }
 
 /* Blue — Explore / Edit / Browse / etc. */
@@ -231,6 +212,9 @@
     --cta-ink: var(--cta-blue-ink);
     --cta-border: var(--cta-blue-border);
     --cta-fill: var(--cta-blue-fill);
+    --cta-glow: var(--cta-blue-glow);
+    --cta-glow-hover: var(--cta-blue-glow-hover);
+    --cta-fill-hover: var(--cta-blue-fill-hover);
 }
 
 /* Yellow — Export WF */
@@ -240,6 +224,9 @@
     --cta-ink: var(--cta-yellow-ink);
     --cta-border: var(--cta-yellow-border);
     --cta-fill: var(--cta-yellow-fill);
+    --cta-glow: var(--cta-yellow-glow);
+    --cta-glow-hover: var(--cta-yellow-glow-hover);
+    --cta-fill-hover: var(--cta-yellow-fill-hover);
 }
 
 body {
@@ -481,7 +468,7 @@ main {
     display: none !important;
 }
 
-/* Unified X close — same gold filled sheen as Details CTA */
+/* Unified X close — same gold M3 inner-glow outline as Details CTA */
 .app-x {
     position: relative;
     overflow: hidden;
@@ -495,23 +482,15 @@ main {
     padding: 0;
     color: var(--cta-ink);
     background: var(--cta-fill);
-    background-size: 180% 100%;
     border: 1px solid var(--cta-border);
     border-radius: 11px;
-    box-shadow: var(--cta-shadow);
+    box-shadow: var(--cta-glow);
     cursor: pointer;
     transition:
-        filter 160ms ease,
-        transform 160ms ease,
-        box-shadow 160ms ease;
-}
-
-.app-x::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 42%);
-    pointer-events: none;
+        background-color 160ms ease,
+        border-color 160ms ease,
+        box-shadow 160ms ease,
+        color 160ms ease;
 }
 
 .app-x svg {
@@ -523,9 +502,8 @@ main {
 }
 
 .app-x:hover:not(:disabled) {
-    filter: brightness(1.06);
-    transform: translateY(-1px);
-    box-shadow: var(--cta-shadow-hover);
+    background: var(--cta-fill-hover);
+    box-shadow: var(--cta-glow-hover);
 }
 
 .sidebar .sidebar-top > .sidebar-x {
@@ -703,8 +681,9 @@ main {
 #lora-layer.is-editing .sidebar-tools button:disabled:not(.sidebar-x),
 #model-layer.is-editing .sidebar-tools button:disabled:not(.sidebar-x) {
     color: #8e979c;
-    background: #2a3136;
+    background: rgba(42, 49, 54, 0.55);
     border-color: #3c4449;
+    box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.22);
     opacity: 1;
     cursor: not-allowed;
 }
@@ -5591,12 +5570,11 @@ button:focus-visible {
     width: auto;
 }
 
-/* Shared sizing; colors differ per action. */
+/* Shared sizing; colors come from M3 role CTA tints. */
 .tag-sheet-actions .tag-sheet-action {
     height: 40px;
     padding: 8px 14px;
     border-radius: 12px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
     font: inherit;
     cursor: pointer;
 }
@@ -5853,6 +5831,9 @@ button:focus-visible {
     --cta-ink: var(--cta-red-ink);
     --cta-border: var(--cta-red-border);
     --cta-fill: var(--cta-red-fill);
+    --cta-glow: var(--cta-red-glow);
+    --cta-glow-hover: var(--cta-red-glow-hover);
+    --cta-fill-hover: var(--cta-red-fill-hover);
 }
 
 .sidebar .sidebar-payload a.reference-link,
@@ -6017,9 +5998,8 @@ button:focus-visible {
 }
 
 .toast.is-error .toast-actions button {
-    box-shadow:
-        var(--cta-shadow),
-        0 0 0 1px rgba(226, 61, 74, 0.12);
+    /* Details stays gold inner-glow; no outer bloom */
+    box-shadow: var(--cta-glow);
 }
 
 .batch-toast {
@@ -6258,6 +6238,7 @@ button:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
     .app-cta,
+    .app-x,
     .sidebar-tools button:not(.app-x):not(.search-clear),
     .select-bar button,
     .batch-pick button,
