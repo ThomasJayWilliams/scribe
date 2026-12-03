@@ -37,30 +37,59 @@ namespace ComfyUI.Scribe.Server
 
             request.Headers.Add("Accept", "application/json");
 
-            using var response = await _http.SendAsync(request, cancellationToken);
-
-            if (response is null ||
-                response.Content is null)
+            try
             {
-                throw new InvalidOperationException("Dir not found.");
-            }
+                using var response = await _http.SendAsync(request, cancellationToken);
 
-            if (response.StatusCode == HttpStatusCode.NotFound)
+                if (response is null ||
+                    response.Content is null)
+                {
+                    throw new ServerException(
+                        ErrorCode.SeaweedFilerUnavailable,
+                        "Seaweed Filer did not return a directory listing.",
+                        StatusCodes.Status503ServiceUnavailable);
+                }
+
+                if (response.StatusCode == HttpStatusCode.NotFound)
+                {
+                    return 0;
+                }
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new ServerException(
+                        ErrorCode.SeaweedFilerUnavailable,
+                        "Seaweed Filer is unavailable. Check that the Filer is running.",
+                        StatusCodes.Status503ServiceUnavailable);
+                }
+
+                using var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                using var document = await JsonDocument.ParseAsync(contentStream, cancellationToken: cancellationToken);
+
+                var entries = document.RootElement.GetProperty("Entries");
+
+                if (entries.ValueKind == JsonValueKind.Null)
+                {
+                    return 0;
+                }
+
+                return entries.EnumerateArray().Count();
+            }
+            catch (ServerException)
             {
-                return 0;
+                throw;
             }
-
-            using var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var document = await JsonDocument.ParseAsync(contentStream, cancellationToken: cancellationToken);
-
-            var entries = document.RootElement.GetProperty("Entries");
-
-            if (entries.ValueKind == JsonValueKind.Null)
+            catch (OperationCanceledException)
             {
-                return 0;
+                throw;
             }
-
-            return entries.EnumerateArray().Count();
+            catch (Exception)
+            {
+                throw new ServerException(
+                    ErrorCode.SeaweedFilerUnavailable,
+                    "Seaweed Filer is down or unreachable.",
+                    StatusCodes.Status503ServiceUnavailable);
+            }
         }
 
         public async Task UploadAsync(Stream content, string storageKey, CancellationToken token)
@@ -82,13 +111,32 @@ namespace ComfyUI.Scribe.Server
 
                 if (result.StatusCode != HttpStatusCode.Created)
                 {
-                    throw new InvalidOperationException(
-                        $"Failed to upload. {await result.Content.ReadAsStringAsync()}");
+                    throw new ServerException(
+                        ErrorCode.SeaweedFilerUnavailable,
+                        "Seaweed Filer rejected the upload. Check that the Filer is running.",
+                        StatusCodes.Status503ServiceUnavailable);
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                _ = await DeleteAsync(storageKey, token);
+                try
+                {
+                    _ = await DeleteAsync(storageKey, token);
+                }
+                catch
+                {
+                    // Best-effort cleanup after a failed put.
+                }
+
+                if (ex is ServerException || ex is OperationCanceledException)
+                {
+                    throw;
+                }
+
+                throw new ServerException(
+                    ErrorCode.SeaweedFilerUnavailable,
+                    "Seaweed Filer is down or unreachable.",
+                    StatusCodes.Status503ServiceUnavailable);
             }
         }
 

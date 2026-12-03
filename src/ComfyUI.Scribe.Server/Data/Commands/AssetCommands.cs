@@ -200,13 +200,18 @@ namespace ComfyUI.Scribe.Server
                 }
             }
             var asset = await _exiftoolWrapper.PreviewAssetAsync(request.File, cancellationToken)
-                ?? throw new ServerException(ErrorCode.FailedToExtractMetadata, string.Empty, StatusCodes.Status400BadRequest);
+                ?? throw new ServerException(
+                    ErrorCode.FailedToExtractMetadata,
+                    "ExifTool could not read metadata from this file.",
+                    StatusCodes.Status400BadRequest);
 
-            if (!GeneralConstants.SupportedMediaTypes.Contains(
-                asset.FileType, StringComparer.InvariantCultureIgnoreCase))
+            if (string.IsNullOrWhiteSpace(asset.FileType) ||
+                !GeneralConstants.SupportedMediaTypes.Contains(
+                    asset.FileType, StringComparer.InvariantCultureIgnoreCase))
             {
+                var format = string.IsNullOrWhiteSpace(asset.FileType) ? "unknown" : asset.FileType;
                 throw new ServerException(ErrorCode.UnsupportedMediaType,
-                    "Media format is not supported.", StatusCodes.Status400BadRequest);
+                    $"Unsupported media type ({format}).", StatusCodes.Status400BadRequest);
             }
 
             asset.IsNSFW = request.IsNSFW;

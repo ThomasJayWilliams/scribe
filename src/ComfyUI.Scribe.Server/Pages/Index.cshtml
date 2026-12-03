@@ -138,7 +138,6 @@
                     <span class="blur-switch-ui" aria-hidden="true"></span>
                     <span class="blur-switch-label">Global<br>Filters</span>
                 </label>
-                <button type="button" id="select-toggle" class="select-toggle" aria-pressed="false">Select</button>
             </div>
         </div>
         <div class="library-body">
@@ -183,13 +182,17 @@
                     </label>
                     <button type="button" id="filters-clear">Clear</button>
                 </div>
-                <button type="button" id="tags-open">
+                <button type="button" id="tags-toggle" aria-expanded="false" aria-controls="tags-panel">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M4.5 7.5 H12.2 L19.5 14.2 L13.8 19.9 L4.5 11.2 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
                         <circle cx="8.4" cy="10.6" r="1.15" fill="currentColor" />
                     </svg>
                     <span>Tags</span>
                 </button>
+                <div id="tags-panel" class="batch-panel" hidden>
+                    <button type="button" id="tags-open">Tags</button>
+                    <button type="button" id="batch-edit-toggle" aria-pressed="false">Batch Edit</button>
+                </div>
                 <button type="button" id="settings-open">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.75" />
@@ -247,10 +250,22 @@
     <form id="upload-form" class="dialog add-dialog" novalidate>
         <section class="add-section">
             <h3 class="add-heading">Files</h3>
-            <div class="file-pick">
+            <div id="upload-drop" class="upload-drop">
                 <input id="upload-file" type="file" accept="image/*,video/*" multiple />
-                <button type="button" id="upload-browse">Choose files</button>
-                <span id="upload-file-name">No file chosen</span>
+                <div class="upload-drop-copy">
+                    <button type="button" id="upload-browse">Choose files</button>
+                    <span id="upload-drop-hint">or drop images and videos here</span>
+                </div>
+            </div>
+            <div id="upload-progress" class="upload-progress" hidden>
+                <div class="upload-progress-track" aria-hidden="true">
+                    <span id="upload-progress-fill" class="upload-progress-fill"></span>
+                </div>
+                <p id="upload-progress-label" class="upload-progress-label" role="status"></p>
+            </div>
+            <ul id="upload-queue" class="upload-queue" hidden></ul>
+            <div id="upload-queue-actions" class="upload-queue-actions" hidden>
+                <button type="button" id="upload-retry-failed">Retry failed</button>
             </div>
             <div id="upload-preview" class="add-preview" hidden>
                 <div id="upload-preview-media" class="add-preview-media"></div>
@@ -349,29 +364,53 @@
 
 <div id="tag-sheet" class="overlay tag-sheet" hidden>
     <div class="tag-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="tag-sheet-title">
-        <div class="toolbar">
-            <div class="toolbar-main">
-                <h2 id="tag-sheet-title" class="tag-sheet-title">Tags</h2>
-                <div class="search-line">
-                    <div class="search-field">
-                        <input id="tag-sheet-search" type="search" maxlength="30" placeholder="Search..." aria-label="Search tags" />
-                        <span class="search-trail">
-                            <button type="button" class="search-clear" aria-label="Clear search">&times;</button>
-                            <span id="tag-sheet-count" class="find-count" hidden></span>
-                        </span>
+        <nav id="tag-sheet-menu" class="tag-sheet-menu" aria-label="Tags">
+            <button type="button" class="tag-sheet-nav" data-tag-panel="tags" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4.5 7.5 H12.2 L19.5 14.2 L13.8 19.9 L4.5 11.2 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
+                    <circle cx="8.4" cy="10.6" r="1.15" fill="currentColor" />
+                </svg>
+                <span>Tags</span>
+            </button>
+            <button type="button" class="tag-sheet-nav" data-tag-panel="browse" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <path d="M16 16 L20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                </svg>
+                <span>Browse</span>
+            </button>
+        </nav>
+        <div class="tag-sheet-work">
+            <div class="toolbar">
+                <div class="toolbar-main">
+                    <h2 id="tag-sheet-title" class="tag-sheet-title">Tags</h2>
+                    <div class="search-line">
+                        <div class="search-field">
+                            <input id="tag-sheet-search" type="search" maxlength="30" placeholder="Search..." aria-label="Search tags" />
+                            <span class="search-trail">
+                                <button type="button" class="search-clear" aria-label="Clear search">&times;</button>
+                                <span id="tag-sheet-count" class="find-count" hidden></span>
+                            </span>
+                        </div>
                     </div>
+                    <button type="button" id="tag-sheet-create">Add</button>
+                    <button type="button" id="tag-sheet-close" class="picker-close" aria-label="Close">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                        </svg>
+                    </button>
                 </div>
-                <button type="button" id="tag-sheet-create">Add</button>
-                <button type="button" id="tag-sheet-close" class="picker-close" aria-label="Close">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-                    </svg>
-                </button>
             </div>
-        </div>
-        <div class="tag-sheet-body">
-            <p id="tag-sheet-error" class="tag-sheet-error"></p>
-            <div id="tag-sheet-list" class="tag-sheet-list"></div>
+            <div class="tag-sheet-body">
+                <p id="tag-sheet-error" class="tag-sheet-error"></p>
+                <div id="tag-panel-tags" class="tag-sheet-panel-view" data-tag-panel="tags">
+                    <div id="tag-sheet-list" class="tag-sheet-list"></div>
+                </div>
+                <div id="tag-panel-browse" class="tag-sheet-panel-view" data-tag-panel="browse" hidden>
+                    <div id="tag-sheet-browse-list" class="tag-picker-list tag-sheet-browse-list"></div>
+                    <p id="tag-sheet-browse-empty" class="tag-picker-empty" hidden>No tags</p>
+                </div>
+            </div>
         </div>
     </div>
 </div>
