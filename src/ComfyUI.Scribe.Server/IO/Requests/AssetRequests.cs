@@ -6,6 +6,10 @@
         public string? Comment { get; set; }
         public bool IsNSFW { get; set; }
         public string[]? Tags { get; set; }
+        /// <summary>
+        /// When true, a content-hash duplicate is skipped (200) instead of 409.
+        /// </summary>
+        public bool IgnoreDuplicates { get; set; }
     }
 
     /// <summary>
@@ -18,6 +22,11 @@
         public string? Comment { get; set; }
         public bool IsNSFW { get; set; }
         public string[]? Tags { get; set; }
+        /// <summary>
+        /// When true, content-hash duplicates are skipped and listed in
+        /// <see cref="AssetBatchUploadResult.DuplicateFileNames"/> instead of failing the item.
+        /// </summary>
+        public bool IgnoreDuplicates { get; set; }
     }
 
     public sealed record AssetUpdateRequest
