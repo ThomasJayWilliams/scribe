@@ -916,6 +916,14 @@ main {
     overflow: auto;
 }
 
+/* Author display rules beat UA [hidden]; keep client-side sidebar filter working. */
+.sidebar-payload dt[hidden],
+.sidebar-payload dd[hidden],
+.sidebar-payload .recipe-grid > li[hidden],
+.sidebar-tags .tag[hidden] {
+    display: none !important;
+}
+
 .sidebar-payload dt,
 .card-meta dt {
     color: var(--muted);
@@ -5162,7 +5170,7 @@ button:focus-visible {
 }
 
 #tag-sheet-create:hover:not(:disabled),
-.tag-sheet-actions button:hover:not(:disabled):not(.tag-sheet-delete):not(.tag-sheet-cancel) {
+.tag-sheet-actions button:hover:not(:disabled):not(.tag-sheet-cancel) {
     color: #f3e7c2;
     border-color: rgba(214, 192, 122, 0.75);
     background:
@@ -5171,7 +5179,7 @@ button:focus-visible {
 }
 
 .tag-sheet.is-loras #tag-sheet-create,
-.tag-sheet.is-loras .tag-sheet-actions button:not(.tag-sheet-delete):not(.tag-sheet-cancel) {
+.tag-sheet.is-loras .tag-sheet-actions button:not(.tag-sheet-cancel) {
     color: var(--lora);
     border-color: rgba(126, 200, 195, 0.55);
     background:
@@ -5180,7 +5188,7 @@ button:focus-visible {
 }
 
 .tag-sheet.is-loras #tag-sheet-create:hover:not(:disabled),
-.tag-sheet.is-loras .tag-sheet-actions button:hover:not(:disabled):not(.tag-sheet-delete):not(.tag-sheet-cancel) {
+.tag-sheet.is-loras .tag-sheet-actions button:hover:not(:disabled):not(.tag-sheet-cancel) {
     color: #d8fffb;
     border-color: rgba(126, 200, 195, 0.8);
     background:
@@ -5189,7 +5197,7 @@ button:focus-visible {
 }
 
 .tag-sheet.is-models #tag-sheet-create,
-.tag-sheet.is-models .tag-sheet-actions button:not(.tag-sheet-delete):not(.tag-sheet-cancel) {
+.tag-sheet.is-models .tag-sheet-actions button:not(.tag-sheet-cancel) {
     color: var(--model);
     border-color: rgba(179, 157, 219, 0.55);
     background:
@@ -5198,7 +5206,7 @@ button:focus-visible {
 }
 
 .tag-sheet.is-models #tag-sheet-create:hover:not(:disabled),
-.tag-sheet.is-models .tag-sheet-actions button:hover:not(:disabled):not(.tag-sheet-delete):not(.tag-sheet-cancel) {
+.tag-sheet.is-models .tag-sheet-actions button:hover:not(:disabled):not(.tag-sheet-cancel) {
     color: #efe6ff;
     border-color: rgba(179, 157, 219, 0.8);
     background:
@@ -5246,7 +5254,9 @@ button:focus-visible {
     flex-direction: column;
     gap: 8px;
     box-sizing: border-box;
+    /* Constant card width; grow only when the tag name needs more room. */
     width: max-content;
+    min-width: 10.5rem;
     max-width: 100%;
     padding: 12px;
     border: 1px solid var(--line);
@@ -5259,7 +5269,7 @@ button:focus-visible {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
-    width: max-content;
+    width: 100%;
     max-width: 100%;
     min-width: 0;
 }
@@ -5332,28 +5342,6 @@ button:focus-visible {
         0 0 12px rgba(214, 192, 122, 0.22);
 }
 
-.tag-sheet button.explore-pill {
-    display: inline-flex;
-    align-items: center;
-    flex: none;
-    width: auto;
-    height: auto;
-    margin: 0;
-    padding: 0 10px;
-    border: 2px solid var(--accent);
-    border-radius: 999px;
-    background: transparent;
-    color: var(--accent);
-    box-shadow: none;
-    font: 700 0.75rem/1.7 "Segoe UI", sans-serif;
-    cursor: pointer;
-}
-
-.tag-sheet button.explore-pill:hover:not(:disabled) {
-    background: #3a3424;
-    color: #fff8e8;
-}
-
 .tag-sheet-actions {
     display: flex;
     flex-direction: column;
@@ -5366,20 +5354,16 @@ button:focus-visible {
     width: auto;
 }
 
-.tag-sheet-actions .tag-sheet-delete {
-    color: #ffd0d4;
+/* Explore / Edit / Delete share one button look in the tags modal. */
+.tag-sheet-actions .tag-sheet-action {
+    color: var(--accent);
     background:
-        linear-gradient(160deg, rgba(226, 61, 74, 0.28), transparent 58%),
-        #1a1214;
-    border: 1px solid rgba(226, 61, 74, 0.7);
-}
-
-.tag-sheet-actions .tag-sheet-delete:hover:not(:disabled) {
-    color: #fff;
-    border-color: #e45460;
-    background:
-        linear-gradient(160deg, rgba(226, 61, 74, 0.42), transparent 52%),
-        #2a1518;
+        linear-gradient(160deg, rgba(214, 192, 122, 0.2), transparent 58%),
+        #161a1d;
+    border: 1px solid rgba(214, 192, 122, 0.45);
+    border-radius: 12px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    font: inherit;
 }
 
 .tag-sheet-actions .tag-sheet-cancel {

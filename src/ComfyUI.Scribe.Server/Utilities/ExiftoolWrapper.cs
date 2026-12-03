@@ -171,38 +171,71 @@ namespace ComfyUI.Scribe.Server
 
         public IEnumerable<AssetNodeModel>? ParseNodes(string? json)
         {
-            if (!string.IsNullOrWhiteSpace(json))
+            if (string.IsNullOrWhiteSpace(json))
             {
-                using var document = JsonDocument.Parse(json);
-
-                var nodes = new List<AssetNodeModel>();
-                var jsonSettings = new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                };
-
-                foreach (var property in document.RootElement.EnumerateObject())
-                {
-                    nodes.Add(new AssetNodeModel
-                    {
-                        ComfyUIId = property.Name,
-                        Title = property.Value
-                            .GetProperty("_meta")
-                            .GetProperty("title")
-                            .GetString(),
-                        ClassType = property.Value
-                            .GetProperty("class_type")
-                            .GetString(),
-                        Inputs = JsonDocument.Parse(property.Value
-                            .GetProperty("inputs")
-                            .GetRawText())
-                    });
-                }
-
-                return nodes;
+                return null;
             }
 
-            return null;
+            using var document = JsonDocument.Parse(json);
+
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            var nodes = new List<AssetNodeModel>();
+
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                // Comfy prompt graphs are non-deterministic per node type — keep
+                // whatever fields are present and skip nodes we cannot identify.
+                if (property.Value.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                string? classType = null;
+                if (property.Value.TryGetProperty("class_type", out var classTypeElem) &&
+                    classTypeElem.ValueKind == JsonValueKind.String)
+                {
+                    classType = classTypeElem.GetString();
+                }
+
+                string? title = null;
+                if (property.Value.TryGetProperty("_meta", out var metaElem) &&
+                    metaElem.ValueKind == JsonValueKind.Object &&
+                    metaElem.TryGetProperty("title", out var titleElem) &&
+                    titleElem.ValueKind == JsonValueKind.String)
+                {
+                    title = titleElem.GetString();
+                }
+
+                JsonDocument? inputs = null;
+                if (property.Value.TryGetProperty("inputs", out var inputsElem) &&
+                    inputsElem.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+                {
+                    inputs = JsonDocument.Parse(inputsElem.GetRawText());
+                }
+
+                if (string.IsNullOrWhiteSpace(classType) &&
+                    string.IsNullOrWhiteSpace(title) &&
+                    inputs is null)
+                {
+                    continue;
+                }
+
+                nodes.Add(new AssetNodeModel
+                {
+                    ComfyUIId = property.Name,
+                    Title = string.IsNullOrWhiteSpace(title)
+                        ? (classType ?? property.Name)
+                        : title,
+                    ClassType = classType ?? string.Empty,
+                    Inputs = inputs
+                });
+            }
+
+            return nodes.Count == 0 ? null : nodes;
         }
     }
 }

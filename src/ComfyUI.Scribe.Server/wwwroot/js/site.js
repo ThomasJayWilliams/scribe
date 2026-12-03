@@ -821,6 +821,7 @@
             bubble.style.setProperty("--tag-color", entry.color);
         }
         bubble.className = "tag tag-" + (entry.kind || "base");
+        bubble.dataset.searchText = String(entry.text || "");
         bubble.textContent = entry.text;
         return bubble;
     }
@@ -860,43 +861,82 @@
         if (!nodes.length) {
             return;
         }
+        // One section per Comfy node; dump stored fields as-is (no fixed schema).
         for (const node of nodes) {
             const title = node.title || node.classType || node.comfyUIId || "Node";
             const rows = [];
-            if (node.comfyUIId) {
-                rows.push({ label: "Id", value: String(node.comfyUIId) });
+            if (node.comfyUIId != null && node.comfyUIId !== "") {
+                rows.push({ label: "id", value: String(node.comfyUIId) });
             }
             if (node.classType) {
-                rows.push({ label: "Class", value: String(node.classType) });
+                rows.push({ label: "class_type", value: String(node.classType) });
             }
-            const inputs = stringifyInputs(node.inputs);
-            if (inputs) {
-                rows.push({ label: "Inputs", value: inputs, multiline: true });
+            const inputs = normalizeNodeInputs(node.inputs);
+            if (inputs && typeof inputs === "object" && !Array.isArray(inputs)) {
+                for (const [key, value] of Object.entries(inputs)) {
+                    rows.push({
+                        label: key,
+                        value: formatNodeValue(value),
+                        multiline: isMultilineNodeValue(value)
+                    });
+                }
+            } else if (inputs != null && inputs !== "") {
+                rows.push({
+                    label: "inputs",
+                    value: formatNodeValue(inputs),
+                    multiline: true
+                });
             }
             addNode(list, title, "recipe-prompt", rows);
         }
     }
 
-    function stringifyInputs(inputs) {
-        if (!inputs) {
-            return "";
+    function normalizeNodeInputs(inputs) {
+        if (inputs == null || inputs === "") {
+            return null;
         }
-        try {
-            if (typeof inputs === "string") {
+        if (typeof inputs === "string") {
+            try {
+                return JSON.parse(inputs);
+            } catch (error) {
                 return inputs;
             }
-            if (inputs.root) {
-                return JSON.stringify(inputs.root, null, 2);
-            }
-            return JSON.stringify(inputs, null, 2);
-        } catch (error) {
-            return String(inputs);
         }
+        // Tolerate accidental JsonDocument-style wrappers if ever present.
+        if (typeof inputs === "object" && inputs.root && typeof inputs.root === "object") {
+            return inputs.root;
+        }
+        return inputs;
+    }
+
+    function formatNodeValue(value) {
+        if (value == null) {
+            return "";
+        }
+        if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+            return String(value);
+        }
+        try {
+            return JSON.stringify(value, null, 2);
+        } catch (error) {
+            return String(value);
+        }
+    }
+
+    function isMultilineNodeValue(value) {
+        if (value == null) {
+            return false;
+        }
+        if (typeof value === "string") {
+            return value.length > 80 || value.includes("\n");
+        }
+        return typeof value === "object";
     }
 
     function addNode(list, title, tone, rows) {
         const term = document.createElement("dt");
         term.className = "recipe-heading " + tone;
+        term.dataset.searchText = String(title || "");
         term.textContent = title;
         const detail = document.createElement("dd");
         detail.className = "recipe-card " + tone;
@@ -912,9 +952,11 @@
             }
             const key = document.createElement("span");
             key.className = "recipe-key";
+            key.dataset.searchText = String(row.label || "");
             key.textContent = row.label;
             const value = document.createElement("span");
             value.className = "recipe-value";
+            value.dataset.searchText = String(row.value);
             value.textContent = String(row.value);
             item.append(key, value);
             grid.append(item);
@@ -932,6 +974,7 @@
         }
         const term = document.createElement("dt");
         term.className = "recipe-heading recipe-prompt";
+        term.dataset.searchText = String(label || "");
         const name = document.createElement("span");
         name.textContent = label;
         term.append(name, copyButton(value));
@@ -976,15 +1019,20 @@
     }
 
     function writePrompt(target, value, query) {
+        writeHighlightedText(target, value, query);
+    }
+
+    function writeHighlightedText(target, value, query) {
         target.replaceChildren();
+        const source = String(value || "");
         const needle = String(query || "").trim().toLowerCase();
         if (!needle) {
-            target.textContent = value;
-            return;
+            target.textContent = source;
+            return 0;
         }
-        const source = String(value || "");
         const lower = source.toLowerCase();
         let index = 0;
+        let hits = 0;
         while (index < source.length) {
             const hit = lower.indexOf(needle, index);
             if (hit === -1) {
@@ -995,10 +1043,34 @@
                 target.append(document.createTextNode(source.slice(index, hit)));
             }
             const mark = document.createElement("mark");
+            mark.className = "prompt-hit";
             mark.textContent = source.slice(hit, hit + needle.length);
             target.append(mark);
+            hits += 1;
             index = hit + needle.length;
         }
+        return hits;
+    }
+
+    function countNeedleHits(value, needle) {
+        if (!needle) {
+            return 0;
+        }
+        const source = String(value || "").toLowerCase();
+        if (!source) {
+            return 0;
+        }
+        let hits = 0;
+        let index = 0;
+        while (index < source.length) {
+            const hit = source.indexOf(needle, index);
+            if (hit === -1) {
+                break;
+            }
+            hits += 1;
+            index = hit + needle.length;
+        }
+        return hits;
     }
 
     function trimPrompt(value) {
@@ -1035,33 +1107,165 @@
     }
 
     function applyPromptSearch(list, query, input) {
+        // Client-side only: filter/highlight everything in the asset detail
+        // sidebar except the search field itself (no server round-trip).
         const needle = String(query || "").trim().toLowerCase();
         let hits = 0;
-        for (const detail of list.querySelectorAll(".prompt-field")) {
-            detail.promptQuery = needle;
-            const value = String(detail.promptValue || "").toLowerCase();
-            const matched = !needle || value.includes(needle);
-            if (matched && needle) {
-                hits += 1;
+
+        hits += applySidebarTitleSearch(needle);
+        hits += applySidebarTagsSearch(needle);
+        hits += applySidebarPayloadSearch(list, needle);
+
+        markSearch(input, !needle || hits > 0);
+        showFindCount(input, hits);
+    }
+
+    function applySidebarTitleSearch(needle) {
+        if (!sidebarTitle || sidebarTitle.hidden) {
+            return 0;
+        }
+        const raw = String(sidebarTitle.dataset.searchText || "");
+        if (!needle) {
+            sidebarTitle.textContent = raw;
+            sidebarTitle.hidden = !raw;
+            return 0;
+        }
+        const count = countNeedleHits(raw, needle);
+        writeHighlightedText(sidebarTitle, raw, needle);
+        // Keep the title visible while searching so filename context remains.
+        sidebarTitle.hidden = !raw;
+        return count;
+    }
+
+    function applySidebarTagsSearch(needle) {
+        if (!sidebarTags) {
+            return 0;
+        }
+        let hits = 0;
+        for (const tag of sidebarTags.querySelectorAll(".tag")) {
+            const raw = String(tag.dataset.searchText || tag.textContent || "");
+            if (!tag.dataset.searchText) {
+                tag.dataset.searchText = raw;
+            }
+            if (!needle) {
+                writeHighlightedText(tag, raw, "");
+                tag.hidden = false;
+                continue;
+            }
+            const count = countNeedleHits(raw, needle);
+            if (count > 0) {
+                writeHighlightedText(tag, raw, needle);
+                tag.hidden = false;
+                hits += count;
+            } else {
+                writeHighlightedText(tag, raw, "");
+                tag.hidden = true;
+            }
+        }
+        return hits;
+    }
+
+    function applySidebarPayloadSearch(list, needle) {
+        if (!list) {
+            return 0;
+        }
+        let hits = 0;
+        const headings = Array.from(list.querySelectorAll(":scope > dt.recipe-heading"));
+        for (const heading of headings) {
+            const detail = heading.nextElementSibling;
+            if (!detail || detail.tagName !== "DD") {
+                continue;
+            }
+            const sectionHits = applySidebarSectionSearch(heading, detail, needle);
+            const show = !needle || sectionHits > 0;
+            heading.hidden = !show;
+            detail.hidden = !show;
+            hits += sectionHits;
+        }
+        return hits;
+    }
+
+    function applySidebarSectionSearch(heading, detail, needle) {
+        let hits = 0;
+        const headingRaw = headingSearchText(heading);
+        const headingHits = countNeedleHits(headingRaw, needle);
+        paintHeadingSearch(heading, headingRaw, needle);
+        hits += headingHits;
+
+        if (detail.classList.contains("prompt-field")) {
+            detail.promptQuery = needle || "";
+            const value = String(detail.promptValue || "");
+            const valueHits = countNeedleHits(value, needle);
+            if (!needle) {
+                paintPrompt(detail, false, "");
+            } else if (valueHits > 0 || headingHits > 0) {
                 paintPrompt(detail, true, needle);
+                hits += valueHits;
             } else {
                 paintPrompt(detail, false, "");
             }
+            return hits;
         }
-        for (const node of list.querySelectorAll(".recipe-value")) {
-            const text = String(node.textContent || "").toLowerCase();
-            if (needle && text.includes(needle)) {
-                hits += 1;
+
+        const rows = Array.from(detail.querySelectorAll(".recipe-grid > li"));
+        for (const row of rows) {
+            const key = row.querySelector(".recipe-key");
+            const value = row.querySelector(".recipe-value");
+            const keyRaw = key ? String(key.dataset.searchText || key.textContent || "") : "";
+            const valueRaw = value ? String(value.dataset.searchText || value.textContent || "") : "";
+            if (key && !key.dataset.searchText) {
+                key.dataset.searchText = keyRaw;
+            }
+            if (value && !value.dataset.searchText) {
+                value.dataset.searchText = valueRaw;
+            }
+            const keyHits = countNeedleHits(keyRaw, needle);
+            const valueHits = countNeedleHits(valueRaw, needle);
+            const rowHits = keyHits + valueHits;
+            if (key) {
+                writeHighlightedText(key, keyRaw, needle && (rowHits > 0 || headingHits > 0) ? needle : "");
+            }
+            if (value) {
+                writeHighlightedText(value, valueRaw, needle && (rowHits > 0 || headingHits > 0) ? needle : "");
+            }
+            if (!needle) {
+                row.hidden = false;
+            } else if (headingHits > 0 || rowHits > 0) {
+                row.hidden = false;
+                hits += rowHits;
+            } else {
+                row.hidden = true;
             }
         }
-        if (sidebarTitle && !sidebarTitle.hidden) {
-            const title = String(sidebarTitle.dataset.searchText || sidebarTitle.textContent || "").toLowerCase();
-            if (needle && title.includes(needle)) {
-                hits += 1;
-            }
+        return hits;
+    }
+
+    function headingSearchText(heading) {
+        if (heading.dataset.searchText != null) {
+            return heading.dataset.searchText;
         }
-        markSearch(input, !needle || hits > 0);
-        showFindCount(input, hits);
+        const copy = heading.querySelector(".copy-action");
+        const parts = [];
+        for (const node of heading.childNodes) {
+            if (copy && (node === copy || (node.nodeType === 1 && node.contains(copy)))) {
+                continue;
+            }
+            parts.push(node.textContent || "");
+        }
+        const raw = parts.join("").trim() || String(heading.textContent || "").replace(/\bCopy\b/g, "").trim();
+        heading.dataset.searchText = raw;
+        return raw;
+    }
+
+    function paintHeadingSearch(heading, raw, needle) {
+        const copy = heading.querySelector(".copy-action");
+        heading.replaceChildren();
+        const label = document.createElement("span");
+        writeHighlightedText(label, raw, needle || "");
+        heading.append(label);
+        if (copy) {
+            heading.append(copy);
+        }
     }
 
     function markSearch(input, matched) {
@@ -2044,7 +2248,7 @@
         } else {
             const explore = document.createElement("button");
             explore.type = "button";
-            explore.className = "explore-pill explore-asset";
+            explore.className = "tag-sheet-action";
             explore.textContent = "Explore";
             explore.addEventListener("click", () => {
                 closeTagSheet();
@@ -2056,7 +2260,7 @@
             });
             const edit = document.createElement("button");
             edit.type = "button";
-            edit.className = "tag-sheet-edit";
+            edit.className = "tag-sheet-action";
             edit.textContent = "Edit";
             edit.disabled = tagSheetBusy;
             edit.addEventListener("click", () => {
@@ -2067,7 +2271,7 @@
             });
             const remove = document.createElement("button");
             remove.type = "button";
-            remove.className = "tag-sheet-delete";
+            remove.className = "tag-sheet-action";
             remove.textContent = "Delete";
             remove.disabled = tagSheetBusy;
             remove.addEventListener("click", () => {
