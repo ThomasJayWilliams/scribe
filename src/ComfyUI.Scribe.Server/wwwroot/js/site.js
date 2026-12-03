@@ -105,7 +105,6 @@
         : null;
     const uploadFailSummary = document.querySelector("#upload-fail-summary");
     const uploadFailList = document.querySelector("#upload-fail-list");
-    const uploadFailCount = document.querySelector("#upload-fail-count");
     const uploadFailClose = document.querySelector("#upload-fail-close");
     const toastHost = document.querySelector("#toast-host");
     const toastStack = document.querySelector("#toast-stack");
@@ -4087,18 +4086,10 @@
                     ? (rows.length === 1 ? "1 duplicate asset was skipped." : rows.length + " duplicate assets were skipped.")
                     : (rows.length === 1 ? "1 asset failed." : rows.length + " assets failed."));
         }
-        if (uploadFailCount) {
-            uploadFailCount.hidden = rows.length === 0;
-            uploadFailCount.textContent = String(rows.length);
-        }
         rows.forEach((row, index) => {
             const item = document.createElement("li");
             item.className = "upload-fail-item";
             item.style.setProperty("--fail-i", String(index));
-            const badge = document.createElement("span");
-            badge.className = "upload-fail-badge";
-            badge.setAttribute("aria-hidden", "true");
-            badge.textContent = String(index + 1).padStart(2, "0");
             const body = document.createElement("div");
             body.className = "upload-fail-body";
             const name = document.createElement("p");
@@ -4111,7 +4102,7 @@
                 error.textContent = row.error;
                 body.append(error);
             }
-            item.append(badge, body);
+            item.append(body);
             uploadFailList.append(item);
         });
         uploadFailDialog.hidden = false;
@@ -4139,10 +4130,6 @@
         }
         if (uploadFailSummary) {
             uploadFailSummary.textContent = "";
-        }
-        if (uploadFailCount) {
-            uploadFailCount.hidden = true;
-            uploadFailCount.textContent = "";
         }
     }
 
