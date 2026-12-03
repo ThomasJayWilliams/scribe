@@ -16,12 +16,14 @@ namespace ComfyUI.Scribe.Server
         private readonly SeaweedFSClient _seaweedFSClient;
         private readonly ThumbnailGenerator _thumbnailGenerator;
         private readonly TagCommands _tagCommands;
+        private readonly ILogger<AssetCommands> _logger;
 
         public AssetCommands(ScribeDBOptions options,
             ExiftoolWrapper exiftoolWrapper,
             SeaweedFSClient seaweedFSClient,
             ThumbnailGenerator thumbnailGenerator,
-            TagCommands tagCommands)
+            TagCommands tagCommands,
+            ILogger<AssetCommands> logger)
         {
             _connectionString = new SqliteConnectionStringBuilder
             {
@@ -34,6 +36,7 @@ namespace ComfyUI.Scribe.Server
             _seaweedFSClient = seaweedFSClient;
             _thumbnailGenerator = thumbnailGenerator;
             _tagCommands = tagCommands;
+            _logger = logger;
         }
 
         public async Task UpdateAssetAsync(long assetId, AssetUpdateRequest request, CancellationToken cancellationToken)
@@ -49,7 +52,9 @@ namespace ComfyUI.Scribe.Server
                 """;
                 exists.Parameters.AddWithValue("$id", assetId);
 
-                var result = await exists.ExecuteNonQueryAsync(cancellationToken);
+                // EXISTS returns a scalar (0/1); ExecuteNonQuery always returns -1 for SELECT.
+                var existsValue = await exists.ExecuteScalarAsync(cancellationToken);
+                var result = existsValue is long l ? l : Convert.ToInt64(existsValue);
 
                 if (result == 0)
                 {
@@ -105,6 +110,14 @@ namespace ComfyUI.Scribe.Server
 
         public async Task DeleteBatchAssetAsync(long[] ids, CancellationToken cancellationToken)
         {
+            if (ids is null || ids.Length == 0)
+            {
+                throw new ServerException(ErrorCode.IdIsInvalid,
+                    "At least one asset id is required.", StatusCodes.Status400BadRequest);
+            }
+
+            var storageKeys = await GetStorageKeysAsync(ids, cancellationToken);
+
             await using var connection = new SqliteConnection(_connectionString);
 
             await connection.OpenAsync(cancellationToken);
@@ -123,8 +136,8 @@ namespace ComfyUI.Scribe.Server
                     delete.CommandText += " OR ";
                 }
 
-                delete.CommandText += $"""{TAssets_Id} = $id_{i}""";                
-                delete.Parameters.AddWithValue("$id_{i}", ids[i]);
+                delete.CommandText += $"""{TAssets_Id} = $id_{i}""";
+                delete.Parameters.AddWithValue($"$id_{i}", ids[i]);
             }
 
             var result = await delete.ExecuteNonQueryAsync(cancellationToken);
@@ -133,10 +146,14 @@ namespace ComfyUI.Scribe.Server
             {
                 throw new ServerException(ErrorCode.AssetNotFound, "Asset is not found.", StatusCodes.Status404NotFound);
             }
+
+            await DeleteSeaweedObjectsBestEffortAsync(storageKeys, cancellationToken);
         }
 
         public async Task DeleteAssetAsync(long id, CancellationToken cancellationToken)
         {
+            var storageKeys = await GetStorageKeysAsync([id], cancellationToken);
+
             await using var connection = new SqliteConnection(_connectionString);
 
             await connection.OpenAsync(cancellationToken);
@@ -156,6 +173,8 @@ namespace ComfyUI.Scribe.Server
             {
                 throw new ServerException(ErrorCode.AssetNotFound, "Asset is not found.", StatusCodes.Status404NotFound);
             }
+
+            await DeleteSeaweedObjectsBestEffortAsync(storageKeys, cancellationToken);
         }
 
         public async Task<AssetViewModel> InsertAssetAsync(AssetAddRequest request, CancellationToken cancellationToken)
@@ -221,6 +240,7 @@ namespace ComfyUI.Scribe.Server
             asset.UploadDate = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
             var assetId = await SaveAssetToDatabaseAsync(asset, cancellationToken);
+            asset.Id = assetId;
 
             if (tags is not null && tags.Any())
             {
@@ -231,6 +251,87 @@ namespace ComfyUI.Scribe.Server
             }
 
             return asset;
+        }
+
+        private async Task<List<(string AssetKey, string ThumbnailKey)>> GetStorageKeysAsync(
+            long[] ids, CancellationToken cancellationToken)
+        {
+            var keys = new List<(string AssetKey, string ThumbnailKey)>();
+
+            if (ids.Length == 0)
+            {
+                return keys;
+            }
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+
+            read.CommandText = $"""
+                SELECT {TAssets_AssetStorageKey}, {TAssets_ThumbnailStorageKey}
+                FROM {TAssets}
+                WHERE 
+            """;
+
+            for (int i = 0; i < ids.Length; i++)
+            {
+                if (i > 0)
+                {
+                    read.CommandText += " OR ";
+                }
+
+                read.CommandText += $"""{TAssets_Id} = $id_{i}""";
+                read.Parameters.AddWithValue($"$id_{i}", ids[i]);
+            }
+
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                keys.Add((reader.GetString(0), reader.GetString(1)));
+            }
+
+            return keys;
+        }
+
+        private async Task DeleteSeaweedObjectsBestEffortAsync(
+            IEnumerable<(string AssetKey, string ThumbnailKey)> storageKeys,
+            CancellationToken cancellationToken)
+        {
+            foreach (var (assetKey, thumbnailKey) in storageKeys)
+            {
+                await TryDeleteSeaweedKeyAsync(assetKey, cancellationToken);
+                await TryDeleteSeaweedKeyAsync(thumbnailKey, cancellationToken);
+            }
+        }
+
+        private async Task TryDeleteSeaweedKeyAsync(string storageKey, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(storageKey))
+            {
+                return;
+            }
+
+            try
+            {
+                var deleted = await _seaweedFSClient.DeleteAsync(storageKey, cancellationToken);
+
+                if (!deleted)
+                {
+                    _logger.LogWarning(
+                        "Seaweed filer did not confirm delete for storage key {StorageKey} after DB delete succeeded.",
+                        storageKey);
+                }
+            }
+            catch (Exception ex)
+            {
+                // DB row is already gone; log and continue so a filer outage cannot undo the delete.
+                _logger.LogWarning(
+                    ex,
+                    "Failed to delete Seaweed filer object {StorageKey} after DB delete succeeded.",
+                    storageKey);
+            }
         }
 
         private async Task<bool> IsDuplicateAsync(string contentHash, CancellationToken cancellationToken)

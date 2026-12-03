@@ -40,6 +40,7 @@ namespace ComfyUI.Scribe.Server
                     n.{TAssetNodes_Title},
                     n.{TAssetNodes_ClassType},
                     n.{TAssetNodes_Inputs},
+                    t.{TTags_Id},
                     t.{TTags_Name},
                     t.{TTags_Color}
                 FROM {TAssets} AS a
@@ -91,27 +92,40 @@ namespace ComfyUI.Scribe.Server
 
             var nodes = new List<AssetNodeModel>();
             var tags = new List<TagViewModel>();
+            var seenNodeIds = new HashSet<string>(StringComparer.Ordinal);
+            var seenTagIds = new HashSet<long>();
 
             do
             {
                 if (!await reader.IsDBNullAsync(16, cancellationToken))
                 {
-                    nodes.Add(new AssetNodeModel
+                    var comfyUIId = reader.GetString(16);
+
+                    if (seenNodeIds.Add(comfyUIId))
                     {
-                        ComfyUIId = reader.GetString(16),
-                        Title = reader.GetString(17),
-                        ClassType = reader.GetString(18),
-                        Inputs = JsonDocument.Parse(reader.GetString(19))
-                    });
+                        nodes.Add(new AssetNodeModel
+                        {
+                            ComfyUIId = comfyUIId,
+                            Title = reader.GetString(17),
+                            ClassType = reader.GetString(18),
+                            Inputs = JsonDocument.Parse(reader.GetString(19))
+                        });
+                    }
                 }
 
                 if (!await reader.IsDBNullAsync(20, cancellationToken))
                 {
-                    tags.Add(new TagViewModel
+                    var tagId = reader.GetInt64(20);
+
+                    if (seenTagIds.Add(tagId))
                     {
-                        Name = reader.GetString(20),
-                        Color = reader.GetString(21)
-                    });
+                        tags.Add(new TagViewModel
+                        {
+                            Id = tagId,
+                            Name = reader.GetString(21),
+                            Color = reader.GetString(22)
+                        });
+                    }
                 }
             } while (await reader.ReadAsync(cancellationToken));
 
@@ -172,88 +186,72 @@ namespace ComfyUI.Scribe.Server
                 read.Parameters.AddWithValue("$search", "\"" + request.Search.Replace("\"", "\"\"") + "\"");
             }
 
+            var useFiltered = false;
+
             if (request.Filter is not null)
             {
-                read.CommandText += $"""
-                    , Filtered AS (
-                        SELECT * FROM Base
-                        WHERE 
-                """;
-
-                var firstClause = true;
+                var filterClauses = new List<string>();
 
                 if (request.Filter.HideNSFW)
                 {
-                    read.CommandText += $"""{TAssets_IsNSFW} = 0 """;
-                    firstClause = false;
+                    filterClauses.Add($"""{TAssets_IsNSFW} = 0""");
                 }
 
                 if (request.Filter.MediaKind.HasValue &&
                     request.Filter.MediaKind.Value != MediaKind.Unknown)
                 {
-                    if (!firstClause)
-                    {
-                        read.CommandText += "AND ";
-                    }
-
                     if (request.Filter.MediaKind.Value == MediaKind.Video)
                     {
-                        read.CommandText += $"""{TAssets_Duration} IS NOT NULL AND {TAssets_Duration} > 0 """;
+                        filterClauses.Add(
+                            $"""({TAssets_Duration} IS NOT NULL AND {TAssets_Duration} > 0)""");
                     }
-
                     else
                     {
-                        read.CommandText += $"""{TAssets_Duration} IS NULL OR {TAssets_Duration} = 0 """;
+                        // Parentheses required so OR does not defeat AND NSFW / TagId / date clauses.
+                        filterClauses.Add(
+                            $"""({TAssets_Duration} IS NULL OR {TAssets_Duration} = 0)""");
                     }
-
-                    firstClause = false;
                 }
 
                 if (request.Filter.TagId.HasValue)
                 {
-                    if (!firstClause)
-                    {
-                        read.CommandText += "AND ";
-                    }
-
-                    read.CommandText += $"""{TTags_Id} = $tagId """;
+                    // Base is Assets-only; TTags_Id/"Id" would otherwise compare Assets.Id.
+                    filterClauses.Add($"""
+                        EXISTS (
+                            SELECT 1 FROM {TAssetTags} AS at
+                            WHERE at.{TAssetTags_AssetId} = Base.{TAssets_Id}
+                              AND at.{TAssetTags_TagId} = $tagId)
+                        """);
                     read.Parameters.AddWithValue("$tagId", request.Filter.TagId.Value);
-
-                    firstClause = false;
                 }
 
                 if (request.Filter.From.HasValue)
                 {
-                    if (!firstClause)
-                    {
-                        read.CommandText += "AND ";
-                    }
-
-                    read.CommandText += $"""{TAssets_UploadDate} >= $from """;
+                    filterClauses.Add($"""{TAssets_UploadDate} >= $from""");
                     read.Parameters.AddWithValue("$from", request.Filter.From.Value);
-
-                    firstClause = false;
                 }
 
                 if (request.Filter.To.HasValue)
                 {
-                    if (!firstClause)
-                    {
-                        read.CommandText += "AND ";
-                    }
-
-                    read.CommandText += $"""{TAssets_UploadDate} <= $to """;
-                    read.Parameters.AddWithValue("$from", request.Filter.To.Value);
-
-                    firstClause = false;
+                    filterClauses.Add($"""{TAssets_UploadDate} <= $to""");
+                    read.Parameters.AddWithValue("$to", request.Filter.To.Value);
                 }
 
-                read.CommandText += ") ";
+                // MediaKind=Unknown (and any Filter with no predicates) must not emit empty WHERE.
+                if (filterClauses.Count > 0)
+                {
+                    useFiltered = true;
+                    read.CommandText += $"""
+                        , Filtered AS (
+                            SELECT * FROM Base
+                            WHERE {string.Join(" AND ", filterClauses)}) 
+                        """;
+                }
             }
 
-            var unionToSelectFrom = request.Filter is null
-                ? "Base"
-                : "Filtered";
+            var unionToSelectFrom = useFiltered
+                ? "Filtered"
+                : "Base";
 
             read.CommandText += $"""
                 SELECT DISTINCT {TAssets_Id},

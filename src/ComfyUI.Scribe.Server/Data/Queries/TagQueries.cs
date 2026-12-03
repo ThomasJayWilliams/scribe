@@ -29,7 +29,7 @@ namespace ComfyUI.Scribe.Server
             var queryBuilder = new StringBuilder();
 
             queryBuilder.Append("SELECT " + TTags_Id + ", " + TTags_Name + ", " + TTags_Color + " ");
-            queryBuilder.Append(", (SELECT COUNT(1) FROM " + TTags + ") AS TotalCount ");
+            queryBuilder.Append(", COUNT(*) OVER() AS TotalCount ");
             queryBuilder.Append("FROM " + TTags + " ");
 
             if (!string.IsNullOrWhiteSpace(request.Name))

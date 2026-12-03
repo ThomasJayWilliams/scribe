@@ -130,8 +130,10 @@ namespace ComfyUI.Scribe.Server
 
             await using var update = connection.CreateCommand();
 
+            // Plain UPDATE (not OR IGNORE) so unique-name conflicts raise SQLITE_CONSTRAINT
+            // and map to 409; missing id still yields 0 rows → 404.
             update.CommandText = $"""
-                UPDATE OR IGNORE {TTags}
+                UPDATE {TTags}
                 SET {TTags_Name} = $name
                 WHERE {TTags_Id} = $id
             """;
@@ -152,13 +154,11 @@ namespace ComfyUI.Scribe.Server
             {
                 if (e.SqliteErrorCode == 19)
                 {
-                    throw new ServerException(ErrorCode.TagNameIsOccupied, e.Message, StatusCodes.Status409Conflict);
+                    throw new ServerException(ErrorCode.TagNameIsOccupied,
+                        "Name is already occuopied.", StatusCodes.Status409Conflict);
                 }
 
-                else
-                {
-                    throw new ServerException(ErrorCode.Unknown, e.Message);
-                }
+                throw new ServerException(ErrorCode.Unknown, e.Message);
             }
         }
 
