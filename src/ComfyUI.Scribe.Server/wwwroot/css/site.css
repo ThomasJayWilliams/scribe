@@ -1549,7 +1549,7 @@ main {
 }
 
 .lightbox button:hover:not(:disabled),
-.card button:hover:not(:disabled):not(.export-wf):not(.show-lora):not(.show-model):not(.card-name):not(.reveal):not(.tag-more):not(.card-select):not(.card-check):not(.card-pick):not(.version-chip) {
+.card button:hover:not(:disabled):not(.export-wf):not(.show-lora):not(.show-model):not(.card-name):not(.reveal):not(.tag-more):not(.card-select):not(.card-check):not(.version-chip) {
     color: #f3e7c2;
     border-color: rgba(214, 192, 122, 0.75);
     background:
@@ -3292,14 +3292,8 @@ button:focus-visible {
     border-color: var(--accent);
 }
 
-.card button.card-check,
-.card button.card-pick {
-    align-self: auto;
-    width: auto;
-    margin-top: 0;
-}
-
 .card button.card-check {
+    align-self: auto;
     position: absolute;
     top: 10px;
     left: 10px;
@@ -3310,6 +3304,7 @@ button:focus-visible {
     min-width: 22px;
     height: 22px;
     margin: 0;
+    margin-top: 0;
     padding: 0;
     color: var(--accent);
     background: rgba(12, 14, 16, 0.88);
@@ -4060,7 +4055,7 @@ button:focus-visible {
     margin-top: auto;
 }
 
-.card button:not(.tag-more):not(.card-check):not(.card-pick):not(.reveal) {
+.card button:not(.tag-more):not(.card-check):not(.reveal) {
     align-self: stretch;
     width: 100%;
     margin-top: auto;

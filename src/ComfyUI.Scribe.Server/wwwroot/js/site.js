@@ -181,6 +181,9 @@
     let uploadQueue = [];
     let uploadQueueSeq = 1;
     let uploadBusy = false;
+    let uploadBackground = false;
+    let uploadSharedTags = [];
+    let uploadSharedNsfw = false;
     // Keep under server MaxBatchUploadFiles (30) and MaxUploadBytes (1 GiB) per request.
     const UPLOAD_BATCH_CHUNK_SIZE = 25;
     const UPLOAD_QUEUE_MAX = 1000;
@@ -396,8 +399,9 @@
     uploadCancel.addEventListener("click", () => closeUpload());
     uploadBrowse.addEventListener("click", () => uploadFile.click());
     uploadFile.addEventListener("change", () => {
-        addFilesToUploadQueue([...(uploadFile.files || [])]);
+        const picked = [...(uploadFile.files || [])];
         uploadFile.value = "";
+        addFilesToUploadQueue(picked, { autoStartMulti: true });
     });
     uploadDrop.addEventListener("dragenter", (event) => {
         event.preventDefault();
@@ -419,7 +423,7 @@
             return;
         }
         const files = [...(event.dataTransfer && event.dataTransfer.files ? event.dataTransfer.files : [])];
-        addFilesToUploadQueue(files);
+        addFilesToUploadQueue(files, { autoStartMulti: true });
     });
     uploadRetryFailed.addEventListener("click", () => {
         for (const item of uploadQueue) {
@@ -484,6 +488,7 @@
         for (const card of cards.querySelectorAll(".card")) {
             batchPicked.add(card.dataset.id);
             card.classList.add("is-picked");
+            syncCardCheck(card, true);
         }
         updateBatchPickCount();
     });
@@ -1140,6 +1145,7 @@
         card.dataset.id = String(item.id);
         const open = () => {
             if (batchPickBusy) {
+                togglePick(card);
                 return;
             }
             if (selectMode) {
@@ -1153,44 +1159,44 @@
             card.append(preview);
         }
         card.append(checkButton(card));
-        card.append(pickButton(card));
-        if (selectMode && selectedIds.has(card.dataset.id)) {
-            card.classList.add("is-picked");
-        } else if (batchPickBusy && batchPicked.has(card.dataset.id)) {
+        const picked = (selectMode && selectedIds.has(card.dataset.id))
+            || (batchPickBusy && batchPicked.has(card.dataset.id));
+        if (picked) {
             card.classList.add("is-picked");
         }
         return card;
+    }
+
+    function syncCardCheck(card, selected) {
+        const check = card.querySelector(".card-check");
+        if (!check) {
+            return;
+        }
+        check.setAttribute("aria-pressed", selected ? "true" : "false");
+        check.setAttribute("aria-label", selected ? "Deselect" : "Select");
     }
 
     function checkButton(card) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "card-check";
-        button.hidden = !selectMode;
-        const selected = selectedIds.has(card.dataset.id);
+        const picking = selectMode || batchPickBusy;
+        button.hidden = !picking;
+        const selected = (selectMode && selectedIds.has(card.dataset.id))
+            || (batchPickBusy && batchPicked.has(card.dataset.id));
         button.setAttribute("aria-label", selected ? "Deselect" : "Select");
         button.setAttribute("aria-pressed", selected ? "true" : "false");
         button.addEventListener("click", (event) => {
             event.preventDefault();
             event.stopPropagation();
+            if (batchPickBusy) {
+                togglePick(card);
+                return;
+            }
             if (!selectMode) {
                 return;
             }
             toggleSelection(card);
-        });
-        return button;
-    }
-
-    function pickButton(card) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "card-pick";
-        button.hidden = !batchPickBusy;
-        button.setAttribute("aria-label", "Select");
-        button.addEventListener("click", (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            togglePick(card);
         });
         return button;
     }
@@ -2338,13 +2344,21 @@
     function openUpload() {
         leaveBatchPick();
         leaveSelectMode();
+        if (uploadBusy) {
+            // Background multi-file upload still running — show the live queue.
+            uploadDialog.hidden = false;
+            renderUploadQueue();
+            return;
+        }
         uploadDialog.hidden = false;
+        uploadBackground = false;
         uploadError.textContent = "";
         uploadComment.value = "";
         uploadNsfw.checked = false;
         uploadFile.value = "";
         uploadQueue = [];
-        uploadBusy = false;
+        uploadSharedTags = [];
+        uploadSharedNsfw = false;
         uploadDrop.classList.remove("is-dragover");
         clearEditorTags(uploadForm);
         clearUploadPreview();
@@ -2354,17 +2368,32 @@
 
     function closeUpload() {
         if (uploadBusy) {
+            if (uploadBackground) {
+                uploadDialog.hidden = true;
+                return;
+            }
             uploadError.textContent = "Wait for the current upload to finish. Failed files can be retried after.";
             return;
         }
         uploadDialog.hidden = true;
+        uploadBackground = false;
         uploadLoadMark.hidden = true;
         uploadSubmit.disabled = false;
         uploadDrop.classList.remove("is-dragover");
         uploadQueue = [];
+        uploadSharedTags = [];
+        uploadSharedNsfw = false;
         clearUploadPreview();
         renderUploadQueue();
         setUploadProgress(null);
+    }
+
+    function concealUploadForBackground() {
+        uploadBackground = true;
+        uploadDialog.hidden = true;
+        uploadLoadMark.hidden = true;
+        uploadDrop.classList.remove("is-dragover");
+        clearUploadPreview();
     }
 
     function clearUploadPreview() {
@@ -2430,11 +2459,12 @@
             .test(file.name || "");
     }
 
-    function addFilesToUploadQueue(files) {
+    function addFilesToUploadQueue(files, options) {
+        options = options || {};
         const room = UPLOAD_QUEUE_MAX - uploadQueue.length;
         if (room <= 0) {
             uploadError.textContent = "Upload queue is full (max " + UPLOAD_QUEUE_MAX + " files).";
-            return;
+            return 0;
         }
         const accepted = [];
         let skippedType = 0;
@@ -2466,7 +2496,7 @@
             } else if (files.length) {
                 uploadError.textContent = "Only image and video files can be added.";
             }
-            return;
+            return 0;
         }
         uploadQueue.push(...accepted);
         const notes = [];
@@ -2484,6 +2514,25 @@
         renderUploadQueue();
         const previewSource = uploadQueue.find((entry) => entry.status === "pending") || uploadQueue[0];
         showUploadPreview(previewSource ? previewSource.file : null);
+        if (options.autoStartMulti && accepted.length > 1 && !uploadBusy) {
+            beginMultiFileUpload(notes.join(" "));
+        }
+        return accepted.length;
+    }
+
+    function beginMultiFileUpload(note) {
+        uploadSharedTags = tagsOf(uploadForm);
+        uploadSharedNsfw = Boolean(uploadNsfw.checked);
+        concealUploadForBackground();
+        if (note) {
+            status.textContent = note;
+        }
+        submitUpload({
+            omitComment: true,
+            tags: uploadSharedTags,
+            nsfw: uploadSharedNsfw,
+            background: true
+        });
     }
 
     function renderUploadQueue() {
@@ -2619,6 +2668,9 @@
             label = done + " added, " + failed + " failed";
         }
         setUploadProgress({ ratio, label });
+        if (uploadBackground) {
+            status.textContent = label;
+        }
     }
 
     function friendlyUploadError(detail, fallback) {
@@ -2683,11 +2735,11 @@
         });
     }
 
-    function appendSharedUploadFields(data, comment, tags) {
+    function appendSharedUploadFields(data, comment, tags, nsfw) {
         if (comment) {
             data.append("Comment", comment);
         }
-        data.append("IsNSFW", uploadNsfw.checked ? "true" : "false");
+        data.append("IsNSFW", nsfw ? "true" : "false");
         for (const tag of tags) {
             data.append("Tags", tag);
         }
@@ -2713,7 +2765,7 @@
         }
     }
 
-    async function uploadSingleQueuedItem(item, comment, tags) {
+    async function uploadSingleQueuedItem(item, comment, tags, nsfw) {
         item.status = "uploading";
         item.phase = "upload";
         item.progress = 0;
@@ -2723,7 +2775,7 @@
 
         const data = new FormData();
         data.append("File", item.file);
-        appendSharedUploadFields(data, comment, tags);
+        appendSharedUploadFields(data, comment, tags, nsfw);
 
         let result;
         try {
@@ -2781,7 +2833,7 @@
         return { added: 1, lastId: item.assetId || 0 };
     }
 
-    async function uploadBatchChunk(chunkItems, comment, tags, chunkOrdinal, chunkTotal) {
+    async function uploadBatchChunk(chunkItems, comment, tags, nsfw, chunkOrdinal, chunkTotal) {
         const active = chunkItems.filter((entry) => uploadQueue.includes(entry));
         if (active.length === 0) {
             return { added: 0, lastId: 0 };
@@ -2805,7 +2857,7 @@
         for (const item of active) {
             data.append("Files", item.file, item.file.name || "file");
         }
-        appendSharedUploadFields(data, comment, tags);
+        appendSharedUploadFields(data, comment, tags, nsfw);
 
         let result;
         try {
@@ -2934,24 +2986,33 @@
             renderUploadQueue();
             return;
         }
-        const comment = readComment(uploadComment.value);
-        if (comment.error) {
-            uploadError.textContent = comment.error;
-            return;
+        const omitComment = Boolean(options.omitComment) || targets.length > 1;
+        let commentText = "";
+        if (!omitComment) {
+            const comment = readComment(uploadComment.value);
+            if (comment.error) {
+                uploadError.textContent = comment.error;
+                return;
+            }
+            commentText = comment.comment;
+        }
+        const tags = Array.isArray(options.tags) ? options.tags : tagsOf(uploadForm);
+        const nsfw = typeof options.nsfw === "boolean" ? options.nsfw : Boolean(uploadNsfw.checked);
+        if (options.background) {
+            uploadBackground = true;
         }
         uploadError.textContent = "";
         uploadBusy = true;
         uploadSubmit.disabled = true;
-        uploadLoadMark.hidden = false;
+        uploadLoadMark.hidden = uploadBackground;
         uploadBrowse.disabled = true;
         renderUploadQueue();
-        const tags = tagsOf(uploadForm);
         let lastId = 0;
         let addedCount = 0;
         try {
             if (targets.length === 1) {
                 // Keep single-file POST for clearer per-file progress.
-                const single = await uploadSingleQueuedItem(targets[0], comment.comment, tags);
+                const single = await uploadSingleQueuedItem(targets[0], commentText, tags, nsfw);
                 addedCount += single.added;
                 if (single.lastId) {
                     lastId = single.lastId;
@@ -2961,8 +3022,9 @@
                 for (let c = 0; c < chunks.length; c++) {
                     const outcome = await uploadBatchChunk(
                         chunks[c],
-                        comment.comment,
+                        omitComment ? "" : commentText,
                         tags,
+                        nsfw,
                         c + 1,
                         chunks.length
                     );
@@ -2980,14 +3042,26 @@
                 await refresh(lastId ? { keepId: lastId } : undefined);
             }
             if (failedLeft.length === 0 && uploadQueue.every((entry) => entry.status === "done")) {
+                const wasBackground = uploadBackground;
                 uploadBusy = false;
+                if (wasBackground) {
+                    status.textContent = addedCount === 1
+                        ? "1 file added."
+                        : addedCount + " files added.";
+                }
                 closeUpload();
                 return;
             }
             if (failedLeft.length) {
-                uploadError.textContent = failedLeft.length === 1
+                const message = failedLeft.length === 1
                     ? "1 file failed. Retry it without re-adding the batch."
                     : failedLeft.length + " files failed. Retry them without re-adding the batch.";
+                uploadError.textContent = message;
+                if (uploadBackground) {
+                    status.textContent = message;
+                    uploadBackground = false;
+                    uploadDialog.hidden = false;
+                }
             }
         } finally {
             uploadBusy = false;
@@ -3012,15 +3086,19 @@
 
     function enterBatchPick(kind) {
         leaveSelectMode();
+        closeSidebar();
         batchPick = kind;
         batchPickBusy = true;
         batchPicked.clear();
         batchPickBar.hidden = false;
         batchPickGo.textContent = "Delete";
+        batchDelete.setAttribute("aria-pressed", "true");
+        viewer.classList.add("is-selecting");
         for (const card of cards.querySelectorAll(".card")) {
-            const pick = card.querySelector(".card-pick");
-            if (pick) {
-                pick.hidden = false;
+            const check = card.querySelector(".card-check");
+            if (check) {
+                check.hidden = false;
+                syncCardCheck(card, false);
             }
             card.classList.remove("is-picked");
         }
@@ -3032,10 +3110,14 @@
         batchPickBusy = false;
         batchPicked.clear();
         batchPickBar.hidden = true;
+        if (!selectMode) {
+            viewer.classList.remove("is-selecting");
+        }
         for (const card of cards.querySelectorAll(".card")) {
-            const pick = card.querySelector(".card-pick");
-            if (pick) {
-                pick.hidden = true;
+            const check = card.querySelector(".card-check");
+            if (check) {
+                check.hidden = !selectMode;
+                syncCardCheck(card, selectMode && selectedIds.has(card.dataset.id));
             }
             if (!selectMode) {
                 card.classList.remove("is-picked");
@@ -3048,12 +3130,15 @@
         if (!batchPickBusy) {
             return;
         }
+        viewer.classList.add("is-selecting");
         for (const card of cards.querySelectorAll(".card")) {
-            const pick = card.querySelector(".card-pick");
-            if (pick) {
-                pick.hidden = false;
+            const picked = batchPicked.has(card.dataset.id);
+            const check = card.querySelector(".card-check");
+            if (check) {
+                check.hidden = false;
+                syncCardCheck(card, picked);
             }
-            card.classList.toggle("is-picked", batchPicked.has(card.dataset.id));
+            card.classList.toggle("is-picked", picked);
         }
         updateBatchPickCount();
     }
@@ -3063,9 +3148,11 @@
         if (batchPicked.has(id)) {
             batchPicked.delete(id);
             card.classList.remove("is-picked");
+            syncCardCheck(card, false);
         } else {
             batchPicked.add(id);
             card.classList.add("is-picked");
+            syncCardCheck(card, true);
         }
         updateBatchPickCount();
     }
@@ -3127,11 +3214,7 @@
         selectedIds.clear();
         for (const card of cards.querySelectorAll(".card")) {
             card.classList.remove("is-picked");
-            const check = card.querySelector(".card-check");
-            if (check) {
-                check.setAttribute("aria-pressed", "false");
-                check.setAttribute("aria-label", "Select");
-            }
+            syncCardCheck(card, false);
         }
         updateSelectBar();
     }
@@ -3141,21 +3224,14 @@
             return;
         }
         const id = card.dataset.id;
-        const check = card.querySelector(".card-check");
         if (selectedIds.has(id)) {
             selectedIds.delete(id);
             card.classList.remove("is-picked");
-            if (check) {
-                check.setAttribute("aria-pressed", "false");
-                check.setAttribute("aria-label", "Select");
-            }
+            syncCardCheck(card, false);
         } else {
             selectedIds.add(id);
             card.classList.add("is-picked");
-            if (check) {
-                check.setAttribute("aria-pressed", "true");
-                check.setAttribute("aria-label", "Deselect");
-            }
+            syncCardCheck(card, true);
         }
         updateSelectBar();
     }
