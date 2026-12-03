@@ -167,24 +167,69 @@ namespace ComfyUI.Scribe.Server
                 result.FrameRate = frameRateElem.GetDouble();
             }
 
-            if (tags.TryGetProperty(PromptPropertyName, out var promptElem))
+            if (TryGetMetadataTag(tags, PromptPropertyName, out var promptElem))
             {
-                var prompt = promptElem.ValueKind == JsonValueKind.String
-                    ? promptElem.GetString()
-                    : promptElem.GetRawText();
+                var prompt = MetadataTagText(promptElem);
                 result.HasPrompt = !string.IsNullOrWhiteSpace(prompt);
                 result.ComfyUINodes = ParseNodes(prompt);
             }
 
-            if (tags.TryGetProperty(WorkflowPropertyName, out var workflowElem))
+            if (TryGetMetadataTag(tags, WorkflowPropertyName, out var workflowElem))
             {
-                var workflow = workflowElem.ValueKind == JsonValueKind.String
-                    ? workflowElem.GetString()
-                    : workflowElem.GetRawText();
+                var workflow = MetadataTagText(workflowElem);
                 result.HasWorkflow = !string.IsNullOrWhiteSpace(workflow);
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// ExifTool JSON keys may be bare (<c>Workflow</c>) or group-qualified (<c>PNG:Workflow</c>).
+        /// </summary>
+        private static bool TryGetMetadataTag(JsonElement tags, string name, out JsonElement value)
+        {
+            if (tags.ValueKind != JsonValueKind.Object)
+            {
+                value = default;
+                return false;
+            }
+
+            if (tags.TryGetProperty(name, out value))
+            {
+                return true;
+            }
+
+            foreach (var property in tags.EnumerateObject())
+            {
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase) ||
+                    property.Name.EndsWith(":" + name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+            }
+
+            value = default;
+            return false;
+        }
+
+        private static string? MetadataTagText(JsonElement elem)
+        {
+            if (elem.ValueKind == JsonValueKind.Null || elem.ValueKind == JsonValueKind.Undefined)
+            {
+                return null;
+            }
+
+            if (elem.ValueKind == JsonValueKind.String)
+            {
+                return elem.GetString();
+            }
+
+            // Structured Workflow/Prompt blobs still count as present metadata.
+            var raw = elem.GetRawText();
+            return string.IsNullOrWhiteSpace(raw) || raw is "null" or "{}" or "[]"
+                ? null
+                : raw;
         }
 
         /// <summary>
@@ -263,21 +308,12 @@ namespace ComfyUI.Scribe.Server
 
             using var document = JsonDocument.Parse(output.Trim());
             var tags = document.RootElement.EnumerateArray().FirstOrDefault();
-            if (tags.ValueKind != JsonValueKind.Object)
+            if (!TryGetMetadataTag(tags, tagName, out var tagElem))
             {
                 return null;
             }
 
-            if (!tags.TryGetProperty(tagName, out var tagElem))
-            {
-                return null;
-            }
-
-            var value = tagElem.ValueKind == JsonValueKind.String
-                ? tagElem.GetString()
-                : tagElem.GetRawText();
-
-            return string.IsNullOrWhiteSpace(value) ? null : value;
+            return MetadataTagText(tagElem);
         }
 
         public IEnumerable<AssetNodeModel>? ParseNodes(string? json)

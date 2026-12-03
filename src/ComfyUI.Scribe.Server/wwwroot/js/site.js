@@ -164,6 +164,8 @@
     const cloudWizardIngestForm = document.querySelector("#cloud-wizard-ingest-form");
     const cloudWizardComment = document.querySelector("#cloud-wizard-comment");
     const cloudWizardNsfw = document.querySelector("#cloud-wizard-nsfw");
+    const cloudWizardHideAdditional = document.querySelector("#cloud-wizard-hide-additional");
+    const cloudWizardHideAdditionalWrap = document.querySelector("#cloud-wizard-hide-additional-wrap");
 
     const GLOBAL_FILTERS_STORAGE_KEY = "scribe.globalFilters";
     const globalFiltersState = loadGlobalFiltersState();
@@ -430,6 +432,13 @@
     }
     if (cloudWizardRun) {
         cloudWizardRun.addEventListener("click", () => submitCloudWizard({ skipIngest: false }));
+    }
+    if (cloudWizardHideAdditional) {
+        cloudWizardHideAdditional.addEventListener("change", () => {
+            if (cloudWizardStep === 1) {
+                renderCloudWizardNodes();
+            }
+        });
     }
     editForm.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -882,8 +891,9 @@
             megapixels: item.megapixels == null ? null : Number(item.megapixels),
             frameRate: item.frameRate == null ? null : Number(item.frameRate),
             uploadDate: Number(item.uploadDate) || 0,
-            hasWorkflow: Boolean(item.hasWorkflow),
-            hasPrompt: Boolean(item.hasPrompt),
+            // Accept camelCase or PascalCase from preview/library payloads.
+            hasWorkflow: Boolean(item.hasWorkflow ?? item.HasWorkflow),
+            hasPrompt: Boolean(item.hasPrompt ?? item.HasPrompt),
             nodes: Array.isArray(item.comfyUINodes) ? item.comfyUINodes : [],
             tags: Array.isArray(item.tags) ? item.tags : [],
             type: isVideo ? "video" : "image",
@@ -2394,7 +2404,7 @@
 
     function hasComfyMetadata(item) {
         // Workflow tag presence drives Export WF / Publish visibility.
-        return Boolean(item && item.hasWorkflow);
+        return Boolean(item && (item.hasWorkflow || item.HasWorkflow));
     }
 
     function canRunOnCloud(item) {
@@ -5971,6 +5981,10 @@
         if (cloudWizardLoading) {
             return;
         }
+        // Don't leave Browse trapped under/behind the closed Runner.
+        if (tagPicker && !tagPicker.hidden) {
+            closeTagPicker();
+        }
         cloudWizard.hidden = true;
         cloudWizardAsset = null;
         cloudWizardPrompt = null;
@@ -6066,6 +6080,9 @@
 
     function closeCloudWizardForced() {
         cloudWizardLoading = false;
+        if (tagPicker && !tagPicker.hidden) {
+            closeTagPicker();
+        }
         if (cloudWizard) {
             cloudWizard.hidden = true;
         }
@@ -6076,6 +6093,20 @@
             cloudWizardNodes.replaceChildren();
         }
         clearEditorTags(cloudWizardIngestForm);
+    }
+
+    function cloudWizardHidesAdditional() {
+        return !cloudWizardHideAdditional || cloudWizardHideAdditional.checked;
+    }
+
+    function isCloudWizardAdditionalValue(value) {
+        // Connection ids / link refs, plus empty labels, are "additional".
+        return isCloudLinkRef(value);
+    }
+
+    function isCloudWizardAdditionalKey(key) {
+        const name = String(key || "").trim();
+        return !name || name === "_meta";
     }
 
     function setCloudWizardStep(step) {
@@ -6116,6 +6147,9 @@
         if (cloudWizardRun) {
             cloudWizardRun.hidden = cloudWizardStep !== 2;
         }
+        if (cloudWizardHideAdditionalWrap) {
+            cloudWizardHideAdditionalWrap.hidden = cloudWizardStep !== 1;
+        }
     }
 
     function renderCloudWizardNodes() {
@@ -6127,12 +6161,8 @@
         const entries = prompt && typeof prompt === "object" && !Array.isArray(prompt)
             ? Object.entries(prompt)
             : [];
-        if (cloudWizardNodesEmpty) {
-            cloudWizardNodesEmpty.hidden = entries.length > 0;
-        }
-        if (!entries.length) {
-            return;
-        }
+        const hideAdditional = cloudWizardHidesAdditional();
+        let shownNodes = 0;
 
         // Show ALL nodes — Global Filters intentionally ignored in the runner wizard.
         // Layout mirrors sidebar ComfyUI node subsections (title + recipe-grid).
@@ -6140,6 +6170,23 @@
             if (!node || typeof node !== "object" || Array.isArray(node)) {
                 continue;
             }
+            const inputs = node.inputs && typeof node.inputs === "object" && !Array.isArray(node.inputs)
+                ? node.inputs
+                : null;
+            const inputEntries = inputs ? Object.entries(inputs) : [];
+            const visibleEntries = [];
+            for (const [key, value] of inputEntries) {
+                const additional = isCloudWizardAdditionalKey(key) || isCloudWizardAdditionalValue(value);
+                if (additional && hideAdditional) {
+                    continue;
+                }
+                visibleEntries.push([key, value, additional]);
+            }
+            // Nodes that only expose connection ids / unnamed fields disappear while hidden.
+            if (!visibleEntries.length) {
+                continue;
+            }
+
             const section = document.createElement("section");
             section.className = "cloud-wizard-node comfy-node";
             const heading = document.createElement("h4");
@@ -6154,18 +6201,23 @@
 
             const grid = document.createElement("ul");
             grid.className = "recipe-grid cloud-wizard-grid";
-            const inputs = node.inputs && typeof node.inputs === "object" && !Array.isArray(node.inputs)
-                ? node.inputs
-                : null;
-            if (inputs) {
-                for (const [key, value] of Object.entries(inputs)) {
-                    grid.append(buildCloudWizardInputRow(key, value, (next) => {
-                        inputs[key] = next;
-                    }));
-                }
+            for (const [key, value, additional] of visibleEntries) {
+                grid.append(buildCloudWizardInputRow(key, value, (next) => {
+                    inputs[key] = next;
+                }, { readOnly: additional }));
             }
             section.append(heading, grid);
             cloudWizardNodes.append(section);
+            shownNodes += 1;
+        }
+
+        if (cloudWizardNodesEmpty) {
+            cloudWizardNodesEmpty.hidden = shownNodes > 0;
+            if (!shownNodes) {
+                cloudWizardNodesEmpty.textContent = entries.length
+                    ? "No editable fields with Additional hidden."
+                    : "No nodes in this Prompt.";
+            }
         }
     }
 
@@ -6177,8 +6229,13 @@
             && Number.isFinite(value[1]);
     }
 
-    function buildCloudWizardInputRow(label, value, assign) {
+    function buildCloudWizardInputRow(label, value, assign, options) {
+        const readOnly = Boolean(options && options.readOnly);
         const item = document.createElement("li");
+        item.classList.add("cloud-wizard-input");
+        if (readOnly) {
+            item.classList.add("is-additional", "is-readonly");
+        }
         const structured = value !== null && typeof value === "object";
         const longText = typeof value === "string" && (value.length > 48 || value.includes("\n"));
         if (structured || longText) {
@@ -6189,37 +6246,44 @@
         }
         const key = document.createElement("span");
         key.className = "recipe-key";
-        key.textContent = label;
+        key.textContent = label || "(unnamed)";
         const host = document.createElement("div");
         host.className = "recipe-value-host";
-        appendCloudWizardValue(host, value, assign);
+        appendCloudWizardValue(host, value, assign, { readOnly: readOnly });
         item.append(key, host);
         return item;
     }
 
-    function appendCloudWizardValue(host, value, assign) {
+    function appendCloudWizardValue(host, value, assign, options) {
+        const readOnly = Boolean(options && options.readOnly);
         if (isCloudLinkRef(value)) {
             const row = document.createElement("div");
             row.className = "cloud-wizard-link";
             const nodeInput = document.createElement("input");
             nodeInput.type = "text";
             nodeInput.value = String(value[0]);
+            nodeInput.readOnly = readOnly;
+            nodeInput.disabled = readOnly;
             nodeInput.setAttribute("aria-label", "Linked node id");
             const slotInput = document.createElement("input");
             slotInput.type = "number";
             slotInput.className = "cloud-wizard-link-slot";
             slotInput.value = String(value[1]);
+            slotInput.readOnly = readOnly;
+            slotInput.disabled = readOnly;
             slotInput.setAttribute("aria-label", "Linked output slot");
-            const sync = () => {
-                const nodeId = nodeInput.value;
-                const slot = Number(slotInput.value);
-                assign([
-                    /^\d+$/.test(nodeId) ? Number(nodeId) : nodeId,
-                    Number.isFinite(slot) ? slot : 0
-                ]);
-            };
-            nodeInput.addEventListener("input", sync);
-            slotInput.addEventListener("input", sync);
+            if (!readOnly) {
+                const sync = () => {
+                    const nodeId = nodeInput.value;
+                    const slot = Number(slotInput.value);
+                    assign([
+                        /^\d+$/.test(nodeId) ? Number(nodeId) : nodeId,
+                        Number.isFinite(slot) ? slot : 0
+                    ]);
+                };
+                nodeInput.addEventListener("input", sync);
+                slotInput.addEventListener("input", sync);
+            }
             row.append(nodeInput, slotInput);
             host.append(row);
             return;
@@ -6229,6 +6293,22 @@
             const list = document.createElement("div");
             list.className = "node-array";
             value.forEach((entry, index) => {
+                if (isCloudLinkRef(entry)) {
+                    if (cloudWizardHidesAdditional()) {
+                        return;
+                    }
+                    const nest = document.createElement("div");
+                    nest.className = "node-nested";
+                    const idx = document.createElement("span");
+                    idx.className = "recipe-key";
+                    idx.textContent = String(index);
+                    nest.append(idx);
+                    appendCloudWizardValue(nest, entry, (next) => {
+                        value[index] = next;
+                    }, { readOnly: true });
+                    list.append(nest);
+                    return;
+                }
                 if (entry !== null && typeof entry === "object") {
                     const nest = document.createElement("div");
                     nest.className = "node-nested";
@@ -6238,12 +6318,12 @@
                     nest.append(idx);
                     appendCloudWizardValue(nest, entry, (next) => {
                         value[index] = next;
-                    });
+                    }, { readOnly: readOnly });
                     list.append(nest);
                 } else {
                     const field = buildCloudWizardScalarField(entry, (next) => {
                         value[index] = next;
-                    });
+                    }, { readOnly: readOnly });
                     field.classList.add("node-array-item");
                     list.append(field);
                 }
@@ -6254,27 +6334,38 @@
 
         if (value !== null && typeof value === "object") {
             const nest = document.createElement("ul");
-            nest.className = "recipe-grid node-object";
+            nest.className = "recipe-grid node-object cloud-wizard-grid";
             for (const [key, entry] of Object.entries(value)) {
+                const additional = isCloudWizardAdditionalKey(key) || isCloudWizardAdditionalValue(entry);
+                if (additional && cloudWizardHidesAdditional()) {
+                    continue;
+                }
                 nest.append(buildCloudWizardInputRow(key, entry, (next) => {
                     value[key] = next;
-                }));
+                }, { readOnly: readOnly || additional }));
             }
             host.append(nest);
             return;
         }
 
-        host.append(buildCloudWizardScalarField(value, assign));
+        host.append(buildCloudWizardScalarField(value, assign, { readOnly: readOnly }));
     }
 
-    function buildCloudWizardScalarField(value, assign) {
+    function buildCloudWizardScalarField(value, assign, options) {
+        const readOnly = Boolean(options && options.readOnly);
         const field = document.createElement("div");
         field.className = "cloud-wizard-field";
+        if (readOnly) {
+            field.classList.add("is-readonly");
+        }
         if (typeof value === "boolean") {
             const input = document.createElement("input");
             input.type = "checkbox";
             input.checked = value;
-            input.addEventListener("change", () => assign(input.checked));
+            input.disabled = readOnly;
+            if (!readOnly) {
+                input.addEventListener("change", () => assign(input.checked));
+            }
             field.append(input);
             return field;
         }
@@ -6283,10 +6374,13 @@
             input.type = "number";
             input.step = "any";
             input.value = String(value);
-            input.addEventListener("input", () => {
-                const next = input.value === "" ? 0 : Number(input.value);
-                assign(Number.isFinite(next) ? next : value);
-            });
+            input.readOnly = readOnly;
+            if (!readOnly) {
+                input.addEventListener("input", () => {
+                    const next = input.value === "" ? 0 : Number(input.value);
+                    assign(Number.isFinite(next) ? next : value);
+                });
+            }
             field.append(input);
             return field;
         }
@@ -6297,13 +6391,19 @@
             area.className = "cloud-wizard-textarea";
             area.rows = Math.min(18, Math.max(8, Math.ceil(text.length / 70) + (text.includes("\n") ? 2 : 0)));
             area.value = text;
-            area.addEventListener("input", () => assign(area.value));
+            area.readOnly = readOnly;
+            if (!readOnly) {
+                area.addEventListener("input", () => assign(area.value));
+            }
             field.append(area);
         } else {
             const input = document.createElement("input");
             input.type = "text";
             input.value = text;
-            input.addEventListener("input", () => assign(input.value));
+            input.readOnly = readOnly;
+            if (!readOnly) {
+                input.addEventListener("input", () => assign(input.value));
+            }
             field.append(input);
         }
         return field;

@@ -463,7 +463,14 @@
             </section>
         </div>
         <footer class="cloud-wizard-foot">
-            <button type="button" id="cloud-wizard-cancel">Cancel</button>
+            <div class="cloud-wizard-foot-start">
+                <button type="button" id="cloud-wizard-cancel">Cancel</button>
+                <label id="cloud-wizard-hide-additional-wrap" class="blur-switch cloud-wizard-hide-switch">
+                    <input id="cloud-wizard-hide-additional" type="checkbox" checked />
+                    <span class="blur-switch-ui" aria-hidden="true"></span>
+                    <span class="blur-switch-label">Hide Additional<br>Nodes &amp; Fields</span>
+                </label>
+            </div>
             <div class="cloud-wizard-foot-end">
                 <button type="button" id="cloud-wizard-back" hidden>Back</button>
                 <button type="button" id="cloud-wizard-skip" hidden>Skip</button>
