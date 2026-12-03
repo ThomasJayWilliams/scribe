@@ -61,6 +61,7 @@ namespace ComfyUI.Scribe.Server
             psi.ArgumentList.Add($"-{DurationPropertyName}");
             psi.ArgumentList.Add($"-{VideoFrameRatePropertyName}");
             psi.ArgumentList.Add($"-{PromptPropertyName}");
+            psi.ArgumentList.Add($"-{WorkflowPropertyName}");
             psi.ArgumentList.Add($"-{WidthPropertyName}");
             psi.ArgumentList.Add($"-{HeightPropertyName}");
             psi.ArgumentList.Add("-");
@@ -166,7 +167,92 @@ namespace ComfyUI.Scribe.Server
                 result.ComfyUINodes = ParseNodes(promptElem.GetString());
             }
 
+            if (tags.TryGetProperty(WorkflowPropertyName, out var workflowElem))
+            {
+                var workflow = workflowElem.ValueKind == JsonValueKind.String
+                    ? workflowElem.GetString()
+                    : workflowElem.GetRawText();
+                result.HasWorkflow = !string.IsNullOrWhiteSpace(workflow);
+            }
+
             return result;
+        }
+
+        /// <summary>
+        /// Reads the ExifTool <c>Workflow</c> tag from raw asset bytes (stdin).
+        /// </summary>
+        public async Task<string?> ReadWorkflowAsync(byte[] content, CancellationToken cancellationToken)
+        {
+            if (content.Length == 0)
+            {
+                return null;
+            }
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = _executablePath,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            psi.ArgumentList.Add("-json");
+            psi.ArgumentList.Add($"-{WorkflowPropertyName}");
+            psi.ArgumentList.Add("-");
+
+            using var process = new Process { StartInfo = psi };
+            if (!process.Start())
+            {
+                throw new InvalidOperationException("ExifTool could not be started.");
+            }
+
+            string output;
+            string error;
+            try
+            {
+                await process.StandardInput.BaseStream.WriteAsync(content, cancellationToken);
+                process.StandardInput.Close();
+                output = await process.StandardOutput.ReadToEndAsync(cancellationToken);
+                error = await process.StandardError.ReadToEndAsync(cancellationToken);
+                await process.WaitForExitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                TryKill(process);
+                throw;
+            }
+
+            if (process.ExitCode != 0)
+            {
+                throw new InvalidOperationException(
+                    string.IsNullOrWhiteSpace(error)
+                        ? "ExifTool could not read the Workflow tag."
+                        : error.Trim());
+            }
+
+            if (string.IsNullOrWhiteSpace(output))
+            {
+                return null;
+            }
+
+            using var document = JsonDocument.Parse(output.Trim());
+            var tags = document.RootElement.EnumerateArray().FirstOrDefault();
+            if (tags.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            if (!tags.TryGetProperty(WorkflowPropertyName, out var workflowElem))
+            {
+                return null;
+            }
+
+            var workflow = workflowElem.ValueKind == JsonValueKind.String
+                ? workflowElem.GetString()
+                : workflowElem.GetRawText();
+
+            return string.IsNullOrWhiteSpace(workflow) ? null : workflow;
         }
 
         public IEnumerable<AssetNodeModel>? ParseNodes(string? json)

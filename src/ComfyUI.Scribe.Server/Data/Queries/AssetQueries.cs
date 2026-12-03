@@ -30,98 +30,62 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
-        /// Rebuilds ComfyUI API-prompt JSON from stored AssetNodes (v1 GET /api/files/{id}/workflow intent).
-        /// Returns JSON text for download — not a Seaweed storage key and not bytes from filer.
+        /// Loads asset bytes from Seaweed, extracts the ExifTool Workflow tag, and returns that JSON
+        /// for download (v1 GET /api/files/{id}/workflow intent). Does not rebuild from AssetNodes.
         /// </summary>
         public async Task<AssetWorkflowResult> ExportWorkflowAsync(long id, CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(cancellationToken);
 
-            await using var exists = connection.CreateCommand();
-            exists.CommandText = $"""
-                SELECT {TAssets_FileName}
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TAssets_FileName},
+                    {TAssets_AssetStorageKey}
                 FROM {TAssets}
                 WHERE {TAssets_Id} = $id
                 """;
-            exists.Parameters.AddWithValue("$id", id);
+            read.Parameters.AddWithValue("$id", id);
 
-            var fileNameObj = await exists.ExecuteScalarAsync(cancellationToken);
-            if (fileNameObj is null || fileNameObj is DBNull)
+            using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
             {
                 throw new ServerException(ErrorCode.AssetNotFound,
                     "Asset is not found.", StatusCodes.Status404NotFound);
             }
 
-            var fileName = Convert.ToString(fileNameObj) ?? string.Empty;
+            var fileName = reader.GetString(0);
+            var storageKey = reader.GetString(1);
 
-            await using var read = connection.CreateCommand();
-            read.CommandText = $"""
-                SELECT {TAssetNodes_ComfyUIId},
-                    {TAssetNodes_Title},
-                    {TAssetNodes_ClassType},
-                    {TAssetNodes_Inputs}
-                FROM {TAssetNodes}
-                WHERE {TAssetNodes_AssetId} = $id
-                ORDER BY {TAssetNodes_Id}
-                """;
-            read.Parameters.AddWithValue("$id", id);
-
-            using var reader = await read.ExecuteReaderAsync(cancellationToken);
-            using var stream = new MemoryStream();
-            await using (var writer = new Utf8JsonWriter(stream))
+            byte[] content;
+            try
             {
-                writer.WriteStartObject();
-                var any = false;
-
-                while (await reader.ReadAsync(cancellationToken))
-                {
-                    any = true;
-                    var comfyId = reader.GetString(0);
-                    var title = reader.IsDBNull(1) ? null : reader.GetString(1);
-                    var classType = reader.IsDBNull(2) ? null : reader.GetString(2);
-                    var inputsJson = reader.IsDBNull(3) ? null : reader.GetString(3);
-
-                    writer.WritePropertyName(string.IsNullOrWhiteSpace(comfyId) ? Guid.NewGuid().ToString("N") : comfyId);
-                    writer.WriteStartObject();
-
-                    writer.WriteString("class_type", classType ?? string.Empty);
-
-                    if (!string.IsNullOrWhiteSpace(inputsJson))
-                    {
-                        using var inputsDoc = JsonDocument.Parse(inputsJson);
-                        writer.WritePropertyName("inputs");
-                        inputsDoc.RootElement.WriteTo(writer);
-                    }
-                    else
-                    {
-                        writer.WriteStartObject("inputs");
-                        writer.WriteEndObject();
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(title))
-                    {
-                        writer.WriteStartObject("_meta");
-                        writer.WriteString("title", title);
-                        writer.WriteEndObject();
-                    }
-
-                    writer.WriteEndObject();
-                }
-
-                writer.WriteEndObject();
-                await writer.FlushAsync(cancellationToken);
-
-                if (!any)
-                {
-                    throw new ServerException(ErrorCode.AssetHasNoWorkflow,
-                        "This asset has no workflow.", StatusCodes.Status404NotFound);
-                }
+                content = await _seaweedFSClient.ReadAsync(storageKey, cancellationToken);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or IOException)
+            {
+                throw new ServerException(ErrorCode.AssetWorkflowFailed,
+                    "The workflow could not be exported.", StatusCodes.Status500InternalServerError);
             }
 
-            var json = System.Text.Encoding.UTF8.GetString(stream.ToArray());
-            var downloadName = WorkflowDownloadName(fileName);
-            return new AssetWorkflowResult(json, downloadName);
+            string? workflow;
+            try
+            {
+                workflow = await _exiftoolWrapper.ReadWorkflowAsync(content, cancellationToken);
+            }
+            catch (InvalidOperationException)
+            {
+                throw new ServerException(ErrorCode.AssetWorkflowFailed,
+                    "The workflow could not be exported.", StatusCodes.Status500InternalServerError);
+            }
+
+            if (string.IsNullOrWhiteSpace(workflow))
+            {
+                throw new ServerException(ErrorCode.AssetHasNoWorkflow,
+                    "This asset has no workflow.", StatusCodes.Status404NotFound);
+            }
+
+            return new AssetWorkflowResult(workflow, WorkflowDownloadName(fileName));
         }
 
         private static string WorkflowDownloadName(string? fileName)
@@ -202,7 +166,23 @@ namespace ComfyUI.Scribe.Server
             await using var read = connection.CreateCommand();
 
             read.CommandText = $"""
-                SELECT a.*,
+                SELECT a.{TAssets_Id},
+                    a.{TAssets_FileName},
+                    a.{TAssets_FileType},
+                    a.{TAssets_MIMEType},
+                    a.{TAssets_ContentHash},
+                    a.{TAssets_IsNSFW},
+                    a.{TAssets_SizeBytes},
+                    a.{TAssets_Comment},
+                    a.{TAssets_AssetStorageKey},
+                    a.{TAssets_ThumbnailStorageKey},
+                    a.{TAssets_PixelWidth},
+                    a.{TAssets_PixelHeight},
+                    a.{TAssets_Duration},
+                    a.{TAssets_Megapixels},
+                    a.{TAssets_FrameRate},
+                    a.{TAssets_UploadDate},
+                    a.{TAssets_HasWorkflow},
                     n.{TAssetNodes_ComfyUIId},
                     n.{TAssetNodes_Title},
                     n.{TAssetNodes_ClassType},
@@ -214,7 +194,7 @@ namespace ComfyUI.Scribe.Server
                 LEFT JOIN {TAssetNodes} AS n
                 ON n.{TAssetNodes_AssetId} = $id
                 LEFT JOIN {TAssetTags} AS at
-                ON at.{TAssetTags_AssetId} = a.Id
+                ON at.{TAssetTags_AssetId} = a.{TAssets_Id}
                 LEFT JOIN {TTags} AS t
                 ON t.{TTags_Id} = at.{TAssetTags_TagId}
                 WHERE a.{TAssets_Id} = $id
@@ -254,7 +234,8 @@ namespace ComfyUI.Scribe.Server
                 FrameRate = reader.IsDBNull(14)
                     ? null
                     : reader.GetDouble(14),
-                UploadDate = reader.GetInt64(15)
+                UploadDate = reader.GetInt64(15),
+                HasWorkflow = reader.GetInt16(16) > 0
             };
 
             var nodes = new List<AssetNodeModel>();
@@ -264,16 +245,16 @@ namespace ComfyUI.Scribe.Server
 
             do
             {
-                if (!await reader.IsDBNullAsync(16, cancellationToken))
+                if (!await reader.IsDBNullAsync(17, cancellationToken))
                 {
-                    var comfyUIId = reader.GetString(16);
+                    var comfyUIId = reader.GetString(17);
 
                     if (seenNodeIds.Add(comfyUIId))
                     {
                         JsonDocument? inputs = null;
-                        if (!await reader.IsDBNullAsync(19, cancellationToken))
+                        if (!await reader.IsDBNullAsync(20, cancellationToken))
                         {
-                            var inputsJson = reader.GetString(19);
+                            var inputsJson = reader.GetString(20);
                             if (!string.IsNullOrWhiteSpace(inputsJson))
                             {
                                 inputs = JsonDocument.Parse(inputsJson);
@@ -283,24 +264,24 @@ namespace ComfyUI.Scribe.Server
                         nodes.Add(new AssetNodeModel
                         {
                             ComfyUIId = comfyUIId,
-                            Title = reader.GetString(17),
-                            ClassType = reader.GetString(18),
+                            Title = reader.GetString(18),
+                            ClassType = reader.GetString(19),
                             Inputs = inputs
                         });
                     }
                 }
 
-                if (!await reader.IsDBNullAsync(20, cancellationToken))
+                if (!await reader.IsDBNullAsync(21, cancellationToken))
                 {
-                    var tagId = reader.GetInt64(20);
+                    var tagId = reader.GetInt64(21);
 
                     if (seenTagIds.Add(tagId))
                     {
                         tags.Add(new TagViewModel
                         {
                             Id = tagId,
-                            Name = reader.GetString(21),
-                            Color = reader.GetString(22)
+                            Name = reader.GetString(22),
+                            Color = reader.GetString(23)
                         });
                     }
                 }

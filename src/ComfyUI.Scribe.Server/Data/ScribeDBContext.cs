@@ -30,6 +30,7 @@ namespace ComfyUI.Scribe.Server
                 InitializeSeaweedFS(con);
                 InitializeAssetTags(con);
                 InitializeAssetNodes(con);
+                EnsureAssetsHasWorkflowColumn(con);
             }
             catch
             {
@@ -63,7 +64,8 @@ namespace ComfyUI.Scribe.Server
                     {TAssets_Duration} REAL NULL,
                     {TAssets_Megapixels} REAL NULL,
                     {TAssets_FrameRate} REAL NULL,
-                    {TAssets_UploadDate} INTEGER NOT NULL
+                    {TAssets_UploadDate} INTEGER NOT NULL,
+                    {TAssets_HasWorkflow} INTEGER NOT NULL DEFAULT 0
                 );
                 """;
             assets.ExecuteNonQuery();
@@ -102,6 +104,39 @@ namespace ComfyUI.Scribe.Server
                 """;
 
             assetsSearch.ExecuteNonQuery();
+        }
+
+        private static void EnsureAssetsHasWorkflowColumn(SqliteConnection con)
+        {
+            using var info = con.CreateCommand();
+            info.CommandText = $"PRAGMA table_info({TAssets})";
+            using var reader = info.ExecuteReader();
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), TAssets_HasWorkflow, StringComparison.Ordinal))
+                {
+                    return;
+                }
+            }
+
+            reader.Close();
+
+            using var alter = con.CreateCommand();
+            alter.CommandText = $"""
+                ALTER TABLE {TAssets}
+                ADD COLUMN {TAssets_HasWorkflow} INTEGER NOT NULL DEFAULT 0
+                """;
+            alter.ExecuteNonQuery();
+
+            // Best-effort backfill: assets that already have parsed Comfy nodes likely had Comfy metadata.
+            using var backfill = con.CreateCommand();
+            backfill.CommandText = $"""
+                UPDATE {TAssets}
+                SET {TAssets_HasWorkflow} = 1
+                WHERE {TAssets_Id} IN (
+                    SELECT DISTINCT {TAssetNodes_AssetId} FROM {TAssetNodes})
+                """;
+            backfill.ExecuteNonQuery();
         }
 
         private static void InitializeTags(SqliteConnection con)

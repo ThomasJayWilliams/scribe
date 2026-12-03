@@ -406,6 +406,7 @@
             megapixels: item.megapixels == null ? null : Number(item.megapixels),
             frameRate: item.frameRate == null ? null : Number(item.frameRate),
             uploadDate: Number(item.uploadDate) || 0,
+            hasWorkflow: Boolean(item.hasWorkflow),
             nodes: Array.isArray(item.comfyUINodes) ? item.comfyUINodes : [],
             tags: Array.isArray(item.tags) ? item.tags : [],
             type: isVideo ? "video" : "image",
@@ -1533,7 +1534,8 @@
     }
 
     function hasComfyMetadata(item) {
-        return Boolean(item && Array.isArray(item.nodes) && item.nodes.length > 0);
+        // Workflow tag presence drives Export WF / Publish visibility.
+        return Boolean(item && item.hasWorkflow);
     }
 
     function setComfySidebarActions(open) {
@@ -2788,7 +2790,7 @@
         if (!item) {
             return;
         }
-        if (!hasComfyMetadata(item)) {
+        if (!item.hasWorkflow) {
             status.textContent = "This asset has no workflow.";
             return;
         }

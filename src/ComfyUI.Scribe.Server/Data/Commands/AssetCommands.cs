@@ -382,7 +382,8 @@ namespace ComfyUI.Scribe.Server
                     {TAssets_PixelHeight},
                     {TAssets_SizeBytes},
                     {TAssets_ThumbnailStorageKey},
-                    {TAssets_UploadDate}
+                    {TAssets_UploadDate},
+                    {TAssets_HasWorkflow}
                 ) VALUES (
                     $fileName,
                     $assetSK,
@@ -398,7 +399,8 @@ namespace ComfyUI.Scribe.Server
                     $height,
                     $sizeBytes,
                     $thumbnailSK,
-                    $uploadDate
+                    $uploadDate,
+                    $hasWorkflow
                 )
                 ON CONFLICT ({TAssets_ContentHash}) DO NOTHING
                 RETURNING {TAssets_Id}
@@ -419,6 +421,7 @@ namespace ComfyUI.Scribe.Server
             insert.Parameters.AddWithValue("$sizeBytes", asset.SizeBytes);
             insert.Parameters.AddWithValue("$thumbnailSK", asset.ThumbnailStorageKey);
             insert.Parameters.AddWithValue("$uploadDate", asset.UploadDate);
+            insert.Parameters.AddWithValue("$hasWorkflow", asset.HasWorkflow ? 1 : 0);
 
             using var reader = await insert.ExecuteReaderAsync(cancellationToken);
 

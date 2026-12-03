@@ -21,6 +21,7 @@
         DuplicateAsset,
         AssetNotFound,
         AssetPublishFailed,
-        AssetHasNoWorkflow
+        AssetHasNoWorkflow,
+        AssetWorkflowFailed
     }
 }

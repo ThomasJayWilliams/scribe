@@ -60,13 +60,14 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
-        /// Export ComfyUI workflow JSON rebuilt from stored asset Comfy metadata (AssetNodes).
+        /// Export ComfyUI workflow JSON from the ExifTool Workflow tag on the stored asset bytes.
         /// </summary>
         [HttpGet("{id:long}/workflow")]
         [Produces("application/json")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(JsonError[]), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(JsonError[]), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(JsonError[]), StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> ExportWorkflowAsync(
             [FromRoute] long id,
             CancellationToken cancellationToken)
