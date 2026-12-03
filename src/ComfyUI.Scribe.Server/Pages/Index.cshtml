@@ -269,7 +269,7 @@
                 <span class="blur-switch-label">NSFW</span>
             </label>
             <label class="blur-switch nsfw-switch">
-                <input id="upload-ignore-duplicates" type="checkbox" />
+                <input id="upload-ignore-duplicates" type="checkbox" checked />
                 <span class="blur-switch-ui" aria-hidden="true"></span>
                 <span class="blur-switch-label">Ignore Duplicates</span>
             </label>
@@ -412,9 +412,26 @@
 </div>
 
 <div id="upload-fail-dialog" class="overlay" hidden>
-    <div class="dialog upload-fail-dialog" role="dialog" aria-modal="true" aria-labelledby="upload-fail-title">
-        <h2 id="upload-fail-title">Upload failures</h2>
-        <p id="upload-fail-summary" class="upload-fail-summary"></p>
+    <div class="dialog upload-fail-dialog is-error" role="dialog" aria-modal="true" aria-labelledby="upload-fail-title">
+        <div class="upload-fail-glow" aria-hidden="true"></div>
+        <header class="upload-fail-head">
+            <span id="upload-fail-mark" class="upload-fail-mark" aria-hidden="true">
+                <svg class="upload-fail-icon is-error" viewBox="0 0 24 24">
+                    <path d="M12 8v5" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" />
+                    <circle cx="12" cy="16.25" r="1.15" fill="currentColor" />
+                    <path d="M12 3.75 L20.25 18.25 H3.75 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                </svg>
+                <svg class="upload-fail-icon is-skip" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <path d="M8.5 12h7M12.75 9.25 L15.5 12 l-2.75 2.75" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </span>
+            <div class="upload-fail-copy">
+                <h2 id="upload-fail-title">Upload failures</h2>
+                <p id="upload-fail-summary" class="upload-fail-summary"></p>
+            </div>
+            <span id="upload-fail-count" class="upload-fail-count" hidden></span>
+        </header>
         <ul id="upload-fail-list" class="upload-fail-list"></ul>
         <div class="dialog-actions">
             <button type="button" id="upload-fail-close">Close</button>
