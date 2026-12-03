@@ -6289,9 +6289,19 @@ button:focus-visible {
         linear-gradient(180deg, #2a1c1f, #171a1d);
 }
 
-.toast.is-info .toast-card,
-.toast.is-success .toast-card {
+.toast.is-info .toast-card {
     border-color: rgba(214, 192, 122, 0.5);
+}
+
+.toast.is-success .toast-card {
+    border-color: var(--cta-green-border);
+    background:
+        linear-gradient(155deg, var(--cta-green-fill), transparent 52%),
+        linear-gradient(180deg, #1c2420, #171a1d);
+    box-shadow:
+        0 16px 34px rgba(0, 0, 0, 0.42),
+        var(--cta-green-glow),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .toast-head {
@@ -6312,6 +6322,14 @@ button:focus-visible {
 
 .toast.is-error .toast-mark {
     color: #ff9aa3;
+}
+
+.toast.is-success .toast-mark {
+    color: var(--cta-green-ink);
+}
+
+.toast.is-success .toast-title {
+    color: var(--cta-green-ink);
 }
 
 .toast-mark svg {
@@ -6453,7 +6471,7 @@ button:focus-visible {
 }
 
 .batch-toast.is-success .batch-toast-mark {
-    color: #d9c784;
+    color: var(--cta-green-ink);
 }
 
 .batch-toast.is-partial .batch-toast-mark {
@@ -6468,7 +6486,18 @@ button:focus-visible {
 }
 
 .batch-toast.is-success .batch-toast-card {
-    border-color: rgba(214, 192, 122, 0.55);
+    border-color: var(--cta-green-border);
+    background:
+        linear-gradient(155deg, var(--cta-green-fill), transparent 52%),
+        linear-gradient(180deg, #1c2420, #171a1d);
+    box-shadow:
+        0 18px 40px rgba(0, 0, 0, 0.45),
+        var(--cta-green-glow),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.batch-toast.is-success .batch-toast-title {
+    color: var(--cta-green-ink);
 }
 
 .batch-toast-copy {
@@ -6537,7 +6566,8 @@ button:focus-visible {
 .batch-toast.is-success .batch-toast-fill {
     width: 100% !important;
     animation: none;
-    background: linear-gradient(90deg, #9a8650, var(--accent));
+    background: linear-gradient(90deg, #2f7a4f, #3dba6f, #9aecc0);
+    box-shadow: inset 0 0 8px rgba(61, 186, 111, 0.28);
 }
 
 .batch-toast.is-error .batch-toast-fill {
