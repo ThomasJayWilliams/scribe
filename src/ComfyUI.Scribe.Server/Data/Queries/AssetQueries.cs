@@ -1,5 +1,4 @@
 using System.Text.Json;
-using ComfyUI.Scribe.Server.Media;
 using Microsoft.Data.Sqlite;
 using static ComfyUI.Scribe.Server.DataConstants;
 
@@ -8,17 +7,14 @@ namespace ComfyUI.Scribe.Server
     public sealed class AssetQueries
     {
         private readonly ExiftoolWrapper _exiftoolWrapper;
-        private readonly ExifTool _exifTool;
         private readonly SeaweedFSClient _seaweedFSClient;
         private readonly string _connectionString;
 
         public AssetQueries(ExiftoolWrapper exiftoolWrapper,
-            ExifTool exifTool,
             SeaweedFSClient seaweedFSClient,
             ScribeDBOptions scribeDBOptions)
         {
             _exiftoolWrapper = exiftoolWrapper;
-            _exifTool = exifTool;
             _seaweedFSClient = seaweedFSClient;
             _connectionString = new SqliteConnectionStringBuilder
             {
@@ -76,7 +72,7 @@ namespace ComfyUI.Scribe.Server
 
             try
             {
-                var cleaned = await _exifTool.StripAllAsync(content, mimeType, cancellationToken);
+                var cleaned = await _exiftoolWrapper.StripAllAsync(content, mimeType, cancellationToken);
                 return new AssetPublishResult(cleaned, mimeType, fileName);
             }
             catch (InvalidOperationException)

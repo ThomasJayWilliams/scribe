@@ -80,7 +80,7 @@ namespace ComfyUI.Scribe.Server
 
             Response.Headers.CacheControl = "private, no-store";
             var downloadName = string.IsNullOrWhiteSpace(published.FileName)
-                ? "published" + Media.ExifTool.ExtensionFor(published.MimeType)
+                ? "published" + ExiftoolWrapper.ExtensionFor(published.MimeType)
                 : published.FileName;
             return File(published.Content, published.MimeType, downloadName);
         }
