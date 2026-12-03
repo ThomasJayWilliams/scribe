@@ -19,7 +19,7 @@ namespace ComfyUI.Scribe.Server
                 .WithErrorCode(ErrorCode.PageSizeCannotBeLessThanOrEqualToZero.ToString());
 
             RuleFor(r => r.Name)
-                .MaximumLength(30)
+                .MaximumLength(TagAddUpdateRequestValidator.MaxLength)
                 .When(r => !string.IsNullOrWhiteSpace(r.Name))
                 .WithMessage(ErrorCode.TagNameIsTooLong.ToString());
         }
