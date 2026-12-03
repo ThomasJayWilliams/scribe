@@ -5787,6 +5787,53 @@ button:focus-visible {
     --cta-fill-hover: var(--cta-red-fill-hover);
 }
 
+.settings-cloud-status {
+    margin: 0 0 12px;
+    color: var(--ink);
+    font: 600 0.95rem/1.35 "Segoe UI", sans-serif;
+}
+
+.settings-cloud-key-row {
+    margin-bottom: 12px;
+}
+
+#comfy-cloud-save {
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    align-self: stretch;
+    min-width: 7.5rem;
+    min-height: 46px;
+    margin: 0;
+    padding: 0 20px;
+    --cta-ink: var(--cta-green-ink);
+    --cta-border: var(--cta-green-border);
+    --cta-fill: var(--cta-green-fill);
+    --cta-glow: var(--cta-green-glow);
+    --cta-glow-hover: var(--cta-green-glow-hover);
+    --cta-fill-hover: var(--cta-green-fill-hover);
+}
+
+.settings-cloud-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+}
+
+.settings-cloud-actions button {
+    min-height: 40px;
+    padding: 0 16px;
+}
+
+#comfy-cloud-clear {
+    --cta-ink: var(--cta-red-ink);
+    --cta-border: var(--cta-red-border);
+    --cta-fill: var(--cta-red-fill);
+    --cta-glow: var(--cta-red-glow);
+    --cta-glow-hover: var(--cta-red-glow-hover);
+    --cta-fill-hover: var(--cta-red-fill-hover);
+}
+
 .sidebar .sidebar-payload a.reference-link,
 .sidebar .sidebar-payload span.reference-link {
     display: inline-block;

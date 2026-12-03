@@ -346,6 +346,88 @@ namespace ComfyUI.Scribe.Server
             };
         }
 
+        /// <summary>
+        /// Ingest raw bytes (e.g. Comfy Cloud job outputs) as a new library asset.
+        /// Content-hash duplicates are skipped when <paramref name="ignoreDuplicates"/> is true.
+        /// </summary>
+        public async Task<AssetUploadResult> InsertAssetFromBytesAsync(
+            byte[] content,
+            string fileName,
+            string? contentType,
+            string? comment,
+            bool isNsfw,
+            bool ignoreDuplicates,
+            CancellationToken cancellationToken)
+        {
+            if (content is null || content.Length == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.FailedToExtractMetadata,
+                    "The downloaded asset is empty.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var safeName = string.IsNullOrWhiteSpace(fileName)
+                ? "cloud-output" + ExiftoolWrapper.ExtensionFor(contentType)
+                : Path.GetFileName(fileName);
+
+            IFormFile formFile = new ByteArrayFormFile(
+                content,
+                safeName,
+                string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType);
+
+            var outcome = await InsertOneAssetAsync(
+                formFile,
+                safeName,
+                comment,
+                isNsfw,
+                tags: null,
+                ignoreDuplicates,
+                cancellationToken);
+
+            return new AssetUploadResult
+            {
+                Asset = outcome.Asset,
+                SkippedDuplicate = outcome.SkippedDuplicate,
+                FileName = safeName
+            };
+        }
+
+        /// <summary>
+        /// <see cref="IFormFile"/> over a byte array that returns a fresh stream on each open
+        /// (hash → ExifTool → thumbnail → Seaweed each call <c>OpenReadStream</c>).
+        /// </summary>
+        private sealed class ByteArrayFormFile : IFormFile
+        {
+            private readonly byte[] _content;
+
+            public ByteArrayFormFile(byte[] content, string fileName, string contentType)
+            {
+                _content = content;
+                FileName = fileName;
+                Name = "file";
+                ContentType = contentType;
+                Headers = new HeaderDictionary
+                {
+                    ["Content-Type"] = contentType
+                };
+            }
+
+            public string ContentType { get; }
+            public string ContentDisposition => $"form-data; name=\"{Name}\"; filename=\"{FileName}\"";
+            public IHeaderDictionary Headers { get; }
+            public long Length => _content.LongLength;
+            public string Name { get; }
+            public string FileName { get; }
+
+            public Stream OpenReadStream() => new MemoryStream(_content, writable: false);
+
+            public void CopyTo(Stream target) => target.Write(_content, 0, _content.Length);
+
+            public Task CopyToAsync(Stream target, CancellationToken cancellationToken = default)
+                => target.WriteAsync(_content, cancellationToken).AsTask();
+        }
+
         private sealed record InsertOneOutcome(AssetViewModel? Asset, bool SkippedDuplicate);
 
         private async Task<InsertOneOutcome> InsertOneAssetAsync(
@@ -567,7 +649,8 @@ namespace ComfyUI.Scribe.Server
                     {TAssets_SizeBytes},
                     {TAssets_ThumbnailStorageKey},
                     {TAssets_UploadDate},
-                    {TAssets_HasWorkflow}
+                    {TAssets_HasWorkflow},
+                    {TAssets_HasPrompt}
                 ) VALUES (
                     $fileName,
                     $assetSK,
@@ -584,7 +667,8 @@ namespace ComfyUI.Scribe.Server
                     $sizeBytes,
                     $thumbnailSK,
                     $uploadDate,
-                    $hasWorkflow
+                    $hasWorkflow,
+                    $hasPrompt
                 )
                 ON CONFLICT ({TAssets_ContentHash}) DO NOTHING
                 RETURNING {TAssets_Id}
@@ -606,6 +690,7 @@ namespace ComfyUI.Scribe.Server
             insert.Parameters.AddWithValue("$thumbnailSK", asset.ThumbnailStorageKey);
             insert.Parameters.AddWithValue("$uploadDate", asset.UploadDate);
             insert.Parameters.AddWithValue("$hasWorkflow", asset.HasWorkflow ? 1 : 0);
+            insert.Parameters.AddWithValue("$hasPrompt", asset.HasPrompt ? 1 : 0);
 
             using var reader = await insert.ExecuteReaderAsync(cancellationToken);
 

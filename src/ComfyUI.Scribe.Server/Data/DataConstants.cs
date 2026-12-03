@@ -22,6 +22,7 @@ namespace ComfyUI.Scribe.Server
         public const string TAssets_FrameRate = "FrameRate";
         public const string TAssets_UploadDate = "UploadDate";
         public const string TAssets_HasWorkflow = "HasWorkflow";
+        public const string TAssets_HasPrompt = "HasPrompt";
 
         public const string TAssetNodes = "AssetNodes";
         public const string TAssetNodes_Id = "Id";
@@ -56,5 +57,23 @@ namespace ComfyUI.Scribe.Server
         public const string TSeaweedFS_ActiveAssetDirectory = "ActiveAssetDirectory";
         public const string TSeaweedFS_ActiveThumbnailDirectory = "ActiveThumbnailDirectory";
         public const string TSeaweedFS_TotalAssetsDiskUsage = "TotalAssetsDiskUsage";
+
+        public const string TAppSettings = "AppSettings";
+        public const string TAppSettings_Key = "Key";
+        public const string TAppSettings_Value = "Value";
+
+        public const string AppSetting_ComfyCloudApiKey = "ComfyCloudApiKey";
+
+        public const string TComfyCloudJobs = "ComfyCloudJobs";
+        public const string TComfyCloudJobs_Id = "Id";
+        public const string TComfyCloudJobs_CloudJobId = "CloudJobId";
+        public const string TComfyCloudJobs_SourceAssetId = "SourceAssetId";
+        public const string TComfyCloudJobs_Status = "Status";
+        public const string TComfyCloudJobs_Progress = "Progress";
+        public const string TComfyCloudJobs_ProgressMessage = "ProgressMessage";
+        public const string TComfyCloudJobs_ErrorMessage = "ErrorMessage";
+        public const string TComfyCloudJobs_CreatedAt = "CreatedAt";
+        public const string TComfyCloudJobs_UpdatedAt = "UpdatedAt";
+        public const string TComfyCloudJobs_IngestedAssetIds = "IngestedAssetIds";
     }
 }

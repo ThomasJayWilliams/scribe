@@ -60,10 +60,24 @@ namespace ComfyUI.Scribe.Server
             builder.Services.AddSingleton<ExiftoolWrapper>();
             builder.Services.AddSingleton<ThumbnailGenerator>();
 
+            var comfyCloudOptions = builder.Configuration
+                .GetSection(ComfyCloudOptions.SectionName)
+                .Get<ComfyCloudOptions>() ?? new ComfyCloudOptions();
+            builder.Services.AddSingleton(comfyCloudOptions);
+            builder.Services.AddHttpClient<ComfyCloudClient>(client =>
+            {
+                client.Timeout = TimeSpan.FromMinutes(10);
+            });
+
             builder.Services.AddSingleton<TagCommands>();
             builder.Services.AddSingleton<TagQueries>();
             builder.Services.AddSingleton<AssetQueries>();
             builder.Services.AddSingleton<AssetCommands>();
+            builder.Services.AddSingleton<AppSettingsCommands>();
+            builder.Services.AddSingleton<AppSettingsQueries>();
+            builder.Services.AddSingleton<ComfyCloudJobCommands>();
+            builder.Services.AddSingleton<ComfyCloudJobQueries>();
+            builder.Services.AddScoped<ComfyCloudService>();
 
             builder.Services.AddTransient<TagAddUpdateRequestValidator>();
             builder.Services.AddTransient<TagGetRequestValidator>();

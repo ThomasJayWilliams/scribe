@@ -30,6 +30,8 @@ namespace ComfyUI.Scribe.Server
                 InitializeSeaweedFS(con);
                 InitializeAssetTags(con);
                 InitializeAssetNodes(con);
+                InitializeAppSettings(con);
+                InitializeComfyCloudJobs(con);
             }
             catch
             {
@@ -64,10 +66,13 @@ namespace ComfyUI.Scribe.Server
                     {TAssets_Megapixels} REAL NULL,
                     {TAssets_FrameRate} REAL NULL,
                     {TAssets_UploadDate} INTEGER NOT NULL,
-                    {TAssets_HasWorkflow} INTEGER NOT NULL DEFAULT 0
+                    {TAssets_HasWorkflow} INTEGER NOT NULL DEFAULT 0,
+                    {TAssets_HasPrompt} INTEGER NOT NULL DEFAULT 0
                 );
                 """;
             assets.ExecuteNonQuery();
+
+            EnsureColumn(con, TAssets, TAssets_HasPrompt, $"INTEGER NOT NULL DEFAULT 0");
 
             // full-text search for assets
             using var assetsSearch = con.CreateCommand();
@@ -226,6 +231,65 @@ namespace ComfyUI.Scribe.Server
             """;
 
             assetNodesSearch.ExecuteNonQuery();
+        }
+
+        private static void InitializeAppSettings(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TAppSettings} (
+                    {TAppSettings_Key} TEXT PRIMARY KEY,
+                    {TAppSettings_Value} TEXT NOT NULL
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        private static void InitializeComfyCloudJobs(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TComfyCloudJobs} (
+                    {TComfyCloudJobs_Id} INTEGER PRIMARY KEY,
+                    {TComfyCloudJobs_CloudJobId} TEXT NOT NULL UNIQUE,
+                    {TComfyCloudJobs_SourceAssetId} INTEGER NOT NULL REFERENCES {TAssets}({TAssets_Id}) ON DELETE CASCADE,
+                    {TComfyCloudJobs_Status} TEXT NOT NULL,
+                    {TComfyCloudJobs_Progress} REAL NULL,
+                    {TComfyCloudJobs_ProgressMessage} TEXT NULL,
+                    {TComfyCloudJobs_ErrorMessage} TEXT NULL,
+                    {TComfyCloudJobs_CreatedAt} INTEGER NOT NULL,
+                    {TComfyCloudJobs_UpdatedAt} INTEGER NOT NULL,
+                    {TComfyCloudJobs_IngestedAssetIds} TEXT NULL
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        /// <summary>
+        /// Adds a column when missing (existing DBs created before the column existed).
+        /// </summary>
+        private static void EnsureColumn(
+            SqliteConnection con,
+            string table,
+            string column,
+            string columnTypeSql)
+        {
+            using var info = con.CreateCommand();
+            info.CommandText = $"PRAGMA table_info({table})";
+            using var reader = info.ExecuteReader();
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+            }
+
+            reader.Close();
+
+            using var alter = con.CreateCommand();
+            alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {columnTypeSql}";
+            alter.ExecuteNonQuery();
         }
     }
 }

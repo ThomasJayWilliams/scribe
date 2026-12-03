@@ -169,7 +169,11 @@ namespace ComfyUI.Scribe.Server
 
             if (tags.TryGetProperty(PromptPropertyName, out var promptElem))
             {
-                result.ComfyUINodes = ParseNodes(promptElem.GetString());
+                var prompt = promptElem.ValueKind == JsonValueKind.String
+                    ? promptElem.GetString()
+                    : promptElem.GetRawText();
+                result.HasPrompt = !string.IsNullOrWhiteSpace(prompt);
+                result.ComfyUINodes = ParseNodes(prompt);
             }
 
             if (tags.TryGetProperty(WorkflowPropertyName, out var workflowElem))
@@ -186,7 +190,23 @@ namespace ComfyUI.Scribe.Server
         /// <summary>
         /// Reads the ExifTool <c>Workflow</c> tag from raw asset bytes (stdin).
         /// </summary>
-        public async Task<string?> ReadWorkflowAsync(byte[] content, CancellationToken cancellationToken)
+        public Task<string?> ReadWorkflowAsync(byte[] content, CancellationToken cancellationToken)
+        {
+            return ReadTagAsync(content, WorkflowPropertyName, cancellationToken);
+        }
+
+        /// <summary>
+        /// Reads the ExifTool <c>Prompt</c> tag (API-format graph) from raw asset bytes (stdin).
+        /// </summary>
+        public Task<string?> ReadPromptAsync(byte[] content, CancellationToken cancellationToken)
+        {
+            return ReadTagAsync(content, PromptPropertyName, cancellationToken);
+        }
+
+        private async Task<string?> ReadTagAsync(
+            byte[] content,
+            string tagName,
+            CancellationToken cancellationToken)
         {
             if (content.Length == 0)
             {
@@ -203,7 +223,7 @@ namespace ComfyUI.Scribe.Server
                 CreateNoWindow = true
             };
             psi.ArgumentList.Add("-json");
-            psi.ArgumentList.Add($"-{WorkflowPropertyName}");
+            psi.ArgumentList.Add($"-{tagName}");
             psi.ArgumentList.Add("-");
 
             using var process = new Process { StartInfo = psi };
@@ -232,7 +252,7 @@ namespace ComfyUI.Scribe.Server
             {
                 throw new InvalidOperationException(
                     string.IsNullOrWhiteSpace(error)
-                        ? "ExifTool could not read the Workflow tag."
+                        ? $"ExifTool could not read the {tagName} tag."
                         : error.Trim());
             }
 
@@ -248,16 +268,16 @@ namespace ComfyUI.Scribe.Server
                 return null;
             }
 
-            if (!tags.TryGetProperty(WorkflowPropertyName, out var workflowElem))
+            if (!tags.TryGetProperty(tagName, out var tagElem))
             {
                 return null;
             }
 
-            var workflow = workflowElem.ValueKind == JsonValueKind.String
-                ? workflowElem.GetString()
-                : workflowElem.GetRawText();
+            var value = tagElem.ValueKind == JsonValueKind.String
+                ? tagElem.GetString()
+                : tagElem.GetRawText();
 
-            return string.IsNullOrWhiteSpace(workflow) ? null : workflow;
+            return string.IsNullOrWhiteSpace(value) ? null : value;
         }
 
         public IEnumerable<AssetNodeModel>? ParseNodes(string? json)

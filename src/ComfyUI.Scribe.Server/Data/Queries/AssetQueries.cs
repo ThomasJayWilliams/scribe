@@ -183,6 +183,7 @@ namespace ComfyUI.Scribe.Server
                     a.{TAssets_FrameRate},
                     a.{TAssets_UploadDate},
                     a.{TAssets_HasWorkflow},
+                    a.{TAssets_HasPrompt},
                     n.{TAssetNodes_ComfyUIId},
                     n.{TAssetNodes_Title},
                     n.{TAssetNodes_ClassType},
@@ -235,7 +236,8 @@ namespace ComfyUI.Scribe.Server
                     ? null
                     : reader.GetDouble(14),
                 UploadDate = reader.GetInt64(15),
-                HasWorkflow = reader.GetInt16(16) > 0
+                HasWorkflow = reader.GetInt16(16) > 0,
+                HasPrompt = reader.GetInt16(17) > 0
             };
 
             var nodes = new List<AssetNodeModel>();
@@ -245,16 +247,16 @@ namespace ComfyUI.Scribe.Server
 
             do
             {
-                if (!await reader.IsDBNullAsync(17, cancellationToken))
+                if (!await reader.IsDBNullAsync(18, cancellationToken))
                 {
-                    var comfyUIId = reader.GetString(17);
+                    var comfyUIId = reader.GetString(18);
 
                     if (seenNodeIds.Add(comfyUIId))
                     {
                         JsonDocument? inputs = null;
-                        if (!await reader.IsDBNullAsync(20, cancellationToken))
+                        if (!await reader.IsDBNullAsync(21, cancellationToken))
                         {
-                            var inputsJson = reader.GetString(20);
+                            var inputsJson = reader.GetString(21);
                             if (!string.IsNullOrWhiteSpace(inputsJson))
                             {
                                 inputs = JsonDocument.Parse(inputsJson);
@@ -264,28 +266,34 @@ namespace ComfyUI.Scribe.Server
                         nodes.Add(new AssetNodeModel
                         {
                             ComfyUIId = comfyUIId,
-                            Title = reader.GetString(18),
-                            ClassType = reader.GetString(19),
+                            Title = reader.GetString(19),
+                            ClassType = reader.GetString(20),
                             Inputs = inputs
                         });
                     }
                 }
 
-                if (!await reader.IsDBNullAsync(21, cancellationToken))
+                if (!await reader.IsDBNullAsync(22, cancellationToken))
                 {
-                    var tagId = reader.GetInt64(21);
+                    var tagId = reader.GetInt64(22);
 
                     if (seenTagIds.Add(tagId))
                     {
                         tags.Add(new TagViewModel
                         {
                             Id = tagId,
-                            Name = reader.GetString(22),
-                            Color = reader.GetString(23)
+                            Name = reader.GetString(23),
+                            Color = reader.GetString(24)
                         });
                     }
                 }
             } while (await reader.ReadAsync(cancellationToken));
+
+            // Assets uploaded before HasPrompt existed still have parsed Prompt nodes.
+            if (!result.HasPrompt && nodes.Count > 0)
+            {
+                result.HasPrompt = true;
+            }
 
             result.ComfyUINodes = nodes;
             result.Tags = tags;

@@ -45,6 +45,7 @@
     const sidebarTags = document.querySelector("#sidebar-tags");
     const exportButton = document.querySelector("#sidebar-export");
     const publishButton = document.querySelector("#sidebar-publish");
+    const cloudRunButton = document.querySelector("#sidebar-cloud-run");
     const editButton = document.querySelector("#sidebar-edit");
     const deleteButton = document.querySelector("#sidebar-delete");
     const discardButton = document.querySelector("#sidebar-discard");
@@ -140,11 +141,19 @@
     const settingsMenu = document.querySelector("#settings-menu");
     const settingsPanels = Array.from(document.querySelectorAll(".settings-panel"));
     const settingsNavButtons = Array.from(document.querySelectorAll(".settings-nav"));
+    const comfyCloudStatus = document.querySelector("#comfy-cloud-status");
+    const comfyCloudKeyInput = document.querySelector("#comfy-cloud-key");
+    const comfyCloudSave = document.querySelector("#comfy-cloud-save");
+    const comfyCloudTest = document.querySelector("#comfy-cloud-test");
+    const comfyCloudClear = document.querySelector("#comfy-cloud-clear");
 
     const GLOBAL_FILTERS_STORAGE_KEY = "scribe.globalFilters";
     const globalFiltersState = loadGlobalFiltersState();
     let globalFiltersEnabled = globalFiltersState.enabled;
     let comfyIgnoreClassTypes = globalFiltersState.comfyIgnore.slice();
+    let comfyCloudConfigured = false;
+    let cloudRunBusy = false;
+    let cloudPollTimer = 0;
 
     const tagEditors = new Map();
     let tagCatalog = [];
@@ -256,6 +265,23 @@
             );
         });
     }
+    if (comfyCloudSave) {
+        comfyCloudSave.addEventListener("click", () => saveComfyCloudKey());
+    }
+    if (comfyCloudClear) {
+        comfyCloudClear.addEventListener("click", () => clearComfyCloudKey());
+    }
+    if (comfyCloudTest) {
+        comfyCloudTest.addEventListener("click", () => testComfyCloudConnection());
+    }
+    if (comfyCloudKeyInput) {
+        comfyCloudKeyInput.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                saveComfyCloudKey();
+            }
+        });
+    }
     if (comfyIgnoreAdd) {
         comfyIgnoreAdd.addEventListener("click", () => addComfyIgnoreClassType());
     }
@@ -338,6 +364,14 @@
         }
         publishAsset(activeItem);
     });
+    if (cloudRunButton) {
+        cloudRunButton.addEventListener("click", () => {
+            if (!activeItem || !canRunOnCloud(activeItem) || cloudRunBusy) {
+                return;
+            }
+            runOnCloud(activeItem);
+        });
+    }
     editForm.addEventListener("submit", (event) => {
         event.preventDefault();
         saveEdit();
@@ -737,6 +771,7 @@
     wireSearchClears();
     mountTagEditors();
     loadTagCatalog();
+    loadComfyCloudConfigured();
     refresh();
 
     function filerUrl(key) {
@@ -784,6 +819,7 @@
             frameRate: item.frameRate == null ? null : Number(item.frameRate),
             uploadDate: Number(item.uploadDate) || 0,
             hasWorkflow: Boolean(item.hasWorkflow),
+            hasPrompt: Boolean(item.hasPrompt),
             nodes: Array.isArray(item.comfyUINodes) ? item.comfyUINodes : [],
             tags: Array.isArray(item.tags) ? item.tags : [],
             type: isVideo ? "video" : "image",
@@ -2293,10 +2329,18 @@
         return Boolean(item && item.hasWorkflow);
     }
 
+    function canRunOnCloud(item) {
+        return Boolean(item && item.hasPrompt && comfyCloudConfigured);
+    }
+
     function setComfySidebarActions(open) {
-        const show = Boolean(open && hasComfyMetadata(activeItem));
-        exportButton.hidden = !show;
-        publishButton.hidden = !show;
+        const showExport = Boolean(open && hasComfyMetadata(activeItem));
+        exportButton.hidden = !showExport;
+        publishButton.hidden = !showExport;
+        if (cloudRunButton) {
+            cloudRunButton.hidden = !(open && canRunOnCloud(activeItem));
+            cloudRunButton.disabled = cloudRunBusy || sidebar.classList.contains("is-editing");
+        }
     }
 
     function setSidebarOpen(open) {
@@ -4816,6 +4860,9 @@
 
     function closeSettingsSheet() {
         settingsSheet.hidden = true;
+        if (comfyCloudKeyInput) {
+            comfyCloudKeyInput.value = "";
+        }
     }
 
     function selectSettingsPanel(panelId) {
@@ -4825,6 +4872,160 @@
         }
         for (const panel of settingsPanels) {
             panel.hidden = panel.dataset.settingsPanel !== selected;
+        }
+        if (selected === "comfy-cloud") {
+            refreshComfyCloudSettings();
+            if (comfyCloudKeyInput) {
+                comfyCloudKeyInput.focus();
+            }
+        }
+    }
+
+    function setComfyCloudStatusText(text) {
+        if (comfyCloudStatus) {
+            comfyCloudStatus.textContent = text || "";
+        }
+    }
+
+    async function refreshComfyCloudSettings() {
+        setComfyCloudStatusText("Checking…");
+        try {
+            const response = await fetch("/api/settings/comfy-cloud");
+            if (!response.ok) {
+                setComfyCloudStatusText("Could not load key status.");
+                return;
+            }
+            const data = await response.json();
+            comfyCloudConfigured = Boolean(data && data.configured);
+            if (comfyCloudConfigured) {
+                setComfyCloudStatusText("Configured: " + (data.maskedKey || "comfyui-…"));
+            } else {
+                setComfyCloudStatusText("No API key stored.");
+            }
+            setComfySidebarActions(!sidebar.hidden);
+        } catch (error) {
+            setComfyCloudStatusText("Could not load key status.");
+        }
+    }
+
+    async function loadComfyCloudConfigured() {
+        try {
+            const response = await fetch("/api/settings/comfy-cloud");
+            if (!response.ok) {
+                return;
+            }
+            const data = await response.json();
+            comfyCloudConfigured = Boolean(data && data.configured);
+            setComfySidebarActions(!sidebar.hidden);
+        } catch (error) {
+            // Settings probe is best-effort at startup.
+        }
+    }
+
+    async function saveComfyCloudKey() {
+        if (!comfyCloudKeyInput) {
+            return;
+        }
+        const apiKey = String(comfyCloudKeyInput.value || "").trim();
+        if (!apiKey) {
+            showErrorToast("Paste a Comfy Cloud API key first.", { title: "Comfy Cloud" });
+            return;
+        }
+        if (comfyCloudSave) {
+            comfyCloudSave.disabled = true;
+        }
+        try {
+            const response = await fetch("/api/settings/comfy-cloud", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ apiKey: apiKey })
+            });
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "The API key could not be saved."), {
+                    title: "Comfy Cloud"
+                });
+                return;
+            }
+            const data = await response.json();
+            comfyCloudConfigured = Boolean(data && data.configured);
+            comfyCloudKeyInput.value = "";
+            setComfyCloudStatusText(
+                comfyCloudConfigured
+                    ? "Configured: " + (data.maskedKey || "comfyui-…")
+                    : "No API key stored."
+            );
+            setComfySidebarActions(!sidebar.hidden);
+            showInfoToast("API key saved on the server.", { title: "Comfy Cloud", success: true });
+        } catch (error) {
+            showErrorToast("The API key could not be saved.", { title: "Comfy Cloud" });
+        } finally {
+            if (comfyCloudSave) {
+                comfyCloudSave.disabled = false;
+            }
+        }
+    }
+
+    async function clearComfyCloudKey() {
+        if (comfyCloudClear) {
+            comfyCloudClear.disabled = true;
+        }
+        try {
+            const response = await fetch("/api/settings/comfy-cloud", { method: "DELETE" });
+            if (!response.ok && response.status !== 204) {
+                showErrorToast(await errorMessage(response, "The API key could not be cleared."), {
+                    title: "Comfy Cloud"
+                });
+                return;
+            }
+            comfyCloudConfigured = false;
+            if (comfyCloudKeyInput) {
+                comfyCloudKeyInput.value = "";
+            }
+            setComfyCloudStatusText("No API key stored.");
+            setComfySidebarActions(!sidebar.hidden);
+            showInfoToast("API key cleared.", { title: "Comfy Cloud", success: true });
+        } catch (error) {
+            showErrorToast("The API key could not be cleared.", { title: "Comfy Cloud" });
+        } finally {
+            if (comfyCloudClear) {
+                comfyCloudClear.disabled = false;
+            }
+        }
+    }
+
+    async function testComfyCloudConnection() {
+        if (!comfyCloudConfigured) {
+            showErrorToast("Save an API key before testing.", { title: "Comfy Cloud" });
+            return;
+        }
+        if (comfyCloudTest) {
+            comfyCloudTest.disabled = true;
+        }
+        try {
+            const response = await fetch("/api/settings/comfy-cloud/test", { method: "POST" });
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Connection test failed."), {
+                    title: "Comfy Cloud"
+                });
+                return;
+            }
+            const data = await response.json();
+            if (data && data.ok) {
+                showInfoToast(data.message || "Connected to Comfy Cloud.", {
+                    title: "Comfy Cloud",
+                    success: true
+                });
+            } else {
+                showErrorToast((data && data.message) || "Connection test failed.", {
+                    title: "Comfy Cloud"
+                });
+            }
+        } catch (error) {
+            showErrorToast("Connection test failed.", { title: "Comfy Cloud" });
+        } finally {
+            if (comfyCloudTest) {
+                comfyCloudTest.disabled = false;
+            }
         }
     }
 
@@ -5615,6 +5816,140 @@
         } catch (error) {
             // The empty file could not be removed.
         }
+    }
+
+    function stopCloudPoll() {
+        if (cloudPollTimer) {
+            window.clearTimeout(cloudPollTimer);
+            cloudPollTimer = 0;
+        }
+    }
+
+    function cloudProgressRatio(job) {
+        if (job && typeof job.progress === "number" && !Number.isNaN(job.progress)) {
+            return Math.max(0, Math.min(1, job.progress));
+        }
+        return null;
+    }
+
+    async function runOnCloud(item) {
+        if (!item || cloudRunBusy) {
+            return;
+        }
+        if (!item.hasPrompt) {
+            showErrorToast("This asset has no Prompt metadata for Cloud run.", {
+                title: "Run on Cloud"
+            });
+            return;
+        }
+        if (!comfyCloudConfigured) {
+            showErrorToast("Add a Comfy Cloud API key in Settings first.", {
+                title: "Run on Cloud"
+            });
+            return;
+        }
+
+        cloudRunBusy = true;
+        stopCloudPoll();
+        setComfySidebarActions(!sidebar.hidden);
+        showBatchToast({
+            kind: "cloud-run",
+            title: "Running on Cloud…",
+            detail: "Submitting job",
+            indeterminate: true
+        });
+
+        try {
+            const startResponse = await fetch("/api/assets/" + item.id + "/cloud-jobs", {
+                method: "POST"
+            });
+            if (!startResponse.ok) {
+                hideBatchToastIf("cloud-run");
+                showErrorToast(await errorMessage(startResponse, "Could not start the Cloud job."), {
+                    title: "Run on Cloud"
+                });
+                return;
+            }
+
+            let job = await startResponse.json();
+            updateBatchToast({
+                kind: "cloud-run",
+                title: "Running on Cloud…",
+                detail: job.progressMessage || job.status || "Queued",
+                indeterminate: cloudProgressRatio(job) == null,
+                ratio: cloudProgressRatio(job)
+            });
+
+            await pollCloudJob(job);
+        } catch (error) {
+            hideBatchToastIf("cloud-run");
+            showErrorToast("Could not start the Cloud job.", { title: "Run on Cloud" });
+        } finally {
+            cloudRunBusy = false;
+            setComfySidebarActions(!sidebar.hidden);
+        }
+    }
+
+    function pollCloudJob(job) {
+        return new Promise((resolve) => {
+            const tick = async () => {
+                try {
+                    const response = await fetch("/api/cloud-jobs/" + job.id);
+                    if (!response.ok) {
+                        hideBatchToastIf("cloud-run");
+                        showErrorToast(await errorMessage(response, "Cloud job status failed."), {
+                            title: "Run on Cloud"
+                        });
+                        resolve();
+                        return;
+                    }
+
+                    job = await response.json();
+                    const status = String(job.status || "").toLowerCase();
+                    const ratio = cloudProgressRatio(job);
+
+                    if (status === "succeeded") {
+                        const count = Array.isArray(job.ingestedAssetIds)
+                            ? job.ingestedAssetIds.length
+                            : 0;
+                        settleBatchToast({
+                            state: "success",
+                            title: "Cloud run finished",
+                            detail: count > 0
+                                ? "Imported " + count + " asset" + (count === 1 ? "" : "s") + "."
+                                : "Job succeeded (no new assets).",
+                            ratio: 1,
+                            pctText: "100%"
+                        });
+                        refresh({ keepPick: true });
+                        resolve();
+                        return;
+                    }
+
+                    if (status === "failed" || status === "canceled" || status === "expired") {
+                        hideBatchToastIf("cloud-run");
+                        showErrorToast(job.errorMessage || ("Cloud job " + status + "."), {
+                            title: "Run on Cloud"
+                        });
+                        resolve();
+                        return;
+                    }
+
+                    updateBatchToast({
+                        title: "Running on Cloud…",
+                        detail: job.progressMessage || status || "Working…",
+                        indeterminate: ratio == null,
+                        ratio: ratio
+                    });
+                    cloudPollTimer = window.setTimeout(tick, 2000);
+                } catch (error) {
+                    hideBatchToastIf("cloud-run");
+                    showErrorToast("Cloud job status failed.", { title: "Run on Cloud" });
+                    resolve();
+                }
+            };
+            cloudPollTimer = window.setTimeout(tick, 1500);
+        });
     }
 
     async function errorMessage(response, fallback) {
