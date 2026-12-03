@@ -1706,6 +1706,7 @@ main {
 .library-menu #filters-toggle,
 .library-menu #batch-toggle,
 .library-menu #tags-open,
+.library-menu #settings-open,
 .library-menu #civitai-open {
     display: flex;
     align-items: center;
@@ -1726,10 +1727,15 @@ main {
     cursor: pointer;
 }
 
+.library-menu #settings-open {
+    margin-top: auto;
+}
+
 .library-menu #upload-open svg,
 .library-menu #filters-toggle svg,
 .library-menu #batch-toggle svg,
 .library-menu #tags-open svg,
+.library-menu #settings-open svg,
 .library-menu #civitai-open svg {
     display: block;
     flex: 0 0 auto;
@@ -1741,6 +1747,7 @@ main {
 .library-menu #filters-toggle:hover,
 .library-menu #batch-toggle:hover,
 .library-menu #tags-open:hover,
+.library-menu #settings-open:hover,
 .library-menu #civitai-open:hover {
     color: var(--accent);
     background: rgba(214, 192, 122, 0.1);
@@ -1748,6 +1755,7 @@ main {
 
 .viewer.is-loras .library-menu #upload-open:hover,
 .viewer.is-loras .library-menu #tags-open:hover,
+.viewer.is-loras .library-menu #settings-open:hover,
 .viewer.is-loras .library-menu #civitai-open:hover,
 .viewer.is-loras .library-menu #filters-toggle:hover,
 .viewer.is-loras .library-menu #filters-toggle[aria-expanded="true"] {
@@ -1762,6 +1770,7 @@ main {
 
 .viewer.is-models .library-menu #upload-open:hover,
 .viewer.is-models .library-menu #tags-open:hover,
+.viewer.is-models .library-menu #settings-open:hover,
 .viewer.is-models .library-menu #civitai-open:hover,
 .viewer.is-models .library-menu #filters-toggle:hover,
 .viewer.is-models .library-menu #filters-toggle[aria-expanded="true"] {
@@ -2042,7 +2051,7 @@ main {
     display: flex;
     flex-direction: column;
     gap: 7px;
-    margin: auto 12px 14px;
+    margin: 0 12px 14px;
     padding: 12px 12px 12px 11px;
     border: 1px solid rgba(214, 192, 122, 0.38);
     border-left: 3px solid var(--accent);
@@ -5616,6 +5625,293 @@ button:focus-visible {
 
 .tag-sheet-row-error {
     padding: 0;
+}
+
+.settings-sheet {
+    z-index: 40;
+    align-items: stretch;
+    justify-content: stretch;
+    padding: 0;
+}
+
+.settings-sheet-panel {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--bg);
+}
+
+.settings-menu {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex: 0 0 15rem;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 15rem;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background:
+        linear-gradient(180deg, rgba(214, 192, 122, 0.16), transparent 28%),
+        #1c2024;
+    border-right: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+}
+
+.settings-menu > * {
+    flex-shrink: 0;
+}
+
+.settings-menu .settings-nav {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+    height: 52px;
+    margin: 0;
+    padding: 0 16px;
+    color: var(--ink);
+    background: transparent;
+    border: 0;
+    border-left: 3px solid transparent;
+    border-radius: 0;
+    box-shadow: none;
+    font: 600 1.05rem/1 "Segoe UI", sans-serif;
+    text-align: left;
+    cursor: pointer;
+}
+
+.settings-menu .settings-nav svg {
+    display: block;
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+}
+
+.settings-menu .settings-nav:hover {
+    color: var(--accent);
+    background: rgba(214, 192, 122, 0.1);
+}
+
+.settings-menu .settings-nav[aria-pressed="true"] {
+    color: var(--accent);
+    border-left-color: var(--accent);
+    background: rgba(214, 192, 122, 0.12);
+    outline: none;
+}
+
+.settings-work {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--bg);
+}
+
+.settings-work-head {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--line);
+    background:
+        linear-gradient(180deg, rgba(214, 192, 122, 0.1), transparent 70%),
+        #161a1d;
+}
+
+.settings-sheet-title {
+    flex: 1 1 auto;
+    margin: 0;
+    color: var(--ink);
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.settings-work-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 24px 28px;
+}
+
+.settings-panel[hidden] {
+    display: none !important;
+}
+
+.settings-panel-title {
+    margin: 0 0 10px;
+    color: var(--accent);
+    font: 700 1.1rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+}
+
+.settings-placeholder {
+    margin: 0;
+    color: var(--muted);
+    font: 500 1rem/1.45 "Segoe UI", sans-serif;
+}
+
+.settings-lead,
+.settings-hint {
+    margin: 0 0 18px;
+    color: var(--muted);
+    font: 500 0.95rem/1.45 "Segoe UI", sans-serif;
+}
+
+.settings-hint {
+    margin-bottom: 14px;
+    font-size: 0.9rem;
+}
+
+.settings-hint code {
+    color: var(--accent);
+    font: 600 0.86rem/1 "Segoe UI", sans-serif;
+}
+
+.global-filter-block {
+    max-width: 36rem;
+    padding: 18px 18px 16px;
+    border: 1px solid rgba(214, 192, 122, 0.34);
+    border-left: 3px solid var(--accent);
+    border-radius: 12px;
+    background:
+        linear-gradient(165deg, rgba(214, 192, 122, 0.12), transparent 62%),
+        #161a1d;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.global-filter-heading {
+    margin: 0 0 8px;
+    color: var(--ink);
+    font: 700 1.05rem/1.2 "Segoe UI", sans-serif;
+}
+
+.global-filter-add {
+    display: flex;
+    gap: 10px;
+    align-items: stretch;
+    margin: 0 0 10px;
+}
+
+.global-filter-add input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 42px;
+    padding: 8px 12px;
+    color: var(--ink);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.14), transparent 58%),
+        #101416;
+    border: 1px solid rgba(214, 192, 122, 0.38);
+    border-radius: 10px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    font: 500 1rem/1 "Segoe UI", sans-serif;
+}
+
+.global-filter-add input::placeholder {
+    color: var(--muted);
+}
+
+#comfy-ignore-add {
+    flex: 0 0 auto;
+    min-width: 5.5rem;
+    height: 42px;
+    padding: 0 16px;
+    color: var(--accent-ink);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.95), rgba(214, 192, 122, 0.72));
+    border: 1px solid rgba(214, 192, 122, 0.85);
+    border-radius: 10px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    font: 700 0.95rem/1 "Segoe UI", sans-serif;
+    cursor: pointer;
+}
+
+#comfy-ignore-add:hover:not(:disabled) {
+    color: #1a1406;
+    border-color: #e4d19a;
+    background:
+        linear-gradient(160deg, #e8d7a0, #d6c07a);
+}
+
+#comfy-ignore-add:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.settings-inline-error {
+    min-height: 1.2em;
+    margin: 0 0 10px;
+    color: #ffd0d4;
+    font: 600 0.88rem/1.3 "Segoe UI", sans-serif;
+}
+
+.settings-inline-error:empty {
+    display: none;
+}
+
+.global-filter-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.global-filter-list[hidden],
+#comfy-ignore-empty[hidden] {
+    display: none !important;
+}
+
+.global-filter-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid rgba(214, 192, 122, 0.28);
+    border-radius: 10px;
+    background: rgba(8, 10, 12, 0.35);
+}
+
+.global-filter-item-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+    font: 600 0.95rem/1.3 "Segoe UI", monospace;
+}
+
+.global-filter-remove {
+    flex: 0 0 auto;
+    height: 32px;
+    padding: 0 12px;
+    color: #ffd0d4;
+    background:
+        linear-gradient(160deg, rgba(226, 61, 74, 0.28), transparent 58%),
+        #1a1214;
+    border: 1px solid rgba(226, 61, 74, 0.7);
+    border-radius: 8px;
+    font: 700 0.8rem/1 "Segoe UI", sans-serif;
+    cursor: pointer;
+}
+
+.global-filter-remove:hover {
+    color: #fff;
+    border-color: #e45460;
+    background:
+        linear-gradient(160deg, rgba(226, 61, 74, 0.42), transparent 52%),
+        #2a1518;
 }
 
 .sidebar .sidebar-payload a.reference-link,
