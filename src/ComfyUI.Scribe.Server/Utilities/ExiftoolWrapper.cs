@@ -93,7 +93,7 @@ namespace ComfyUI.Scribe.Server
             catch (Exception)
             {
                 throw new ServerException(ErrorCode.FailedToExtractMetadata,
-                    "ExifTool failed while reading this file.", StatusCodes.Status400BadRequest);
+                    "ExifTool failed while reading this asset.", StatusCodes.Status400BadRequest);
             }
 
             if (process.ExitCode != 0)
@@ -430,7 +430,7 @@ namespace ComfyUI.Scribe.Server
             var trimmed = (error ?? string.Empty).Trim();
             if (string.IsNullOrWhiteSpace(trimmed))
             {
-                return "ExifTool could not read this file.";
+                return "ExifTool could not read this asset.";
             }
 
             var firstLine = trimmed
