@@ -2773,8 +2773,11 @@
         void toast.offsetWidth;
         requestAnimationFrame(() => toast.classList.add("is-visible"));
 
-        const autoHide = Object.prototype.hasOwnProperty.call(options, "autoHideMs")
-            ? options.autoHideMs
+        // Treat missing/undefined autoHideMs as default — callers often pass
+        // options.autoHideMs through even when unset, which must not disable the timer.
+        const requestedHide = Number(options.autoHideMs);
+        const autoHide = Number.isFinite(requestedHide)
+            ? requestedHide
             : (type === "error" ? TOAST_ERROR_MS : TOAST_INFO_MS);
         if (autoHide > 0) {
             toastTimers.set(id, window.setTimeout(() => {
@@ -2788,14 +2791,17 @@
     function showErrorToast(message, options) {
         options = options || {};
         const detail = message || options.detail || options.message || "Something went wrong.";
-        return showMessageToast({
+        const toastOptions = {
             type: "error",
             title: options.title || "Error",
             detail: detail,
             actionLabel: options.actionLabel,
-            onAction: options.onAction,
-            autoHideMs: options.autoHideMs
-        });
+            onAction: options.onAction
+        };
+        if (Number.isFinite(Number(options.autoHideMs))) {
+            toastOptions.autoHideMs = Number(options.autoHideMs);
+        }
+        return showMessageToast(toastOptions);
     }
 
     function showInfoToast(message, options) {
@@ -2804,14 +2810,17 @@
         if (!detail && !options.title) {
             return null;
         }
-        return showMessageToast({
+        const toastOptions = {
             type: options.success ? "success" : "info",
             title: options.title || (options.success ? "Done" : "Notice"),
             detail: detail,
             actionLabel: options.actionLabel,
-            onAction: options.onAction,
-            autoHideMs: options.autoHideMs
-        });
+            onAction: options.onAction
+        };
+        if (Number.isFinite(Number(options.autoHideMs))) {
+            toastOptions.autoHideMs = Number(options.autoHideMs);
+        }
+        return showMessageToast(toastOptions);
     }
 
     function hideBatchToast() {
