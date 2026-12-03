@@ -16,6 +16,7 @@
     const status = document.querySelector("#status");
     const loadMark = document.querySelector("#load-mark");
     const cards = document.querySelector("#cards");
+    const library = cards ? cards.closest(".library") : null;
     const pagePrev = document.querySelector("#page-prev");
     const pageNext = document.querySelector("#page-next");
     const pageLabel = document.querySelector("#page-label");
@@ -82,6 +83,21 @@
     const batchPickAll = document.querySelector("#batch-pick-all");
     const batchPickGo = document.querySelector("#batch-pick-go");
     const batchPickCancel = document.querySelector("#batch-pick-cancel");
+    const selectToggle = document.querySelector("#select-toggle");
+    const selectBar = document.querySelector("#select-bar");
+    const selectBarCount = document.querySelector("#select-bar-count");
+    const selectAddTag = document.querySelector("#select-add-tag");
+    const selectRemoveTag = document.querySelector("#select-remove-tag");
+    const selectNsfwOn = document.querySelector("#select-nsfw-on");
+    const selectNsfwOff = document.querySelector("#select-nsfw-off");
+    const selectClear = document.querySelector("#select-clear");
+    const bulkTagDialog = document.querySelector("#bulk-tag-dialog");
+    const bulkTagForm = document.querySelector("#bulk-tag-form");
+    const bulkTagTitle = document.querySelector("#bulk-tag-title");
+    const bulkTagError = document.querySelector("#bulk-tag-error");
+    const bulkTagApply = document.querySelector("#bulk-tag-apply");
+    const bulkTagCancel = document.querySelector("#bulk-tag-cancel");
+    const bulkTagLoadMark = document.querySelector("#bulk-tag-load-mark");
     const confirmTitle = document.querySelector("#confirm-title");
     const confirmDialog = document.querySelector("#confirm-dialog");
     const confirmText = document.querySelector("#confirm-text");
@@ -134,6 +150,10 @@
     let batchPick = "";
     let batchPickBusy = false;
     const batchPicked = new Set();
+    let selectMode = false;
+    let selectBusy = false;
+    let bulkTagMode = "";
+    const selectedIds = new Set();
     let assetPage = 1;
     let appliedSearch = "";
     let searchLock = false;
@@ -395,6 +415,39 @@
         );
     });
     batchPickCancel.addEventListener("click", () => leaveBatchPick());
+    if (selectToggle) {
+        selectToggle.addEventListener("click", () => {
+            if (selectMode) {
+                leaveSelectMode();
+            } else {
+                enterSelectMode();
+            }
+        });
+    }
+    if (selectAddTag) {
+        selectAddTag.addEventListener("click", () => openBulkTagDialog("add"));
+    }
+    if (selectRemoveTag) {
+        selectRemoveTag.addEventListener("click", () => openBulkTagDialog("remove"));
+    }
+    if (selectNsfwOn) {
+        selectNsfwOn.addEventListener("click", () => applyBulkNsfw(true));
+    }
+    if (selectNsfwOff) {
+        selectNsfwOff.addEventListener("click", () => applyBulkNsfw(false));
+    }
+    if (selectClear) {
+        selectClear.addEventListener("click", () => clearSelection());
+    }
+    if (bulkTagForm) {
+        bulkTagForm.addEventListener("submit", (event) => {
+            event.preventDefault();
+            applyBulkTags();
+        });
+    }
+    if (bulkTagCancel) {
+        bulkTagCancel.addEventListener("click", () => closeBulkTagDialog());
+    }
     confirmCancel.addEventListener("click", () => closeConfirm());
     confirmDelete.addEventListener("click", () => confirmRemoval());
     tagsOpen.addEventListener("click", () => openTagSheet());
@@ -439,6 +492,10 @@
                 closeTagPicker();
                 return;
             }
+            if (bulkTagDialog && !bulkTagDialog.hidden) {
+                closeBulkTagDialog();
+                return;
+            }
             if (!tagList.hidden) {
                 closeTagList();
                 return;
@@ -461,6 +518,18 @@
                     return;
                 }
                 closeSidebar();
+                return;
+            }
+            if (batchPickBusy) {
+                leaveBatchPick();
+                return;
+            }
+            if (selectMode) {
+                if (selectedIds.size > 0) {
+                    clearSelection();
+                    return;
+                }
+                leaveSelectMode();
             }
             return;
         }
@@ -613,6 +682,7 @@
         return !confirmDialog.hidden
             || !lightbox.hidden
             || !tagPicker.hidden
+            || (bulkTagDialog && !bulkTagDialog.hidden)
             || !tagList.hidden
             || !tagSheet.hidden
             || !settingsSheet.hidden
@@ -900,6 +970,9 @@
         if (!(options && options.keepPick)) {
             leaveBatchPick();
         }
+        if (!(options && options.keepSelect)) {
+            leaveSelectMode();
+        }
         const keepId = options && options.keepId;
         const keepOpen = Boolean(options && options.keepOpen);
         const ticket = ++listTicket;
@@ -977,14 +1050,43 @@
             if (batchPickBusy) {
                 return;
             }
+            if (selectMode) {
+                toggleSelection(card);
+                return;
+            }
             openAsset(item, card);
         };
         const preview = thumbnail(item, open);
         if (preview) {
             card.append(preview);
         }
+        card.append(checkButton(card));
         card.append(pickButton(card));
+        if (selectMode && selectedIds.has(card.dataset.id)) {
+            card.classList.add("is-picked");
+        } else if (batchPickBusy && batchPicked.has(card.dataset.id)) {
+            card.classList.add("is-picked");
+        }
         return card;
+    }
+
+    function checkButton(card) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "card-check";
+        button.hidden = !selectMode;
+        const selected = selectedIds.has(card.dataset.id);
+        button.setAttribute("aria-label", selected ? "Deselect" : "Select");
+        button.setAttribute("aria-pressed", selected ? "true" : "false");
+        button.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!selectMode) {
+                return;
+            }
+            toggleSelection(card);
+        });
+        return button;
     }
 
     function pickButton(card) {
@@ -2143,6 +2245,7 @@
 
     function openUpload() {
         leaveBatchPick();
+        leaveSelectMode();
         uploadDialog.hidden = false;
         uploadError.textContent = "";
         uploadComment.value = "";
@@ -2270,6 +2373,7 @@
     }
 
     function enterBatchPick(kind) {
+        leaveSelectMode();
         batchPick = kind;
         batchPickBusy = true;
         batchPicked.clear();
@@ -2295,7 +2399,9 @@
             if (pick) {
                 pick.hidden = true;
             }
-            card.classList.remove("is-picked");
+            if (!selectMode) {
+                card.classList.remove("is-picked");
+            }
         }
         batchDelete.setAttribute("aria-pressed", "false");
     }
@@ -2329,6 +2435,309 @@
     function updateBatchPickCount() {
         const count = batchPicked.size;
         batchPickCount.textContent = count === 1 ? "1 selected" : count + " selected";
+    }
+
+    function enterSelectMode() {
+        leaveBatchPick();
+        closeSidebar();
+        selectMode = true;
+        selectedIds.clear();
+        viewer.classList.add("is-selecting");
+        if (selectToggle) {
+            selectToggle.setAttribute("aria-pressed", "true");
+            selectToggle.textContent = "Select · On";
+        }
+        for (const card of cards.querySelectorAll(".card")) {
+            const check = card.querySelector(".card-check");
+            if (check) {
+                check.hidden = false;
+                check.setAttribute("aria-pressed", "false");
+                check.setAttribute("aria-label", "Select");
+            }
+            card.classList.remove("is-picked");
+        }
+        updateSelectBar();
+    }
+
+    function leaveSelectMode() {
+        closeBulkTagDialog();
+        selectMode = false;
+        selectBusy = false;
+        selectedIds.clear();
+        viewer.classList.remove("is-selecting");
+        if (selectToggle) {
+            selectToggle.setAttribute("aria-pressed", "false");
+            selectToggle.textContent = "Select";
+        }
+        for (const card of cards.querySelectorAll(".card")) {
+            const check = card.querySelector(".card-check");
+            if (check) {
+                check.hidden = true;
+                check.setAttribute("aria-pressed", "false");
+                check.setAttribute("aria-label", "Select");
+            }
+            if (!batchPickBusy) {
+                card.classList.remove("is-picked");
+            }
+        }
+        updateSelectBar();
+    }
+
+    function clearSelection() {
+        selectedIds.clear();
+        for (const card of cards.querySelectorAll(".card")) {
+            card.classList.remove("is-picked");
+            const check = card.querySelector(".card-check");
+            if (check) {
+                check.setAttribute("aria-pressed", "false");
+                check.setAttribute("aria-label", "Select");
+            }
+        }
+        updateSelectBar();
+    }
+
+    function toggleSelection(card) {
+        if (!selectMode || selectBusy) {
+            return;
+        }
+        const id = card.dataset.id;
+        const check = card.querySelector(".card-check");
+        if (selectedIds.has(id)) {
+            selectedIds.delete(id);
+            card.classList.remove("is-picked");
+            if (check) {
+                check.setAttribute("aria-pressed", "false");
+                check.setAttribute("aria-label", "Select");
+            }
+        } else {
+            selectedIds.add(id);
+            card.classList.add("is-picked");
+            if (check) {
+                check.setAttribute("aria-pressed", "true");
+                check.setAttribute("aria-label", "Deselect");
+            }
+        }
+        updateSelectBar();
+    }
+
+    function updateSelectBar() {
+        if (!selectBar || !selectBarCount) {
+            return;
+        }
+        const count = selectedIds.size;
+        const open = selectMode && count > 0;
+        selectBarCount.textContent = count === 1 ? "1 selected" : count + " selected";
+        selectBar.hidden = !open;
+        if (library) {
+            library.classList.toggle("has-select-bar", open);
+        }
+        setSelectBarBusy(selectBusy);
+    }
+
+    function setSelectBarBusy(busy) {
+        selectBusy = Boolean(busy);
+        const disabled = selectBusy || selectedIds.size === 0;
+        for (const button of [selectAddTag, selectRemoveTag, selectNsfwOn, selectNsfwOff, selectClear]) {
+            if (button) {
+                button.disabled = disabled;
+            }
+        }
+    }
+
+    function openBulkTagDialog(mode) {
+        if (!bulkTagDialog || !selectMode || selectedIds.size === 0 || selectBusy) {
+            return;
+        }
+        bulkTagMode = mode === "remove" ? "remove" : "add";
+        if (bulkTagTitle) {
+            bulkTagTitle.textContent = bulkTagMode === "remove" ? "Remove tag" : "Add tag";
+        }
+        if (bulkTagApply) {
+            bulkTagApply.textContent = "Apply";
+        }
+        if (bulkTagError) {
+            bulkTagError.textContent = "";
+        }
+        clearEditorTags(bulkTagForm);
+        bulkTagDialog.hidden = false;
+        const input = bulkTagForm && bulkTagForm.querySelector(".tag-editor-field input");
+        if (input) {
+            input.focus();
+        }
+    }
+
+    function closeBulkTagDialog() {
+        if (!bulkTagDialog) {
+            return;
+        }
+        bulkTagDialog.hidden = true;
+        bulkTagMode = "";
+        if (bulkTagError) {
+            bulkTagError.textContent = "";
+        }
+        if (bulkTagLoadMark) {
+            bulkTagLoadMark.hidden = true;
+        }
+        if (bulkTagApply) {
+            bulkTagApply.disabled = false;
+        }
+        clearEditorTags(bulkTagForm);
+    }
+
+    function tagNamesOf(detail) {
+        const names = [];
+        const seen = new Set();
+        for (const entry of detail && detail.tags || []) {
+            const name = String(entry && entry.name || entry || "").trim();
+            const key = name.toLowerCase();
+            if (!name || seen.has(key)) {
+                continue;
+            }
+            seen.add(key);
+            names.push(name);
+        }
+        return names;
+    }
+
+    async function fetchAssetDetail(id) {
+        const response = await fetch("/api/assets/" + id);
+        if (!response.ok) {
+            throw new Error(await errorMessage(response, "The file could not be loaded."));
+        }
+        return normalizeDetail(await response.json());
+    }
+
+    async function putAssetDetail(id, body) {
+        const response = await fetch("/api/assets/" + id, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+        });
+        if (!response.ok) {
+            throw new Error(await errorMessage(response, "The file could not be saved."));
+        }
+    }
+
+    async function applyBulkTags() {
+        if (!selectMode || selectedIds.size === 0 || selectBusy || !bulkTagMode) {
+            return;
+        }
+        const tags = tagsOf(bulkTagForm);
+        if (!tags.length) {
+            if (bulkTagError) {
+                bulkTagError.textContent = bulkTagMode === "remove"
+                    ? "Choose at least one tag to remove."
+                    : "Add or browse at least one tag.";
+            }
+            return;
+        }
+        if (bulkTagError) {
+            bulkTagError.textContent = "";
+        }
+        const ids = [...selectedIds];
+        const mode = bulkTagMode;
+        const removeKeys = new Set(tags.map((name) => name.toLowerCase()));
+        setSelectBarBusy(true);
+        if (bulkTagApply) {
+            bulkTagApply.disabled = true;
+        }
+        if (bulkTagLoadMark) {
+            bulkTagLoadMark.hidden = false;
+        }
+        let failed = 0;
+        let lastError = "";
+        try {
+            for (const id of ids) {
+                try {
+                    const detail = await fetchAssetDetail(id);
+                    const current = tagNamesOf(detail);
+                    let next;
+                    if (mode === "remove") {
+                        next = current.filter((name) => !removeKeys.has(name.toLowerCase()));
+                    } else {
+                        next = current.slice();
+                        const seen = new Set(current.map((name) => name.toLowerCase()));
+                        for (const name of tags) {
+                            const key = name.toLowerCase();
+                            if (seen.has(key)) {
+                                continue;
+                            }
+                            seen.add(key);
+                            next.push(name);
+                        }
+                    }
+                    await putAssetDetail(id, {
+                        comment: detail.comment || "",
+                        isNSFW: Boolean(detail.nsfw),
+                        tags: next
+                    });
+                } catch (error) {
+                    failed += 1;
+                    lastError = error && error.message ? error.message : lastError;
+                }
+            }
+            closeBulkTagDialog();
+            clearSelection();
+            await loadTagCatalog();
+            await refresh({ keepSelect: true });
+            if (failed) {
+                status.textContent = failed === ids.length
+                    ? (lastError || "The selected files could not be updated.")
+                    : failed + " of " + ids.length + " files could not be updated.";
+            } else {
+                status.textContent = mode === "remove"
+                    ? (ids.length === 1 ? "Tag removed from 1 file." : "Tag removed from " + ids.length + " files.")
+                    : (ids.length === 1 ? "Tag added to 1 file." : "Tag added to " + ids.length + " files.");
+            }
+        } finally {
+            if (bulkTagLoadMark) {
+                bulkTagLoadMark.hidden = true;
+            }
+            if (bulkTagApply) {
+                bulkTagApply.disabled = false;
+            }
+            setSelectBarBusy(false);
+            updateSelectBar();
+        }
+    }
+
+    async function applyBulkNsfw(value) {
+        if (!selectMode || selectedIds.size === 0 || selectBusy) {
+            return;
+        }
+        const ids = [...selectedIds];
+        setSelectBarBusy(true);
+        let failed = 0;
+        let lastError = "";
+        try {
+            for (const id of ids) {
+                try {
+                    const detail = await fetchAssetDetail(id);
+                    await putAssetDetail(id, {
+                        comment: detail.comment || "",
+                        isNSFW: Boolean(value),
+                        tags: tagNamesOf(detail)
+                    });
+                } catch (error) {
+                    failed += 1;
+                    lastError = error && error.message ? error.message : lastError;
+                }
+            }
+            clearSelection();
+            await refresh({ keepSelect: true });
+            if (failed) {
+                status.textContent = failed === ids.length
+                    ? (lastError || "The selected files could not be updated.")
+                    : failed + " of " + ids.length + " files could not be updated.";
+            } else {
+                status.textContent = value
+                    ? (ids.length === 1 ? "Marked 1 file NSFW." : "Marked " + ids.length + " files NSFW.")
+                    : (ids.length === 1 ? "Cleared NSFW on 1 file." : "Cleared NSFW on " + ids.length + " files.");
+            }
+        } finally {
+            setSelectBarBusy(false);
+            updateSelectBar();
+        }
     }
 
     function showConfirm(kind, title, text, action) {
@@ -2623,6 +3032,7 @@
     function mountTagEditors() {
         mountTagEditor(uploadForm);
         mountTagEditor(editForm);
+        mountTagEditor(bulkTagForm);
     }
 
     function mountTagEditor(form) {
@@ -2874,6 +3284,7 @@
 
     function openTagSheet() {
         leaveBatchPick();
+        leaveSelectMode();
         tagSheetError.textContent = "";
         tagSheetSearch.value = "";
         tagSheetEditing = 0;
@@ -2904,6 +3315,7 @@
 
     function openSettingsSheet() {
         leaveBatchPick();
+        leaveSelectMode();
         selectSettingsPanel("global-filters");
         renderComfyIgnoreList();
         syncComfyIgnoreAdd();
