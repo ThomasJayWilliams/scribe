@@ -177,6 +177,13 @@
                     </svg>
                     <span>Tags</span>
                 </button>
+                <button type="button" id="settings-open">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.75" />
+                        <path d="M12 3.5 V5.2 M12 18.8 V20.5 M3.5 12 H5.2 M18.8 12 H20.5 M5.9 5.9 L7.1 7.1 M16.9 16.9 L18.1 18.1 M18.1 5.9 L16.9 7.1 M7.1 16.9 L5.9 18.1" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                    </svg>
+                    <span>Settings</span>
+                </button>
                 <div class="menu-foot">
                     <p class="menu-foot-version">@AppVersion.Display</p>
                 </div>
@@ -323,6 +330,38 @@
         <div class="tag-sheet-body">
             <p id="tag-sheet-error" class="tag-sheet-error"></p>
             <div id="tag-sheet-list" class="tag-sheet-list"></div>
+        </div>
+    </div>
+</div>
+
+<div id="settings-sheet" class="overlay settings-sheet" hidden>
+    <div class="settings-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="settings-sheet-title">
+        <nav id="settings-menu" class="settings-menu" aria-label="Settings">
+            <button type="button" class="settings-nav" data-settings-panel="global-filters" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 7 H20 M4 12 H20 M4 17 H20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                    <circle cx="9" cy="7" r="2.1" fill="currentColor" />
+                    <circle cx="15" cy="12" r="2.1" fill="currentColor" />
+                    <circle cx="8" cy="17" r="2.1" fill="currentColor" />
+                </svg>
+                <span>Global Filters</span>
+            </button>
+        </nav>
+        <div class="settings-work">
+            <div class="settings-work-head">
+                <h2 id="settings-sheet-title" class="settings-sheet-title">Settings</h2>
+                <button type="button" id="settings-sheet-close" class="picker-close" aria-label="Close">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                    </svg>
+                </button>
+            </div>
+            <div class="settings-work-body">
+                <section id="settings-panel-global-filters" class="settings-panel" data-settings-panel="global-filters">
+                    <h3 class="settings-panel-title">Global Filters</h3>
+                    <p class="settings-placeholder">Coming soon.</p>
+                </section>
+            </div>
         </div>
     </div>
 </div>

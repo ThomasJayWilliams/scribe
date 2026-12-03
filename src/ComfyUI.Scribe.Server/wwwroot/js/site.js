@@ -94,6 +94,12 @@
     const tagSheetCreate = document.querySelector("#tag-sheet-create");
     const tagSheetError = document.querySelector("#tag-sheet-error");
     const tagSheetList = document.querySelector("#tag-sheet-list");
+    const settingsOpen = document.querySelector("#settings-open");
+    const settingsSheet = document.querySelector("#settings-sheet");
+    const settingsSheetClose = document.querySelector("#settings-sheet-close");
+    const settingsMenu = document.querySelector("#settings-menu");
+    const settingsPanels = Array.from(document.querySelectorAll(".settings-panel"));
+    const settingsNavButtons = Array.from(document.querySelectorAll(".settings-nav"));
 
     const tagEditors = new Map();
     let tagCatalog = [];
@@ -312,6 +318,17 @@
             renderTagSheet();
         }
     });
+    settingsOpen.addEventListener("click", () => openSettingsSheet());
+    settingsSheetClose.addEventListener("click", () => closeSettingsSheet());
+    if (settingsMenu) {
+        settingsMenu.addEventListener("click", (event) => {
+            const button = event.target.closest(".settings-nav");
+            if (!button || !settingsMenu.contains(button)) {
+                return;
+            }
+            selectSettingsPanel(button.dataset.settingsPanel || "");
+        });
+    }
     tagPickerClose.addEventListener("click", () => closeTagPicker());
     tagPickerSelect.addEventListener("click", () => applyTagPicker());
     tagPickerSearch.addEventListener("input", () => renderTagPicker());
@@ -342,6 +359,10 @@
         }
         if (!tagSheet.hidden) {
             closeTagSheet();
+            return;
+        }
+        if (!settingsSheet.hidden) {
+            closeSettingsSheet();
             return;
         }
         if (!uploadDialog.hidden) {
@@ -2328,6 +2349,27 @@
         tagSheetCount.hidden = true;
         tagSheetError.textContent = "";
         syncTagSheetCreate();
+    }
+
+    function openSettingsSheet() {
+        leaveBatchPick();
+        selectSettingsPanel("global-filters");
+        settingsSheet.hidden = false;
+        settingsSheetClose.focus();
+    }
+
+    function closeSettingsSheet() {
+        settingsSheet.hidden = true;
+    }
+
+    function selectSettingsPanel(panelId) {
+        const selected = panelId || "global-filters";
+        for (const button of settingsNavButtons) {
+            button.setAttribute("aria-pressed", button.dataset.settingsPanel === selected ? "true" : "false");
+        }
+        for (const panel of settingsPanels) {
+            panel.hidden = panel.dataset.settingsPanel !== selected;
+        }
     }
 
     function syncTagSheetCreate() {

@@ -1706,6 +1706,7 @@ main {
 .library-menu #filters-toggle,
 .library-menu #batch-toggle,
 .library-menu #tags-open,
+.library-menu #settings-open,
 .library-menu #civitai-open {
     display: flex;
     align-items: center;
@@ -1726,10 +1727,15 @@ main {
     cursor: pointer;
 }
 
+.library-menu #settings-open {
+    margin-top: auto;
+}
+
 .library-menu #upload-open svg,
 .library-menu #filters-toggle svg,
 .library-menu #batch-toggle svg,
 .library-menu #tags-open svg,
+.library-menu #settings-open svg,
 .library-menu #civitai-open svg {
     display: block;
     flex: 0 0 auto;
@@ -1741,6 +1747,7 @@ main {
 .library-menu #filters-toggle:hover,
 .library-menu #batch-toggle:hover,
 .library-menu #tags-open:hover,
+.library-menu #settings-open:hover,
 .library-menu #civitai-open:hover {
     color: var(--accent);
     background: rgba(214, 192, 122, 0.1);
@@ -1748,6 +1755,7 @@ main {
 
 .viewer.is-loras .library-menu #upload-open:hover,
 .viewer.is-loras .library-menu #tags-open:hover,
+.viewer.is-loras .library-menu #settings-open:hover,
 .viewer.is-loras .library-menu #civitai-open:hover,
 .viewer.is-loras .library-menu #filters-toggle:hover,
 .viewer.is-loras .library-menu #filters-toggle[aria-expanded="true"] {
@@ -1762,6 +1770,7 @@ main {
 
 .viewer.is-models .library-menu #upload-open:hover,
 .viewer.is-models .library-menu #tags-open:hover,
+.viewer.is-models .library-menu #settings-open:hover,
 .viewer.is-models .library-menu #civitai-open:hover,
 .viewer.is-models .library-menu #filters-toggle:hover,
 .viewer.is-models .library-menu #filters-toggle[aria-expanded="true"] {
@@ -2042,7 +2051,7 @@ main {
     display: flex;
     flex-direction: column;
     gap: 7px;
-    margin: auto 12px 14px;
+    margin: 0 12px 14px;
     padding: 12px 12px 12px 11px;
     border: 1px solid rgba(214, 192, 122, 0.38);
     border-left: 3px solid var(--accent);
@@ -5616,6 +5625,139 @@ button:focus-visible {
 
 .tag-sheet-row-error {
     padding: 0;
+}
+
+.settings-sheet {
+    z-index: 40;
+    align-items: stretch;
+    justify-content: stretch;
+    padding: 0;
+}
+
+.settings-sheet-panel {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--bg);
+}
+
+.settings-menu {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex: 0 0 15rem;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 15rem;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background:
+        linear-gradient(180deg, rgba(214, 192, 122, 0.16), transparent 28%),
+        #1c2024;
+    border-right: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+}
+
+.settings-menu > * {
+    flex-shrink: 0;
+}
+
+.settings-menu .settings-nav {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+    height: 52px;
+    margin: 0;
+    padding: 0 16px;
+    color: var(--ink);
+    background: transparent;
+    border: 0;
+    border-left: 3px solid transparent;
+    border-radius: 0;
+    box-shadow: none;
+    font: 600 1.05rem/1 "Segoe UI", sans-serif;
+    text-align: left;
+    cursor: pointer;
+}
+
+.settings-menu .settings-nav svg {
+    display: block;
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+}
+
+.settings-menu .settings-nav:hover {
+    color: var(--accent);
+    background: rgba(214, 192, 122, 0.1);
+}
+
+.settings-menu .settings-nav[aria-pressed="true"] {
+    color: var(--accent);
+    border-left-color: var(--accent);
+    background: rgba(214, 192, 122, 0.12);
+    outline: none;
+}
+
+.settings-work {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--bg);
+}
+
+.settings-work-head {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--line);
+    background:
+        linear-gradient(180deg, rgba(214, 192, 122, 0.1), transparent 70%),
+        #161a1d;
+}
+
+.settings-sheet-title {
+    flex: 1 1 auto;
+    margin: 0;
+    color: var(--ink);
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.settings-work-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 24px 28px;
+}
+
+.settings-panel[hidden] {
+    display: none !important;
+}
+
+.settings-panel-title {
+    margin: 0 0 10px;
+    color: var(--accent);
+    font: 700 1.1rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+}
+
+.settings-placeholder {
+    margin: 0;
+    color: var(--muted);
+    font: 500 1rem/1.45 "Segoe UI", sans-serif;
 }
 
 .sidebar .sidebar-payload a.reference-link,
