@@ -90,9 +90,6 @@
                     </label>
                 </div>
             </section>
-            <div class="form-error-row">
-                <p id="edit-error" class="form-error"></p>
-            </div>
         </form>
     </aside>
     <nav id="place" class="place" hidden aria-label="Neighbor">
@@ -292,9 +289,6 @@
         <section class="add-section">
             <div class="tag-editor-host" data-tone="asset"></div>
         </section>
-        <div class="form-error-row">
-            <p id="upload-error" class="form-error"></p>
-        </div>
         <div id="upload-load-mark" class="load-mark is-compact" hidden role="status">
             <span class="load-mark-ring" aria-hidden="true">
                 <img src="~/images/scribe-logo.png" asp-append-version="true" alt="" />
@@ -314,9 +308,6 @@
             <h3 id="bulk-tag-title" class="add-heading">Add tag</h3>
             <div class="tag-editor-host" data-tone="asset" data-label="Tags"></div>
         </section>
-        <div class="form-error-row">
-            <p id="bulk-tag-error" class="form-error"></p>
-        </div>
         <div id="bulk-tag-load-mark" class="load-mark is-compact" hidden role="status">
             <span class="load-mark-ring" aria-hidden="true">
                 <img src="~/images/scribe-logo.png" asp-append-version="true" alt="" />
@@ -385,7 +376,6 @@
             </div>
         </div>
         <div class="tag-sheet-body">
-            <p id="tag-sheet-error" class="tag-sheet-error"></p>
             <div id="tag-sheet-list" class="tag-sheet-list"></div>
         </div>
     </div>
@@ -425,7 +415,6 @@
                             <input id="comfy-ignore-input" type="text" maxlength="120" placeholder="ClassType…" aria-label="ClassType to ignore" />
                             <button type="button" id="comfy-ignore-add">Add</button>
                         </div>
-                        <p id="comfy-ignore-error" class="settings-inline-error"></p>
                         <ul id="comfy-ignore-list" class="global-filter-list" aria-label="Ignored ClassTypes"></ul>
                         <p id="comfy-ignore-empty" class="settings-placeholder">No ClassTypes ignored.</p>
                     </div>
