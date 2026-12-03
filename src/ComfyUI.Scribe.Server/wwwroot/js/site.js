@@ -426,44 +426,74 @@
     });
 
     document.addEventListener("keydown", (event) => {
-        if (event.key !== "Escape") {
-            return;
-        }
-        if (!confirmDialog.hidden) {
-            closeConfirm();
-            return;
-        }
-        if (!lightbox.hidden) {
-            closeLightbox();
-            return;
-        }
-        if (!tagPicker.hidden) {
-            closeTagPicker();
-            return;
-        }
-        if (!tagList.hidden) {
-            closeTagList();
-            return;
-        }
-        if (!tagSheet.hidden) {
-            closeTagSheet();
-            return;
-        }
-        if (!settingsSheet.hidden) {
-            closeSettingsSheet();
-            return;
-        }
-        if (!uploadDialog.hidden) {
-            closeUpload();
-            return;
-        }
-        if (!sidebar.hidden) {
-            if (editing) {
-                exitEdit();
+        if (event.key === "Escape") {
+            if (!confirmDialog.hidden) {
+                closeConfirm();
                 return;
             }
-            closeSidebar();
+            if (!lightbox.hidden) {
+                closeLightbox();
+                return;
+            }
+            if (!tagPicker.hidden) {
+                closeTagPicker();
+                return;
+            }
+            if (!tagList.hidden) {
+                closeTagList();
+                return;
+            }
+            if (!tagSheet.hidden) {
+                closeTagSheet();
+                return;
+            }
+            if (!settingsSheet.hidden) {
+                closeSettingsSheet();
+                return;
+            }
+            if (!uploadDialog.hidden) {
+                closeUpload();
+                return;
+            }
+            if (!sidebar.hidden) {
+                if (editing) {
+                    exitEdit();
+                    return;
+                }
+                closeSidebar();
+            }
+            return;
         }
+
+        if (event.ctrlKey || event.metaKey || event.altKey) {
+            return;
+        }
+
+        if (event.key === "/") {
+            if (isTypingTarget(event.target)) {
+                return;
+            }
+            event.preventDefault();
+            searchInput.focus();
+            searchInput.select();
+            return;
+        }
+
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
+            return;
+        }
+        if (event.shiftKey || isFieldTarget(event.target) || overlayBlocksAssetNav()) {
+            return;
+        }
+        if (sidebar.hidden || !placeBody) {
+            return;
+        }
+        const neighbor = event.key === "ArrowLeft" ? placeBody.previous : placeBody.next;
+        if (!neighbor) {
+            return;
+        }
+        event.preventDefault();
+        openNeighbor(neighbor);
     });
 
     wireSearchClears();
@@ -542,6 +572,51 @@
             params.set("Filter.TagId", tagFilter.value);
         }
         return "?" + params.toString();
+    }
+
+    function isTypingTarget(target) {
+        if (!target || target === document.body) {
+            return false;
+        }
+        const tag = String(target.tagName || "").toUpperCase();
+        if (tag === "TEXTAREA") {
+            return true;
+        }
+        if (tag === "INPUT") {
+            const type = String(target.type || "text").toLowerCase();
+            return type !== "button"
+                && type !== "checkbox"
+                && type !== "radio"
+                && type !== "submit"
+                && type !== "reset"
+                && type !== "file"
+                && type !== "image"
+                && type !== "range"
+                && type !== "color"
+                && type !== "hidden";
+        }
+        return Boolean(target.isContentEditable);
+    }
+
+    function isFieldTarget(target) {
+        if (!target || target === document.body) {
+            return false;
+        }
+        const tag = String(target.tagName || "").toUpperCase();
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+            return true;
+        }
+        return Boolean(target.isContentEditable);
+    }
+
+    function overlayBlocksAssetNav() {
+        return !confirmDialog.hidden
+            || !lightbox.hidden
+            || !tagPicker.hidden
+            || !tagList.hidden
+            || !tagSheet.hidden
+            || !settingsSheet.hidden
+            || !uploadDialog.hidden;
     }
 
     function syncPlaceLock() {
