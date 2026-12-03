@@ -1549,7 +1549,7 @@ main {
 }
 
 .lightbox button:hover:not(:disabled),
-.card button:hover:not(:disabled):not(.export-wf):not(.show-lora):not(.show-model):not(.card-name):not(.reveal):not(.tag-more):not(.card-select):not(.version-chip) {
+.card button:hover:not(:disabled):not(.export-wf):not(.show-lora):not(.show-model):not(.card-name):not(.reveal):not(.tag-more):not(.card-select):not(.card-check):not(.card-pick):not(.version-chip) {
     color: #f3e7c2;
     border-color: rgba(214, 192, 122, 0.75);
     background:
@@ -1889,6 +1889,143 @@ main {
 .viewer.is-models .library-menu #batch-toggle[aria-expanded="true"],
 .viewer.is-models .library-menu .batch-panel button[aria-pressed="true"] {
     border-left-color: var(--model);
+}
+
+.select-toggle {
+    flex: 0 0 auto;
+    min-width: 5.5rem;
+    padding: 8px 14px;
+    color: var(--accent);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.12), transparent 58%),
+        #161a1d;
+    border: 1px solid rgba(214, 192, 122, 0.45);
+    border-radius: 12px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    font: 600 0.92rem/1.2 "Segoe UI", sans-serif;
+    cursor: pointer;
+}
+
+.select-toggle:hover {
+    color: #f3e7c2;
+    border-color: rgba(214, 192, 122, 0.75);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.28), transparent 55%),
+        #1c1912;
+}
+
+.select-toggle[aria-pressed="true"] {
+    color: var(--accent-ink);
+    background:
+        linear-gradient(160deg, rgba(243, 231, 194, 0.95), rgba(214, 192, 122, 0.88)),
+        var(--accent);
+    border-color: #f3e7c2;
+}
+
+.select-bar {
+    position: fixed;
+    z-index: 5;
+    right: 0;
+    bottom: 0;
+    left: 15rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 12px 20px;
+    background:
+        linear-gradient(180deg, rgba(28, 32, 36, 0.92), rgba(18, 20, 22, 0.98)),
+        var(--panel);
+    border-top: 1px solid rgba(214, 192, 122, 0.35);
+    box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.select-bar[hidden] {
+    display: none !important;
+}
+
+.library.has-select-bar {
+    padding-bottom: 5.5rem;
+}
+
+@media (max-width: 900px) {
+    .select-bar {
+        left: 0;
+    }
+}
+
+.select-bar p {
+    margin: 0;
+    color: var(--ink);
+    font: 600 1rem/1 "Segoe UI", sans-serif;
+}
+
+.select-bar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.select-bar button {
+    padding: 8px 14px;
+    color: var(--accent);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.2), transparent 58%),
+        #161a1d;
+    border: 1px solid rgba(214, 192, 122, 0.45);
+    border-radius: 12px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    font: inherit;
+    cursor: pointer;
+}
+
+.select-bar button:hover:not(:disabled):not(#select-clear):not(#select-nsfw-on):not(#select-nsfw-off) {
+    color: #f3e7c2;
+    border-color: rgba(214, 192, 122, 0.75);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.32), transparent 55%),
+        #1c1912;
+}
+
+.select-bar button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+#select-nsfw-on,
+#select-nsfw-off {
+    color: #ffd0d4;
+    background:
+        linear-gradient(160deg, rgba(226, 61, 74, 0.22), transparent 58%),
+        #1a1214;
+    border: 1px solid rgba(226, 61, 74, 0.55);
+}
+
+#select-nsfw-on:hover:not(:disabled),
+#select-nsfw-off:hover:not(:disabled) {
+    color: #fff;
+    border-color: #e45460;
+    background:
+        linear-gradient(160deg, rgba(226, 61, 74, 0.38), transparent 52%),
+        #2a1518;
+}
+
+#select-clear {
+    color: var(--ink);
+    background:
+        linear-gradient(160deg, rgba(168, 177, 175, 0.1), transparent 58%),
+        #161a1d;
+    border: 1px solid var(--line);
+}
+
+#select-clear:hover:not(:disabled) {
+    color: var(--ink);
+    border-color: #465057;
+    background:
+        linear-gradient(160deg, rgba(168, 177, 175, 0.18), transparent 55%),
+        #1c2226;
 }
 
 .batch-pick {
@@ -3164,6 +3301,7 @@ button:focus-visible {
 }
 
 .card {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -3175,6 +3313,64 @@ button:focus-visible {
 
 .card.is-open {
     border-color: var(--accent);
+}
+
+.card button.card-check,
+.card button.card-pick {
+    align-self: auto;
+    width: auto;
+    margin-top: 0;
+}
+
+.card button.card-check {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 2;
+    display: none;
+    box-sizing: border-box;
+    width: 22px;
+    min-width: 22px;
+    height: 22px;
+    margin: 0;
+    padding: 0;
+    color: var(--accent);
+    background: rgba(12, 14, 16, 0.88);
+    border: 1px solid rgba(214, 192, 122, 0.7);
+    border-radius: 5px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+}
+
+.viewer.is-selecting .card button.card-check {
+    display: grid;
+    place-items: center;
+}
+
+.card-check::after {
+    content: "";
+    width: 10px;
+    height: 6px;
+    border-left: 2px solid transparent;
+    border-bottom: 2px solid transparent;
+    transform: translateY(-1px) rotate(-45deg);
+}
+
+.card.is-picked .card-check,
+.card-check[aria-pressed="true"] {
+    color: var(--accent-ink);
+    background: var(--accent);
+    border-color: #f3e7c2;
+}
+
+.card.is-picked .card-check::after,
+.card-check[aria-pressed="true"]::after {
+    border-left-color: var(--accent-ink);
+    border-bottom-color: var(--accent-ink);
+}
+
+.viewer.is-selecting .card .thumb-frame.is-openable {
+    cursor: pointer;
 }
 
 .card-select {
@@ -3874,7 +4070,7 @@ button:focus-visible {
     margin-top: auto;
 }
 
-.card button:not(.tag-more) {
+.card button:not(.tag-more):not(.card-check):not(.card-pick) {
     align-self: stretch;
     width: 100%;
     margin-top: auto;
@@ -4193,6 +4389,7 @@ button:focus-visible {
 #lora-cancel,
 #model-cancel,
 #batch-cancel,
+#bulk-tag-cancel,
 #confirm-cancel {
     color: var(--ink);
     background:
@@ -4207,6 +4404,7 @@ button:focus-visible {
 #lora-cancel:hover:not(:disabled),
 #model-cancel:hover:not(:disabled),
 #batch-cancel:hover:not(:disabled),
+#bulk-tag-cancel:hover:not(:disabled),
 #confirm-cancel:hover:not(:disabled) {
     color: var(--ink);
     border-color: #465057;
@@ -4490,7 +4688,8 @@ button:focus-visible {
 #upload-cancel,
 #lora-cancel,
 #model-cancel,
-#batch-cancel {
+#batch-cancel,
+#bulk-tag-cancel {
     margin-left: auto;
 }
 
@@ -4507,7 +4706,7 @@ button:focus-visible {
     cursor: pointer;
 }
 
-.dialog button:hover:not(:disabled):not(#upload-cancel):not(#lora-cancel):not(#model-cancel):not(#batch-cancel):not(#confirm-cancel):not(#confirm-delete):not(.resolution-add):not(.resolution-remove):not(.reference-remove):not(.reference-change):not(.reveal):not(.tag):not(.tag-remove):not(.tag-picker-option):not(.search-clear) {
+.dialog button:hover:not(:disabled):not(#upload-cancel):not(#lora-cancel):not(#model-cancel):not(#batch-cancel):not(#bulk-tag-cancel):not(#confirm-cancel):not(#confirm-delete):not(.resolution-add):not(.resolution-remove):not(.reference-remove):not(.reference-change):not(.reveal):not(.tag):not(.tag-remove):not(.tag-picker-option):not(.search-clear) {
     color: #f3e7c2;
     border-color: rgba(214, 192, 122, 0.75);
     background:

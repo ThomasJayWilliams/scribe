@@ -138,6 +138,7 @@
                     <span class="blur-switch-ui" aria-hidden="true"></span>
                     <span class="blur-switch-label">Global<br>Filters</span>
                 </label>
+                <button type="button" id="select-toggle" class="select-toggle" aria-pressed="false">Select</button>
             </div>
         </div>
         <div class="library-body">
@@ -218,6 +219,16 @@
                     <span id="page-label" class="page-label">1 / 1</span>
                     <button type="button" id="page-next" disabled>Next</button>
                 </nav>
+                <div id="select-bar" class="select-bar" hidden>
+                    <p id="select-bar-count">0 selected</p>
+                    <div class="select-bar-actions">
+                        <button type="button" id="select-add-tag">Add tag</button>
+                        <button type="button" id="select-remove-tag">Remove tag</button>
+                        <button type="button" id="select-nsfw-on">NSFW on</button>
+                        <button type="button" id="select-nsfw-off">NSFW off</button>
+                        <button type="button" id="select-clear">Clear</button>
+                    </div>
+                </div>
             </div>
         </div>
     </form>
@@ -278,6 +289,28 @@
         <div class="dialog-actions">
             <button type="submit" id="upload-submit">Add</button>
             <button type="button" id="upload-cancel">Cancel</button>
+        </div>
+    </form>
+</div>
+
+<div id="bulk-tag-dialog" class="overlay" hidden>
+    <form id="bulk-tag-form" class="dialog add-dialog" novalidate>
+        <section class="add-section">
+            <h3 id="bulk-tag-title" class="add-heading">Add tag</h3>
+            <div class="tag-editor-host" data-tone="asset" data-label="Tags"></div>
+        </section>
+        <div class="form-error-row">
+            <p id="bulk-tag-error" class="form-error"></p>
+        </div>
+        <div id="bulk-tag-load-mark" class="load-mark is-compact" hidden role="status">
+            <span class="load-mark-ring" aria-hidden="true">
+                <img src="~/images/scribe-logo.png" asp-append-version="true" alt="" />
+            </span>
+            <span class="load-mark-text">Updating…</span>
+        </div>
+        <div class="dialog-actions">
+            <button type="submit" id="bulk-tag-apply">Apply</button>
+            <button type="button" id="bulk-tag-cancel">Cancel</button>
         </div>
     </form>
 </div>
