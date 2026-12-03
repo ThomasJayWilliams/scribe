@@ -1016,7 +1016,7 @@
             ignore.type = "button";
             ignore.className = "comfy-ignore-pill";
             ignore.setAttribute("aria-label", "Add " + classType + " to ignore list");
-            ignore.textContent = "Add to Ignore";
+            ignore.textContent = "Add to Ignore List";
             ignore.addEventListener("click", (event) => {
                 event.preventDefault();
                 event.stopPropagation();
