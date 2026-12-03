@@ -111,7 +111,6 @@
     let batchPick = "";
     let batchPickBusy = false;
     const batchPicked = new Set();
-    let searchTimer = 0;
     let assetPage = 1;
     let appliedSearch = "";
     let searchLock = false;
@@ -163,9 +162,11 @@
         refresh();
     });
     searchGo.addEventListener("click", () => commitSearch());
-    searchInput.addEventListener("input", () => {
-        window.clearTimeout(searchTimer);
-        searchTimer = window.setTimeout(() => commitSearch(), 280);
+    searchInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            commitSearch();
+        }
     });
     pagePrev.addEventListener("click", () => {
         if (assetPage <= 1) {
@@ -1575,6 +1576,7 @@
         loadTicket += 1;
         activeItem = null;
         revealed = false;
+        sidebarMedia.classList.remove("is-blurred");
         sidebarMedia.replaceChildren();
         sidebarPayload.replaceChildren();
         clearSidebarTitle();
@@ -1684,10 +1686,12 @@
     function applyUploadPreviewBlur() {
         const media = uploadPreviewMedia.querySelector("img, video");
         if (!media) {
+            uploadPreviewMedia.classList.remove("is-blurred");
             return;
         }
         const blur = uploadNsfw.checked && nsfwBlurInput.checked && !uploadPreviewShown;
-        media.classList.toggle("is-blurred", blur);
+        // Blur class belongs on the preview frame; CSS targets .add-preview-media.is-blurred.
+        uploadPreviewMedia.classList.toggle("is-blurred", blur);
         uploadReveal.hidden = !(uploadNsfw.checked && nsfwBlurInput.checked);
         uploadReveal.setAttribute("aria-pressed", uploadPreviewShown ? "true" : "false");
     }
@@ -1934,14 +1938,15 @@
                 eye.setAttribute("aria-label", shown ? "Blur this file" : "Show this file");
             }
         }
-        const media = sidebarMedia.querySelector("img, video");
-        if (media && activeItem) {
+        if (activeItem && sidebarMedia.querySelector("img, video")) {
             const censor = Boolean(activeItem.nsfw);
-            media.classList.toggle("is-blurred", censor && blurOn && !revealed);
+            // Blur class belongs on the media frame; CSS targets .sidebar-media.is-blurred.
+            sidebarMedia.classList.toggle("is-blurred", censor && blurOn && !revealed);
             revealButton.hidden = !(censor && blurOn);
             revealButton.setAttribute("aria-pressed", revealed ? "true" : "false");
             revealButton.setAttribute("aria-label", revealed ? "Blur this file" : "Show this file");
         } else {
+            sidebarMedia.classList.remove("is-blurred");
             revealButton.hidden = true;
         }
     }
@@ -2041,16 +2046,10 @@
         input.maxLength = 30;
         input.autocomplete = "off";
         input.spellcheck = false;
-        input.setAttribute("aria-label", "Tag name");
-        input.setAttribute("aria-autocomplete", "list");
-        input.setAttribute("aria-expanded", "false");
+        input.placeholder = "New tag";
+        input.setAttribute("aria-label", "New tag name");
         nameLabel.append(input);
-        const suggest = document.createElement("ul");
-        suggest.className = "tag-suggest";
-        suggest.hidden = true;
-        suggest.setAttribute("role", "listbox");
-        suggest.setAttribute("aria-label", "Matching tags");
-        field.append(nameLabel, suggest);
+        field.append(nameLabel);
         const add = document.createElement("button");
         add.type = "button";
         add.className = "tag-add";
@@ -2072,7 +2071,6 @@
         host.append(section);
 
         const state = [];
-        let activeIndex = -1;
         const editor = {
             note(message) {
                 note.textContent = message || "";
@@ -2080,7 +2078,6 @@
             clear() {
                 state.length = 0;
                 input.value = "";
-                hideSuggestions();
                 editor.note("");
                 editor.render();
             },
@@ -2097,7 +2094,6 @@
                     state.push({ name: name, color: entry.color || "" });
                 }
                 input.value = "";
-                hideSuggestions();
                 editor.note("");
                 editor.render();
             },
@@ -2127,85 +2123,7 @@
             }
         };
 
-        function hideSuggestions() {
-            activeIndex = -1;
-            suggest.hidden = true;
-            suggest.replaceChildren();
-            input.setAttribute("aria-expanded", "false");
-            input.removeAttribute("aria-activedescendant");
-        }
-
-        function matchingTags() {
-            const needle = input.value.trim().toLowerCase();
-            if (!needle) {
-                return [];
-            }
-            return tagCatalog.filter((entry) => {
-                const name = String(entry && entry.name || "");
-                if (!name) {
-                    return false;
-                }
-                if (state.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
-                    return false;
-                }
-                return name.toLowerCase().includes(needle);
-            }).slice(0, 8);
-        }
-
-        function setActiveOption(index) {
-            const options = [...suggest.querySelectorAll(".tag-suggest-option")];
-            if (!options.length) {
-                activeIndex = -1;
-                input.removeAttribute("aria-activedescendant");
-                return;
-            }
-            activeIndex = ((index % options.length) + options.length) % options.length;
-            options.forEach((option, optionIndex) => {
-                const on = optionIndex === activeIndex;
-                option.classList.toggle("is-active", on);
-                option.setAttribute("aria-selected", on ? "true" : "false");
-                if (on) {
-                    input.setAttribute("aria-activedescendant", option.id);
-                    option.scrollIntoView({ block: "nearest" });
-                }
-            });
-        }
-
-        function showSuggestions() {
-            const items = matchingTags();
-            suggest.replaceChildren();
-            if (!items.length) {
-                hideSuggestions();
-                return;
-            }
-            items.forEach((entry, index) => {
-                const option = document.createElement("li");
-                option.className = "tag-suggest-option";
-                option.id = "tag-suggest-" + tone + "-" + index;
-                option.setAttribute("role", "option");
-                option.setAttribute("aria-selected", "false");
-                option.dataset.tagName = entry.name;
-                option.dataset.tagColor = entry.color || "";
-                const pill = document.createElement("span");
-                pill.className = "tag tag-custom";
-                if (entry.color) {
-                    pill.style.setProperty("--tag-color", entry.color);
-                }
-                pill.textContent = entry.name;
-                option.append(pill);
-                option.addEventListener("mousedown", (event) => {
-                    event.preventDefault();
-                    addNamed(entry.name, entry.color || "");
-                });
-                option.addEventListener("mouseenter", () => setActiveOption(index));
-                suggest.append(option);
-            });
-            suggest.hidden = false;
-            input.setAttribute("aria-expanded", "true");
-            setActiveOption(activeIndex >= 0 ? activeIndex : 0);
-        }
-
-        function addNamed(name, color) {
+        function addNamed(name) {
             const read = readTagName(name);
             if (read.error) {
                 editor.note(read.error);
@@ -2216,64 +2134,27 @@
                 return;
             }
             const known = tagCatalog.find((entry) => String(entry && entry.name || "").toLowerCase() === read.name.toLowerCase());
-            state.push({ name: read.name, color: color || (known && known.color) || "" });
+            // Name field is for new tags only; existing catalog tags are selected via Browse.
+            if (known) {
+                editor.note("Use Browse to select existing tags.");
+                return;
+            }
+            state.push({ name: read.name, color: "" });
             input.value = "";
-            hideSuggestions();
             editor.note("");
             editor.render();
         }
 
         function addTag() {
-            addNamed(input.value, "");
+            addNamed(input.value);
         }
 
         add.addEventListener("click", addTag);
-        browse.addEventListener("click", () => {
-            hideSuggestions();
-            openTagPicker(editor);
-        });
-        input.addEventListener("input", () => {
-            editor.note("");
-            showSuggestions();
-        });
-        input.addEventListener("focus", () => {
-            if (input.value.trim()) {
-                showSuggestions();
-            }
-        });
-        input.addEventListener("blur", () => {
-            window.setTimeout(() => {
-                if (!field.contains(document.activeElement)) {
-                    hideSuggestions();
-                }
-            }, 0);
-        });
+        browse.addEventListener("click", () => openTagPicker(editor));
+        input.addEventListener("input", () => editor.note(""));
         input.addEventListener("keydown", (event) => {
-            const open = !suggest.hidden;
-            if (event.key === "ArrowDown" && open) {
-                event.preventDefault();
-                setActiveOption(activeIndex + 1);
-                return;
-            }
-            if (event.key === "ArrowUp" && open) {
-                event.preventDefault();
-                setActiveOption(activeIndex - 1);
-                return;
-            }
-            if (event.key === "Escape" && open) {
-                event.preventDefault();
-                hideSuggestions();
-                return;
-            }
             if (event.key === "Enter") {
                 event.preventDefault();
-                if (open && activeIndex >= 0) {
-                    const option = suggest.querySelectorAll(".tag-suggest-option")[activeIndex];
-                    if (option) {
-                        addNamed(option.dataset.tagName || "", option.dataset.tagColor || "");
-                        return;
-                    }
-                }
                 addTag();
             }
         });
