@@ -2,16 +2,38 @@ using System.Diagnostics;
 
 namespace ComfyUI.Scribe.Server.Media;
 
+/// <summary>
+/// Strips embedded metadata for publish downloads (v1 FilesController publish intent).
+/// Uses the same Exiftool config path as <see cref="ExiftoolWrapper"/>.
+/// </summary>
 public sealed class ExifTool
 {
+    private readonly string _executablePath;
+
+    public ExifTool(IConfiguration configuration, IWebHostEnvironment environment)
+    {
+        var exePath = configuration
+            .GetSection(ExiftoolWrapper.ConfigurationSectionName)
+            .GetValue<string>(ExiftoolWrapper.ExecutableRelativePathPropertyName);
+
+        if (string.IsNullOrWhiteSpace(exePath))
+        {
+            throw new InvalidOperationException("Missing Exiftool configuration section or property.");
+        }
+
+        var path = Path.Combine(environment.ContentRootPath, exePath);
+        if (!File.Exists(path))
+        {
+            throw new InvalidOperationException("ExifTool is not available.");
+        }
+
+        _executablePath = path;
+    }
+
     public async Task<byte[]> StripAllAsync(byte[] content, string contentType, CancellationToken cancellationToken)
     {
         if (content.Length == 0)
             throw new InvalidOperationException("The asset is empty.");
-
-        var exe = Path.Combine(AppContext.BaseDirectory, "exiftool", "exiftool.exe");
-        if (!File.Exists(exe))
-            throw new InvalidOperationException("ExifTool is not available.");
 
         var folder = Path.Combine(Path.GetTempPath(), "comfyui-scribe-publish");
         Directory.CreateDirectory(folder);
@@ -26,8 +48,8 @@ public sealed class ExifTool
 
             var start = new ProcessStartInfo
             {
-                FileName = exe,
-                WorkingDirectory = Path.GetDirectoryName(exe)!,
+                FileName = _executablePath,
+                WorkingDirectory = Path.GetDirectoryName(_executablePath)!,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,

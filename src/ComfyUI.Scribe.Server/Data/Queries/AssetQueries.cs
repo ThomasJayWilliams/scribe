@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ComfyUI.Scribe.Server.Media;
 using Microsoft.Data.Sqlite;
 using static ComfyUI.Scribe.Server.DataConstants;
 
@@ -7,12 +8,18 @@ namespace ComfyUI.Scribe.Server
     public sealed class AssetQueries
     {
         private readonly ExiftoolWrapper _exiftoolWrapper;
+        private readonly ExifTool _exifTool;
+        private readonly SeaweedFSClient _seaweedFSClient;
         private readonly string _connectionString;
 
         public AssetQueries(ExiftoolWrapper exiftoolWrapper,
+            ExifTool exifTool,
+            SeaweedFSClient seaweedFSClient,
             ScribeDBOptions scribeDBOptions)
         {
             _exiftoolWrapper = exiftoolWrapper;
+            _exifTool = exifTool;
+            _seaweedFSClient = seaweedFSClient;
             _connectionString = new SqliteConnectionStringBuilder
             {
                 DataSource = scribeDBOptions.DatabasePath,
@@ -24,6 +31,59 @@ namespace ComfyUI.Scribe.Server
         public Task<AssetViewModel> PreviewAssetAsync(IFormFile file, CancellationToken cancellationToken)
         {
             return _exiftoolWrapper.PreviewAssetAsync(file, cancellationToken);
+        }
+
+        /// <summary>
+        /// Loads the asset from Seaweed and returns bytes with metadata stripped via ExifTool
+        /// (same intent as v1 GET /api/files/{id}/publish). Returns file content, not a storage key.
+        /// </summary>
+        public async Task<AssetPublishResult> PublishAssetAsync(long id, CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TAssets_FileName},
+                    {TAssets_MIMEType},
+                    {TAssets_AssetStorageKey}
+                FROM {TAssets}
+                WHERE {TAssets_Id} = $id
+                """;
+            read.Parameters.AddWithValue("$id", id);
+
+            using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                throw new ServerException(ErrorCode.AssetNotFound,
+                    "Asset is not found.", StatusCodes.Status404NotFound);
+            }
+
+            var fileName = reader.GetString(0);
+            var mimeType = reader.GetString(1);
+            var storageKey = reader.GetString(2);
+
+            byte[] content;
+            try
+            {
+                content = await _seaweedFSClient.ReadAsync(storageKey, cancellationToken);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or IOException)
+            {
+                throw new ServerException(ErrorCode.AssetPublishFailed,
+                    "The asset could not be published.", StatusCodes.Status500InternalServerError);
+            }
+
+            try
+            {
+                var cleaned = await _exifTool.StripAllAsync(content, mimeType, cancellationToken);
+                return new AssetPublishResult(cleaned, mimeType, fileName);
+            }
+            catch (InvalidOperationException)
+            {
+                throw new ServerException(ErrorCode.AssetPublishFailed,
+                    "The asset could not be published.", StatusCodes.Status500InternalServerError);
+            }
         }
 
         public async Task<AssetViewModel> GetAssetByIdAsync(long id, CancellationToken cancellationToken)

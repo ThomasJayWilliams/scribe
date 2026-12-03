@@ -19,6 +19,7 @@
         UnsupportedMediaType,
         FailedToSaveAssetToDatabase,
         DuplicateAsset,
-        AssetNotFound
+        AssetNotFound,
+        AssetPublishFailed
     }
 }

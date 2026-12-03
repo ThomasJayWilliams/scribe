@@ -35,6 +35,7 @@
     const sidebarTitle = document.querySelector("#sidebar-title");
     const sidebarHead = document.querySelector("#sidebar-head");
     const sidebarTags = document.querySelector("#sidebar-tags");
+    const publishButton = document.querySelector("#sidebar-publish");
     const editButton = document.querySelector("#sidebar-edit");
     const deleteButton = document.querySelector("#sidebar-delete");
     const discardButton = document.querySelector("#sidebar-discard");
@@ -188,6 +189,12 @@
             return;
         }
         showConfirm("library", "Delete this file?", "This file will be removed.", "Delete");
+    });
+    publishButton.addEventListener("click", () => {
+        if (!activeItem) {
+            return;
+        }
+        publishAsset(activeItem);
     });
     editForm.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -2723,6 +2730,89 @@
             return new Date(ms).toLocaleString();
         } catch (error) {
             return String(value);
+        }
+    }
+
+    function publishFileType(contentType) {
+        const mime = String(contentType || "").split(";")[0].trim().toLowerCase();
+        const extensions = {
+            "image/jpeg": [".jpg", ".jpeg"],
+            "image/png": [".png"],
+            "image/webp": [".webp"],
+            "image/gif": [".gif"],
+            "image/bmp": [".bmp"],
+            "image/tiff": [".tif", ".tiff"],
+            "video/mp4": [".mp4"],
+            "video/webm": [".webm"],
+            "video/quicktime": [".mov"],
+            "video/x-matroska": [".mkv"]
+        }[mime];
+        if (!extensions) {
+            return null;
+        }
+        return {
+            description: mime.indexOf("video/") === 0 ? "Video" : "Image",
+            accept: { [mime]: extensions }
+        };
+    }
+
+    async function publishAsset(item) {
+        if (!item) {
+            return;
+        }
+        if (typeof window.showSaveFilePicker !== "function") {
+            status.textContent = "This browser cannot ask for a file name.";
+            return;
+        }
+        publishButton.disabled = true;
+        sidebarLoadMark.hidden = false;
+        const responsePromise = fetch("/api/assets/" + item.id + "/publish");
+        let handle;
+        try {
+            const options = { suggestedName: item.fileName || "" };
+            const fileType = publishFileType(item.mimeType);
+            if (fileType) {
+                options.excludeAcceptAllOption = true;
+                options.types = [fileType];
+            }
+            try {
+                handle = await window.showSaveFilePicker(options);
+            } catch (error) {
+                responsePromise.catch(() => {});
+                if (error && error.name === "AbortError") {
+                    return;
+                }
+                status.textContent = "The asset could not be published.";
+                return;
+            }
+            const response = await responsePromise;
+            if (!response.ok) {
+                await discardSavedFile(handle);
+                status.textContent = await errorMessage(response, "The asset could not be published.");
+                return;
+            }
+            const blob = await response.blob();
+            const writable = await handle.createWritable();
+            await writable.write(blob);
+            await writable.close();
+            status.textContent = "Published.";
+        } catch (error) {
+            await discardSavedFile(handle);
+            status.textContent = "The asset could not be published.";
+        } finally {
+            publishButton.disabled = sidebar.classList.contains("is-editing");
+            sidebarLoadMark.hidden = true;
+        }
+    }
+
+    async function discardSavedFile(handle) {
+        if (!handle || typeof handle.remove !== "function") {
+            return;
+        }
+        try {
+            await handle.remove();
+        } catch (error) {
+            // The empty file could not be removed.
         }
     }
 
