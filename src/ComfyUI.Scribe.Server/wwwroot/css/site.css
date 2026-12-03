@@ -4599,55 +4599,260 @@ button:focus-visible {
 }
 
 .upload-fail-dialog {
+    position: relative;
+    overflow: hidden;
     width: min(560px, 100%);
+    gap: 14px;
+    padding: 18px 18px 16px;
+    color: var(--ink);
+    background:
+        linear-gradient(155deg, rgba(214, 192, 122, 0.14), transparent 48%),
+        linear-gradient(180deg, #23282d, #171a1d);
+    border: 1px solid rgba(214, 192, 122, 0.42);
+    border-radius: 16px;
+    box-shadow:
+        0 22px 48px rgba(0, 0, 0, 0.48),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    transform: translateY(10px) scale(0.985);
+    opacity: 0.96;
+    transition:
+        opacity 180ms ease,
+        transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.upload-fail-dialog.is-enter {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+.upload-fail-dialog.is-error {
+    border-color: rgba(226, 61, 74, 0.48);
+    background:
+        linear-gradient(155deg, rgba(226, 61, 74, 0.16), transparent 48%),
+        linear-gradient(180deg, #2a1c1f, #171a1d);
+}
+
+.upload-fail-dialog.is-skip {
+    border-color: rgba(214, 192, 122, 0.52);
+}
+
+.upload-fail-glow {
+    position: absolute;
+    inset: -42% auto auto -18%;
+    width: 72%;
+    height: 72%;
+    background: radial-gradient(circle, rgba(214, 192, 122, 0.2), transparent 68%);
+    pointer-events: none;
+}
+
+.upload-fail-dialog.is-error .upload-fail-glow {
+    background: radial-gradient(circle, rgba(226, 61, 74, 0.18), transparent 68%);
+}
+
+.upload-fail-head {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.upload-fail-mark {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.35rem;
+    height: 2.35rem;
+    margin-top: 1px;
+    color: var(--accent);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.22), transparent 62%),
+        #14171a;
+    border: 1px solid rgba(214, 192, 122, 0.42);
+    border-radius: 12px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.upload-fail-dialog.is-error .upload-fail-mark {
+    color: #ff9aa3;
+    border-color: rgba(226, 61, 74, 0.45);
+    background:
+        linear-gradient(160deg, rgba(226, 61, 74, 0.22), transparent 62%),
+        #1a1214;
+}
+
+.upload-fail-icon {
+    display: none;
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.upload-fail-dialog.is-error .upload-fail-icon.is-error,
+.upload-fail-dialog.is-skip .upload-fail-icon.is-skip {
+    display: block;
+}
+
+.upload-fail-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.upload-fail-dialog h2 {
+    margin: 0;
+    padding-left: 8px;
+    border-left: 3px solid var(--accent);
+    color: #f2e8c8;
+    font: 700 1.05rem/1.25 "Segoe UI", sans-serif;
+    letter-spacing: 0.01em;
+}
+
+.upload-fail-dialog.is-error h2 {
+    border-left-color: #e45460;
 }
 
 .upload-fail-summary {
-    margin: 0;
+    margin: 6px 0 0;
     color: var(--muted);
-    font-size: 0.92rem;
+    font-size: 0.9rem;
+    line-height: 1.4;
 }
 
 .upload-fail-summary:empty {
     display: none;
 }
 
+.upload-fail-count {
+    flex: none;
+    min-width: 2rem;
+    padding: 6px 9px;
+    color: var(--accent-ink);
+    background:
+        linear-gradient(160deg, rgba(243, 231, 194, 0.95), var(--accent));
+    border: 1px solid rgba(214, 192, 122, 0.7);
+    border-radius: 999px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    font: 700 0.78rem/1 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.upload-fail-dialog.is-error .upload-fail-count {
+    color: #2a1013;
+    background: linear-gradient(160deg, #f0b0b6, #e45460);
+    border-color: rgba(226, 61, 74, 0.55);
+}
+
 .upload-fail-list {
+    position: relative;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     max-height: min(50vh, 360px);
     margin: 0;
-    padding: 0;
+    padding: 2px;
     overflow: auto;
     list-style: none;
 }
 
 .upload-fail-item {
     display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 12px;
+    align-items: start;
+    padding: 11px 12px;
+    border: 1px solid rgba(214, 192, 122, 0.28);
+    border-radius: 12px;
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.1), transparent 62%),
+        #14171a;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    opacity: 0;
+    transform: translateY(6px);
+    animation: upload-fail-row-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    animation-delay: calc(var(--fail-i, 0) * 35ms);
+}
+
+.upload-fail-dialog.is-error .upload-fail-item {
+    border-color: rgba(226, 61, 74, 0.28);
+    background:
+        linear-gradient(160deg, rgba(226, 61, 74, 0.12), transparent 62%),
+        #181214;
+}
+
+.upload-fail-badge {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.7rem;
+    height: 1.45rem;
+    margin-top: 1px;
+    padding: 0 6px;
+    color: var(--accent);
+    background: rgba(214, 192, 122, 0.12);
+    border: 1px solid rgba(214, 192, 122, 0.35);
+    border-radius: 8px;
+    font: 700 0.7rem/1 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+}
+
+.upload-fail-dialog.is-error .upload-fail-badge {
+    color: #ff9aa3;
+    background: rgba(226, 61, 74, 0.12);
+    border-color: rgba(226, 61, 74, 0.35);
+}
+
+.upload-fail-body {
+    display: grid;
     gap: 4px;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: #161a1d;
+    min-width: 0;
 }
 
 .upload-fail-name {
     margin: 0;
-    color: var(--text);
-    font-weight: 600;
+    color: #f2e8c8;
+    font-weight: 650;
     word-break: break-word;
 }
 
 .upload-fail-error {
     margin: 0;
-    color: #e8b4b4;
-    font-size: 0.88rem;
+    color: #c9b98a;
+    font-size: 0.86rem;
     word-break: break-word;
 }
 
+.upload-fail-dialog.is-error .upload-fail-error {
+    color: #e8b4b4;
+}
+
 #upload-fail-dialog .dialog-actions {
+    position: relative;
     justify-content: flex-end;
+}
+
+#upload-fail-dialog #upload-fail-close {
+    min-width: 6.5rem;
+    color: var(--accent-ink);
+    background:
+        linear-gradient(160deg, rgba(243, 231, 194, 0.95), var(--accent));
+    border: 1px solid rgba(214, 192, 122, 0.7);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    font-weight: 700;
+}
+
+#upload-fail-dialog #upload-fail-close:hover {
+    filter: brightness(1.05);
+    color: var(--accent-ink);
+    border-color: rgba(214, 192, 122, 0.85);
+    background:
+        linear-gradient(160deg, #f7edcf, var(--accent));
+}
+
+@keyframes upload-fail-row-in {
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .info-body {
@@ -6374,9 +6579,7 @@ button:focus-visible {
 
 .toast-actions {
     display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 10px;
+    margin-top: 12px;
 }
 
 .toast-actions[hidden] {
@@ -6384,19 +6587,57 @@ button:focus-visible {
 }
 
 .toast-actions button {
-    padding: 7px 12px;
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    padding: 10px 14px;
     color: var(--accent-ink);
     background:
-        linear-gradient(160deg, rgba(243, 231, 194, 0.95), var(--accent));
-    border: 1px solid rgba(214, 192, 122, 0.7);
-    border-radius: 10px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
-    font: 650 0.82rem/1 "Segoe UI", sans-serif;
+        linear-gradient(110deg, #8f7840 0%, var(--accent) 42%, #f0e0a8 58%, var(--accent) 100%);
+    background-size: 180% 100%;
+    border: 1px solid rgba(243, 231, 194, 0.72);
+    border-radius: 11px;
+    box-shadow:
+        0 8px 18px rgba(0, 0, 0, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    font: 750 0.84rem/1 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-align: center;
     cursor: pointer;
+    transition:
+        filter 160ms ease,
+        transform 160ms ease,
+        box-shadow 160ms ease;
+    animation: toast-cta-sheen 2.8s ease-in-out infinite;
+}
+
+.toast-actions button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 42%);
+    pointer-events: none;
 }
 
 .toast-actions button:hover {
-    filter: brightness(1.05);
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow:
+        0 10px 22px rgba(0, 0, 0, 0.32),
+        inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.toast-actions button:active {
+    transform: translateY(0);
+    filter: brightness(0.98);
+}
+
+.toast.is-error .toast-actions button {
+    box-shadow:
+        0 8px 18px rgba(0, 0, 0, 0.3),
+        0 0 0 1px rgba(226, 61, 74, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.34);
 }
 
 .batch-toast {
@@ -6624,8 +6865,6 @@ button:focus-visible {
 .batch-toast-actions {
     position: relative;
     display: flex;
-    justify-content: flex-end;
-    gap: 8px;
     margin-top: 12px;
 }
 
@@ -6634,19 +6873,50 @@ button:focus-visible {
 }
 
 .batch-toast-actions button {
-    padding: 7px 12px;
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    padding: 10px 14px;
     color: var(--accent-ink);
     background:
-        linear-gradient(160deg, rgba(243, 231, 194, 0.95), var(--accent));
-    border: 1px solid rgba(214, 192, 122, 0.7);
-    border-radius: 10px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
-    font: 650 0.82rem/1 "Segoe UI", sans-serif;
+        linear-gradient(110deg, #8f7840 0%, var(--accent) 42%, #f0e0a8 58%, var(--accent) 100%);
+    background-size: 180% 100%;
+    border: 1px solid rgba(243, 231, 194, 0.72);
+    border-radius: 11px;
+    box-shadow:
+        0 8px 18px rgba(0, 0, 0, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    font: 750 0.84rem/1 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-align: center;
     cursor: pointer;
+    transition:
+        filter 160ms ease,
+        transform 160ms ease,
+        box-shadow 160ms ease;
+    animation: toast-cta-sheen 2.8s ease-in-out infinite;
+}
+
+.batch-toast-actions button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 42%);
+    pointer-events: none;
 }
 
 .batch-toast-actions button:hover {
-    filter: brightness(1.05);
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow:
+        0 10px 22px rgba(0, 0, 0, 0.32),
+        inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.batch-toast-actions button:active {
+    transform: translateY(0);
+    filter: brightness(0.98);
 }
 
 @keyframes batch-toast-spin {
@@ -6673,6 +6943,28 @@ button:focus-visible {
     }
     100% {
         transform: translateX(-20%);
+    }
+}
+
+@keyframes toast-cta-sheen {
+    0%,
+    55% {
+        background-position: 0% 50%;
+    }
+    100% {
+        background-position: 100% 50%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .toast-actions button,
+    .batch-toast-actions button,
+    .upload-fail-item,
+    .upload-fail-dialog {
+        animation: none !important;
+        transition: none !important;
+        opacity: 1;
+        transform: none;
     }
 }
 

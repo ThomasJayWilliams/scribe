@@ -100,8 +100,12 @@
     const confirmDelete = document.querySelector("#confirm-delete");
     const confirmCancel = document.querySelector("#confirm-cancel");
     const uploadFailDialog = document.querySelector("#upload-fail-dialog");
+    const uploadFailPanel = uploadFailDialog
+        ? uploadFailDialog.querySelector(".upload-fail-dialog")
+        : null;
     const uploadFailSummary = document.querySelector("#upload-fail-summary");
     const uploadFailList = document.querySelector("#upload-fail-list");
+    const uploadFailCount = document.querySelector("#upload-fail-count");
     const uploadFailClose = document.querySelector("#upload-fail-close");
     const toastHost = document.querySelector("#toast-host");
     const toastStack = document.querySelector("#toast-stack");
@@ -2411,7 +2415,7 @@
         uploadComment.value = "";
         uploadNsfw.checked = false;
         if (uploadIgnoreDuplicates) {
-            uploadIgnoreDuplicates.checked = false;
+            uploadIgnoreDuplicates.checked = true;
         }
         uploadFile.value = "";
         uploadQueue = [];
@@ -3542,11 +3546,12 @@
                 showErrorToast(failText, {
                     title: doneCount > 0 ? "Some assets failed" : "Upload failed",
                     autoHideMs: 0,
-                    actionLabel: "Details",
+                    actionLabel: "View details",
                     dismissOnAction: false,
                     onAction: () => openUploadFailDialog(uploadFailDetails, {
                         title: "Upload failures",
-                        summary: failText
+                        summary: failText,
+                        tone: "error"
                     })
                 });
                 showDuplicateSkipToast(duplicateNames);
@@ -4030,11 +4035,12 @@
         showInfoToast(detail, {
             title: "Duplicates skipped",
             autoHideMs: 0,
-            actionLabel: "Details",
+            actionLabel: "View details",
             dismissOnAction: false,
             onAction: () => openUploadFailDialog(uploadDuplicateDetails, {
                 title: "Skipped duplicates",
-                summary: detail
+                summary: detail,
+                tone: "skip"
             })
         });
     }
@@ -4045,31 +4051,56 @@
         }
         options = options || {};
         const rows = Array.isArray(failures) ? failures : uploadFailDetails;
+        const tone = options.tone === "skip" ? "skip" : "error";
         const titleEl = document.querySelector("#upload-fail-title");
         if (titleEl) {
-            titleEl.textContent = options.title || "Upload failures";
+            titleEl.textContent = options.title
+                || (tone === "skip" ? "Skipped duplicates" : "Upload failures");
+        }
+        if (uploadFailPanel) {
+            uploadFailPanel.classList.toggle("is-error", tone === "error");
+            uploadFailPanel.classList.toggle("is-skip", tone === "skip");
         }
         uploadFailList.replaceChildren();
         if (uploadFailSummary) {
             uploadFailSummary.textContent = options.summary
-                || (rows.length === 1 ? "1 asset failed." : rows.length + " assets failed.");
+                || (tone === "skip"
+                    ? (rows.length === 1 ? "1 duplicate asset was skipped." : rows.length + " duplicate assets were skipped.")
+                    : (rows.length === 1 ? "1 asset failed." : rows.length + " assets failed."));
         }
-        for (const row of rows) {
+        if (uploadFailCount) {
+            uploadFailCount.hidden = rows.length === 0;
+            uploadFailCount.textContent = String(rows.length);
+        }
+        rows.forEach((row, index) => {
             const item = document.createElement("li");
             item.className = "upload-fail-item";
+            item.style.setProperty("--fail-i", String(index));
+            const badge = document.createElement("span");
+            badge.className = "upload-fail-badge";
+            badge.setAttribute("aria-hidden", "true");
+            badge.textContent = String(index + 1).padStart(2, "0");
+            const body = document.createElement("div");
+            body.className = "upload-fail-body";
             const name = document.createElement("p");
             name.className = "upload-fail-name";
             name.textContent = row && row.name ? row.name : "Untitled asset";
-            item.append(name);
+            body.append(name);
             if (row && row.error) {
                 const error = document.createElement("p");
                 error.className = "upload-fail-error";
                 error.textContent = row.error;
-                item.append(error);
+                body.append(error);
             }
+            item.append(badge, body);
             uploadFailList.append(item);
-        }
+        });
         uploadFailDialog.hidden = false;
+        if (uploadFailPanel) {
+            uploadFailPanel.classList.remove("is-enter");
+            void uploadFailPanel.offsetWidth;
+            uploadFailPanel.classList.add("is-enter");
+        }
         if (uploadFailClose) {
             uploadFailClose.focus();
         }
@@ -4080,11 +4111,19 @@
             return;
         }
         uploadFailDialog.hidden = true;
+        if (uploadFailPanel) {
+            uploadFailPanel.classList.remove("is-enter", "is-skip");
+            uploadFailPanel.classList.add("is-error");
+        }
         if (uploadFailList) {
             uploadFailList.replaceChildren();
         }
         if (uploadFailSummary) {
             uploadFailSummary.textContent = "";
+        }
+        if (uploadFailCount) {
+            uploadFailCount.hidden = true;
+            uploadFailCount.textContent = "";
         }
     }
 
