@@ -6,6 +6,11 @@ namespace ComfyUI.Scribe.Server
 {
     public sealed class ComfyCloudJobQueries
     {
+        private static readonly JsonSerializerOptions JsonOptions = new()
+        {
+            PropertyNameCaseInsensitive = true
+        };
+
         private readonly string _connectionString;
 
         public ComfyCloudJobQueries(ScribeDBOptions options)
@@ -34,7 +39,8 @@ namespace ComfyUI.Scribe.Server
                     {TComfyCloudJobs_ErrorMessage},
                     {TComfyCloudJobs_CreatedAt},
                     {TComfyCloudJobs_UpdatedAt},
-                    {TComfyCloudJobs_IngestedAssetIds}
+                    {TComfyCloudJobs_IngestedAssetIds},
+                    {TComfyCloudJobs_OutputsJson}
                 FROM {TComfyCloudJobs}
                 WHERE {TComfyCloudJobs_Id} = $id
                 """;
@@ -64,6 +70,17 @@ namespace ComfyUI.Scribe.Server
                 }
             }
 
+            IReadOnlyList<ComfyCloudOutputViewModel>? outputs = null;
+            if (!reader.IsDBNull(10))
+            {
+                var raw = reader.GetString(10);
+                if (!string.IsNullOrWhiteSpace(raw))
+                {
+                    outputs = JsonSerializer.Deserialize<List<ComfyCloudOutputViewModel>>(raw, JsonOptions)
+                        ?? [];
+                }
+            }
+
             return new ComfyCloudJobViewModel
             {
                 Id = reader.GetInt64(0),
@@ -75,7 +92,8 @@ namespace ComfyUI.Scribe.Server
                 ErrorMessage = reader.IsDBNull(6) ? null : reader.GetString(6),
                 CreatedAt = reader.GetInt64(7),
                 UpdatedAt = reader.GetInt64(8),
-                IngestedAssetIds = ingested
+                IngestedAssetIds = ingested,
+                Outputs = outputs
             };
         }
     }

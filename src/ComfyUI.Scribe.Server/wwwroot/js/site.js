@@ -50,6 +50,8 @@
     const deleteButton = document.querySelector("#sidebar-delete");
     const discardButton = document.querySelector("#sidebar-discard");
     const saveButton = document.querySelector("#sidebar-save");
+    const previewSaveButton = document.querySelector("#sidebar-preview-save");
+    const previewDiscardButton = document.querySelector("#sidebar-preview-discard");
     const editForm = document.querySelector("#edit-form");
     const editNsfw = document.querySelector("#edit-nsfw");
     const editComment = document.querySelector("#edit-comment");
@@ -146,6 +148,22 @@
     const comfyCloudSave = document.querySelector("#comfy-cloud-save");
     const comfyCloudTest = document.querySelector("#comfy-cloud-test");
     const comfyCloudClear = document.querySelector("#comfy-cloud-clear");
+    const cloudWizard = document.querySelector("#cloud-wizard");
+    const cloudWizardClose = document.querySelector("#cloud-wizard-close");
+    const cloudWizardCancel = document.querySelector("#cloud-wizard-cancel");
+    const cloudWizardBack = document.querySelector("#cloud-wizard-back");
+    const cloudWizardNext = document.querySelector("#cloud-wizard-next");
+    const cloudWizardSkip = document.querySelector("#cloud-wizard-skip");
+    const cloudWizardRun = document.querySelector("#cloud-wizard-run");
+    const cloudWizardStep1 = document.querySelector("#cloud-wizard-step-1");
+    const cloudWizardStep2 = document.querySelector("#cloud-wizard-step-2");
+    const cloudWizardStepLabel1 = document.querySelector("#cloud-wizard-step-label-1");
+    const cloudWizardStepLabel2 = document.querySelector("#cloud-wizard-step-label-2");
+    const cloudWizardNodes = document.querySelector("#cloud-wizard-nodes");
+    const cloudWizardNodesEmpty = document.querySelector("#cloud-wizard-nodes-empty");
+    const cloudWizardIngestForm = document.querySelector("#cloud-wizard-ingest-form");
+    const cloudWizardComment = document.querySelector("#cloud-wizard-comment");
+    const cloudWizardNsfw = document.querySelector("#cloud-wizard-nsfw");
 
     const GLOBAL_FILTERS_STORAGE_KEY = "scribe.globalFilters";
     const globalFiltersState = loadGlobalFiltersState();
@@ -154,6 +172,15 @@
     let comfyCloudConfigured = false;
     let cloudRunBusy = false;
     let cloudPollTimer = 0;
+    let cloudWizardAsset = null;
+    let cloudWizardPrompt = null;
+    let cloudWizardStep = 1;
+    let cloudWizardLoading = false;
+    let cloudPreviewMeta = { tags: [], isNsfw: false, comment: null };
+    let previewing = false;
+    let previewFile = null;
+    let previewObjectUrl = null;
+    let previewBusy = false;
 
     const tagEditors = new Map();
     let tagCatalog = [];
@@ -346,20 +373,33 @@
         exitEdit();
         showInfoToast("Changes discarded.", { title: "Discarded" });
     });
+    if (previewSaveButton) {
+        previewSaveButton.addEventListener("click", () => saveCloudPreviewToLibrary());
+    }
+    if (previewDiscardButton) {
+        previewDiscardButton.addEventListener("click", () => discardCloudPreview());
+    }
     deleteButton.addEventListener("click", () => {
-        if (!activeItem) {
+        if (!activeItem || previewing) {
             return;
         }
         showConfirm("library", "Delete this asset?", "This asset will be removed.", "Delete");
     });
     exportButton.addEventListener("click", () => {
-        if (!activeItem || !hasComfyMetadata(activeItem)) {
+        if (!activeItem || previewing || !hasComfyMetadata(activeItem)) {
             return;
         }
         exportWorkflow(activeItem);
     });
     publishButton.addEventListener("click", () => {
-        if (!activeItem || !hasComfyMetadata(activeItem)) {
+        if (!activeItem) {
+            return;
+        }
+        if (previewing) {
+            publishCloudPreview();
+            return;
+        }
+        if (!hasComfyMetadata(activeItem)) {
             return;
         }
         publishAsset(activeItem);
@@ -369,8 +409,26 @@
             if (!activeItem || !canRunOnCloud(activeItem) || cloudRunBusy) {
                 return;
             }
-            runOnCloud(activeItem);
+            openCloudWizard(activeItem);
         });
+    }
+    if (cloudWizardClose) {
+        cloudWizardClose.addEventListener("click", () => closeCloudWizard());
+    }
+    if (cloudWizardCancel) {
+        cloudWizardCancel.addEventListener("click", () => closeCloudWizard());
+    }
+    if (cloudWizardBack) {
+        cloudWizardBack.addEventListener("click", () => setCloudWizardStep(1));
+    }
+    if (cloudWizardNext) {
+        cloudWizardNext.addEventListener("click", () => setCloudWizardStep(2));
+    }
+    if (cloudWizardSkip) {
+        cloudWizardSkip.addEventListener("click", () => submitCloudWizard({ skipIngest: true }));
+    }
+    if (cloudWizardRun) {
+        cloudWizardRun.addEventListener("click", () => submitCloudWizard({ skipIngest: false }));
     }
     editForm.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -621,6 +679,7 @@
     bindOverlayBackdropClose(tagList, closeTagList);
     bindOverlayBackdropClose(tagSheet, closeTagSheet);
     bindOverlayBackdropClose(settingsSheet, closeSettingsSheet);
+    bindOverlayBackdropClose(cloudWizard, closeCloudWizard);
     if (tagsToggle && tagsPanel) {
         tagsToggle.addEventListener("click", () => {
             const willOpen = tagsPanel.hidden;
@@ -702,6 +761,10 @@
             }
             if (!settingsSheet.hidden) {
                 closeSettingsSheet();
+                return;
+            }
+            if (cloudWizard && !cloudWizard.hidden) {
+                closeCloudWizard();
                 return;
             }
             if (!uploadDialog.hidden) {
@@ -892,6 +955,7 @@
             || !tagList.hidden
             || !tagSheet.hidden
             || !settingsSheet.hidden
+            || (cloudWizard && !cloudWizard.hidden)
             || !uploadDialog.hidden;
     }
 
@@ -910,7 +974,7 @@
         if (!place) {
             return;
         }
-        const locked = editing || placeMove;
+        const locked = editing || previewing || placeMove;
         place.classList.toggle("is-locked", locked);
         if (!placeLabel) {
             return;
@@ -1401,6 +1465,9 @@
     async function openAsset(item, card) {
         const ticket = ++loadTicket;
         exitEdit();
+        if (previewing) {
+            clearCloudPreviewState();
+        }
         activeItem = null;
         renderPlace(null);
         setSidebarOpen(true);
@@ -2334,6 +2401,14 @@
     }
 
     function setComfySidebarActions(open) {
+        if (previewing) {
+            exportButton.hidden = true;
+            publishButton.hidden = !open;
+            if (cloudRunButton) {
+                cloudRunButton.hidden = true;
+            }
+            return;
+        }
         const showExport = Boolean(open && hasComfyMetadata(activeItem));
         exportButton.hidden = !showExport;
         publishButton.hidden = !showExport;
@@ -2348,11 +2423,12 @@
         scrim.hidden = !open;
         libraryMenu.hidden = open;
         if (place) {
-            place.hidden = !open;
+            place.hidden = !open || previewing;
         }
         setComfySidebarActions(open);
         if (!open) {
             setToolEditing(false);
+            setToolPreviewing(false);
             placeTicket += 1;
             placeBody = null;
             renderPlace(null);
@@ -2362,26 +2438,59 @@
     function setToolEditing(on) {
         sidebar.classList.toggle("is-editing", on);
         for (const el of sidebar.querySelectorAll(".view-action")) {
-            el.hidden = on;
+            el.hidden = on || previewing;
         }
         for (const el of sidebar.querySelectorAll(".edit-action")) {
             el.hidden = !on;
         }
+        for (const el of sidebar.querySelectorAll(".preview-action")) {
+            el.hidden = !previewing || on;
+        }
         for (const button of sidebar.querySelectorAll(".sidebar-tools button")) {
-            if (button.classList.contains("sidebar-x") || button.classList.contains("view-action") || button.classList.contains("edit-action")) {
+            if (
+                button.classList.contains("sidebar-x")
+                || button.classList.contains("view-action")
+                || button.classList.contains("edit-action")
+                || button.classList.contains("preview-action")
+            ) {
                 continue;
             }
-            button.disabled = on;
+            button.disabled = on || previewing;
         }
         if (sidebarFind) {
-            sidebarFind.disabled = on;
+            sidebarFind.disabled = on || previewing;
         }
         editForm.hidden = !on;
         sidebarPayload.hidden = on;
     }
 
+    function setToolPreviewing(on) {
+        sidebar.classList.toggle("is-previewing", on);
+        for (const el of sidebar.querySelectorAll(".view-action")) {
+            el.hidden = on || editing;
+        }
+        for (const el of sidebar.querySelectorAll(".edit-action")) {
+            el.hidden = !editing;
+        }
+        for (const el of sidebar.querySelectorAll(".preview-action")) {
+            el.hidden = !on || editing;
+        }
+        if (sidebarFind) {
+            sidebarFind.disabled = on || editing;
+            if (on) {
+                sidebarFind.value = "";
+                markSearch(sidebarFind, true);
+                showFindCount(sidebarFind, 0);
+            }
+        }
+        setComfySidebarActions(!sidebar.hidden);
+        if (place) {
+            place.hidden = sidebar.hidden || on;
+        }
+    }
+
     function enterEdit() {
-        if (!activeItem || editing) {
+        if (!activeItem || editing || previewing) {
             return;
         }
         editing = true;
@@ -2402,9 +2511,24 @@
         syncPlaceLock();
     }
 
+    function clearCloudPreviewState() {
+        if (previewObjectUrl) {
+            URL.revokeObjectURL(previewObjectUrl);
+            previewObjectUrl = null;
+        }
+        previewFile = null;
+        previewing = false;
+        previewBusy = false;
+        cloudPreviewMeta = { tags: [], isNsfw: false, comment: null };
+        setToolPreviewing(false);
+    }
+
     function closeSidebar() {
         if (editing) {
             exitEdit();
+        }
+        if (previewing) {
+            clearCloudPreviewState();
         }
         loadTicket += 1;
         activeItem = null;
@@ -4490,6 +4614,7 @@
         mountTagEditor(uploadForm);
         mountTagEditor(editForm);
         mountTagEditor(bulkTagForm);
+        mountTagEditor(cloudWizardIngestForm);
     }
 
     function mountTagEditor(form) {
@@ -5832,8 +5957,32 @@
         return null;
     }
 
-    async function runOnCloud(item) {
-        if (!item || cloudRunBusy) {
+    function closeCloudWizard() {
+        if (!cloudWizard || cloudWizard.hidden) {
+            return;
+        }
+        if (cloudWizardLoading) {
+            return;
+        }
+        cloudWizard.hidden = true;
+        cloudWizardAsset = null;
+        cloudWizardPrompt = null;
+        cloudWizardStep = 1;
+        if (cloudWizardNodes) {
+            cloudWizardNodes.replaceChildren();
+        }
+        if (cloudWizardComment) {
+            cloudWizardComment.value = "";
+        }
+        if (cloudWizardNsfw) {
+            cloudWizardNsfw.checked = false;
+        }
+        clearEditorTags(cloudWizardIngestForm);
+        setCloudWizardStep(1);
+    }
+
+    async function openCloudWizard(item) {
+        if (!item || !cloudWizard || cloudRunBusy || cloudWizardLoading) {
             return;
         }
         if (!item.hasPrompt) {
@@ -5849,9 +5998,318 @@
             return;
         }
 
+        cloudWizardLoading = true;
+        cloudWizardAsset = item;
+        cloudWizard.hidden = false;
+        setCloudWizardStep(1);
+        if (cloudWizardNodes) {
+            cloudWizardNodes.replaceChildren();
+            const loading = document.createElement("p");
+            loading.className = "settings-placeholder";
+            loading.textContent = "Loading Prompt…";
+            cloudWizardNodes.append(loading);
+        }
+        if (cloudWizardNodesEmpty) {
+            cloudWizardNodesEmpty.hidden = true;
+        }
+        if (cloudWizardComment) {
+            cloudWizardComment.value = "";
+        }
+        if (cloudWizardNsfw) {
+            cloudWizardNsfw.checked = false;
+        }
+        clearEditorTags(cloudWizardIngestForm);
+
+        try {
+            const response = await fetch("/api/assets/" + item.id + "/prompt");
+            if (!response.ok) {
+                closeCloudWizardForced();
+                showErrorToast(await errorMessage(response, "Could not load Prompt."), {
+                    title: "Run on Cloud"
+                });
+                return;
+            }
+            const data = await response.json();
+            cloudWizardPrompt = data && data.prompt && typeof data.prompt === "object"
+                ? structuredClone(data.prompt)
+                : null;
+            if (!cloudWizardPrompt) {
+                closeCloudWizardForced();
+                showErrorToast("This asset has no Prompt metadata for Cloud run.", {
+                    title: "Run on Cloud"
+                });
+                return;
+            }
+            renderCloudWizardNodes();
+        } catch (error) {
+            closeCloudWizardForced();
+            showErrorToast("Could not load Prompt.", { title: "Run on Cloud" });
+        } finally {
+            cloudWizardLoading = false;
+        }
+    }
+
+    function closeCloudWizardForced() {
+        cloudWizardLoading = false;
+        if (cloudWizard) {
+            cloudWizard.hidden = true;
+        }
+        cloudWizardAsset = null;
+        cloudWizardPrompt = null;
+        cloudWizardStep = 1;
+        if (cloudWizardNodes) {
+            cloudWizardNodes.replaceChildren();
+        }
+        clearEditorTags(cloudWizardIngestForm);
+    }
+
+    function setCloudWizardStep(step) {
+        cloudWizardStep = step === 2 ? 2 : 1;
+        if (cloudWizardStep1) {
+            cloudWizardStep1.hidden = cloudWizardStep !== 1;
+        }
+        if (cloudWizardStep2) {
+            cloudWizardStep2.hidden = cloudWizardStep !== 2;
+        }
+        if (cloudWizardStepLabel1) {
+            cloudWizardStepLabel1.classList.toggle("is-active", cloudWizardStep === 1);
+            cloudWizardStepLabel1.classList.toggle("is-done", cloudWizardStep === 2);
+            if (cloudWizardStep === 1) {
+                cloudWizardStepLabel1.setAttribute("aria-current", "step");
+            } else {
+                cloudWizardStepLabel1.removeAttribute("aria-current");
+            }
+        }
+        if (cloudWizardStepLabel2) {
+            cloudWizardStepLabel2.classList.toggle("is-active", cloudWizardStep === 2);
+            cloudWizardStepLabel2.classList.remove("is-done");
+            if (cloudWizardStep === 2) {
+                cloudWizardStepLabel2.setAttribute("aria-current", "step");
+            } else {
+                cloudWizardStepLabel2.removeAttribute("aria-current");
+            }
+        }
+        if (cloudWizardBack) {
+            cloudWizardBack.hidden = cloudWizardStep !== 2;
+        }
+        if (cloudWizardNext) {
+            cloudWizardNext.hidden = cloudWizardStep !== 1;
+        }
+        if (cloudWizardSkip) {
+            cloudWizardSkip.hidden = cloudWizardStep !== 2;
+        }
+        if (cloudWizardRun) {
+            cloudWizardRun.hidden = cloudWizardStep !== 2;
+        }
+    }
+
+    function renderCloudWizardNodes() {
+        if (!cloudWizardNodes) {
+            return;
+        }
+        cloudWizardNodes.replaceChildren();
+        const prompt = cloudWizardPrompt;
+        const entries = prompt && typeof prompt === "object" && !Array.isArray(prompt)
+            ? Object.entries(prompt)
+            : [];
+        if (cloudWizardNodesEmpty) {
+            cloudWizardNodesEmpty.hidden = entries.length > 0;
+        }
+        if (!entries.length) {
+            return;
+        }
+
+        // Show ALL nodes — Global Filters intentionally ignored in the runner wizard.
+        for (const [nodeId, node] of entries) {
+            if (!node || typeof node !== "object" || Array.isArray(node)) {
+                continue;
+            }
+            const section = document.createElement("section");
+            section.className = "cloud-wizard-node";
+            const heading = document.createElement("h3");
+            heading.className = "cloud-wizard-node-title";
+            const idLabel = document.createElement("span");
+            idLabel.className = "cloud-wizard-node-id";
+            idLabel.textContent = "#" + nodeId;
+            const classLabel = document.createElement("span");
+            classLabel.className = "cloud-wizard-node-class";
+            classLabel.textContent = String(node.class_type || "Node");
+            heading.append(idLabel, classLabel);
+
+            const grid = document.createElement("ul");
+            grid.className = "cloud-wizard-grid";
+            const inputs = node.inputs && typeof node.inputs === "object" && !Array.isArray(node.inputs)
+                ? node.inputs
+                : null;
+            if (inputs) {
+                for (const [key, value] of Object.entries(inputs)) {
+                    grid.append(buildCloudWizardInputRow(key, value, (next) => {
+                        inputs[key] = next;
+                    }));
+                }
+            }
+            section.append(heading, grid);
+            cloudWizardNodes.append(section);
+        }
+    }
+
+    function isCloudLinkRef(value) {
+        return Array.isArray(value)
+            && value.length === 2
+            && (typeof value[0] === "string" || typeof value[0] === "number")
+            && typeof value[1] === "number"
+            && Number.isFinite(value[1]);
+    }
+
+    function buildCloudWizardInputRow(label, value, assign) {
+        const item = document.createElement("li");
+        const key = document.createElement("span");
+        key.className = "recipe-key";
+        key.textContent = label;
+        const host = document.createElement("div");
+        host.className = "recipe-value-host";
+        appendCloudWizardValue(host, value, assign);
+        item.append(key, host);
+        return item;
+    }
+
+    function appendCloudWizardValue(host, value, assign) {
+        if (isCloudLinkRef(value)) {
+            const row = document.createElement("div");
+            row.className = "cloud-wizard-link";
+            const nodeInput = document.createElement("input");
+            nodeInput.type = "text";
+            nodeInput.value = String(value[0]);
+            nodeInput.setAttribute("aria-label", "Linked node id");
+            const slotInput = document.createElement("input");
+            slotInput.type = "number";
+            slotInput.className = "cloud-wizard-link-slot";
+            slotInput.value = String(value[1]);
+            slotInput.setAttribute("aria-label", "Linked output slot");
+            const sync = () => {
+                const nodeId = nodeInput.value;
+                const slot = Number(slotInput.value);
+                assign([
+                    /^\d+$/.test(nodeId) ? Number(nodeId) : nodeId,
+                    Number.isFinite(slot) ? slot : 0
+                ]);
+            };
+            nodeInput.addEventListener("input", sync);
+            slotInput.addEventListener("input", sync);
+            row.append(nodeInput, slotInput);
+            host.append(row);
+            return;
+        }
+
+        if (Array.isArray(value)) {
+            const list = document.createElement("div");
+            list.className = "node-array";
+            value.forEach((entry, index) => {
+                if (entry !== null && typeof entry === "object") {
+                    const nest = document.createElement("div");
+                    nest.className = "node-nested";
+                    const idx = document.createElement("span");
+                    idx.className = "recipe-key";
+                    idx.textContent = String(index);
+                    nest.append(idx);
+                    appendCloudWizardValue(nest, entry, (next) => {
+                        value[index] = next;
+                    });
+                    list.append(nest);
+                } else {
+                    const field = buildCloudWizardScalarField(entry, (next) => {
+                        value[index] = next;
+                    });
+                    field.classList.add("node-array-item");
+                    list.append(field);
+                }
+            });
+            host.append(list);
+            return;
+        }
+
+        if (value !== null && typeof value === "object") {
+            const nest = document.createElement("ul");
+            nest.className = "recipe-grid node-object cloud-wizard-grid";
+            for (const [key, entry] of Object.entries(value)) {
+                nest.append(buildCloudWizardInputRow(key, entry, (next) => {
+                    value[key] = next;
+                }));
+            }
+            host.append(nest);
+            return;
+        }
+
+        host.append(buildCloudWizardScalarField(value, assign));
+    }
+
+    function buildCloudWizardScalarField(value, assign) {
+        const field = document.createElement("div");
+        field.className = "cloud-wizard-field";
+        if (typeof value === "boolean") {
+            const input = document.createElement("input");
+            input.type = "checkbox";
+            input.checked = value;
+            input.addEventListener("change", () => assign(input.checked));
+            field.append(input);
+            return field;
+        }
+        if (typeof value === "number") {
+            const input = document.createElement("input");
+            input.type = "number";
+            input.step = "any";
+            input.value = String(value);
+            input.addEventListener("input", () => {
+                const next = input.value === "" ? 0 : Number(input.value);
+                assign(Number.isFinite(next) ? next : value);
+            });
+            field.append(input);
+            return field;
+        }
+        const text = value == null ? "" : String(value);
+        if (text.length > 80 || text.includes("\n")) {
+            const area = document.createElement("textarea");
+            area.rows = 4;
+            area.value = text;
+            area.addEventListener("input", () => assign(area.value));
+            field.append(area);
+        } else {
+            const input = document.createElement("input");
+            input.type = "text";
+            input.value = text;
+            input.addEventListener("input", () => assign(input.value));
+            field.append(input);
+        }
+        return field;
+    }
+
+    async function submitCloudWizard(options) {
+        const item = cloudWizardAsset;
+        const prompt = cloudWizardPrompt;
+        if (!item || !prompt || cloudRunBusy || cloudWizardLoading) {
+            return;
+        }
+
+        const skipIngest = Boolean(options && options.skipIngest);
+        cloudPreviewMeta = {
+            tags: skipIngest ? [] : tagsOf(cloudWizardIngestForm),
+            isNsfw: skipIngest ? false : Boolean(cloudWizardNsfw && cloudWizardNsfw.checked),
+            comment: skipIngest
+                ? null
+                : (cloudWizardComment ? String(cloudWizardComment.value || "").trim() : null) || null
+        };
+        const body = {
+            workflow: prompt,
+            tags: cloudPreviewMeta.tags,
+            isNsfw: cloudPreviewMeta.isNsfw,
+            comment: cloudPreviewMeta.comment
+        };
+
         cloudRunBusy = true;
+        cloudWizardLoading = true;
         stopCloudPoll();
         setComfySidebarActions(!sidebar.hidden);
+        closeCloudWizardForced();
         showBatchToast({
             kind: "cloud-run",
             title: "Running on Cloud…",
@@ -5861,7 +6319,9 @@
 
         try {
             const startResponse = await fetch("/api/assets/" + item.id + "/cloud-jobs", {
-                method: "POST"
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body)
             });
             if (!startResponse.ok) {
                 hideBatchToastIf("cloud-run");
@@ -5886,6 +6346,7 @@
             showErrorToast("Could not start the Cloud job.", { title: "Run on Cloud" });
         } finally {
             cloudRunBusy = false;
+            cloudWizardLoading = false;
             setComfySidebarActions(!sidebar.hidden);
         }
     }
@@ -5909,19 +6370,31 @@
                     const ratio = cloudProgressRatio(job);
 
                     if (status === "succeeded") {
-                        const count = Array.isArray(job.ingestedAssetIds)
-                            ? job.ingestedAssetIds.length
-                            : 0;
-                        settleBatchToast({
-                            state: "success",
+                        updateBatchToast({
+                            kind: "cloud-run",
                             title: "Cloud run finished",
-                            detail: count > 0
-                                ? "Imported " + count + " asset" + (count === 1 ? "" : "s") + "."
-                                : "Job succeeded (no new assets).",
-                            ratio: 1,
-                            pctText: "100%"
+                            detail: "Opening preview…",
+                            indeterminate: true,
+                            ratio: 1
                         });
-                        refresh({ keepPick: true });
+                        try {
+                            await openCloudJobPreview(job);
+                            settleBatchToast({
+                                state: "success",
+                                title: "Cloud run finished",
+                                detail: "Preview ready — Save, Publish, or Discard.",
+                                ratio: 1,
+                                pctText: "100%"
+                            });
+                        } catch (error) {
+                            hideBatchToastIf("cloud-run");
+                            showErrorToast(
+                                error && error.message
+                                    ? error.message
+                                    : "Could not open Cloud output preview.",
+                                { title: "Run on Cloud" }
+                            );
+                        }
                         resolve();
                         return;
                     }
@@ -5950,6 +6423,245 @@
             };
             cloudPollTimer = window.setTimeout(tick, 1500);
         });
+    }
+
+    async function openCloudJobPreview(job) {
+        const outputs = Array.isArray(job.outputs) ? job.outputs.filter((o) => o && o.id) : [];
+        if (!outputs.length) {
+            throw new Error("Job succeeded with no previewable outputs.");
+        }
+
+        const output = outputs[0];
+        const contentResponse = await fetch(
+            "/api/cloud-jobs/" + job.id + "/outputs/" + encodeURIComponent(output.id) + "/content"
+        );
+        if (!contentResponse.ok) {
+            throw new Error(await errorMessage(contentResponse, "Could not download Cloud output."));
+        }
+
+        const blob = await contentResponse.blob();
+        const fileName = output.name
+            || contentDispositionFileName(contentResponse)
+            || ("cloud-" + output.id);
+        const mime = output.contentType || blob.type || "application/octet-stream";
+        const file = new File([blob], fileName, { type: mime });
+
+        const form = new FormData();
+        form.append("asset", file);
+        const previewResponse = await fetch("/api/assets/preview", {
+            method: "PUT",
+            body: form
+        });
+        if (!previewResponse.ok) {
+            throw new Error(await errorMessage(previewResponse, "Could not preview Cloud output."));
+        }
+
+        const detail = normalizeDetail(await previewResponse.json());
+        detail.id = 0;
+        detail.comment = cloudPreviewMeta.comment || "";
+        detail.nsfw = Boolean(cloudPreviewMeta.isNsfw);
+        detail.tags = (cloudPreviewMeta.tags || []).map((name) => ({ name: name, color: "" }));
+        detail.isPreview = true;
+
+        exitEdit();
+        if (previewObjectUrl) {
+            URL.revokeObjectURL(previewObjectUrl);
+            previewObjectUrl = null;
+        }
+        previewObjectUrl = URL.createObjectURL(file);
+        detail.assetUrl = previewObjectUrl;
+        detail.thumbnail = previewObjectUrl;
+        previewFile = file;
+        previewing = true;
+        previewBusy = false;
+        activeItem = detail;
+        revealed = !detail.nsfw;
+        loadTicket += 1;
+        markOpenCard(null);
+        presentMedia(sidebarMedia, detail);
+        fillPayload(detail);
+        applyBlur();
+        setSidebarOpen(true);
+        setToolPreviewing(true);
+        syncPlaceLock();
+
+        if (outputs.length > 1) {
+            showInfoToast(
+                "Showing 1 of " + outputs.length + " outputs. Save or Discard, then re-run for others.",
+                { title: "Cloud preview" }
+            );
+        }
+    }
+
+    function contentDispositionFileName(response) {
+        const header = response.headers.get("Content-Disposition") || "";
+        const utf = /filename\*=UTF-8''([^;]+)/i.exec(header);
+        if (utf && utf[1]) {
+            try {
+                return decodeURIComponent(utf[1]);
+            } catch (error) {
+                return utf[1];
+            }
+        }
+        const plain = /filename=\"?([^\";]+)\"?/i.exec(header);
+        return plain && plain[1] ? plain[1] : "";
+    }
+
+    function discardCloudPreview() {
+        if (!previewing || previewBusy) {
+            return;
+        }
+        clearCloudPreviewState();
+        activeItem = null;
+        revealed = false;
+        sidebarMedia.classList.remove("is-blurred");
+        sidebarMedia.replaceChildren();
+        sidebarPayload.replaceChildren();
+        clearSidebarTitle();
+        setSidebarOpen(false);
+        showInfoToast("Preview discarded.", { title: "Discarded" });
+    }
+
+    async function saveCloudPreviewToLibrary() {
+        if (!previewing || !previewFile || previewBusy) {
+            return;
+        }
+        previewBusy = true;
+        if (previewSaveButton) {
+            previewSaveButton.disabled = true;
+        }
+        showBatchToast({
+            kind: "cloud-save",
+            title: "Saving to library…",
+            detail: previewFile.name || "Cloud output",
+            indeterminate: true
+        });
+        try {
+            const data = new FormData();
+            data.append("File", previewFile);
+            data.append("Comment", cloudPreviewMeta.comment || "");
+            data.append("IsNSFW", cloudPreviewMeta.isNsfw ? "true" : "false");
+            data.append("IgnoreDuplicates", "true");
+            for (const tag of cloudPreviewMeta.tags || []) {
+                data.append("Tags", tag);
+            }
+            const response = await fetch("/api/assets", { method: "POST", body: data });
+            if (!response.ok) {
+                hideBatchToastIf("cloud-save");
+                showErrorToast(await errorMessage(response, "Could not save the asset."), {
+                    title: "Save failed"
+                });
+                return;
+            }
+            const result = await response.json();
+            if (result && result.skippedDuplicate) {
+                settleBatchToast({
+                    state: "success",
+                    title: "Already in library",
+                    detail: "Duplicate skipped.",
+                    ratio: 1,
+                    pctText: "100%"
+                });
+                clearCloudPreviewState();
+                setSidebarOpen(false);
+                refresh({ keepPick: true });
+                return;
+            }
+            const savedId = result && result.asset && result.asset.id;
+            settleBatchToast({
+                state: "success",
+                title: "Saved to library",
+                detail: "Asset added.",
+                ratio: 1,
+                pctText: "100%"
+            });
+            clearCloudPreviewState();
+            await refresh({ keepPick: true });
+            if (savedId) {
+                openAsset({ id: savedId });
+            } else {
+                setSidebarOpen(false);
+            }
+        } catch (error) {
+            hideBatchToastIf("cloud-save");
+            showErrorToast("Could not save the asset.", { title: "Save failed" });
+        } finally {
+            previewBusy = false;
+            if (previewSaveButton) {
+                previewSaveButton.disabled = false;
+            }
+        }
+    }
+
+    async function publishCloudPreview() {
+        if (!previewing || !previewFile || previewBusy) {
+            return;
+        }
+        if (typeof window.showSaveFilePicker !== "function") {
+            showErrorToast("This browser cannot ask for a file name.", { title: "Publish" });
+            return;
+        }
+        previewBusy = true;
+        publishButton.disabled = true;
+        showBatchToast({
+            kind: "publish",
+            title: "Publishing…",
+            detail: "Preparing download",
+            indeterminate: true
+        });
+        const form = new FormData();
+        form.append("asset", previewFile);
+        const responsePromise = fetch("/api/assets/preview/publish", {
+            method: "POST",
+            body: form
+        });
+        let handle;
+        try {
+            const options = { suggestedName: previewFile.name || activeItem && activeItem.fileName || "" };
+            const fileType = publishFileType(previewFile.type || (activeItem && activeItem.mimeType));
+            if (fileType) {
+                options.excludeAcceptAllOption = true;
+                options.types = [fileType];
+            }
+            try {
+                handle = await window.showSaveFilePicker(options);
+            } catch (error) {
+                responsePromise.catch(() => {});
+                hideBatchToastIf("publish");
+                if (error && error.name === "AbortError") {
+                    return;
+                }
+                showErrorToast("The asset could not be published.", { title: "Publish failed" });
+                return;
+            }
+            const response = await responsePromise;
+            if (!response.ok) {
+                await discardSavedFile(handle);
+                hideBatchToastIf("publish");
+                showErrorToast(await errorMessage(response, "The asset could not be published."), {
+                    title: "Publish failed"
+                });
+                return;
+            }
+            const blob = await response.blob();
+            const writable = await handle.createWritable();
+            await writable.write(blob);
+            await writable.close();
+            settleBatchToast({
+                state: "success",
+                title: "Published",
+                detail: "Asset published.",
+                ratio: 1,
+                pctText: "100%"
+            });
+        } catch (error) {
+            await discardSavedFile(handle);
+            hideBatchToastIf("publish");
+            showErrorToast("The asset could not be published.", { title: "Publish failed" });
+        } finally {
+            previewBusy = false;
+            publishButton.disabled = false;
+        }
     }
 
     async function errorMessage(response, fallback) {

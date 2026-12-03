@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace ComfyUI.Scribe.Server
 {
     public sealed record ComfyCloudSettingsStatus
@@ -17,6 +19,47 @@ namespace ComfyUI.Scribe.Server
         public string? Message { get; init; }
     }
 
+    /// <summary>
+    /// API-format Prompt graph for the Cloud Runner wizard (all nodes; Global Filters ignored).
+    /// </summary>
+    public sealed record ComfyCloudPromptViewModel
+    {
+        public long AssetId { get; init; }
+        public JsonElement Prompt { get; init; }
+    }
+
+    /// <summary>
+    /// Start a Cloud job with an optional edited Prompt and optional ingest metadata.
+    /// </summary>
+    public sealed class ComfyCloudStartJobRequest
+    {
+        /// <summary>
+        /// Edited API-format Prompt. When omitted/undefined, Scribe reads Prompt from the source asset.
+        /// </summary>
+        public JsonElement Workflow { get; set; }
+
+        public string[]? Tags { get; set; }
+        public bool IsNsfw { get; set; }
+        public string? Comment { get; set; }
+    }
+
+    public sealed record ComfyCloudIngestMeta
+    {
+        public string[] Tags { get; init; } = [];
+        public bool IsNsfw { get; init; }
+        public string? Comment { get; init; }
+    }
+
+    public sealed record ComfyCloudOutputViewModel
+    {
+        public string Id { get; init; } = string.Empty;
+        public string? Name { get; init; }
+        public string? Type { get; init; }
+        public string? ContentType { get; init; }
+        public long? SizeBytes { get; init; }
+        public string? Url { get; init; }
+    }
+
     public sealed record ComfyCloudJobViewModel
     {
         public long Id { get; init; }
@@ -29,5 +72,6 @@ namespace ComfyUI.Scribe.Server
         public long CreatedAt { get; init; }
         public long UpdatedAt { get; init; }
         public IReadOnlyList<long>? IngestedAssetIds { get; init; }
+        public IReadOnlyList<ComfyCloudOutputViewModel>? Outputs { get; init; }
     }
 }

@@ -259,10 +259,16 @@ namespace ComfyUI.Scribe.Server
                     {TComfyCloudJobs_ErrorMessage} TEXT NULL,
                     {TComfyCloudJobs_CreatedAt} INTEGER NOT NULL,
                     {TComfyCloudJobs_UpdatedAt} INTEGER NOT NULL,
-                    {TComfyCloudJobs_IngestedAssetIds} TEXT NULL
+                    {TComfyCloudJobs_IngestedAssetIds} TEXT NULL,
+                    {TComfyCloudJobs_IngestMeta} TEXT NULL,
+                    {TComfyCloudJobs_OutputsJson} TEXT NULL
                 );
                 """;
             command.ExecuteNonQuery();
+
+            // Existing Phase A DBs: wizard ingest meta + cached Cloud outputs (no auto-ingest).
+            EnsureColumn(con, TComfyCloudJobs, TComfyCloudJobs_IngestMeta, "TEXT NULL");
+            EnsureColumn(con, TComfyCloudJobs, TComfyCloudJobs_OutputsJson, "TEXT NULL");
         }
 
         /// <summary>

@@ -42,6 +42,16 @@
 #tag-sheet-create,
 #tag-picker-create,
 #comfy-ignore-add,
+#comfy-cloud-save,
+#comfy-cloud-test,
+#comfy-cloud-clear,
+#cloud-wizard-back,
+#cloud-wizard-next,
+#cloud-wizard-skip,
+#cloud-wizard-run,
+#cloud-wizard-cancel,
+#sidebar-preview-save,
+#sidebar-preview-discard,
 #filters-clear,
 #reference-clear,
 #tag-picker-select,
@@ -93,6 +103,16 @@
 #tag-sheet-create:hover:not(:disabled),
 #tag-picker-create:hover:not(:disabled),
 #comfy-ignore-add:hover:not(:disabled),
+#comfy-cloud-save:hover:not(:disabled),
+#comfy-cloud-test:hover:not(:disabled),
+#comfy-cloud-clear:hover:not(:disabled),
+#cloud-wizard-back:hover:not(:disabled),
+#cloud-wizard-next:hover:not(:disabled),
+#cloud-wizard-skip:hover:not(:disabled),
+#cloud-wizard-run:hover:not(:disabled),
+#cloud-wizard-cancel:hover:not(:disabled),
+#sidebar-preview-save:hover:not(:disabled),
+#sidebar-preview-discard:hover:not(:disabled),
 #filters-clear:hover:not(:disabled),
 #reference-clear:hover:not(:disabled),
 #tag-picker-select:hover:not(:disabled),
@@ -141,6 +161,9 @@
 .tag-sheet-actions .tag-sheet-save,
 .tag-editor .tag-add,
 #comfy-ignore-add,
+#comfy-cloud-save,
+#cloud-wizard-run,
+#sidebar-preview-save,
 #batch-save,
 #select-add-tag,
 #bulk-tag-apply {
@@ -175,6 +198,9 @@
 #select-nsfw-off,
 #filters-clear,
 #reference-clear,
+#comfy-cloud-clear,
+#cloud-wizard-cancel,
+#sidebar-preview-discard,
 .dialog button.upload-queue-remove {
     --cta-ink: var(--cta-red-ink);
     --cta-border: var(--cta-red-border);
@@ -5805,12 +5831,6 @@ button:focus-visible {
     min-height: 46px;
     margin: 0;
     padding: 0 20px;
-    --cta-ink: var(--cta-green-ink);
-    --cta-border: var(--cta-green-border);
-    --cta-fill: var(--cta-green-fill);
-    --cta-glow: var(--cta-green-glow);
-    --cta-glow-hover: var(--cta-green-glow-hover);
-    --cta-fill-hover: var(--cta-green-fill-hover);
 }
 
 .settings-cloud-actions {
@@ -5825,13 +5845,301 @@ button:focus-visible {
     padding: 0 16px;
 }
 
-#comfy-cloud-clear {
-    --cta-ink: var(--cta-red-ink);
-    --cta-border: var(--cta-red-border);
-    --cta-fill: var(--cta-red-fill);
-    --cta-glow: var(--cta-red-glow);
-    --cta-glow-hover: var(--cta-red-glow-hover);
-    --cta-fill-hover: var(--cta-red-fill-hover);
+.cloud-wizard {
+    z-index: 42;
+    align-items: stretch;
+    justify-content: stretch;
+    padding: 0;
+}
+
+.cloud-wizard-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background:
+        radial-gradient(120% 80% at 12% -10%, rgba(214, 192, 122, 0.16), transparent 48%),
+        var(--bg);
+}
+
+.cloud-wizard-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex: 0 0 auto;
+    padding: 18px 20px 14px;
+    border-bottom: 1px solid var(--line);
+    background:
+        linear-gradient(180deg, rgba(214, 192, 122, 0.12), transparent 70%),
+        #161a1d;
+}
+
+.cloud-wizard-head-main {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.cloud-wizard-title {
+    margin: 0;
+    color: var(--accent);
+    font: 750 1.2rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+}
+
+.cloud-wizard-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cloud-wizard-steps li {
+    display: inline-flex;
+    align-items: center;
+    min-height: 30px;
+    padding: 0 12px;
+    border: 1px solid rgba(214, 192, 122, 0.28);
+    border-radius: 999px;
+    color: var(--muted);
+    background: rgba(8, 10, 12, 0.35);
+    font: 650 0.78rem/1 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.cloud-wizard-steps li.is-active {
+    color: var(--accent);
+    border-color: rgba(214, 192, 122, 0.72);
+    background: rgba(214, 192, 122, 0.12);
+}
+
+.cloud-wizard-steps li.is-done {
+    color: var(--cta-green-ink);
+    border-color: rgba(61, 186, 111, 0.55);
+    background: rgba(61, 186, 111, 0.1);
+}
+
+.cloud-wizard-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 20px 24px 12px;
+}
+
+.cloud-wizard-step[hidden] {
+    display: none !important;
+}
+
+.cloud-wizard-lead {
+    margin: 0 0 16px;
+    color: var(--muted);
+    font: 500 0.95rem/1.45 "Segoe UI", sans-serif;
+}
+
+.cloud-wizard-nodes {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-width: 52rem;
+}
+
+.cloud-wizard-node {
+    padding: 14px 14px 12px;
+    border: 1px solid rgba(214, 192, 122, 0.34);
+    border-left: 3px solid var(--accent);
+    border-radius: 12px;
+    background:
+        linear-gradient(165deg, rgba(214, 192, 122, 0.1), transparent 62%),
+        #161a1d;
+}
+
+.cloud-wizard-node-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 12px;
+    margin: 0 0 12px;
+    color: var(--ink);
+    font: 700 1rem/1.25 "Segoe UI", sans-serif;
+}
+
+.cloud-wizard-node-id {
+    color: var(--muted);
+    font: 600 0.78rem/1 "Segoe UI", monospace;
+    letter-spacing: 0.03em;
+}
+
+.cloud-wizard-node-class {
+    color: var(--accent);
+    font: 650 0.82rem/1 "Segoe UI", monospace;
+}
+
+.cloud-wizard-grid {
+    display: grid;
+    grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
+    gap: 8px 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cloud-wizard-grid > li {
+    display: contents;
+}
+
+.cloud-wizard-grid .recipe-key {
+    align-self: start;
+    padding-top: 10px;
+    color: var(--muted);
+    font: 650 0.78rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+}
+
+.cloud-wizard-grid .recipe-value-host {
+    min-width: 0;
+}
+
+.cloud-wizard-grid .node-object,
+.cloud-wizard-grid .node-array {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid rgba(214, 192, 122, 0.22);
+    border-radius: 10px;
+    background: rgba(8, 10, 12, 0.28);
+}
+
+.cloud-wizard-grid .node-object {
+    grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr);
+    list-style: none;
+}
+
+.cloud-wizard-grid .node-array {
+    grid-template-columns: 1fr;
+}
+
+.cloud-wizard-field,
+.cloud-wizard-link {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+}
+
+.cloud-wizard-field input[type="text"],
+.cloud-wizard-field input[type="number"],
+.cloud-wizard-field textarea,
+.cloud-wizard-link input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 8px 10px;
+    color: var(--ink);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.12), transparent 58%),
+        #101416;
+    border: 1px solid rgba(214, 192, 122, 0.38);
+    border-radius: 10px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    font: 500 0.95rem/1.35 "Segoe UI", sans-serif;
+}
+
+.cloud-wizard-field textarea {
+    min-height: 5.5rem;
+    resize: vertical;
+    white-space: pre-wrap;
+}
+
+.cloud-wizard-field input[type="checkbox"] {
+    width: 1.1rem;
+    height: 1.1rem;
+    accent-color: var(--accent);
+}
+
+.cloud-wizard-link input {
+    flex: 1 1 8rem;
+    width: auto;
+}
+
+.cloud-wizard-link-slot {
+    flex: 0 0 5.5rem;
+}
+
+.cloud-wizard-ingest {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 36rem;
+}
+
+.cloud-wizard-ingest .add-section {
+    margin: 0;
+}
+
+.cloud-wizard-ingest label:not(.blur-switch) {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--muted);
+    font: 650 0.78rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.cloud-wizard-ingest textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 7rem;
+    margin: 0;
+    padding: 10px 12px;
+    color: var(--ink);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.12), transparent 58%),
+        #101416;
+    border: 1px solid rgba(214, 192, 122, 0.38);
+    border-radius: 12px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    font: 500 1rem/1.45 "Segoe UI", sans-serif;
+    text-transform: none;
+    letter-spacing: 0;
+    resize: vertical;
+}
+
+.cloud-wizard-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: 0 0 auto;
+    padding: 14px 20px 18px;
+    border-top: 1px solid var(--line);
+    background: #161a1d;
+}
+
+.cloud-wizard-foot-end {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.cloud-wizard-foot button[hidden] {
+    display: none !important;
 }
 
 .sidebar .sidebar-payload a.reference-link,

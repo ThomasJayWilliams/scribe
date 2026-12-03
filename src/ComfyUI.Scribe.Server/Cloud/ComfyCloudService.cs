@@ -10,13 +10,18 @@ namespace ComfyUI.Scribe.Server
             "succeeded", "failed", "canceled", "cancelled", "expired"
         };
 
+        private static readonly JsonSerializerOptions JsonOptions = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            PropertyNameCaseInsensitive = true
+        };
+
         private readonly AppSettingsCommands _settingsCommands;
         private readonly AppSettingsQueries _settingsQueries;
         private readonly ComfyCloudClient _client;
         private readonly ComfyCloudJobCommands _jobCommands;
         private readonly ComfyCloudJobQueries _jobQueries;
         private readonly AssetQueries _assetQueries;
-        private readonly AssetCommands _assetCommands;
         private readonly ExiftoolWrapper _exiftool;
         private readonly SeaweedFSClient _seaweed;
         private readonly ILogger<ComfyCloudService> _logger;
@@ -28,7 +33,6 @@ namespace ComfyUI.Scribe.Server
             ComfyCloudJobCommands jobCommands,
             ComfyCloudJobQueries jobQueries,
             AssetQueries assetQueries,
-            AssetCommands assetCommands,
             ExiftoolWrapper exiftool,
             SeaweedFSClient seaweed,
             ILogger<ComfyCloudService> logger)
@@ -39,7 +43,6 @@ namespace ComfyUI.Scribe.Server
             _jobCommands = jobCommands;
             _jobQueries = jobQueries;
             _assetQueries = assetQueries;
-            _assetCommands = assetCommands;
             _exiftool = exiftool;
             _seaweed = seaweed;
             _logger = logger;
@@ -118,13 +121,191 @@ namespace ComfyUI.Scribe.Server
             }
         }
 
+        public async Task<ComfyCloudPromptViewModel> GetPromptAsync(
+            long assetId,
+            CancellationToken cancellationToken)
+        {
+            var workflow = await LoadPromptWorkflowAsync(assetId, cancellationToken);
+            return new ComfyCloudPromptViewModel
+            {
+                AssetId = assetId,
+                Prompt = workflow
+            };
+        }
+
         public async Task<ComfyCloudJobViewModel> StartRunAsync(
             long assetId,
+            ComfyCloudStartJobRequest? request,
             CancellationToken cancellationToken)
         {
             var apiKey = await RequireApiKeyAsync(cancellationToken);
 
-            // Load storage key + hasPrompt without exposing the API key path to the SPA.
+            JsonElement workflow;
+            var edited = request?.Workflow ?? default;
+            if (edited.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null)
+            {
+                workflow = edited.Clone();
+                ValidateApiPrompt(workflow);
+            }
+            else
+            {
+                workflow = await LoadPromptWorkflowAsync(assetId, cancellationToken);
+            }
+
+            var ingestMeta = BuildIngestMeta(request);
+            var ingestMetaJson = JsonSerializer.Serialize(ingestMeta, JsonOptions);
+
+            var (fileName, _, _) = await LoadAssetCloudFieldsAsync(assetId, cancellationToken);
+
+            var idempotencyKey = $"scribe-{assetId}-{Guid.NewGuid():N}";
+            var submitted = await _client.SubmitJobAsync(
+                apiKey, workflow, idempotencyKey, cancellationToken);
+
+            var localId = await _jobCommands.InsertAsync(
+                submitted.Id!,
+                assetId,
+                NormalizeStatus(submitted.Status) ?? "queued",
+                ingestMetaJson,
+                cancellationToken);
+
+            _logger.LogInformation(
+                "Started Comfy Cloud job {CloudJobId} for asset {AssetId} (local {LocalId}, source {FileName}).",
+                submitted.Id,
+                assetId,
+                localId,
+                fileName);
+
+            return await _jobQueries.GetByIdAsync(localId, cancellationToken);
+        }
+
+        public async Task<ComfyCloudJobViewModel> RefreshJobAsync(
+            long localJobId,
+            CancellationToken cancellationToken)
+        {
+            var local = await _jobQueries.GetByIdAsync(localJobId, cancellationToken);
+
+            if (IsTerminal(local.Status))
+            {
+                return local;
+            }
+
+            var apiKey = await RequireApiKeyAsync(cancellationToken);
+            var remote = await _client.GetJobAsync(apiKey, local.CloudJobId, cancellationToken);
+            var status = NormalizeStatus(remote.Status) ?? local.Status;
+            var progress = remote.Progress?.Value;
+            var progressMessage = BuildProgressMessage(remote);
+
+            if (string.Equals(status, "succeeded", StringComparison.OrdinalIgnoreCase))
+            {
+                var outputs = MapOutputs(remote);
+                var outputsJson = JsonSerializer.Serialize(outputs, JsonOptions);
+
+                await _jobCommands.UpdateStatusAsync(
+                    local.Id,
+                    "succeeded",
+                    progress ?? 1,
+                    progressMessage ?? "Ready for preview.",
+                    errorMessage: null,
+                    ingestedAssetIds: null,
+                    cancellationToken,
+                    outputsJson);
+
+                return await _jobQueries.GetByIdAsync(local.Id, cancellationToken);
+            }
+
+            if (IsFailed(status))
+            {
+                var error = remote.Error?.Message
+                    ?? $"Comfy Cloud job {status}.";
+                await _jobCommands.UpdateStatusAsync(
+                    local.Id,
+                    status,
+                    progress,
+                    progressMessage,
+                    error,
+                    ingestedAssetIds: null,
+                    cancellationToken);
+
+                return await _jobQueries.GetByIdAsync(local.Id, cancellationToken);
+            }
+
+            await _jobCommands.UpdateStatusAsync(
+                local.Id,
+                status,
+                progress,
+                progressMessage,
+                errorMessage: null,
+                ingestedAssetIds: null,
+                cancellationToken);
+
+            return await _jobQueries.GetByIdAsync(local.Id, cancellationToken);
+        }
+
+        /// <summary>
+        /// Proxy-download one Cloud job output for Preview (does not save to the library).
+        /// </summary>
+        public async Task<(byte[] Bytes, string ContentType, string FileName)> GetOutputContentAsync(
+            long localJobId,
+            string outputId,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(outputId))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudJobFailed,
+                    "Output id is required.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var (cloudJobId, outputsJson) = await _jobCommands.GetOutputLookupAsync(
+                localJobId, cancellationToken);
+
+            string? preferredUrl = null;
+            string? name = null;
+            string? contentType = null;
+            if (!string.IsNullOrWhiteSpace(outputsJson))
+            {
+                try
+                {
+                    var outputs = JsonSerializer.Deserialize<List<ComfyCloudOutputViewModel>>(
+                        outputsJson, JsonOptions) ?? [];
+                    var match = outputs.FirstOrDefault(o =>
+                        string.Equals(o.Id, outputId, StringComparison.OrdinalIgnoreCase));
+                    if (match is not null)
+                    {
+                        preferredUrl = match.Url;
+                        name = match.Name;
+                        contentType = match.ContentType;
+                    }
+                }
+                catch (JsonException)
+                {
+                    // Fall through; Cloud download still works with the output id.
+                }
+            }
+
+            var apiKey = await RequireApiKeyAsync(cancellationToken);
+            var (bytes, mime) = await _client.DownloadAssetContentAsync(
+                apiKey, outputId, preferredUrl, cancellationToken);
+
+            var resolvedType = string.IsNullOrWhiteSpace(mime) ? contentType : mime;
+            if (string.IsNullOrWhiteSpace(resolvedType))
+            {
+                resolvedType = "application/octet-stream";
+            }
+
+            var fileName = string.IsNullOrWhiteSpace(name)
+                ? $"cloud-{outputId}{ExiftoolWrapper.ExtensionFor(resolvedType)}"
+                : Path.GetFileName(name);
+
+            _ = cloudJobId;
+            return (bytes, resolvedType, fileName);
+        }
+
+        private async Task<JsonElement> LoadPromptWorkflowAsync(
+            long assetId,
+            CancellationToken cancellationToken)
+        {
             var (fileName, storageKey, hasPrompt) = await LoadAssetCloudFieldsAsync(
                 assetId, cancellationToken);
 
@@ -184,6 +365,13 @@ namespace ComfyUI.Scribe.Server
                     StatusCodes.Status400BadRequest);
             }
 
+            ValidateApiPrompt(workflow);
+            _ = fileName;
+            return workflow;
+        }
+
+        private static void ValidateApiPrompt(JsonElement workflow)
+        {
             if (workflow.ValueKind != JsonValueKind.Object)
             {
                 throw new ServerException(
@@ -192,7 +380,6 @@ namespace ComfyUI.Scribe.Server
                     StatusCodes.Status400BadRequest);
             }
 
-            // Reject obvious UI-format graphs early (nodes/links) with a clear error.
             if (workflow.TryGetProperty("nodes", out _) && workflow.TryGetProperty("links", out _))
             {
                 throw new ServerException(
@@ -200,172 +387,43 @@ namespace ComfyUI.Scribe.Server
                     "This Prompt looks like UI workflow format. Cloud run needs the API-format Prompt.",
                     StatusCodes.Status400BadRequest);
             }
-
-            var idempotencyKey = $"scribe-{assetId}-{Guid.NewGuid():N}";
-            var submitted = await _client.SubmitJobAsync(
-                apiKey, workflow, idempotencyKey, cancellationToken);
-
-            var localId = await _jobCommands.InsertAsync(
-                submitted.Id!,
-                assetId,
-                NormalizeStatus(submitted.Status) ?? "queued",
-                cancellationToken);
-
-            _logger.LogInformation(
-                "Started Comfy Cloud job {CloudJobId} for asset {AssetId} (local {LocalId}, source {FileName}).",
-                submitted.Id,
-                assetId,
-                localId,
-                fileName);
-
-            return await _jobQueries.GetByIdAsync(localId, cancellationToken);
         }
 
-        public async Task<ComfyCloudJobViewModel> RefreshJobAsync(
-            long localJobId,
-            CancellationToken cancellationToken)
+        private static ComfyCloudIngestMeta BuildIngestMeta(ComfyCloudStartJobRequest? request)
         {
-            var local = await _jobQueries.GetByIdAsync(localJobId, cancellationToken);
+            var tags = (request?.Tags ?? [])
+                .Select(t => (t ?? string.Empty).Trim())
+                .Where(t => t.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
 
-            if (string.Equals(local.Status, "succeeded", StringComparison.OrdinalIgnoreCase) &&
-                local.IngestedAssetIds is not null)
+            var comment = string.IsNullOrWhiteSpace(request?.Comment)
+                ? null
+                : request!.Comment.Trim();
+
+            return new ComfyCloudIngestMeta
             {
-                return local;
-            }
-
-            if (IsTerminal(local.Status) &&
-                !string.Equals(local.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
-            {
-                return local;
-            }
-
-            var apiKey = await RequireApiKeyAsync(cancellationToken);
-            var remote = await _client.GetJobAsync(apiKey, local.CloudJobId, cancellationToken);
-            var status = NormalizeStatus(remote.Status) ?? local.Status;
-            var progress = remote.Progress?.Value;
-            var progressMessage = BuildProgressMessage(remote);
-
-            if (string.Equals(status, "succeeded", StringComparison.OrdinalIgnoreCase))
-            {
-                if (local.IngestedAssetIds is not null)
-                {
-                    return local;
-                }
-
-                var ingested = await IngestOutputsAsync(
-                    apiKey, remote, local.SourceAssetId, cancellationToken);
-
-                await _jobCommands.UpdateStatusAsync(
-                    local.Id,
-                    "succeeded",
-                    progress ?? 1,
-                    progressMessage ?? "Imported outputs.",
-                    errorMessage: null,
-                    ingested,
-                    cancellationToken);
-
-                return await _jobQueries.GetByIdAsync(local.Id, cancellationToken);
-            }
-
-            if (IsFailed(status))
-            {
-                var error = remote.Error?.Message
-                    ?? $"Comfy Cloud job {status}.";
-                await _jobCommands.UpdateStatusAsync(
-                    local.Id,
-                    status,
-                    progress,
-                    progressMessage,
-                    error,
-                    ingestedAssetIds: null,
-                    cancellationToken);
-
-                return await _jobQueries.GetByIdAsync(local.Id, cancellationToken);
-            }
-
-            await _jobCommands.UpdateStatusAsync(
-                local.Id,
-                status,
-                progress,
-                progressMessage,
-                errorMessage: null,
-                ingestedAssetIds: null,
-                cancellationToken);
-
-            return await _jobQueries.GetByIdAsync(local.Id, cancellationToken);
+                Tags = tags,
+                IsNsfw = request?.IsNsfw ?? false,
+                Comment = comment
+            };
         }
 
-        private async Task<List<long>> IngestOutputsAsync(
-            string apiKey,
-            ComfyCloudJobDto remote,
-            long sourceAssetId,
-            CancellationToken cancellationToken)
+        private static List<ComfyCloudOutputViewModel> MapOutputs(ComfyCloudJobDto remote)
         {
-            var outputs = (remote.Outputs ?? [])
+            return (remote.Outputs ?? [])
                 .Where(o => !string.IsNullOrWhiteSpace(o.Id))
-                .Where(o => IsIngestibleOutput(o))
+                .Where(IsIngestibleOutput)
+                .Select(o => new ComfyCloudOutputViewModel
+                {
+                    Id = o.Id!,
+                    Name = o.Name,
+                    Type = o.Type,
+                    ContentType = o.ContentType,
+                    SizeBytes = o.SizeBytes,
+                    Url = o.Url
+                })
                 .ToList();
-
-            var ingested = new List<long>();
-            if (outputs.Count == 0)
-            {
-                _logger.LogWarning(
-                    "Comfy Cloud job {CloudJobId} succeeded with no ingestible outputs.",
-                    remote.Id);
-                return ingested;
-            }
-
-            foreach (var output in outputs)
-            {
-                try
-                {
-                    var (bytes, contentType) = await _client.DownloadAssetContentAsync(
-                        apiKey,
-                        output.Id!,
-                        output.Url,
-                        cancellationToken);
-
-                    var mime = string.IsNullOrWhiteSpace(contentType)
-                        ? output.ContentType
-                        : contentType;
-
-                    var upload = await _assetCommands.InsertAssetFromBytesAsync(
-                        bytes,
-                        output.Name ?? $"cloud-{output.Id}",
-                        mime,
-                        comment: $"Comfy Cloud job {remote.Id} (from asset {sourceAssetId})",
-                        isNsfw: false,
-                        ignoreDuplicates: true,
-                        cancellationToken);
-
-                    if (upload.Asset is not null)
-                    {
-                        ingested.Add(upload.Asset.Id);
-                    }
-                    else if (upload.SkippedDuplicate)
-                    {
-                        _logger.LogInformation(
-                            "Skipped duplicate Cloud output {Name} for job {CloudJobId}.",
-                            output.Name,
-                            remote.Id);
-                    }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    _logger.LogError(
-                        ex,
-                        "Failed to ingest Cloud output {AssetId} ({Name}) from job {CloudJobId}.",
-                        output.Id,
-                        output.Name,
-                        remote.Id);
-                    throw new ServerException(
-                        ErrorCode.ComfyCloudJobFailed,
-                        $"Job finished but output \"{output.Name}\" could not be imported.",
-                        StatusCodes.Status502BadGateway);
-                }
-            }
-
-            return ingested;
         }
 
         private static bool IsIngestibleOutput(ComfyCloudOutputDto output)
@@ -385,7 +443,6 @@ namespace ComfyUI.Scribe.Server
             long assetId,
             CancellationToken cancellationToken)
         {
-            // Reuse GetAssetById for HasPrompt; storage key for Seaweed read.
             var asset = await _assetQueries.GetAssetByIdAsync(assetId, cancellationToken);
             if (string.IsNullOrWhiteSpace(asset.AssetStorageKey))
             {

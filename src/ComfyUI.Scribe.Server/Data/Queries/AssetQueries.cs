@@ -105,6 +105,50 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
+        /// Strip metadata from an unsaved preview upload (Cloud output Preview → Publish).
+        /// </summary>
+        public async Task<AssetPublishResult> PublishPreviewAsync(
+            IFormFile file,
+            CancellationToken cancellationToken)
+        {
+            if (file is null || file.Length <= 0)
+            {
+                throw new ServerException(
+                    ErrorCode.FailedToExtractMetadata,
+                    "Asset file is required.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            byte[] content;
+            await using (var stream = file.OpenReadStream())
+            {
+                using var memory = new MemoryStream();
+                await stream.CopyToAsync(memory, cancellationToken);
+                content = memory.ToArray();
+            }
+
+            var mimeType = string.IsNullOrWhiteSpace(file.ContentType)
+                ? "application/octet-stream"
+                : file.ContentType;
+            var fileName = string.IsNullOrWhiteSpace(file.FileName)
+                ? "published" + ExiftoolWrapper.ExtensionFor(mimeType)
+                : Path.GetFileName(file.FileName);
+
+            try
+            {
+                var cleaned = await _exiftoolWrapper.StripAllAsync(content, mimeType, cancellationToken);
+                return new AssetPublishResult(cleaned, mimeType, fileName);
+            }
+            catch (InvalidOperationException)
+            {
+                throw new ServerException(
+                    ErrorCode.AssetPublishFailed,
+                    "The asset could not be published.",
+                    StatusCodes.Status500InternalServerError);
+            }
+        }
+
+        /// <summary>
         /// Loads the asset from Seaweed and returns bytes with metadata stripped via ExifTool
         /// (same intent as v1 GET /api/files/{id}/publish). Returns file content, not a storage key.
         /// </summary>

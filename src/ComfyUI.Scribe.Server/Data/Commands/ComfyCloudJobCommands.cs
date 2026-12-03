@@ -22,6 +22,7 @@ namespace ComfyUI.Scribe.Server
             string cloudJobId,
             long sourceAssetId,
             string status,
+            string? ingestMetaJson,
             CancellationToken cancellationToken)
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -36,13 +37,15 @@ namespace ComfyUI.Scribe.Server
                     {TComfyCloudJobs_SourceAssetId},
                     {TComfyCloudJobs_Status},
                     {TComfyCloudJobs_CreatedAt},
-                    {TComfyCloudJobs_UpdatedAt}
+                    {TComfyCloudJobs_UpdatedAt},
+                    {TComfyCloudJobs_IngestMeta}
                 ) VALUES (
                     $cloudJobId,
                     $sourceAssetId,
                     $status,
                     $createdAt,
-                    $updatedAt
+                    $updatedAt,
+                    $ingestMeta
                 )
                 RETURNING {TComfyCloudJobs_Id}
                 """;
@@ -51,9 +54,35 @@ namespace ComfyUI.Scribe.Server
             insert.Parameters.AddWithValue("$status", status);
             insert.Parameters.AddWithValue("$createdAt", now);
             insert.Parameters.AddWithValue("$updatedAt", now);
+            insert.Parameters.AddWithValue(
+                "$ingestMeta",
+                string.IsNullOrWhiteSpace(ingestMetaJson) ? DBNull.Value : ingestMetaJson);
 
             var id = await insert.ExecuteScalarAsync(cancellationToken);
             return Convert.ToInt64(id);
+        }
+
+        public async Task<string?> GetIngestMetaJsonAsync(long id, CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TComfyCloudJobs_IngestMeta}
+                FROM {TComfyCloudJobs}
+                WHERE {TComfyCloudJobs_Id} = $id
+                """;
+            read.Parameters.AddWithValue("$id", id);
+
+            var value = await read.ExecuteScalarAsync(cancellationToken);
+            if (value is null || value is DBNull)
+            {
+                return null;
+            }
+
+            var text = Convert.ToString(value);
+            return string.IsNullOrWhiteSpace(text) ? null : text;
         }
 
         public async Task UpdateStatusAsync(
@@ -63,7 +92,8 @@ namespace ComfyUI.Scribe.Server
             string? progressMessage,
             string? errorMessage,
             IReadOnlyList<long>? ingestedAssetIds,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            string? outputsJson = null)
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             var ingestedJson = ingestedAssetIds is null
@@ -81,7 +111,8 @@ namespace ComfyUI.Scribe.Server
                     {TComfyCloudJobs_ProgressMessage} = $progressMessage,
                     {TComfyCloudJobs_ErrorMessage} = $errorMessage,
                     {TComfyCloudJobs_UpdatedAt} = $updatedAt,
-                    {TComfyCloudJobs_IngestedAssetIds} = $ingested
+                    {TComfyCloudJobs_IngestedAssetIds} = $ingested,
+                    {TComfyCloudJobs_OutputsJson} = COALESCE($outputs, {TComfyCloudJobs_OutputsJson})
                 WHERE {TComfyCloudJobs_Id} = $id
                 """;
             update.Parameters.AddWithValue("$id", id);
@@ -97,6 +128,9 @@ namespace ComfyUI.Scribe.Server
             update.Parameters.AddWithValue(
                 "$ingested",
                 string.IsNullOrWhiteSpace(ingestedJson) ? DBNull.Value : ingestedJson);
+            update.Parameters.AddWithValue(
+                "$outputs",
+                string.IsNullOrWhiteSpace(outputsJson) ? DBNull.Value : outputsJson);
 
             var rows = await update.ExecuteNonQueryAsync(cancellationToken);
             if (rows == 0)
@@ -106,6 +140,35 @@ namespace ComfyUI.Scribe.Server
                     "Cloud job is not found.",
                     StatusCodes.Status404NotFound);
             }
+        }
+
+        public async Task<(string CloudJobId, string? OutputsJson)> GetOutputLookupAsync(
+            long id,
+            CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TComfyCloudJobs_CloudJobId}, {TComfyCloudJobs_OutputsJson}
+                FROM {TComfyCloudJobs}
+                WHERE {TComfyCloudJobs_Id} = $id
+                """;
+            read.Parameters.AddWithValue("$id", id);
+
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudJobNotFound,
+                    "Cloud job is not found.",
+                    StatusCodes.Status404NotFound);
+            }
+
+            return (
+                reader.GetString(0),
+                reader.IsDBNull(1) ? null : reader.GetString(1));
         }
     }
 }

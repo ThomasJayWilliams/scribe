@@ -46,6 +46,8 @@
                     <button type="button" id="sidebar-delete" class="danger view-action">Delete</button>
                     <button type="submit" id="sidebar-save" class="edit-action" form="edit-form" hidden>Save</button>
                     <button type="button" id="sidebar-discard" class="edit-action" hidden>Discard</button>
+                    <button type="button" id="sidebar-preview-save" class="preview-action" hidden>Save to library</button>
+                    <button type="button" id="sidebar-preview-discard" class="preview-action" hidden>Discard</button>
                 </div>
             </div>
         </div>
@@ -417,6 +419,58 @@
                 </section>
             </div>
         </div>
+    </div>
+</div>
+
+<div id="cloud-wizard" class="overlay cloud-wizard" hidden>
+    <div class="cloud-wizard-panel" role="dialog" aria-modal="true" aria-labelledby="cloud-wizard-title">
+        <header class="cloud-wizard-head">
+            <div class="cloud-wizard-head-main">
+                <h2 id="cloud-wizard-title" class="cloud-wizard-title">Run on Cloud</h2>
+                <ol class="cloud-wizard-steps" aria-label="Wizard steps">
+                    <li id="cloud-wizard-step-label-1" class="is-active" aria-current="step">Edit nodes</li>
+                    <li id="cloud-wizard-step-label-2">Ingest metadata</li>
+                </ol>
+            </div>
+            <button type="button" id="cloud-wizard-close" class="app-x picker-close" aria-label="Close">
+                <partial name="_DismissXIcon" />
+            </button>
+        </header>
+        <div class="cloud-wizard-body">
+            <section id="cloud-wizard-step-1" class="cloud-wizard-step" data-step="1">
+                <p class="cloud-wizard-lead">Edit every Prompt node before submit. Global Filters are ignored here.</p>
+                <div id="cloud-wizard-nodes" class="cloud-wizard-nodes" aria-live="polite"></div>
+                <p id="cloud-wizard-nodes-empty" class="settings-placeholder" hidden>No nodes in this Prompt.</p>
+            </section>
+            <section id="cloud-wizard-step-2" class="cloud-wizard-step" data-step="2" hidden>
+                <p class="cloud-wizard-lead">Optional tags, NSFW, and comment for Save to library after the run. Skip to keep defaults.</p>
+                <form id="cloud-wizard-ingest-form" class="cloud-wizard-ingest" novalidate>
+                    <section class="add-section">
+                        <h3 class="add-heading">Details</h3>
+                        <label>Comment
+                            <textarea id="cloud-wizard-comment" rows="4" aria-label="Comment"></textarea>
+                        </label>
+                        <label class="blur-switch nsfw-switch">
+                            <input id="cloud-wizard-nsfw" type="checkbox" />
+                            <span class="blur-switch-ui" aria-hidden="true"></span>
+                            <span class="blur-switch-label">NSFW</span>
+                        </label>
+                    </section>
+                    <section class="add-section">
+                        <div class="tag-editor-host" data-tone="asset"></div>
+                    </section>
+                </form>
+            </section>
+        </div>
+        <footer class="cloud-wizard-foot">
+            <button type="button" id="cloud-wizard-cancel">Cancel</button>
+            <div class="cloud-wizard-foot-end">
+                <button type="button" id="cloud-wizard-back" hidden>Back</button>
+                <button type="button" id="cloud-wizard-skip" hidden>Skip</button>
+                <button type="button" id="cloud-wizard-next">Next</button>
+                <button type="button" id="cloud-wizard-run" hidden>Run job</button>
+            </div>
+        </footer>
     </div>
 </div>
 

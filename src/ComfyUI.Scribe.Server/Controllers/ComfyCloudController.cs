@@ -58,12 +58,11 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
-        /// Submit this asset's Prompt (API-format) to Comfy Cloud <c>POST /api/v2/jobs</c>.
-        /// Scribe proxies with the stored key; the browser never talks to Cloud with the key.
+        /// API-format Prompt graph for the Cloud Runner wizard (all nodes; Global Filters ignored).
         /// </summary>
-        [HttpPost("assets/{id:long}/cloud-jobs")]
-        [ProducesResponseType(typeof(ComfyCloudJobViewModel), StatusCodes.Status200OK)]
-        public async Task<IActionResult> StartJobAsync(
+        [HttpGet("assets/{id:long}/prompt")]
+        [ProducesResponseType(typeof(ComfyCloudPromptViewModel), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetPromptAsync(
             [FromRoute] long id,
             CancellationToken cancellationToken)
         {
@@ -72,11 +71,33 @@ namespace ComfyUI.Scribe.Server
                 return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Asset id is invalid."));
             }
 
-            return Ok(await _service.StartRunAsync(id, cancellationToken));
+            return Ok(await _service.GetPromptAsync(id, cancellationToken));
         }
 
         /// <summary>
-        /// Poll a Scribe-tracked Cloud job: refresh from Cloud, ingest outputs on success.
+        /// Submit an API-format Prompt to Comfy Cloud <c>POST /api/v2/jobs</c>.
+        /// Body may include an edited workflow plus optional ingest tags/NSFW/comment.
+        /// Scribe proxies with the stored key; the browser never talks to Cloud with the key.
+        /// </summary>
+        [HttpPost("assets/{id:long}/cloud-jobs")]
+        [Consumes("application/json")]
+        [ProducesResponseType(typeof(ComfyCloudJobViewModel), StatusCodes.Status200OK)]
+        public async Task<IActionResult> StartJobAsync(
+            [FromRoute] long id,
+            [FromBody] ComfyCloudStartJobRequest? request,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(id))
+            {
+                return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Asset id is invalid."));
+            }
+
+            return Ok(await _service.StartRunAsync(id, request, cancellationToken));
+        }
+
+        /// <summary>
+        /// Poll a Scribe-tracked Cloud job: refresh from Cloud. On success, returns outputs for Preview
+        /// (does not auto-ingest into the library).
         /// </summary>
         [HttpGet("cloud-jobs/{id:long}")]
         [ProducesResponseType(typeof(ComfyCloudJobViewModel), StatusCodes.Status200OK)]
@@ -90,6 +111,29 @@ namespace ComfyUI.Scribe.Server
             }
 
             return Ok(await _service.RefreshJobAsync(id, cancellationToken));
+        }
+
+        /// <summary>
+        /// Proxy-download one Cloud job output for Preview / Save / Publish (API key stays server-side).
+        /// </summary>
+        [HttpGet("cloud-jobs/{id:long}/outputs/{outputId}/content")]
+        [Produces("application/octet-stream", "image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetOutputContentAsync(
+            [FromRoute] long id,
+            [FromRoute] string outputId,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(id))
+            {
+                return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Job id is invalid."));
+            }
+
+            var (bytes, contentType, fileName) = await _service.GetOutputContentAsync(
+                id, outputId, cancellationToken);
+
+            Response.Headers.CacheControl = "private, no-store";
+            return File(bytes, contentType, fileName);
         }
     }
 }

@@ -75,5 +75,7 @@ namespace ComfyUI.Scribe.Server
         public const string TComfyCloudJobs_CreatedAt = "CreatedAt";
         public const string TComfyCloudJobs_UpdatedAt = "UpdatedAt";
         public const string TComfyCloudJobs_IngestedAssetIds = "IngestedAssetIds";
+        public const string TComfyCloudJobs_IngestMeta = "IngestMeta";
+        public const string TComfyCloudJobs_OutputsJson = "OutputsJson";
     }
 }

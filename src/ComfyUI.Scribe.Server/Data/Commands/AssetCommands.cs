@@ -357,7 +357,8 @@ namespace ComfyUI.Scribe.Server
             string? comment,
             bool isNsfw,
             bool ignoreDuplicates,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            IEnumerable<TagViewModel>? tags = null)
         {
             if (content is null || content.Length == 0)
             {
@@ -381,7 +382,7 @@ namespace ComfyUI.Scribe.Server
                 safeName,
                 comment,
                 isNsfw,
-                tags: null,
+                tags,
                 ignoreDuplicates,
                 cancellationToken);
 
