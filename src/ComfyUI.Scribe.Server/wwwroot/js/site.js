@@ -217,7 +217,7 @@
     const BATCH_TOAST_SETTLE_MS = 2000;
     const TOAST_INFO_MS = 2000;
     const TOAST_ERROR_MS = 2000;
-    const TOAST_DISMISS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7 L17 17 M17 7 L7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>';
+    const TOAST_DISMISS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" /></svg>';
     const TOAST_ICON_INFO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 10 V17 M12 7 V8.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>';
     const TOAST_ICON_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13 L10 18 L19 7" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" /></svg>';
     const TOAST_ICON_ERR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7 L17 17 M17 7 L7 17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" /></svg>';
@@ -583,13 +583,14 @@
     if (uploadFailClose) {
         uploadFailClose.addEventListener("click", () => closeUploadFailDialog());
     }
-    if (uploadFailDialog) {
-        uploadFailDialog.addEventListener("click", (event) => {
-            if (event.target === uploadFailDialog) {
-                closeUploadFailDialog();
-            }
-        });
-    }
+    bindOverlayBackdropClose(uploadFailDialog, closeUploadFailDialog);
+    bindOverlayBackdropClose(uploadDialog, closeUpload);
+    bindOverlayBackdropClose(bulkTagDialog, closeBulkTagDialog);
+    bindOverlayBackdropClose(confirmDialog, closeConfirm);
+    bindOverlayBackdropClose(tagPicker, closeTagPicker);
+    bindOverlayBackdropClose(tagList, closeTagList);
+    bindOverlayBackdropClose(tagSheet, closeTagSheet);
+    bindOverlayBackdropClose(settingsSheet, closeSettingsSheet);
     if (tagsToggle && tagsPanel) {
         tagsToggle.addEventListener("click", () => {
             const willOpen = tagsPanel.hidden;
@@ -839,6 +840,17 @@
             || !tagSheet.hidden
             || !settingsSheet.hidden
             || !uploadDialog.hidden;
+    }
+
+    function bindOverlayBackdropClose(overlay, closeFn) {
+        if (!overlay || typeof closeFn !== "function") {
+            return;
+        }
+        overlay.addEventListener("click", (event) => {
+            if (event.target === overlay) {
+                closeFn();
+            }
+        });
     }
 
     function syncPlaceLock() {
@@ -2781,7 +2793,7 @@
 
         const dismiss = document.createElement("button");
         dismiss.type = "button";
-        dismiss.className = "toast-dismiss";
+        dismiss.className = "app-x toast-dismiss";
         dismiss.setAttribute("aria-label", "Dismiss");
         dismiss.innerHTML = TOAST_DISMISS_SVG;
         dismiss.addEventListener("click", () => dismissToastElement(toast));
@@ -2800,6 +2812,13 @@
                 const handler = options.onAction;
                 if (dismissOnAction) {
                     dismissToastElement(toast);
+                } else {
+                    // Sticky toast (Details): keep visible briefly, then auto-dismiss.
+                    clearToastTimer(id);
+                    toastTimers.set(id, window.setTimeout(() => {
+                        toastTimers.delete(id);
+                        dismissToastElement(toast);
+                    }, TOAST_INFO_MS));
                 }
                 if (typeof handler === "function") {
                     handler();

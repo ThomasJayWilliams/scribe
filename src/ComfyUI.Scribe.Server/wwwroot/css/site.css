@@ -11,6 +11,235 @@
     --lora-ink: #102226;
     --model: rgb(179, 157, 219);
     --model-ink: #241833;
+    /* Filled sheen CTAs (toast Details look), role-tinted via --cta-* */
+    --cta-ink: #1d1808;
+    --cta-border: rgba(243, 231, 194, 0.72);
+    --cta-fill: linear-gradient(110deg, #8f7840 0%, #d6c07a 42%, #f0e0a8 58%, #d6c07a 100%);
+    --cta-shadow: 0 8px 18px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    --cta-shadow-hover: 0 10px 22px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    --cta-green-ink: #0d1f14;
+    --cta-green-border: rgba(180, 240, 200, 0.78);
+    --cta-green-fill: linear-gradient(110deg, #2f7a4a 0%, #3dba6f 42%, #9aecc0 58%, #3dba6f 100%);
+    --cta-red-ink: #2a1013;
+    --cta-red-border: rgba(255, 186, 192, 0.78);
+    --cta-red-fill: linear-gradient(110deg, #8a3038 0%, #e45460 42%, #f0a8ae 58%, #e45460 100%);
+    --cta-blue-ink: #0e1728;
+    --cta-blue-border: rgba(180, 210, 255, 0.78);
+    --cta-blue-fill: linear-gradient(110deg, #2f5aa0 0%, #4c8dff 42%, #a8c8ff 58%, #4c8dff 100%);
+    --cta-yellow-ink: #1d1808;
+    --cta-yellow-border: rgba(255, 230, 150, 0.78);
+    --cta-yellow-fill: linear-gradient(110deg, #a88820 0%, #e4c23a 42%, #ffe9a0 58%, #e4c23a 100%);
+}
+
+/* Shared filled sheen CTA — gold by default; tint with role vars/classes */
+.app-cta,
+.sidebar-tools button:not(.app-x):not(.search-clear),
+.sidebar-tools-end button,
+.select-bar button,
+.batch-pick button,
+.tag-sheet-actions button,
+#tag-sheet-create,
+#comfy-ignore-add,
+#filters-clear,
+#reference-clear,
+#tag-picker-select,
+#upload-browse,
+#batch-save,
+.global-filter-remove,
+.tag-editor .tag-add,
+.tag-editor .tag-browse,
+.dialog .dialog-actions button:not(.app-x),
+.dialog #upload-submit,
+.dialog #upload-cancel,
+.dialog #bulk-tag-apply,
+.dialog #bulk-tag-cancel,
+.dialog #confirm-delete,
+.dialog #confirm-cancel,
+.dialog #upload-retry-failed,
+.dialog button.upload-queue-retry,
+.dialog button.upload-queue-remove,
+.toast-actions button,
+.batch-toast-actions button,
+.search-go,
+.card-actions button {
+    position: relative;
+    overflow: hidden;
+    padding: 10px 14px;
+    color: var(--cta-ink);
+    background: var(--cta-fill);
+    background-size: 180% 100%;
+    border: 1px solid var(--cta-border);
+    border-radius: 11px;
+    box-shadow: var(--cta-shadow);
+    font: 750 0.84rem/1 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-align: center;
+    cursor: pointer;
+    transition:
+        filter 160ms ease,
+        transform 160ms ease,
+        box-shadow 160ms ease;
+}
+
+.app-cta::after,
+.sidebar-tools button:not(.app-x):not(.search-clear)::after,
+.sidebar-tools-end button::after,
+.select-bar button::after,
+.batch-pick button::after,
+.tag-sheet-actions button::after,
+#tag-sheet-create::after,
+#comfy-ignore-add::after,
+#filters-clear::after,
+#reference-clear::after,
+#tag-picker-select::after,
+#upload-browse::after,
+#batch-save::after,
+.global-filter-remove::after,
+.tag-editor .tag-add::after,
+.tag-editor .tag-browse::after,
+.dialog .dialog-actions button:not(.app-x)::after,
+.dialog #upload-submit::after,
+.dialog #upload-cancel::after,
+.dialog #bulk-tag-apply::after,
+.dialog #bulk-tag-cancel::after,
+.dialog #confirm-delete::after,
+.dialog #confirm-cancel::after,
+.dialog #upload-retry-failed::after,
+.dialog button.upload-queue-retry::after,
+.dialog button.upload-queue-remove::after,
+.toast-actions button::after,
+.batch-toast-actions button::after,
+.search-go::after,
+.card-actions button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 42%);
+    pointer-events: none;
+}
+
+.app-cta:hover:not(:disabled),
+.sidebar-tools button:not(.app-x):not(.search-clear):hover:not(:disabled),
+.sidebar-tools-end button:hover:not(:disabled),
+.select-bar button:hover:not(:disabled),
+.batch-pick button:hover:not(:disabled),
+.tag-sheet-actions button:hover:not(:disabled),
+#tag-sheet-create:hover:not(:disabled),
+#comfy-ignore-add:hover:not(:disabled),
+#filters-clear:hover:not(:disabled),
+#reference-clear:hover:not(:disabled),
+#tag-picker-select:hover:not(:disabled),
+#upload-browse:hover:not(:disabled),
+#batch-save:hover:not(:disabled),
+.global-filter-remove:hover:not(:disabled),
+.tag-editor .tag-add:hover:not(:disabled),
+.tag-editor .tag-browse:hover:not(:disabled),
+.dialog .dialog-actions button:not(.app-x):hover:not(:disabled),
+.dialog #upload-submit:hover:not(:disabled),
+.dialog #upload-cancel:hover:not(:disabled),
+.dialog #bulk-tag-apply:hover:not(:disabled),
+.dialog #bulk-tag-cancel:hover:not(:disabled),
+.dialog #confirm-delete:hover:not(:disabled),
+.dialog #confirm-cancel:hover:not(:disabled),
+.dialog #upload-retry-failed:hover:not(:disabled),
+.dialog button.upload-queue-retry:hover:not(:disabled),
+.dialog button.upload-queue-remove:hover:not(:disabled),
+.toast-actions button:hover,
+.batch-toast-actions button:hover,
+.search-go:hover:not(:disabled),
+.card-actions button:hover:not(:disabled) {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow: var(--cta-shadow-hover);
+}
+
+.app-cta:active:not(:disabled),
+.sidebar-tools button:not(.app-x):not(.search-clear):active:not(:disabled),
+.select-bar button:active:not(:disabled),
+.batch-pick button:active:not(:disabled),
+.tag-sheet-actions button:active:not(:disabled),
+.toast-actions button:active,
+.batch-toast-actions button:active,
+.search-go:active:not(:disabled) {
+    transform: translateY(0);
+    filter: brightness(0.98);
+}
+
+/* Green — Save / Add */
+.app-cta-green,
+#sidebar-save,
+#sidebar-publish,
+#sidebar-upload,
+#upload-submit,
+#tag-sheet-create,
+.tag-sheet-actions .tag-sheet-save,
+.tag-editor .tag-add,
+#comfy-ignore-add,
+#batch-save,
+#select-add-tag,
+#bulk-tag-apply,
+#batch-pick-go.is-publish {
+    --cta-ink: var(--cta-green-ink);
+    --cta-border: var(--cta-green-border);
+    --cta-fill: var(--cta-green-fill);
+}
+
+/* Red — Delete / Cancel / Discard / Clear / remove */
+.app-cta-red,
+#sidebar-delete,
+#sidebar-discard,
+#lora-layer-delete,
+#model-layer-delete,
+#confirm-delete,
+#confirm-cancel,
+#upload-cancel,
+#lora-cancel,
+#model-cancel,
+#batch-cancel,
+#bulk-tag-cancel,
+#batch-delete,
+#batch-pick-cancel,
+#batch-pick-go.is-delete,
+.tag-sheet-actions .tag-sheet-delete,
+.tag-sheet-actions .tag-sheet-cancel,
+#select-clear,
+#select-nsfw-on,
+#select-nsfw-off,
+#filters-clear,
+#reference-clear,
+.dialog button.upload-queue-remove {
+    --cta-ink: var(--cta-red-ink);
+    --cta-border: var(--cta-red-border);
+    --cta-fill: var(--cta-red-fill);
+}
+
+/* Blue — Explore / Edit / Browse / etc. */
+.app-cta-blue,
+#sidebar-edit,
+.tag-sheet-actions .tag-sheet-explore,
+.tag-sheet-actions .tag-sheet-edit,
+.tag-editor .tag-browse,
+#batch-edit-toggle,
+#batch-pick-all,
+#select-remove-tag,
+#tag-picker-select,
+#upload-browse,
+#upload-retry-failed,
+.dialog button.upload-queue-retry,
+.search-go {
+    --cta-ink: var(--cta-blue-ink);
+    --cta-border: var(--cta-blue-border);
+    --cta-fill: var(--cta-blue-fill);
+}
+
+/* Yellow — Export WF */
+.app-cta-yellow,
+#sidebar-export,
+.export-wf {
+    --cta-ink: var(--cta-yellow-ink);
+    --cta-border: var(--cta-yellow-border);
+    --cta-fill: var(--cta-yellow-fill);
 }
 
 body {
@@ -252,53 +481,64 @@ main {
     display: none !important;
 }
 
-.sidebar .sidebar-top > .sidebar-x {
+/* Unified X close — same gold filled sheen as Details CTA */
+.app-x {
+    position: relative;
+    overflow: hidden;
     display: inline-grid;
     place-items: center;
-    align-self: stretch;
+    flex: none;
     box-sizing: border-box;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin: 0;
+    padding: 0;
+    color: var(--cta-ink);
+    background: var(--cta-fill);
+    background-size: 180% 100%;
+    border: 1px solid var(--cta-border);
+    border-radius: 11px;
+    box-shadow: var(--cta-shadow);
+    cursor: pointer;
+    transition:
+        filter 160ms ease,
+        transform 160ms ease,
+        box-shadow 160ms ease;
+}
+
+.app-x::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 42%);
+    pointer-events: none;
+}
+
+.app-x svg {
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: 1rem;
+    height: 1rem;
+}
+
+.app-x:hover:not(:disabled) {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow: var(--cta-shadow-hover);
+}
+
+.sidebar .sidebar-top > .sidebar-x {
+    align-self: stretch;
     width: auto;
     height: 100%;
     aspect-ratio: 1;
     min-width: 3.25rem;
-    padding: 0;
-    color: var(--accent);
-    border: 1px solid rgba(214, 192, 122, 0.38);
-    border-left: 3px solid var(--accent);
-    border-radius: 12px;
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.22), transparent 58%),
-        #161a1d;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .sidebar .sidebar-top > .sidebar-x svg {
-    display: block;
     width: 24px;
     height: 24px;
-}
-
-.sidebar .sidebar-top > .sidebar-x:hover:not(:disabled) {
-    color: var(--ink);
-    filter: brightness(1.12);
-}
-
-.sidebar-top.is-lora > .sidebar-x {
-    color: var(--lora);
-    border-color: rgba(126, 200, 195, 0.4);
-    border-left-color: var(--lora);
-    background:
-        linear-gradient(160deg, rgba(126, 200, 195, 0.2), transparent 58%),
-        #161a1d;
-}
-
-.sidebar-top.is-model > .sidebar-x {
-    color: var(--model);
-    border-color: rgba(179, 157, 219, 0.42);
-    border-left-color: var(--model);
-    background:
-        linear-gradient(160deg, rgba(179, 157, 219, 0.22), transparent 58%),
-        #161a1d;
 }
 
 .sidebar-title {
@@ -452,51 +692,7 @@ main {
     outline-color: #e23d4a;
 }
 
-#sidebar .sidebar-tools button:not(.sidebar-x):not(.danger):not(.export-wf):not(#sidebar-discard):not(#sidebar-publish):not(#sidebar-upload):not(.search-clear):hover:not(:disabled) {
-    color: #f3e7c2;
-    border-color: rgba(214, 192, 122, 0.75);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.32), transparent 55%),
-        #1c1912;
-}
-
-.viewer.is-loras #sidebar .sidebar-tools button:not(.sidebar-x):not(.danger):not(.export-wf):not(.search-clear),
-#lora-layer .sidebar-tools button:not(.sidebar-x):not(.danger):not(.search-clear) {
-    color: var(--lora);
-    border: 1px solid rgba(126, 200, 195, 0.45);
-    background:
-        linear-gradient(160deg, rgba(126, 200, 195, 0.2), transparent 58%),
-        #161a1d;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-.viewer.is-loras #sidebar .sidebar-tools button:not(.sidebar-x):not(.danger):not(.export-wf):not(.search-clear):hover:not(:disabled),
-#lora-layer .sidebar-tools button:not(.sidebar-x):not(.danger):not(.search-clear):hover:not(:disabled) {
-    color: #d8fffb;
-    border-color: rgba(126, 200, 195, 0.75);
-    background:
-        linear-gradient(160deg, rgba(126, 200, 195, 0.34), transparent 55%),
-        #142221;
-}
-
-.viewer.is-models #sidebar .sidebar-tools button:not(.sidebar-x):not(.danger):not(.export-wf):not(.search-clear),
-#model-layer .sidebar-tools button:not(.sidebar-x):not(.danger):not(.search-clear) {
-    color: var(--model);
-    border: 1px solid rgba(179, 157, 219, 0.48);
-    background:
-        linear-gradient(160deg, rgba(179, 157, 219, 0.22), transparent 58%),
-        #161a1d;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-.viewer.is-models #sidebar .sidebar-tools button:not(.sidebar-x):not(.danger):not(.export-wf):not(.search-clear):hover:not(:disabled),
-#model-layer .sidebar-tools button:not(.sidebar-x):not(.danger):not(.search-clear):hover:not(:disabled) {
-    color: #efe6ff;
-    border-color: rgba(179, 157, 219, 0.78);
-    background:
-        linear-gradient(160deg, rgba(179, 157, 219, 0.36), transparent 55%),
-        #221c2c;
-}
+/* Sidebar tool CTAs use shared .app-cta role tints (not asset-kind recolors). */
 
 .sidebar-tools button:disabled {
     opacity: 0.65;
@@ -1537,24 +1733,9 @@ main {
 .lightbox button,
 .card button {
     padding: 8px 14px;
-    color: var(--accent);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.2), transparent 58%),
-        #161a1d;
-    border: 1px solid rgba(214, 192, 122, 0.45);
-    border-radius: 12px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    border-radius: 11px;
     font: inherit;
     cursor: pointer;
-}
-
-.lightbox button:hover:not(:disabled),
-.card button:hover:not(:disabled):not(.export-wf):not(.show-lora):not(.show-model):not(.card-name):not(.reveal):not(.tag-more):not(.card-select):not(.card-check):not(.version-chip) {
-    color: #f3e7c2;
-    border-color: rgba(214, 192, 122, 0.75);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.32), transparent 55%),
-        #1c1912;
 }
 
 .sidebar button {
@@ -1945,64 +2126,9 @@ main {
     margin-left: auto;
 }
 
-.select-bar button {
-    padding: 8px 14px;
-    color: var(--accent);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.2), transparent 58%),
-        #161a1d;
-    border: 1px solid rgba(214, 192, 122, 0.45);
-    border-radius: 12px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    font: inherit;
-    cursor: pointer;
-}
-
-.select-bar button:hover:not(:disabled):not(#select-clear):not(#select-nsfw-on):not(#select-nsfw-off) {
-    color: #f3e7c2;
-    border-color: rgba(214, 192, 122, 0.75);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.32), transparent 55%),
-        #1c1912;
-}
-
 .select-bar button:disabled {
     opacity: 0.55;
     cursor: default;
-}
-
-#select-nsfw-on,
-#select-nsfw-off {
-    color: #ffd0d4;
-    background:
-        linear-gradient(160deg, rgba(226, 61, 74, 0.22), transparent 58%),
-        #1a1214;
-    border: 1px solid rgba(226, 61, 74, 0.55);
-}
-
-#select-nsfw-on:hover:not(:disabled),
-#select-nsfw-off:hover:not(:disabled) {
-    color: #fff;
-    border-color: #e45460;
-    background:
-        linear-gradient(160deg, rgba(226, 61, 74, 0.38), transparent 52%),
-        #2a1518;
-}
-
-#select-clear {
-    color: var(--ink);
-    background:
-        linear-gradient(160deg, rgba(168, 177, 175, 0.1), transparent 58%),
-        #161a1d;
-    border: 1px solid var(--line);
-}
-
-#select-clear:hover:not(:disabled) {
-    color: var(--ink);
-    border-color: #465057;
-    background:
-        linear-gradient(160deg, rgba(168, 177, 175, 0.18), transparent 55%),
-        #1c2226;
 }
 
 .batch-pick {
@@ -2034,110 +2160,9 @@ main {
     margin-left: auto;
 }
 
-.batch-pick button {
-    padding: 8px 14px;
-    color: var(--accent);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.2), transparent 58%),
-        #161a1d;
-    border: 1px solid rgba(214, 192, 122, 0.45);
-    border-radius: 12px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    font: inherit;
-    cursor: pointer;
-}
-
-.batch-pick button:hover:not(:disabled):not(#batch-pick-cancel):not(.is-delete):not(.is-publish) {
-    color: #f3e7c2;
-    border-color: rgba(214, 192, 122, 0.75);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.32), transparent 55%),
-        #1c1912;
-}
-
 .batch-pick button:disabled {
     opacity: 0.55;
     cursor: default;
-}
-
-.viewer.is-loras #batch-pick-all {
-    color: var(--lora);
-    border: 1px solid rgba(126, 200, 195, 0.45);
-    background:
-        linear-gradient(160deg, rgba(126, 200, 195, 0.2), transparent 58%),
-        #161a1d;
-}
-
-.viewer.is-loras #batch-pick-all:hover:not(:disabled) {
-    color: #d8fffb;
-    border-color: rgba(126, 200, 195, 0.75);
-    background:
-        linear-gradient(160deg, rgba(126, 200, 195, 0.34), transparent 55%),
-        #142221;
-}
-
-.viewer.is-models #batch-pick-all {
-    color: var(--model);
-    border: 1px solid rgba(179, 157, 219, 0.48);
-    background:
-        linear-gradient(160deg, rgba(179, 157, 219, 0.22), transparent 58%),
-        #161a1d;
-}
-
-.viewer.is-models #batch-pick-all:hover:not(:disabled) {
-    color: #efe6ff;
-    border-color: rgba(179, 157, 219, 0.78);
-    background:
-        linear-gradient(160deg, rgba(179, 157, 219, 0.36), transparent 55%),
-        #221c2c;
-}
-
-#batch-pick-go.is-publish {
-    color: #b7f0cb;
-    border: 1px solid rgba(61, 186, 111, 0.7);
-    background:
-        linear-gradient(160deg, rgba(61, 186, 111, 0.28), transparent 58%),
-        #15211a;
-}
-
-#batch-pick-go.is-publish:hover:not(:disabled) {
-    color: #e9fff1;
-    border-color: #3dba6f;
-    background:
-        linear-gradient(160deg, rgba(61, 186, 111, 0.42), transparent 52%),
-        #1c2e22;
-}
-
-#batch-pick-go.is-delete {
-    color: #ffd0d4;
-    background:
-        linear-gradient(160deg, rgba(226, 61, 74, 0.28), transparent 58%),
-        #1a1214;
-    border: 1px solid rgba(226, 61, 74, 0.7);
-}
-
-#batch-pick-go.is-delete:hover:not(:disabled) {
-    color: #fff;
-    border-color: #e45460;
-    background:
-        linear-gradient(160deg, rgba(226, 61, 74, 0.42), transparent 52%),
-        #2a1518;
-}
-
-#batch-pick-cancel {
-    color: var(--ink);
-    background:
-        linear-gradient(160deg, rgba(168, 177, 175, 0.1), transparent 58%),
-        #161a1d;
-    border: 1px solid var(--line);
-}
-
-#batch-pick-cancel:hover:not(:disabled) {
-    color: var(--ink);
-    border-color: #465057;
-    background:
-        linear-gradient(160deg, rgba(168, 177, 175, 0.18), transparent 55%),
-        #1c2226;
 }
 
 .library-menu .filter-panel {
@@ -2426,26 +2451,6 @@ main {
     background: transparent;
 }
 
-.viewer.is-loras .search-go,
-#lora-form #lora-browse,
-#lora-form button[type="submit"] {
-    color: var(--lora);
-    border: 1px solid rgba(126, 200, 195, 0.45);
-    background:
-        linear-gradient(160deg, rgba(126, 200, 195, 0.2), transparent 58%),
-        #161a1d;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-.viewer.is-loras .search-go:hover,
-#lora-form #lora-browse:hover:not(:disabled),
-#lora-form button[type="submit"]:hover:not(:disabled) {
-    color: #d8fffb;
-    border-color: rgba(126, 200, 195, 0.75);
-    background:
-        linear-gradient(160deg, rgba(126, 200, 195, 0.34), transparent 55%),
-        #142221;
-}
 
 .viewer.is-loras .assets-only,
 .viewer.is-models .assets-only {
@@ -2460,27 +2465,6 @@ main {
 .viewer.is-models .mode-switch .mode-main.is-selected:hover {
     color: var(--model-ink);
     background: transparent;
-}
-
-.viewer.is-models .search-go,
-#model-form #model-browse,
-#model-form button[type="submit"] {
-    color: var(--model);
-    border: 1px solid rgba(179, 157, 219, 0.48);
-    background:
-        linear-gradient(160deg, rgba(179, 157, 219, 0.22), transparent 58%),
-        #161a1d;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-.viewer.is-models .search-go:hover,
-#model-form #model-browse:hover:not(:disabled),
-#model-form button[type="submit"]:hover:not(:disabled) {
-    color: #efe6ff;
-    border-color: rgba(179, 157, 219, 0.78);
-    background:
-        linear-gradient(160deg, rgba(179, 157, 219, 0.36), transparent 55%),
-        #221c2c;
 }
 
 .viewer.is-models .card.is-open {
@@ -2690,27 +2674,14 @@ input[type="search"]::-webkit-search-decoration {
     min-width: 46px;
     margin: 0;
     padding: 0;
-    color: var(--accent);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.2), transparent 58%),
-        #161a1d;
-    border: 1px solid rgba(214, 192, 122, 0.45);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    cursor: pointer;
 }
 
 .search-go svg {
+    position: relative;
+    z-index: 1;
     display: block;
     width: 20px;
     height: 20px;
-}
-
-.viewer:not(.is-loras):not(.is-models) .search-go:hover {
-    color: #f3e7c2;
-    border-color: rgba(214, 192, 122, 0.75);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.32), transparent 55%),
-        #1c1912;
 }
 
 #width,
@@ -2732,24 +2703,6 @@ input[type="search"]::-webkit-search-decoration {
 #reference-clear {
     height: 42px;
     padding: 8px 16px;
-    color: var(--accent);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.16), transparent 58%),
-        #161a1d;
-    border: 1px solid rgba(214, 192, 122, 0.4);
-    border-radius: 12px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    font: inherit;
-    cursor: pointer;
-}
-
-#filters-clear:hover,
-#reference-clear:hover {
-    color: #f3e7c2;
-    border-color: rgba(214, 192, 122, 0.75);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.32), transparent 55%),
-        #1c1912;
 }
 
 .app-meta {
@@ -2996,24 +2949,6 @@ button:focus-visible {
 
 #batch-save {
     flex: 0 0 auto;
-    padding: 8px 14px;
-    color: var(--accent);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.2), transparent 58%),
-        #161a1d;
-    border: 1px solid rgba(214, 192, 122, 0.45);
-    border-radius: 12px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    font: inherit;
-    cursor: pointer;
-}
-
-#batch-save:hover:not(:disabled) {
-    color: #f3e7c2;
-    border-color: rgba(214, 192, 122, 0.75);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.32), transparent 55%),
-        #1c1912;
 }
 
 #batch-save:disabled,
@@ -3023,28 +2958,13 @@ button:focus-visible {
 }
 
 .batch-close {
-    display: grid;
-    flex: 0 0 auto;
-    place-items: center;
     width: 40px;
     height: 40px;
-    margin: 0;
-    padding: 0;
-    color: var(--ink);
-    background: transparent;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    cursor: pointer;
 }
 
 .batch-close svg {
     width: 18px;
     height: 18px;
-}
-
-.batch-close:hover:not(:disabled) {
-    color: #f3e7c2;
-    border-color: rgba(214, 192, 122, 0.75);
 }
 
 .batch-stage .cards {
@@ -3746,48 +3666,6 @@ button:focus-visible {
     box-shadow: none;
 }
 
-#lora-form .tag-add,
-#lora-edit-form .tag-add,
-#lora-layer-form .tag-add {
-    color: var(--lora);
-    border: 1px solid rgba(126, 200, 195, 0.45);
-    background:
-        linear-gradient(160deg, rgba(126, 200, 195, 0.2), transparent 58%),
-        #161a1d;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-#lora-form .tag-add:hover:not(:disabled),
-#lora-edit-form .tag-add:hover:not(:disabled),
-#lora-layer-form .tag-add:hover:not(:disabled) {
-    color: #d8fffb;
-    border-color: rgba(126, 200, 195, 0.75);
-    background:
-        linear-gradient(160deg, rgba(126, 200, 195, 0.34), transparent 55%),
-        #142221;
-}
-
-#model-form .tag-add,
-#model-edit-form .tag-add,
-#model-layer-form .tag-add {
-    color: var(--model);
-    border: 1px solid rgba(179, 157, 219, 0.48);
-    background:
-        linear-gradient(160deg, rgba(179, 157, 219, 0.22), transparent 58%),
-        #161a1d;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-#model-form .tag-add:hover:not(:disabled),
-#model-edit-form .tag-add:hover:not(:disabled),
-#model-layer-form .tag-add:hover:not(:disabled) {
-    color: #efe6ff;
-    border-color: rgba(179, 157, 219, 0.78);
-    background:
-        linear-gradient(160deg, rgba(179, 157, 219, 0.36), transparent 55%),
-        #221c2c;
-}
-
 .tag-picker,
 .tag-list {
     z-index: 55;
@@ -3818,33 +3696,15 @@ button:focus-visible {
 
 .tag-picker .sidebar-x,
 .tag-list .sidebar-x {
-    display: inline-grid;
-    place-items: center;
-    flex: none;
     width: 36px;
     height: 36px;
     min-width: 36px;
-    margin: 0;
-    padding: 0;
-    color: var(--muted);
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 10px;
-    box-shadow: none;
 }
 
 .tag-picker .sidebar-x svg,
 .tag-list .sidebar-x svg {
     width: 18px;
     height: 18px;
-}
-
-.tag-picker .sidebar-x:hover,
-.tag-list .sidebar-x:hover {
-    color: var(--ink);
-    background: transparent;
-    border-color: transparent;
-    box-shadow: none;
 }
 
 .tag-list-sheet .sidebar-x {
@@ -3993,56 +3853,6 @@ button:focus-visible {
     width: 100%;
 }
 
-#sidebar-export {
-    color: #f0e08a;
-    border: 1px solid rgba(214, 178, 48, 0.7);
-    background:
-        linear-gradient(160deg, rgba(214, 178, 48, 0.28), transparent 58%),
-        #211c10;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-#sidebar-export:hover:not(:disabled) {
-    color: #fff6c2;
-    border-color: #d6b230;
-    background:
-        linear-gradient(160deg, rgba(214, 178, 48, 0.42), transparent 52%),
-        #2a2312;
-}
-
-#sidebar-publish {
-    color: #b7f0cb;
-    border: 1px solid rgba(61, 186, 111, 0.7);
-    background:
-        linear-gradient(160deg, rgba(61, 186, 111, 0.28), transparent 58%),
-        #15211a;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-#sidebar-publish:hover:not(:disabled) {
-    color: #e9fff1;
-    border-color: #3dba6f;
-    background:
-        linear-gradient(160deg, rgba(61, 186, 111, 0.42), transparent 52%),
-        #1c2e22;
-}
-
-#sidebar-upload {
-    color: #b7f0cb;
-    border: 1px solid rgba(61, 186, 111, 0.7);
-    background:
-        linear-gradient(160deg, rgba(61, 186, 111, 0.28), transparent 58%),
-        #15211a;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-#sidebar-upload:hover:not(:disabled) {
-    color: #e9fff1;
-    border-color: #3dba6f;
-    background:
-        linear-gradient(160deg, rgba(61, 186, 111, 0.42), transparent 52%),
-        #1c2e22;
-}
 
 .card button:disabled {
     opacity: 0.65;
@@ -4205,30 +4015,13 @@ button:focus-visible {
     top: 16px;
     right: 16px;
     z-index: 2;
-    display: inline-grid;
-    place-items: center;
     width: 40px;
     height: 40px;
-    margin: 0;
-    padding: 0;
-    color: var(--ink);
-    background: rgba(12, 14, 16, 0.86);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    box-shadow: none;
-    cursor: pointer;
 }
 
 #lightbox-close svg {
-    display: block;
     width: 18px;
     height: 18px;
-}
-
-#lightbox-close:hover:not(:disabled) {
-    color: #fff;
-    border-color: #465057;
-    background: rgba(22, 26, 29, 0.96);
 }
 
 .lightbox img {
@@ -4254,58 +4047,6 @@ button:focus-visible {
 
 .lightbox.is-dragging img {
     cursor: grabbing;
-}
-
-#sidebar-delete,
-#lora-layer-delete,
-#model-layer-delete,
-#confirm-delete {
-    color: #ffd0d4;
-    background:
-        linear-gradient(160deg, rgba(226, 61, 74, 0.28), transparent 58%),
-        #1a1214;
-    border: 1px solid rgba(226, 61, 74, 0.7);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-#sidebar-delete:hover:not(:disabled),
-#lora-layer-delete:hover:not(:disabled),
-#model-layer-delete:hover:not(:disabled),
-#confirm-delete:hover:not(:disabled) {
-    color: #fff;
-    border-color: #e45460;
-    background:
-        linear-gradient(160deg, rgba(226, 61, 74, 0.42), transparent 52%),
-        #2a1518;
-}
-
-#sidebar-discard,
-#upload-cancel,
-#lora-cancel,
-#model-cancel,
-#batch-cancel,
-#bulk-tag-cancel,
-#confirm-cancel {
-    color: var(--ink);
-    background:
-        linear-gradient(160deg, rgba(168, 177, 175, 0.1), transparent 58%),
-        #161a1d;
-    border: 1px solid var(--line);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-#sidebar-discard:hover:not(:disabled),
-#upload-cancel:hover:not(:disabled),
-#lora-cancel:hover:not(:disabled),
-#model-cancel:hover:not(:disabled),
-#batch-cancel:hover:not(:disabled),
-#bulk-tag-cancel:hover:not(:disabled),
-#confirm-cancel:hover:not(:disabled) {
-    color: var(--ink);
-    border-color: #465057;
-    background:
-        linear-gradient(160deg, rgba(168, 177, 175, 0.18), transparent 55%),
-        #1c2226;
 }
 
 .edit-side,
@@ -4570,23 +4311,9 @@ button:focus-visible {
 
 .dialog button {
     padding: 8px 14px;
-    color: var(--accent);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.2), transparent 58%),
-        #161a1d;
-    border: 1px solid rgba(214, 192, 122, 0.45);
-    border-radius: 12px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    border-radius: 11px;
     font: inherit;
     cursor: pointer;
-}
-
-.dialog button:hover:not(:disabled):not(#upload-cancel):not(#lora-cancel):not(#model-cancel):not(#batch-cancel):not(#bulk-tag-cancel):not(#confirm-cancel):not(#confirm-delete):not(.resolution-add):not(.resolution-remove):not(.reference-remove):not(.reference-change):not(.reveal):not(.tag):not(.tag-remove):not(.tag-picker-option):not(.search-clear):not(.upload-queue-retry):not(.upload-queue-remove):not(#upload-retry-failed) {
-    color: #f3e7c2;
-    border-color: rgba(214, 192, 122, 0.75);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.32), transparent 55%),
-        #1c1912;
 }
 
 .dialog-actions {
@@ -4654,6 +4381,7 @@ button:focus-visible {
     display: flex;
     align-items: flex-start;
     gap: 12px;
+    padding-right: 2.75rem;
 }
 
 .upload-fail-mark {
@@ -4825,27 +4553,11 @@ button:focus-visible {
     color: #e8b4b4;
 }
 
-#upload-fail-dialog .dialog-actions {
-    position: relative;
-    justify-content: flex-end;
-}
-
-#upload-fail-dialog #upload-fail-close {
-    min-width: 6.5rem;
-    color: var(--accent-ink);
-    background:
-        linear-gradient(160deg, rgba(243, 231, 194, 0.95), var(--accent));
-    border: 1px solid rgba(214, 192, 122, 0.7);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
-    font-weight: 700;
-}
-
-#upload-fail-dialog #upload-fail-close:hover {
-    filter: brightness(1.05);
-    color: var(--accent-ink);
-    border-color: rgba(214, 192, 122, 0.85);
-    background:
-        linear-gradient(160deg, #f7edcf, var(--accent));
+.upload-fail-x {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 2;
 }
 
 @keyframes upload-fail-row-in {
@@ -4947,61 +4659,17 @@ button:focus-visible {
     display: none;
 }
 
-#civitai-dialog .sidebar-x {
-    display: inline-grid;
-    place-items: center;
-    flex: none;
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
-    margin: 0;
-    padding: 0;
-    color: var(--muted);
-    background: transparent;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    box-shadow: none;
-    cursor: pointer;
-}
-
-#civitai-dialog .sidebar-x svg {
-    display: block;
-    width: 16px;
-    height: 16px;
-}
-
-#civitai-dialog .sidebar-x:hover {
-    color: var(--ink);
-    background: #2a3136;
-    border-color: #465057;
-}
-
+#civitai-dialog .sidebar-x,
 #info-dialog .sidebar-x {
-    display: inline-grid;
-    place-items: center;
-    flex: none;
     width: 36px;
     height: 36px;
     min-width: 36px;
-    margin: 0;
-    padding: 0;
-    color: var(--muted);
-    background: transparent;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    cursor: pointer;
 }
 
+#civitai-dialog .sidebar-x svg,
 #info-dialog .sidebar-x svg {
-    display: block;
     width: 16px;
     height: 16px;
-}
-
-#info-dialog .sidebar-x:hover {
-    color: var(--ink);
-    background: #2a3136;
-    border-color: #465057;
 }
 
 #info-dialog.is-loras .info-card {
@@ -5261,28 +4929,7 @@ button:focus-visible {
 .dialog button#upload-retry-failed {
     margin: 0;
     padding: 6px 10px;
-    color: var(--ink);
     font-size: 0.78rem;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    text-transform: none;
-    background: #1c2227;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    box-shadow: none;
-}
-
-.dialog button.upload-queue-retry:hover:not(:disabled),
-.dialog button#upload-retry-failed:hover:not(:disabled) {
-    color: #111;
-    background: var(--accent);
-    border-color: var(--accent);
-}
-
-.dialog button.upload-queue-remove:hover:not(:disabled) {
-    color: var(--ink);
-    background: #2a3137;
-    border-color: #465057;
 }
 
 .upload-queue-actions {
@@ -5674,30 +5321,14 @@ button:focus-visible {
 }
 
 .picker-close {
-    display: inline-grid;
-    place-items: center;
     flex: 0 0 auto;
     width: 46px;
     height: 46px;
-    margin: 0;
-    padding: 0;
-    color: var(--muted);
-    background: transparent;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    cursor: pointer;
 }
 
 .picker-close svg {
-    display: block;
     width: 16px;
     height: 16px;
-}
-
-.picker-close:hover {
-    color: var(--ink);
-    background: #2a3136;
-    border-color: #465057;
 }
 
 .tag-sheet {
@@ -5831,16 +5462,6 @@ button:focus-visible {
     flex: 0 0 auto;
     align-self: center;
     height: 46px;
-    padding: 8px 14px;
-    color: var(--accent);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.2), transparent 58%),
-        #161a1d;
-    border: 1px solid rgba(214, 192, 122, 0.45);
-    border-radius: 12px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    font: inherit;
-    cursor: pointer;
 }
 
 .tag-sheet-rename {
@@ -5864,62 +5485,6 @@ button:focus-visible {
 .tag-sheet-actions button {
     flex: 0 0 auto;
     height: 40px;
-    padding: 8px 14px;
-    color: var(--accent);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.2), transparent 58%),
-        #161a1d;
-    border: 1px solid rgba(214, 192, 122, 0.45);
-    border-radius: 12px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    font: inherit;
-    cursor: pointer;
-}
-
-#tag-sheet-create:hover:not(:disabled),
-.tag-sheet-actions .tag-sheet-edit:hover:not(:disabled),
-.tag-sheet-actions .tag-sheet-save:hover:not(:disabled) {
-    color: #f3e7c2;
-    border-color: rgba(214, 192, 122, 0.75);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.32), transparent 55%),
-        #1c1912;
-}
-
-.tag-sheet.is-loras #tag-sheet-create,
-.tag-sheet.is-loras .tag-sheet-actions button:not(.tag-sheet-cancel) {
-    color: var(--lora);
-    border-color: rgba(126, 200, 195, 0.55);
-    background:
-        linear-gradient(160deg, rgba(126, 200, 195, 0.22), transparent 58%),
-        #161a1d;
-}
-
-.tag-sheet.is-loras #tag-sheet-create:hover:not(:disabled),
-.tag-sheet.is-loras .tag-sheet-actions button:hover:not(:disabled):not(.tag-sheet-cancel) {
-    color: #d8fffb;
-    border-color: rgba(126, 200, 195, 0.8);
-    background:
-        linear-gradient(160deg, rgba(126, 200, 195, 0.36), transparent 55%),
-        #142426;
-}
-
-.tag-sheet.is-models #tag-sheet-create,
-.tag-sheet.is-models .tag-sheet-actions button:not(.tag-sheet-cancel) {
-    color: var(--model);
-    border-color: rgba(179, 157, 219, 0.55);
-    background:
-        linear-gradient(160deg, rgba(179, 157, 219, 0.22), transparent 58%),
-        #161a1d;
-}
-
-.tag-sheet.is-models #tag-sheet-create:hover:not(:disabled),
-.tag-sheet.is-models .tag-sheet-actions button:hover:not(:disabled):not(.tag-sheet-cancel) {
-    color: #efe6ff;
-    border-color: rgba(179, 157, 219, 0.8);
-    background:
-        linear-gradient(160deg, rgba(179, 157, 219, 0.36), transparent 55%),
-        #221c2c;
 }
 
 .tag-sheet button:disabled {
@@ -6066,61 +5631,6 @@ button:focus-visible {
     cursor: pointer;
 }
 
-.tag-sheet-actions .tag-sheet-edit {
-    color: var(--accent);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.2), transparent 58%),
-        #161a1d;
-    border: 1px solid rgba(214, 192, 122, 0.45);
-}
-
-.tag-sheet-actions .tag-sheet-explore {
-    color: #c5d8ff;
-    background:
-        linear-gradient(160deg, rgba(76, 141, 255, 0.24), transparent 58%),
-        #141820;
-    border: 1px solid rgba(76, 141, 255, 0.55);
-}
-
-.tag-sheet-actions .tag-sheet-explore:hover:not(:disabled) {
-    color: #eef4ff;
-    border-color: rgba(76, 141, 255, 0.85);
-    background:
-        linear-gradient(160deg, rgba(76, 141, 255, 0.38), transparent 55%),
-        #172033;
-}
-
-.tag-sheet-actions .tag-sheet-delete {
-    color: #ffd0d4;
-    background:
-        linear-gradient(160deg, rgba(226, 61, 74, 0.28), transparent 58%),
-        #1a1214;
-    border: 1px solid rgba(226, 61, 74, 0.7);
-}
-
-.tag-sheet-actions .tag-sheet-delete:hover:not(:disabled) {
-    color: #fff;
-    border-color: #e45460;
-    background:
-        linear-gradient(160deg, rgba(226, 61, 74, 0.42), transparent 52%),
-        #2a1518;
-}
-
-.tag-sheet-actions .tag-sheet-cancel {
-    color: var(--ink);
-    background:
-        linear-gradient(160deg, rgba(168, 177, 175, 0.1), transparent 58%),
-        #161a1d;
-    border: 1px solid var(--line);
-}
-
-.tag-sheet-actions .tag-sheet-cancel:hover:not(:disabled) {
-    color: var(--ink);
-    border-color: #465057;
-    background:
-        linear-gradient(160deg, rgba(168, 177, 175, 0.18), transparent 55%),
-        #1c2226;
-}
 
 .settings-sheet {
     z-index: 40;
@@ -6326,22 +5836,6 @@ button:focus-visible {
     min-height: 46px;
     margin: 0;
     padding: 0 20px;
-    color: var(--accent-ink);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.95), rgba(214, 192, 122, 0.72));
-    border: 1px solid rgba(214, 192, 122, 0.85);
-    border-radius: 12px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
-    font: 700 1.05rem/1 "Segoe UI", sans-serif;
-    line-height: 1;
-    cursor: pointer;
-}
-
-#comfy-ignore-add:hover:not(:disabled) {
-    color: #1a1406;
-    border-color: #e4d19a;
-    background:
-        linear-gradient(160deg, #e8d7a0, #d6c07a);
 }
 
 #comfy-ignore-add:disabled {
@@ -6386,22 +5880,9 @@ button:focus-visible {
     flex: 0 0 auto;
     height: 32px;
     padding: 0 12px;
-    color: #ffd0d4;
-    background:
-        linear-gradient(160deg, rgba(226, 61, 74, 0.28), transparent 58%),
-        #1a1214;
-    border: 1px solid rgba(226, 61, 74, 0.7);
-    border-radius: 8px;
-    font: 700 0.8rem/1 "Segoe UI", sans-serif;
-    cursor: pointer;
-}
-
-.global-filter-remove:hover {
-    color: #fff;
-    border-color: #e45460;
-    background:
-        linear-gradient(160deg, rgba(226, 61, 74, 0.42), transparent 52%),
-        #2a1518;
+    --cta-ink: var(--cta-red-ink);
+    --cta-border: var(--cta-red-border);
+    --cta-fill: var(--cta-red-fill);
 }
 
 .sidebar .sidebar-payload a.reference-link,
@@ -6553,28 +6034,13 @@ button:focus-visible {
 }
 
 .toast-dismiss {
-    flex: none;
-    display: inline-grid;
-    place-items: center;
-    width: 1.55rem;
-    height: 1.55rem;
-    margin: 0;
-    padding: 0;
-    color: var(--muted);
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    cursor: pointer;
+    width: 1.7rem;
+    height: 1.7rem;
 }
 
 .toast-dismiss svg {
     width: 0.9rem;
     height: 0.9rem;
-}
-
-.toast-dismiss:hover {
-    color: var(--ink);
-    background: rgba(255, 255, 255, 0.06);
 }
 
 .toast-actions {
@@ -6587,57 +6053,13 @@ button:focus-visible {
 }
 
 .toast-actions button {
-    position: relative;
-    overflow: hidden;
     width: 100%;
-    padding: 10px 14px;
-    color: var(--accent-ink);
-    background:
-        linear-gradient(110deg, #8f7840 0%, var(--accent) 42%, #f0e0a8 58%, var(--accent) 100%);
-    background-size: 180% 100%;
-    border: 1px solid rgba(243, 231, 194, 0.72);
-    border-radius: 11px;
-    box-shadow:
-        0 8px 18px rgba(0, 0, 0, 0.28),
-        inset 0 1px 0 rgba(255, 255, 255, 0.34);
-    font: 750 0.84rem/1 "Segoe UI", sans-serif;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    text-align: center;
-    cursor: pointer;
-    transition:
-        filter 160ms ease,
-        transform 160ms ease,
-        box-shadow 160ms ease;
-    animation: toast-cta-sheen 2.8s ease-in-out infinite;
-}
-
-.toast-actions button::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 42%);
-    pointer-events: none;
-}
-
-.toast-actions button:hover {
-    filter: brightness(1.06);
-    transform: translateY(-1px);
-    box-shadow:
-        0 10px 22px rgba(0, 0, 0, 0.32),
-        inset 0 1px 0 rgba(255, 255, 255, 0.4);
-}
-
-.toast-actions button:active {
-    transform: translateY(0);
-    filter: brightness(0.98);
 }
 
 .toast.is-error .toast-actions button {
     box-shadow:
-        0 8px 18px rgba(0, 0, 0, 0.3),
-        0 0 0 1px rgba(226, 61, 74, 0.12),
-        inset 0 1px 0 rgba(255, 255, 255, 0.34);
+        var(--cta-shadow),
+        0 0 0 1px rgba(226, 61, 74, 0.12);
 }
 
 .batch-toast {
@@ -6789,18 +6211,8 @@ button:focus-visible {
 }
 
 .batch-toast-dismiss {
-    flex: none;
-    display: inline-grid;
-    place-items: center;
     width: 1.7rem;
     height: 1.7rem;
-    margin: 0;
-    padding: 0;
-    color: var(--muted);
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    cursor: pointer;
 }
 
 .batch-toast-dismiss[hidden] {
@@ -6810,11 +6222,6 @@ button:focus-visible {
 .batch-toast-dismiss svg {
     width: 0.95rem;
     height: 0.95rem;
-}
-
-.batch-toast-dismiss:hover {
-    color: var(--ink);
-    background: rgba(255, 255, 255, 0.06);
 }
 
 .batch-toast-track {
@@ -6873,50 +6280,7 @@ button:focus-visible {
 }
 
 .batch-toast-actions button {
-    position: relative;
-    overflow: hidden;
     width: 100%;
-    padding: 10px 14px;
-    color: var(--accent-ink);
-    background:
-        linear-gradient(110deg, #8f7840 0%, var(--accent) 42%, #f0e0a8 58%, var(--accent) 100%);
-    background-size: 180% 100%;
-    border: 1px solid rgba(243, 231, 194, 0.72);
-    border-radius: 11px;
-    box-shadow:
-        0 8px 18px rgba(0, 0, 0, 0.28),
-        inset 0 1px 0 rgba(255, 255, 255, 0.34);
-    font: 750 0.84rem/1 "Segoe UI", sans-serif;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    text-align: center;
-    cursor: pointer;
-    transition:
-        filter 160ms ease,
-        transform 160ms ease,
-        box-shadow 160ms ease;
-    animation: toast-cta-sheen 2.8s ease-in-out infinite;
-}
-
-.batch-toast-actions button::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent 42%);
-    pointer-events: none;
-}
-
-.batch-toast-actions button:hover {
-    filter: brightness(1.06);
-    transform: translateY(-1px);
-    box-shadow:
-        0 10px 22px rgba(0, 0, 0, 0.32),
-        inset 0 1px 0 rgba(255, 255, 255, 0.4);
-}
-
-.batch-toast-actions button:active {
-    transform: translateY(0);
-    filter: brightness(0.98);
 }
 
 @keyframes batch-toast-spin {
@@ -6946,24 +6310,18 @@ button:focus-visible {
     }
 }
 
-@keyframes toast-cta-sheen {
-    0%,
-    55% {
-        background-position: 0% 50%;
-    }
-    100% {
-        background-position: 100% 50%;
-    }
-}
-
 @media (prefers-reduced-motion: reduce) {
+    .app-cta,
+    .sidebar-tools button:not(.app-x):not(.search-clear),
+    .select-bar button,
+    .batch-pick button,
+    .tag-sheet-actions button,
     .toast-actions button,
     .batch-toast-actions button,
     .upload-fail-item,
     .upload-fail-dialog {
         animation: none !important;
         transition: none !important;
-        opacity: 1;
         transform: none;
     }
 }
