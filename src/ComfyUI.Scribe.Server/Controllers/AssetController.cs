@@ -37,6 +37,8 @@ namespace ComfyUI.Scribe.Server
 
         [HttpPost]
         [Consumes("multipart/form-data")]
+        [ProducesResponseType(typeof(AssetUploadResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(JsonError[]), StatusCodes.Status409Conflict)]
         public async Task<IActionResult> UploadAsset([FromForm] AssetAddRequest request,
             CancellationToken cancellationToken)
         {

@@ -177,7 +177,7 @@ namespace ComfyUI.Scribe.Server
             await DeleteSeaweedObjectsBestEffortAsync(storageKeys, cancellationToken);
         }
 
-        public async Task<AssetViewModel> InsertAssetAsync(AssetAddRequest request, CancellationToken cancellationToken)
+        public async Task<AssetUploadResult> InsertAssetAsync(AssetAddRequest request, CancellationToken cancellationToken)
         {
             IEnumerable<TagViewModel>? tags = null;
 
@@ -186,12 +186,25 @@ namespace ComfyUI.Scribe.Server
                 tags = await _tagCommands.InsertManyTagsAsync(request.Tags, cancellationToken);
             }
 
-            return await InsertOneAssetAsync(
+            var fileName = string.IsNullOrWhiteSpace(request.File.FileName)
+                ? "file"
+                : Path.GetFileName(request.File.FileName);
+
+            var outcome = await InsertOneAssetAsync(
                 request.File,
+                fileName,
                 request.Comment,
                 request.IsNSFW,
                 tags,
+                request.IgnoreDuplicates,
                 cancellationToken);
+
+            return new AssetUploadResult
+            {
+                Asset = outcome.Asset,
+                SkippedDuplicate = outcome.SkippedDuplicate,
+                FileName = fileName
+            };
         }
 
         /// <summary>
@@ -232,8 +245,10 @@ namespace ComfyUI.Scribe.Server
             }
 
             var results = new List<AssetBatchItemResult>(files.Count);
+            var duplicateFileNames = new List<string>();
             var succeeded = 0;
             var failed = 0;
+            var skippedDuplicates = 0;
 
             for (var index = 0; index < files.Count; index++)
             {
@@ -254,19 +269,35 @@ namespace ComfyUI.Scribe.Server
                             StatusCodes.Status400BadRequest);
                     }
 
-                    var asset = await InsertOneAssetAsync(
+                    var outcome = await InsertOneAssetAsync(
                         file,
+                        fileName,
                         request.Comment,
                         request.IsNSFW,
                         tags,
+                        request.IgnoreDuplicates,
                         cancellationToken);
+
+                    if (outcome.SkippedDuplicate)
+                    {
+                        results.Add(new AssetBatchItemResult
+                        {
+                            Index = index,
+                            FileName = fileName,
+                            Ok = true,
+                            SkippedDuplicate = true
+                        });
+                        duplicateFileNames.Add(fileName);
+                        skippedDuplicates += 1;
+                        continue;
+                    }
 
                     results.Add(new AssetBatchItemResult
                     {
                         Index = index,
                         FileName = fileName,
                         Ok = true,
-                        Asset = asset
+                        Asset = outcome.Asset
                     });
                     succeeded += 1;
                 }
@@ -309,15 +340,21 @@ namespace ComfyUI.Scribe.Server
             {
                 Results = results,
                 Succeeded = succeeded,
-                Failed = failed
+                Failed = failed,
+                SkippedDuplicates = skippedDuplicates,
+                DuplicateFileNames = duplicateFileNames
             };
         }
 
-        private async Task<AssetViewModel> InsertOneAssetAsync(
+        private sealed record InsertOneOutcome(AssetViewModel? Asset, bool SkippedDuplicate);
+
+        private async Task<InsertOneOutcome> InsertOneAssetAsync(
             IFormFile file,
+            string fileName,
             string? comment,
             bool isNsfw,
             IEnumerable<TagViewModel>? tags,
+            bool ignoreDuplicates,
             CancellationToken cancellationToken)
         {
             var contentHash = string.Empty;
@@ -329,6 +366,14 @@ namespace ComfyUI.Scribe.Server
 
                 if (await IsDuplicateAsync(contentHash, cancellationToken))
                 {
+                    if (ignoreDuplicates)
+                    {
+                        _logger.LogInformation(
+                            "Skipping duplicate asset upload for {FileName}.",
+                            fileName);
+                        return new InsertOneOutcome(null, true);
+                    }
+
                     throw new ServerException(ErrorCode.DuplicateAsset,
                         "Exactly the same asset already exists.", StatusCodes.Status409Conflict);
                 }
@@ -389,7 +434,7 @@ namespace ComfyUI.Scribe.Server
                 asset.Tags = tags;
             }
 
-            return asset;
+            return new InsertOneOutcome(asset, false);
         }
 
         private async Task<List<(string AssetKey, string ThumbnailKey)>> GetStorageKeysAsync(

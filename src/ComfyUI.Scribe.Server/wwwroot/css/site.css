@@ -5019,6 +5019,10 @@ button:focus-visible {
     border-color: #3d5a45;
 }
 
+.upload-queue-item.is-skipped {
+    border-color: #5a5340;
+}
+
 .upload-queue-item.is-uploading,
 .upload-queue-item.is-processing {
     border-color: #6b5d38;

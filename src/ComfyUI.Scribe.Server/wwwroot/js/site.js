@@ -69,6 +69,7 @@
     const uploadPreviewMedia = document.querySelector("#upload-preview-media");
     const uploadReveal = document.querySelector("#upload-reveal");
     const uploadNsfw = document.querySelector("#upload-nsfw");
+    const uploadIgnoreDuplicates = document.querySelector("#upload-ignore-duplicates");
     const uploadSubmit = document.querySelector("#upload-submit");
     const uploadCancel = document.querySelector("#upload-cancel");
     const uploadComment = document.querySelector("#upload-comment");
@@ -183,6 +184,7 @@
     let uploadQueueSeq = 1;
     let uploadBusy = false;
     let uploadFailDetails = [];
+    let uploadDuplicateDetails = [];
     let uploadBackground = false;
     let uploadSharedTags = [];
     let uploadSharedNsfw = false;
@@ -2408,6 +2410,9 @@
         uploadBackground = false;
         uploadComment.value = "";
         uploadNsfw.checked = false;
+        if (uploadIgnoreDuplicates) {
+            uploadIgnoreDuplicates.checked = false;
+        }
         uploadFile.value = "";
         uploadQueue = [];
         uploadSharedTags = [];
@@ -2670,6 +2675,9 @@
         if (item.status === "done") {
             return "Added";
         }
+        if (item.status === "skipped") {
+            return "Duplicate skipped";
+        }
         if (item.status === "failed") {
             return "Failed";
         }
@@ -2846,7 +2854,8 @@
             title: options.title || (options.success ? "Done" : "Notice"),
             detail: detail,
             actionLabel: options.actionLabel,
-            onAction: options.onAction
+            onAction: options.onAction,
+            dismissOnAction: options.dismissOnAction
         };
         if (Number.isFinite(Number(options.autoHideMs))) {
             toastOptions.autoHideMs = Number(options.autoHideMs);
@@ -3037,7 +3046,8 @@
         }
         const done = uploadQueue.filter((entry) => entry.status === "done").length;
         const failed = uploadQueue.filter((entry) => entry.status === "failed").length;
-        const finished = done + failed;
+        const skipped = uploadQueue.filter((entry) => entry.status === "skipped").length;
+        const finished = done + failed + skipped;
         let ratio = finished / total;
         if (chunkMeta && chunkMeta.size > 0) {
             const chunkRatio = Math.max(0, Math.min(1, chunkMeta.ratio || 0));
@@ -3133,11 +3143,12 @@
         });
     }
 
-    function appendSharedUploadFields(data, comment, tags, nsfw) {
+    function appendSharedUploadFields(data, comment, tags, nsfw, ignoreDuplicates) {
         if (comment) {
             data.append("Comment", comment);
         }
         data.append("IsNSFW", nsfw ? "true" : "false");
+        data.append("IgnoreDuplicates", ignoreDuplicates ? "true" : "false");
         for (const tag of tags) {
             data.append("Tags", tag);
         }
@@ -3163,7 +3174,7 @@
         }
     }
 
-    async function uploadSingleQueuedItem(item, comment, tags, nsfw) {
+    async function uploadSingleQueuedItem(item, comment, tags, nsfw, ignoreDuplicates) {
         item.status = "uploading";
         item.phase = "upload";
         item.progress = 0;
@@ -3173,7 +3184,7 @@
 
         const data = new FormData();
         data.append("File", item.file);
-        appendSharedUploadFields(data, comment, tags, nsfw);
+        appendSharedUploadFields(data, comment, tags, nsfw, ignoreDuplicates);
 
         let result;
         try {
@@ -3198,7 +3209,7 @@
                 : "Network error while uploading.";
             renderUploadQueue();
             updateOverallUploadProgress(item);
-            return { added: 0, lastId: 0 };
+            return { added: 0, lastId: 0, duplicates: [] };
         }
 
         item.status = "processing";
@@ -3213,7 +3224,7 @@
             item.error = parseUploadFailureMessage(result, "The asset could not be added.");
             renderUploadQueue();
             updateOverallUploadProgress(item);
-            return { added: 0, lastId: 0 };
+            return { added: 0, lastId: 0, duplicates: [] };
         }
 
         let body = null;
@@ -3222,19 +3233,37 @@
         } catch (error) {
             body = null;
         }
+        // New AssetUploadResult shape: { asset, skippedDuplicate, fileName }
+        // Keep reading legacy top-level id for safety.
+        const skipped = Boolean(body && body.skippedDuplicate);
+        const asset = body && body.asset ? body.asset : body;
+        if (skipped) {
+            item.status = "skipped";
+            item.phase = "skipped";
+            item.progress = 1;
+            item.error = "";
+            item.assetId = 0;
+            renderUploadQueue();
+            updateOverallUploadProgress(item);
+            return {
+                added: 0,
+                lastId: 0,
+                duplicates: [(item.file && item.file.name) || (body && body.fileName) || "Untitled asset"]
+            };
+        }
         item.status = "done";
         item.phase = "done";
         item.progress = 1;
-        item.assetId = Number(body && body.id) || 0;
+        item.assetId = Number(asset && asset.id) || 0;
         renderUploadQueue();
         updateOverallUploadProgress(item);
-        return { added: 1, lastId: item.assetId || 0 };
+        return { added: 1, lastId: item.assetId || 0, duplicates: [] };
     }
 
-    async function uploadBatchChunk(chunkItems, comment, tags, nsfw, chunkOrdinal, chunkTotal) {
+    async function uploadBatchChunk(chunkItems, comment, tags, nsfw, ignoreDuplicates, chunkOrdinal, chunkTotal) {
         const active = chunkItems.filter((entry) => uploadQueue.includes(entry));
         if (active.length === 0) {
-            return { added: 0, lastId: 0 };
+            return { added: 0, lastId: 0, duplicates: [] };
         }
 
         for (const item of active) {
@@ -3255,7 +3284,7 @@
         for (const item of active) {
             data.append("Files", item.file, item.file.name || "file");
         }
-        appendSharedUploadFields(data, comment, tags, nsfw);
+        appendSharedUploadFields(data, comment, tags, nsfw, ignoreDuplicates);
 
         let result;
         try {
@@ -3287,7 +3316,7 @@
             markUploadItemsFailed(active, message);
             renderUploadQueue();
             updateOverallUploadProgress(null);
-            return { added: 0, lastId: 0 };
+            return { added: 0, lastId: 0, duplicates: [] };
         }
 
         for (const item of active) {
@@ -3307,7 +3336,7 @@
             markUploadItemsFailed(active, message);
             renderUploadQueue();
             updateOverallUploadProgress(null);
-            return { added: 0, lastId: 0 };
+            return { added: 0, lastId: 0, duplicates: [] };
         }
 
         let body = null;
@@ -3322,15 +3351,26 @@
             markUploadItemsFailed(active, "The server returned no batch results.");
             renderUploadQueue();
             updateOverallUploadProgress(null);
-            return { added: 0, lastId: 0 };
+            return { added: 0, lastId: 0, duplicates: [] };
         }
 
         let added = 0;
         let lastId = 0;
+        const duplicates = [];
+        const namedDuplicates = Array.isArray(body.duplicateFileNames)
+            ? body.duplicateFileNames.map((name) => String(name || "").trim()).filter(Boolean)
+            : [];
         for (let i = 0; i < active.length; i++) {
             const item = active[i];
             const row = results.find((entry) => Number(entry.index) === i) || results[i];
-            if (row && row.ok) {
+            if (row && row.skippedDuplicate) {
+                item.status = "skipped";
+                item.phase = "skipped";
+                item.progress = 1;
+                item.error = "";
+                item.assetId = 0;
+                duplicates.push((item.file && item.file.name) || row.fileName || "Untitled asset");
+            } else if (row && row.ok) {
                 item.status = "done";
                 item.phase = "done";
                 item.progress = 1;
@@ -3352,7 +3392,11 @@
         }
         renderUploadQueue();
         updateOverallUploadProgress(null);
-        return { added, lastId };
+        return {
+            added,
+            lastId,
+            duplicates: duplicates.length ? duplicates : namedDuplicates
+        };
     }
 
     async function submitUpload(options) {
@@ -3397,6 +3441,11 @@
         }
         const tags = Array.isArray(options.tags) ? options.tags : tagsOf(uploadForm);
         const nsfw = typeof options.nsfw === "boolean" ? options.nsfw : Boolean(uploadNsfw.checked);
+        const ignoreDuplicates = Boolean(
+            typeof options.ignoreDuplicates === "boolean"
+                ? options.ignoreDuplicates
+                : (uploadIgnoreDuplicates && uploadIgnoreDuplicates.checked)
+        );
         if (options.background) {
             uploadBackground = true;
         }
@@ -3414,13 +3463,19 @@
         });
         let lastId = 0;
         let addedCount = 0;
+        const duplicateNames = [];
         try {
             if (targets.length === 1) {
                 // Keep single-asset POST for clearer per-item progress.
-                const single = await uploadSingleQueuedItem(targets[0], commentText, tags, nsfw);
+                const single = await uploadSingleQueuedItem(
+                    targets[0], commentText, tags, nsfw, ignoreDuplicates
+                );
                 addedCount += single.added;
                 if (single.lastId) {
                     lastId = single.lastId;
+                }
+                for (const name of single.duplicates || []) {
+                    duplicateNames.push(name);
                 }
             } else {
                 const chunks = chunkUploadTargets(targets);
@@ -3430,6 +3485,7 @@
                         omitComment ? "" : commentText,
                         tags,
                         nsfw,
+                        ignoreDuplicates,
                         c + 1,
                         chunks.length
                     );
@@ -3437,27 +3493,33 @@
                     if (outcome.lastId) {
                         lastId = outcome.lastId;
                     }
+                    for (const name of outcome.duplicates || []) {
+                        duplicateNames.push(name);
+                    }
                 }
             }
 
             const failedLeft = uploadQueue.filter((entry) => entry.status === "failed");
+            const finishedOk = uploadQueue.every(
+                (entry) => entry.status === "done" || entry.status === "skipped"
+            );
             if (addedCount > 0) {
                 await loadTagCatalog();
                 assetPage = 1;
                 await refresh(lastId ? { keepId: lastId } : undefined);
             }
-            if (failedLeft.length === 0 && uploadQueue.every((entry) => entry.status === "done")) {
+            if (failedLeft.length === 0 && finishedOk) {
                 uploadBusy = false;
-                const successText = addedCount === 1
-                    ? "1 asset uploaded."
-                    : addedCount + " assets uploaded.";
-                settleBatchToast({
-                    state: "success",
-                    title: "Upload complete",
-                    detail: successText,
-                    ratio: 1,
-                    pctText: "100%"
-                });
+                hideBatchToast();
+                if (addedCount > 0) {
+                    const successText = addedCount === 1
+                        ? "1 asset uploaded."
+                        : addedCount + " assets uploaded.";
+                    showInfoToast(successText, { title: "Upload complete", success: true });
+                } else if (duplicateNames.length && addedCount === 0) {
+                    showInfoToast("No new assets uploaded.", { title: "Upload complete" });
+                }
+                showDuplicateSkipToast(duplicateNames);
                 closeUpload();
                 return;
             }
@@ -3482,8 +3544,12 @@
                     autoHideMs: 0,
                     actionLabel: "Details",
                     dismissOnAction: false,
-                    onAction: () => openUploadFailDialog(uploadFailDetails)
+                    onAction: () => openUploadFailDialog(uploadFailDetails, {
+                        title: "Upload failures",
+                        summary: failText
+                    })
                 });
+                showDuplicateSkipToast(duplicateNames);
                 // Do not reopen the Add modal — sticky toast + Details replaces it.
                 uploadBusy = false;
                 uploadBackground = false;
@@ -3939,16 +4005,54 @@
         removalKind = "library";
     }
 
-    function openUploadFailDialog(failures) {
+    function showDuplicateSkipToast(names) {
+        const unique = [];
+        const seen = new Set();
+        for (const raw of names || []) {
+            const name = String(raw || "").trim() || "Untitled asset";
+            const key = name.toLowerCase();
+            if (seen.has(key)) {
+                continue;
+            }
+            seen.add(key);
+            unique.push(name);
+        }
+        if (!unique.length) {
+            return;
+        }
+        uploadDuplicateDetails = unique.map((name) => ({
+            name,
+            error: "Already in the library."
+        }));
+        const detail = unique.length === 1
+            ? "1 duplicate asset was skipped."
+            : unique.length + " duplicate assets were skipped.";
+        showInfoToast(detail, {
+            title: "Duplicates skipped",
+            autoHideMs: 0,
+            actionLabel: "Details",
+            dismissOnAction: false,
+            onAction: () => openUploadFailDialog(uploadDuplicateDetails, {
+                title: "Skipped duplicates",
+                summary: detail
+            })
+        });
+    }
+
+    function openUploadFailDialog(failures, options) {
         if (!uploadFailDialog || !uploadFailList) {
             return;
         }
+        options = options || {};
         const rows = Array.isArray(failures) ? failures : uploadFailDetails;
+        const titleEl = document.querySelector("#upload-fail-title");
+        if (titleEl) {
+            titleEl.textContent = options.title || "Upload failures";
+        }
         uploadFailList.replaceChildren();
         if (uploadFailSummary) {
-            uploadFailSummary.textContent = rows.length === 1
-                ? "1 asset failed."
-                : rows.length + " assets failed.";
+            uploadFailSummary.textContent = options.summary
+                || (rows.length === 1 ? "1 asset failed." : rows.length + " assets failed.");
         }
         for (const row of rows) {
             const item = document.createElement("li");
@@ -3956,10 +4060,13 @@
             const name = document.createElement("p");
             name.className = "upload-fail-name";
             name.textContent = row && row.name ? row.name : "Untitled asset";
-            const error = document.createElement("p");
-            error.className = "upload-fail-error";
-            error.textContent = row && row.error ? row.error : "The asset could not be added.";
-            item.append(name, error);
+            item.append(name);
+            if (row && row.error) {
+                const error = document.createElement("p");
+                error.className = "upload-fail-error";
+                error.textContent = row.error;
+                item.append(error);
+            }
             uploadFailList.append(item);
         }
         uploadFailDialog.hidden = false;
