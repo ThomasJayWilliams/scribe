@@ -190,8 +190,8 @@
                     <span>Tags</span>
                 </button>
                 <div id="tags-panel" class="batch-panel" hidden>
-                    <button type="button" id="tags-open">Tags</button>
                     <button type="button" id="batch-edit-toggle" aria-pressed="false">Batch Edit</button>
+                    <button type="button" id="tags-open">Browse</button>
                 </div>
                 <button type="button" id="settings-open">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -364,53 +364,29 @@
 
 <div id="tag-sheet" class="overlay tag-sheet" hidden>
     <div class="tag-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="tag-sheet-title">
-        <nav id="tag-sheet-menu" class="tag-sheet-menu" aria-label="Tags">
-            <button type="button" class="tag-sheet-nav" data-tag-panel="tags" aria-pressed="true">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M4.5 7.5 H12.2 L19.5 14.2 L13.8 19.9 L4.5 11.2 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
-                    <circle cx="8.4" cy="10.6" r="1.15" fill="currentColor" />
-                </svg>
-                <span>Tags</span>
-            </button>
-            <button type="button" class="tag-sheet-nav" data-tag-panel="browse" aria-pressed="false">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.75" />
-                    <path d="M16 16 L20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-                </svg>
-                <span>Browse</span>
-            </button>
-        </nav>
-        <div class="tag-sheet-work">
-            <div class="toolbar">
-                <div class="toolbar-main">
-                    <h2 id="tag-sheet-title" class="tag-sheet-title">Tags</h2>
-                    <div class="search-line">
-                        <div class="search-field">
-                            <input id="tag-sheet-search" type="search" maxlength="30" placeholder="Search..." aria-label="Search tags" />
-                            <span class="search-trail">
-                                <button type="button" class="search-clear" aria-label="Clear search">&times;</button>
-                                <span id="tag-sheet-count" class="find-count" hidden></span>
-                            </span>
-                        </div>
+        <div class="toolbar">
+            <div class="toolbar-main">
+                <h2 id="tag-sheet-title" class="tag-sheet-title">Tags</h2>
+                <div class="search-line">
+                    <div class="search-field">
+                        <input id="tag-sheet-search" type="search" maxlength="30" placeholder="Search..." aria-label="Search tags" />
+                        <span class="search-trail">
+                            <button type="button" class="search-clear" aria-label="Clear search">&times;</button>
+                            <span id="tag-sheet-count" class="find-count" hidden></span>
+                        </span>
                     </div>
-                    <button type="button" id="tag-sheet-create">Add</button>
-                    <button type="button" id="tag-sheet-close" class="picker-close" aria-label="Close">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-                        </svg>
-                    </button>
                 </div>
+                <button type="button" id="tag-sheet-create">Add</button>
+                <button type="button" id="tag-sheet-close" class="picker-close" aria-label="Close">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                    </svg>
+                </button>
             </div>
-            <div class="tag-sheet-body">
-                <p id="tag-sheet-error" class="tag-sheet-error"></p>
-                <div id="tag-panel-tags" class="tag-sheet-panel-view" data-tag-panel="tags">
-                    <div id="tag-sheet-list" class="tag-sheet-list"></div>
-                </div>
-                <div id="tag-panel-browse" class="tag-sheet-panel-view" data-tag-panel="browse" hidden>
-                    <div id="tag-sheet-browse-list" class="tag-picker-list tag-sheet-browse-list"></div>
-                    <p id="tag-sheet-browse-empty" class="tag-picker-empty" hidden>No tags</p>
-                </div>
-            </div>
+        </div>
+        <div class="tag-sheet-body">
+            <p id="tag-sheet-error" class="tag-sheet-error"></p>
+            <div id="tag-sheet-list" class="tag-sheet-list"></div>
         </div>
     </div>
 </div>
