@@ -33,7 +33,6 @@
     const globalFiltersInput = document.querySelector("#global-filters");
     const comfyIgnoreInput = document.querySelector("#comfy-ignore-input");
     const comfyIgnoreAdd = document.querySelector("#comfy-ignore-add");
-    const comfyIgnoreError = document.querySelector("#comfy-ignore-error");
     const comfyIgnoreList = document.querySelector("#comfy-ignore-list");
     const comfyIgnoreEmpty = document.querySelector("#comfy-ignore-empty");
     const scrim = document.querySelector("#scrim");
@@ -55,7 +54,6 @@
     const editForm = document.querySelector("#edit-form");
     const editNsfw = document.querySelector("#edit-nsfw");
     const editComment = document.querySelector("#edit-comment");
-    const editError = document.querySelector("#edit-error");
     const revealButton = document.querySelector("#reveal");
     const lightbox = document.querySelector("#lightbox");
     const lightboxImage = document.querySelector("#lightbox-image");
@@ -76,7 +74,6 @@
     const uploadPreviewMedia = document.querySelector("#upload-preview-media");
     const uploadReveal = document.querySelector("#upload-reveal");
     const uploadNsfw = document.querySelector("#upload-nsfw");
-    const uploadError = document.querySelector("#upload-error");
     const uploadSubmit = document.querySelector("#upload-submit");
     const uploadLoadMark = document.querySelector("#upload-load-mark");
     const uploadCancel = document.querySelector("#upload-cancel");
@@ -100,7 +97,6 @@
     const bulkTagDialog = document.querySelector("#bulk-tag-dialog");
     const bulkTagForm = document.querySelector("#bulk-tag-form");
     const bulkTagTitle = document.querySelector("#bulk-tag-title");
-    const bulkTagError = document.querySelector("#bulk-tag-error");
     const bulkTagApply = document.querySelector("#bulk-tag-apply");
     const bulkTagCancel = document.querySelector("#bulk-tag-cancel");
     const bulkTagLoadMark = document.querySelector("#bulk-tag-load-mark");
@@ -136,7 +132,6 @@
     const tagSheetCount = document.querySelector("#tag-sheet-count");
     const tagSheetClose = document.querySelector("#tag-sheet-close");
     const tagSheetCreate = document.querySelector("#tag-sheet-create");
-    const tagSheetError = document.querySelector("#tag-sheet-error");
     const tagSheetList = document.querySelector("#tag-sheet-list");
     const settingsOpen = document.querySelector("#settings-open");
     const settingsSheet = document.querySelector("#settings-sheet");
@@ -156,7 +151,6 @@
     let tagSheetItems = [];
     let tagSheetEditing = 0;
     let tagSheetDraft = "";
-    let tagSheetRowError = "";
     let tagSheetTicket = 0;
     let tagSheetBusy = false;
     let tagRemovalId = 0;
@@ -216,10 +210,9 @@
     let batchToastActionHandler = null;
     let toastSeq = 1;
     const toastTimers = new Map();
-    const BATCH_TOAST_SUCCESS_MS = 2200;
-    const BATCH_TOAST_PARTIAL_MS = 6500;
-    const TOAST_INFO_MS = 3400;
-    const TOAST_ERROR_MS = 7000;
+    const BATCH_TOAST_SETTLE_MS = 2000;
+    const TOAST_INFO_MS = 2000;
+    const TOAST_ERROR_MS = 2000;
     const TOAST_DISMISS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7 L17 17 M17 7 L7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>';
     const TOAST_ICON_INFO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 10 V17 M12 7 V8.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>';
     const TOAST_ICON_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13 L10 18 L19 7" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" /></svg>';
@@ -263,9 +256,6 @@
             }
         });
         comfyIgnoreInput.addEventListener("input", () => {
-            if (comfyIgnoreError) {
-                comfyIgnoreError.textContent = "";
-            }
             syncComfyIgnoreAdd();
         });
     }
@@ -2299,7 +2289,6 @@
         editing = true;
         editComment.value = activeItem.comment || "";
         editNsfw.checked = Boolean(activeItem.nsfw);
-        editError.textContent = "";
         loadEditorTags(editForm, activeItem);
         setToolEditing(true);
         syncPlaceLock();
@@ -2310,7 +2299,6 @@
             return;
         }
         editing = false;
-        editError.textContent = "";
         clearEditorTags(editForm);
         setToolEditing(false);
         syncPlaceLock();
@@ -2343,11 +2331,9 @@
         }
         const comment = readComment(editComment.value);
         if (comment.error) {
-            editError.textContent = "";
             showErrorToast(comment.error, { title: "Cannot save" });
             return;
         }
-        editError.textContent = "";
         saveButton.disabled = true;
         sidebarLoadMark.hidden = false;
         try {
@@ -2362,7 +2348,6 @@
                 body: JSON.stringify(body)
             });
             if (!response.ok) {
-                editError.textContent = "";
                 showErrorToast(await errorMessage(response, "The file could not be saved."), { title: "Save failed" });
                 return;
             }
@@ -2372,7 +2357,6 @@
             await refresh({ keepId: id });
             showInfoToast("File details saved.", { title: "Saved", success: true });
         } catch (error) {
-            editError.textContent = "";
             showErrorToast("The file could not be saved.", { title: "Save failed" });
         } finally {
             saveButton.disabled = false;
@@ -2391,7 +2375,6 @@
         }
         uploadDialog.hidden = false;
         uploadBackground = false;
-        uploadError.textContent = "";
         uploadComment.value = "";
         uploadNsfw.checked = false;
         uploadFile.value = "";
@@ -2411,7 +2394,6 @@
                 uploadDialog.hidden = true;
                 return;
             }
-            uploadError.textContent = "";
             showErrorToast("Wait for the current upload to finish. Failed files can be retried after.", {
                 title: "Upload in progress"
             });
@@ -2505,7 +2487,6 @@
         options = options || {};
         const room = UPLOAD_QUEUE_MAX - uploadQueue.length;
         if (room <= 0) {
-            uploadError.textContent = "";
             showErrorToast("Upload queue is full (max " + UPLOAD_QUEUE_MAX + " files).", {
                 title: "Queue full"
             });
@@ -2536,7 +2517,6 @@
             });
         }
         if (accepted.length === 0) {
-            uploadError.textContent = "";
             if (skippedCap) {
                 showErrorToast("Upload queue is full (max " + UPLOAD_QUEUE_MAX + " files).", {
                     title: "Queue full"
@@ -2560,7 +2540,6 @@
                 ? "1 file was not queued (max " + UPLOAD_QUEUE_MAX + ")."
                 : skippedCap + " files were not queued (max " + UPLOAD_QUEUE_MAX + ").");
         }
-        uploadError.textContent = "";
         if (notes.length) {
             showInfoToast(notes.join(" "), { title: "Some files skipped" });
         }
@@ -2609,13 +2588,6 @@
             meta.className = "upload-queue-meta";
             meta.textContent = uploadQueueStatusLabel(item);
             main.append(meta);
-
-            if (item.error) {
-                const error = document.createElement("span");
-                error.className = "upload-queue-error";
-                error.textContent = item.error;
-                main.append(error);
-            }
 
             row.append(main);
 
@@ -2803,9 +2775,7 @@
 
         const autoHide = Object.prototype.hasOwnProperty.call(options, "autoHideMs")
             ? options.autoHideMs
-            : (type === "error"
-                ? (hasAction ? 0 : TOAST_ERROR_MS)
-                : TOAST_INFO_MS);
+            : (type === "error" ? TOAST_ERROR_MS : TOAST_INFO_MS);
         if (autoHide > 0) {
             toastTimers.set(id, window.setTimeout(() => {
                 toastTimers.delete(id);
@@ -2995,23 +2965,21 @@
         }
         syncToastHostOffset();
 
-        const handoffMs = state === "success" ? BATCH_TOAST_SUCCESS_MS : 900;
+        const handoffMs = BATCH_TOAST_SETTLE_MS;
         batchToastTimer = window.setTimeout(() => {
             batchToastTimer = 0;
             hideBatchToast();
             if (state === "success") {
                 showInfoToast(detail || title, {
                     title: title,
-                    success: true,
-                    autoHideMs: TOAST_INFO_MS
+                    success: true
                 });
                 return;
             }
             showErrorToast(detail || title, {
                 title: title,
                 actionLabel: hasAction ? options.actionLabel : undefined,
-                onAction: hasAction ? options.onAction : undefined,
-                autoHideMs: hasAction ? 0 : TOAST_ERROR_MS
+                onAction: hasAction ? options.onAction : undefined
             });
         }, handoffMs);
     }
@@ -3379,7 +3347,6 @@
             }
         }
         if (targets.length === 0) {
-            uploadError.textContent = "";
             showErrorToast(
                 uploadQueue.length ? "Nothing left to upload." : "Choose at least one file.",
                 { title: "Cannot upload" }
@@ -3392,7 +3359,6 @@
         if (!omitComment) {
             const comment = readComment(uploadComment.value);
             if (comment.error) {
-                uploadError.textContent = "";
                 showErrorToast(comment.error, { title: "Cannot upload" });
                 return;
             }
@@ -3404,7 +3370,6 @@
             uploadBackground = true;
         }
         const showToast = uploadBackground || targets.length > 1;
-        uploadError.textContent = "";
         uploadBusy = true;
         uploadSubmit.disabled = true;
         uploadLoadMark.hidden = uploadBackground;
@@ -3477,7 +3442,6 @@
                 const message = failedLeft.length === 1
                     ? "1 file failed. Retry it without re-adding the batch."
                     : failedLeft.length + " files failed. Retry them without re-adding the batch.";
-                uploadError.textContent = "";
                 if (uploadBackground) {
                     uploadBackground = false;
                     uploadDialog.hidden = false;
@@ -3498,15 +3462,13 @@
                         ratio: uploadQueue.length ? doneCount / uploadQueue.length : 0,
                         pctText: doneCount + "/" + uploadQueue.length,
                         actionLabel: reviewAction.actionLabel,
-                        onAction: reviewAction.onAction,
-                        autoHideMs: 0
+                        onAction: reviewAction.onAction
                     });
                 } else {
                     showErrorToast(message, {
                         title: doneCount > 0 ? "Upload finished with errors" : "Upload failed",
                         actionLabel: reviewAction.actionLabel,
-                        onAction: reviewAction.onAction,
-                        autoHideMs: 0
+                        onAction: reviewAction.onAction
                     });
                 }
             }
@@ -3720,9 +3682,6 @@
         if (bulkTagApply) {
             bulkTagApply.textContent = "Apply";
         }
-        if (bulkTagError) {
-            bulkTagError.textContent = "";
-        }
         clearEditorTags(bulkTagForm);
         bulkTagDialog.hidden = false;
         const input = bulkTagForm && bulkTagForm.querySelector(".tag-editor-field input");
@@ -3737,9 +3696,6 @@
         }
         bulkTagDialog.hidden = true;
         bulkTagMode = "";
-        if (bulkTagError) {
-            bulkTagError.textContent = "";
-        }
         if (bulkTagLoadMark) {
             bulkTagLoadMark.hidden = true;
         }
@@ -3789,9 +3745,6 @@
         }
         const tags = tagsOf(bulkTagForm);
         if (!tags.length) {
-            if (bulkTagError) {
-                bulkTagError.textContent = "";
-            }
             showErrorToast(
                 bulkTagMode === "remove"
                     ? "Choose at least one tag to remove."
@@ -3799,9 +3752,6 @@
                 { title: "Cannot apply tags" }
             );
             return;
-        }
-        if (bulkTagError) {
-            bulkTagError.textContent = "";
         }
         const ids = [...selectedIds];
         const mode = bulkTagMode;
@@ -4006,7 +3956,6 @@
                 if (tagSheetEditing === id) {
                     tagSheetEditing = 0;
                     tagSheetDraft = "";
-                    tagSheetRowError = "";
                 }
                 await loadTagCatalog();
                 if (!tagSheet.hidden) {
@@ -4331,26 +4280,20 @@
         browse.className = "tag-browse";
         browse.textContent = "Browse";
         row.append(field, add, browse);
-        const note = document.createElement("p");
-        note.className = "tag-editor-note";
         if (!host.closest(".edit-section")) {
             const label = document.createElement("span");
             label.className = "tag-editor-label";
             label.textContent = host.dataset.label || "Tags";
             section.append(label);
         }
-        section.append(pills, row, note);
+        section.append(pills, row);
         host.append(section);
 
         const state = [];
         const editor = {
-            note(message) {
-                note.textContent = message || "";
-            },
             clear() {
                 state.length = 0;
                 input.value = "";
-                editor.note("");
                 editor.render();
             },
             load(tags) {
@@ -4366,7 +4309,6 @@
                     state.push({ name: name, color: entry.color || "" });
                 }
                 input.value = "";
-                editor.note("");
                 editor.render();
             },
             value() {
@@ -4398,22 +4340,21 @@
         function addNamed(name) {
             const read = readTagName(name);
             if (read.error) {
-                editor.note(read.error);
+                showErrorToast(read.error, { title: "Cannot add tag" });
                 return;
             }
             if (state.some((entry) => entry.name.toLowerCase() === read.name.toLowerCase())) {
-                editor.note("Tag already added.");
+                showErrorToast("Tag already added.", { title: "Cannot add tag" });
                 return;
             }
             const known = tagCatalog.find((entry) => String(entry && entry.name || "").toLowerCase() === read.name.toLowerCase());
             // Name field is for new tags only; existing catalog tags are selected via Browse.
             if (known) {
-                editor.note("Use Browse to select existing tags.");
+                showErrorToast("Use Browse to select existing tags.", { title: "Cannot add tag" });
                 return;
             }
             state.push({ name: read.name, color: "" });
             input.value = "";
-            editor.note("");
             editor.render();
         }
 
@@ -4423,7 +4364,6 @@
 
         add.addEventListener("click", addTag);
         browse.addEventListener("click", () => openTagPicker(editor));
-        input.addEventListener("input", () => editor.note(""));
         input.addEventListener("keydown", (event) => {
             if (event.key === "Enter") {
                 event.preventDefault();
@@ -4547,11 +4487,9 @@
     function openTagSheet() {
         leaveBatchPick();
         leaveSelectMode();
-        tagSheetError.textContent = "";
         tagSheetSearch.value = "";
         tagSheetEditing = 0;
         tagSheetDraft = "";
-        tagSheetRowError = "";
         tagSheetItems = [];
         tagSheetList.replaceChildren();
         tagSheetCount.hidden = true;
@@ -4565,13 +4503,11 @@
         tagSheet.hidden = true;
         tagSheetEditing = 0;
         tagSheetDraft = "";
-        tagSheetRowError = "";
         tagSheetItems = [];
         tagSheetTicket += 1;
         tagSheetBusy = false;
         tagSheetList.replaceChildren();
         tagSheetCount.hidden = true;
-        tagSheetError.textContent = "";
         syncTagSheetCreate();
     }
 
@@ -4591,9 +4527,6 @@
 
     function closeSettingsSheet() {
         settingsSheet.hidden = true;
-        if (comfyIgnoreError) {
-            comfyIgnoreError.textContent = "";
-        }
     }
 
     function selectSettingsPanel(panelId) {
@@ -4745,9 +4678,6 @@
                 : (comfyIgnoreInput ? comfyIgnoreInput.value : "")
         ).trim();
         if (!name) {
-            if (comfyIgnoreError) {
-                comfyIgnoreError.textContent = "";
-            }
             if (!fromNode) {
                 showErrorToast("Enter a ClassType to ignore.", { title: "Cannot add ignore" });
             }
@@ -4758,9 +4688,6 @@
             return;
         }
         if (hasComfyIgnoreClassType(name)) {
-            if (comfyIgnoreError) {
-                comfyIgnoreError.textContent = "";
-            }
             if (!fromNode) {
                 showErrorToast("This ClassType is already ignored.", { title: "Already ignored" });
             }
@@ -4772,9 +4699,6 @@
         comfyIgnoreClassTypes = comfyIgnoreClassTypes.concat(name);
         if (!fromNode && comfyIgnoreInput) {
             comfyIgnoreInput.value = "";
-        }
-        if (comfyIgnoreError) {
-            comfyIgnoreError.textContent = "";
         }
         persistGlobalFiltersState();
         renderComfyIgnoreList();
@@ -4798,9 +4722,6 @@
             return;
         }
         comfyIgnoreClassTypes = next;
-        if (comfyIgnoreError) {
-            comfyIgnoreError.textContent = "";
-        }
         persistGlobalFiltersState();
         renderComfyIgnoreList();
         refreshActivePayload();
@@ -4847,12 +4768,10 @@
             if (tagSheetEditing && !tagSheetItems.some((entry) => Number(entry.id) === tagSheetEditing)) {
                 tagSheetEditing = 0;
                 tagSheetDraft = "";
-                tagSheetRowError = "";
             }
             renderTagSheet();
         } catch (error) {
             if (ticket === tagSheetTicket && !tagSheet.hidden) {
-                tagSheetError.textContent = "";
                 showErrorToast("The tags could not be loaded.", { title: "Tags failed" });
             }
         }
@@ -4902,13 +4821,6 @@
             input.value = tagSheetDraft;
             input.addEventListener("input", () => {
                 tagSheetDraft = input.value;
-                if (tagSheetRowError) {
-                    tagSheetRowError = "";
-                    const error = item.querySelector(".tag-sheet-row-error");
-                    if (error) {
-                        error.remove();
-                    }
-                }
             });
             input.addEventListener("keydown", (event) => {
                 if (event.key === "Enter") {
@@ -4953,7 +4865,6 @@
             cancel.addEventListener("click", () => {
                 tagSheetEditing = 0;
                 tagSheetDraft = "";
-                tagSheetRowError = "";
                 renderTagSheet();
             });
             actions.append(save, cancel);
@@ -4978,7 +4889,6 @@
             edit.addEventListener("click", () => {
                 tagSheetEditing = id;
                 tagSheetDraft = name;
-                tagSheetRowError = "";
                 renderTagSheet({ focusEdit: true });
             });
             const remove = document.createElement("button");
@@ -4995,12 +4905,6 @@
         }
         row.append(actions);
         item.append(row);
-        if (editingRow && tagSheetRowError) {
-            const error = document.createElement("p");
-            error.className = "tag-sheet-row-error";
-            error.textContent = tagSheetRowError;
-            item.append(error);
-        }
         return item;
     }
 
@@ -5010,20 +4914,17 @@
         }
         const read = readTagName(tagSheetSearch.value);
         if (read.error) {
-            tagSheetError.textContent = "";
             showErrorToast(read.error, { title: "Cannot add tag" });
             tagSheetSearch.focus();
             return;
         }
         if (tagSheetItems.some((entry) => String(entry.name || "").toLowerCase() === read.name.toLowerCase())) {
-            tagSheetError.textContent = "";
             showErrorToast("This tag already exists.", { title: "Cannot add tag" });
             tagSheetSearch.focus();
             return;
         }
         tagSheetBusy = true;
         syncTagSheetCreate();
-        tagSheetError.textContent = "";
         const ticket = tagSheetTicket;
         try {
             const response = await fetch("/api/tags?tagName=" + encodeURIComponent(read.name), { method: "POST" });
@@ -5031,8 +4932,7 @@
                 tagSheetBusy = false;
                 syncTagSheetCreate();
                 if (ticket === tagSheetTicket && !tagSheet.hidden) {
-                    tagSheetError.textContent = "";
-                    showErrorToast(await errorMessage(response, "The tag could not be added."), {
+                            showErrorToast(await errorMessage(response, "The tag could not be added."), {
                         title: "Add tag failed"
                     });
                 }
@@ -5050,8 +4950,7 @@
             tagSheetBusy = false;
             syncTagSheetCreate();
             if (ticket === tagSheetTicket && !tagSheet.hidden) {
-                tagSheetError.textContent = "";
-                showErrorToast("The tag could not be added.", { title: "Add tag failed" });
+                    showErrorToast("The tag could not be added.", { title: "Add tag failed" });
             }
         }
     }
@@ -5069,13 +4968,12 @@
         if (draft === current) {
             tagSheetEditing = 0;
             tagSheetDraft = "";
-            tagSheetRowError = "";
             renderTagSheet();
             return;
         }
         const read = readTagName(draft);
         if (read.error || tagSheetItems.some((entry) => Number(entry.id) !== id && String(entry.name || "").toLowerCase() === read.name.toLowerCase())) {
-            tagSheetRowError = read.error || "This tag already exists.";
+            showErrorToast(read.error || "This tag already exists.", { title: "Cannot rename" });
             renderTagSheet({ focusEdit: true });
             return;
         }
@@ -5088,7 +4986,6 @@
                 tagSheetBusy = false;
                 if (ticket === tagSheetTicket && !tagSheet.hidden) {
                     const message = await errorMessage(response, "The tag could not be renamed.");
-                    tagSheetRowError = "";
                     renderTagSheet({ focusEdit: true });
                     showErrorToast(message, { title: "Rename failed" });
                 }
@@ -5096,7 +4993,6 @@
             }
             tagSheetEditing = 0;
             tagSheetDraft = "";
-            tagSheetRowError = "";
             tagSheetBusy = false;
             await loadTagCatalog();
             if (!tagSheet.hidden) {
@@ -5107,7 +5003,6 @@
         } catch (error) {
             tagSheetBusy = false;
             if (ticket === tagSheetTicket && !tagSheet.hidden) {
-                tagSheetRowError = "";
                 renderTagSheet({ focusEdit: true });
                 showErrorToast("The tag could not be renamed.", { title: "Rename failed" });
             }

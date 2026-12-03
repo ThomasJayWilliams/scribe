@@ -3136,10 +3136,6 @@ button:focus-visible {
     gap: 8px;
 }
 
-.batch-card-note .form-error {
-    min-height: 0;
-}
-
 .batch-stage .batch-card-note .batch-show {
     align-self: center;
     width: auto;
@@ -3797,17 +3793,6 @@ button:focus-visible {
     align-self: flex-end;
     flex: 0 0 auto;
     white-space: nowrap;
-}
-
-.tag-editor-note {
-    min-height: 0;
-    margin: 0;
-    color: #ffd0d4;
-    font-size: 0.85rem;
-}
-
-.tag-editor-note:empty {
-    display: none;
 }
 
 .dialog button.tag-remove,
@@ -4513,26 +4498,6 @@ button:focus-visible {
     color: var(--ink);
 }
 
-.form-error {
-    flex: 1 1 100%;
-    min-height: 1.2em;
-    margin: 0;
-    color: #ffd0d4;
-}
-
-.form-error-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: 1.2em;
-}
-
-.form-error-row .form-error {
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
 .duplicate-show {
     flex: 0 0 auto;
     align-self: center;
@@ -5128,12 +5093,6 @@ button:focus-visible {
 .upload-queue-meta {
     color: var(--muted);
     font-size: 0.78rem;
-}
-
-.upload-queue-error {
-    overflow-wrap: anywhere;
-    color: #e2a0a0;
-    font-size: 0.8rem;
 }
 
 .upload-queue-item-actions {
@@ -5813,17 +5772,6 @@ button:focus-visible {
     cursor: default;
 }
 
-.tag-sheet-error,
-.tag-sheet-row-error {
-    margin: 0;
-    color: #ffd0d4;
-    font-size: 0.85rem;
-}
-
-.tag-sheet-error:empty {
-    display: none;
-}
-
 .tag-sheet-list {
     display: flex;
     flex: 1 1 auto;
@@ -6017,10 +5965,6 @@ button:focus-visible {
     background:
         linear-gradient(160deg, rgba(168, 177, 175, 0.18), transparent 55%),
         #1c2226;
-}
-
-.tag-sheet-row-error {
-    padding: 0;
 }
 
 .settings-sheet {
@@ -6248,17 +6192,6 @@ button:focus-visible {
 #comfy-ignore-add:disabled {
     opacity: 0.55;
     cursor: default;
-}
-
-.settings-inline-error {
-    min-height: 1.2em;
-    margin: 0 0 10px;
-    color: #ffd0d4;
-    font: 600 0.88rem/1.3 "Segoe UI", sans-serif;
-}
-
-.settings-inline-error:empty {
-    display: none;
 }
 
 .global-filter-list {
@@ -6799,8 +6732,3 @@ button:focus-visible {
     }
 }
 
-.form-error:empty,
-.tag-sheet-error:empty,
-.settings-inline-error:empty {
-    display: none;
-}
