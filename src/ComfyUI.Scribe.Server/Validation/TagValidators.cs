@@ -19,7 +19,7 @@ namespace ComfyUI.Scribe.Server
                 .WithErrorCode(ErrorCode.PageSizeCannotBeLessThanOrEqualToZero.ToString());
 
             RuleFor(r => r.Name)
-                .MaximumLength(30)
+                .MaximumLength(TagAddUpdateRequestValidator.MaxLength)
                 .When(r => !string.IsNullOrWhiteSpace(r.Name))
                 .WithMessage(ErrorCode.TagNameIsTooLong.ToString());
         }
@@ -27,7 +27,7 @@ namespace ComfyUI.Scribe.Server
 
     public class TagAddUpdateRequestValidator : AbstractValidator<string>
     {
-        public const int MaxLength = 30;
+        public const int MaxLength = 50;
         public const int MinLength = 3;
 
         public TagAddUpdateRequestValidator()

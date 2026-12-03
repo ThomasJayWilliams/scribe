@@ -292,6 +292,7 @@
     tagSheetClose.addEventListener("click", () => closeTagSheet());
     tagSheetCreate.addEventListener("click", () => createCatalogTag());
     tagSheetSearch.addEventListener("input", () => {
+        syncTagSheetCreate();
         if (!tagSheet.hidden) {
             renderTagSheet();
         }
@@ -1525,11 +1526,21 @@
     }
 
     function setToolEditing(on) {
+        sidebar.classList.toggle("is-editing", on);
         for (const el of sidebar.querySelectorAll(".view-action")) {
             el.hidden = on;
         }
         for (const el of sidebar.querySelectorAll(".edit-action")) {
             el.hidden = !on;
+        }
+        for (const button of sidebar.querySelectorAll(".sidebar-tools button")) {
+            if (button.classList.contains("sidebar-x") || button.classList.contains("view-action") || button.classList.contains("edit-action")) {
+                continue;
+            }
+            button.disabled = on;
+        }
+        if (sidebarFind) {
+            sidebarFind.disabled = on;
         }
         editForm.hidden = !on;
         sidebarPayload.hidden = on;
@@ -2021,15 +2032,25 @@
         pills.className = "tag-editor-pills";
         const row = document.createElement("div");
         row.className = "tag-editor-add";
+        const field = document.createElement("div");
+        field.className = "tag-editor-field";
         const nameLabel = document.createElement("label");
         nameLabel.append(document.createTextNode("Name"));
         const input = document.createElement("input");
         input.type = "text";
-        input.maxLength = 30;
+        input.maxLength = 50;
         input.autocomplete = "off";
         input.spellcheck = false;
         input.setAttribute("aria-label", "Tag name");
+        input.setAttribute("aria-autocomplete", "list");
+        input.setAttribute("aria-expanded", "false");
         nameLabel.append(input);
+        const suggest = document.createElement("ul");
+        suggest.className = "tag-suggest";
+        suggest.hidden = true;
+        suggest.setAttribute("role", "listbox");
+        suggest.setAttribute("aria-label", "Matching tags");
+        field.append(nameLabel, suggest);
         const add = document.createElement("button");
         add.type = "button";
         add.className = "tag-add";
@@ -2038,10 +2059,7 @@
         browse.type = "button";
         browse.className = "tag-browse";
         browse.textContent = "Browse";
-        row.append(nameLabel, add, browse);
-        const suggest = document.createElement("div");
-        suggest.className = "tag-suggest";
-        suggest.hidden = true;
+        row.append(field, add, browse);
         const note = document.createElement("p");
         note.className = "tag-editor-note";
         if (!host.closest(".edit-section")) {
@@ -2050,10 +2068,11 @@
             label.textContent = host.dataset.label || "Tags";
             section.append(label);
         }
-        section.append(pills, row, suggest, note);
+        section.append(pills, row, note);
         host.append(section);
 
         const state = [];
+        let activeIndex = -1;
         const editor = {
             note(message) {
                 note.textContent = message || "";
@@ -2109,13 +2128,19 @@
         };
 
         function hideSuggestions() {
+            activeIndex = -1;
             suggest.hidden = true;
             suggest.replaceChildren();
+            input.setAttribute("aria-expanded", "false");
+            input.removeAttribute("aria-activedescendant");
         }
 
-        function showSuggestions() {
+        function matchingTags() {
             const needle = input.value.trim().toLowerCase();
-            const items = tagCatalog.filter((entry) => {
+            if (!needle) {
+                return [];
+            }
+            return tagCatalog.filter((entry) => {
                 const name = String(entry && entry.name || "");
                 if (!name) {
                     return false;
@@ -2123,24 +2148,53 @@
                 if (state.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
                     return false;
                 }
-                return !needle || name.toLowerCase().includes(needle);
+                return name.toLowerCase().includes(needle);
             }).slice(0, 8);
+        }
+
+        function setActiveOption(index) {
+            const options = [...suggest.querySelectorAll(".tag-suggest-option")];
+            if (!options.length) {
+                activeIndex = -1;
+                input.removeAttribute("aria-activedescendant");
+                return;
+            }
+            activeIndex = ((index % options.length) + options.length) % options.length;
+            options.forEach((option, optionIndex) => {
+                const on = optionIndex === activeIndex;
+                option.classList.toggle("is-active", on);
+                option.setAttribute("aria-selected", on ? "true" : "false");
+                if (on) {
+                    input.setAttribute("aria-activedescendant", option.id);
+                    option.scrollIntoView({ block: "nearest" });
+                }
+            });
+        }
+
+        function showSuggestions() {
+            const items = matchingTags();
             suggest.replaceChildren();
             if (!items.length) {
                 hideSuggestions();
                 return;
             }
-            for (const entry of items) {
-                const option = document.createElement("button");
-                option.type = "button";
-                option.className = "tag-suggest-item";
+            items.forEach((entry, index) => {
+                const option = document.createElement("li");
+                option.className = "tag-suggest-option";
+                option.id = "tag-suggest-" + tone + "-" + index;
+                option.setAttribute("role", "option");
+                option.setAttribute("aria-selected", "false");
                 option.textContent = entry.name;
-                option.addEventListener("click", () => {
+                option.addEventListener("mousedown", (event) => {
+                    event.preventDefault();
                     addNamed(entry.name, entry.color || "");
                 });
+                option.addEventListener("mouseenter", () => setActiveOption(index));
                 suggest.append(option);
-            }
+            });
             suggest.hidden = false;
+            input.setAttribute("aria-expanded", "true");
+            setActiveOption(activeIndex >= 0 ? activeIndex : 0);
         }
 
         function addNamed(name, color) {
@@ -2166,14 +2220,52 @@
         }
 
         add.addEventListener("click", addTag);
-        browse.addEventListener("click", () => openTagPicker(editor));
+        browse.addEventListener("click", () => {
+            hideSuggestions();
+            openTagPicker(editor);
+        });
         input.addEventListener("input", () => {
             editor.note("");
             showSuggestions();
         });
+        input.addEventListener("focus", () => {
+            if (input.value.trim()) {
+                showSuggestions();
+            }
+        });
+        input.addEventListener("blur", () => {
+            window.setTimeout(() => {
+                if (!field.contains(document.activeElement)) {
+                    hideSuggestions();
+                }
+            }, 0);
+        });
         input.addEventListener("keydown", (event) => {
+            const open = !suggest.hidden;
+            if (event.key === "ArrowDown" && open) {
+                event.preventDefault();
+                setActiveOption(activeIndex + 1);
+                return;
+            }
+            if (event.key === "ArrowUp" && open) {
+                event.preventDefault();
+                setActiveOption(activeIndex - 1);
+                return;
+            }
+            if (event.key === "Escape" && open) {
+                event.preventDefault();
+                hideSuggestions();
+                return;
+            }
             if (event.key === "Enter") {
                 event.preventDefault();
+                if (open && activeIndex >= 0) {
+                    const option = suggest.querySelectorAll(".tag-suggest-option")[activeIndex];
+                    if (option) {
+                        addNamed(option.textContent, "");
+                        return;
+                    }
+                }
                 addTag();
             }
         });
@@ -2236,26 +2328,29 @@
         for (const entry of items) {
             const name = String(entry.name || "");
             const key = name.toLowerCase();
-            const row = document.createElement("label");
-            row.className = "tag-picker-item";
-            const box = document.createElement("input");
-            box.type = "checkbox";
-            box.checked = tagPickerSelected.has(key);
-            box.addEventListener("change", () => {
-                if (box.checked) {
-                    tagPickerSelected.add(key);
-                } else {
-                    tagPickerSelected.delete(key);
-                }
-            });
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "tag-picker-option";
+            if (tagPickerSelected.has(key)) {
+                button.classList.add("is-selected");
+            }
             const pill = document.createElement("span");
             pill.className = "tag tag-custom";
             if (entry.color) {
                 pill.style.setProperty("--tag-color", entry.color);
             }
             pill.textContent = name;
-            row.append(box, pill);
-            tagPickerList.append(row);
+            button.append(pill);
+            button.addEventListener("click", () => {
+                if (tagPickerSelected.has(key)) {
+                    tagPickerSelected.delete(key);
+                    button.classList.remove("is-selected");
+                } else {
+                    tagPickerSelected.add(key);
+                    button.classList.add("is-selected");
+                }
+            });
+            tagPickerList.append(button);
         }
     }
 
@@ -2299,6 +2394,7 @@
         tagSheetList.replaceChildren();
         tagSheetCount.hidden = true;
         tagSheet.hidden = false;
+        syncTagSheetCreate();
         tagSheetSearch.focus();
         loadTagSheet();
     }
@@ -2311,10 +2407,15 @@
         tagSheetItems = [];
         tagSheetTicket += 1;
         tagSheetBusy = false;
-        tagSheetCreate.disabled = false;
         tagSheetList.replaceChildren();
         tagSheetCount.hidden = true;
         tagSheetError.textContent = "";
+        syncTagSheetCreate();
+    }
+
+    function syncTagSheetCreate() {
+        const length = tagSheetSearch.value.trim().length;
+        tagSheetCreate.disabled = tagSheetBusy || length < 3 || length > 50;
     }
 
     async function fetchAllTags(search) {
@@ -2401,7 +2502,7 @@
             const input = document.createElement("input");
             input.type = "text";
             input.className = "tag-sheet-rename";
-            input.maxLength = 30;
+            input.maxLength = 50;
             input.autocomplete = "off";
             input.spellcheck = false;
             input.value = tagSheetDraft;
@@ -2525,14 +2626,14 @@
             return;
         }
         tagSheetBusy = true;
-        tagSheetCreate.disabled = true;
+        syncTagSheetCreate();
         tagSheetError.textContent = "";
         const ticket = tagSheetTicket;
         try {
             const response = await fetch("/api/tags?tagName=" + encodeURIComponent(read.name), { method: "POST" });
             if (!response.ok) {
                 tagSheetBusy = false;
-                tagSheetCreate.disabled = false;
+                syncTagSheetCreate();
                 if (ticket === tagSheetTicket && !tagSheet.hidden) {
                     tagSheetError.textContent = await errorMessage(response, "The tag could not be added.");
                 }
@@ -2540,14 +2641,14 @@
             }
             tagSheetSearch.value = "";
             tagSheetBusy = false;
-            tagSheetCreate.disabled = false;
+            syncTagSheetCreate();
             await loadTagCatalog();
             if (!tagSheet.hidden) {
                 await loadTagSheet();
             }
         } catch (error) {
             tagSheetBusy = false;
-            tagSheetCreate.disabled = false;
+            syncTagSheetCreate();
             if (ticket === tagSheetTicket && !tagSheet.hidden) {
                 tagSheetError.textContent = "The tag could not be added.";
             }
@@ -2669,8 +2770,8 @@
     }
 
     function isTagName(name) {
-        return name.length > 0
-            && name.length <= 30
+        return name.length >= 3
+            && name.length <= 50
             && /[\p{L}\p{Nd}]/u.test(name)
             && /^[\p{L}\p{Nd} ]+$/u.test(name);
     }
@@ -2680,8 +2781,14 @@
         if (!name) {
             return { name: "", error: "Tag name is required." };
         }
+        if (name.length < 3) {
+            return { name: name, error: "Tag names need at least 3 characters." };
+        }
+        if (name.length > 50) {
+            return { name: name, error: "Tag names can be at most 50 characters." };
+        }
         if (!isTagName(name)) {
-            return { name: name, error: "Tag names can use letters, numbers, and spaces, up to 30 characters." };
+            return { name: name, error: "Tag names can use letters, numbers, and spaces, 3 to 50 characters." };
         }
         return { name: name, error: "" };
     }
