@@ -5943,12 +5943,6 @@ button:focus-visible {
     display: none !important;
 }
 
-.cloud-wizard-lead {
-    margin: 0 0 16px;
-    color: var(--muted);
-    font: 500 0.95rem/1.45 "Segoe UI", sans-serif;
-}
-
 .cloud-wizard-nodes {
     display: flex;
     flex-direction: column;
