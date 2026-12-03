@@ -861,33 +861,175 @@
         if (!nodes.length) {
             return;
         }
-        // One section per Comfy node; dump stored fields as-is (no fixed schema).
+        // One outer ComfyUI section (collapsed by default); each node is a subsection.
+        const term = document.createElement("dt");
+        term.className = "recipe-heading recipe-comfy";
+        term.dataset.searchText = "ComfyUI Nodes";
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "section-toggle";
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.setAttribute("aria-label", "Expand ComfyUI nodes");
+        toggle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10 L12 14 L16 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        const name = document.createElement("span");
+        name.textContent = "ComfyUI Nodes";
+        const count = document.createElement("span");
+        count.className = "section-count";
+        count.textContent = String(nodes.length);
+        term.append(toggle, name, count);
+
+        const detail = document.createElement("dd");
+        detail.className = "recipe-card recipe-comfy is-collapsed";
+        detail.comfyUserExpanded = false;
+        const body = document.createElement("div");
+        body.className = "comfy-nodes-body";
+
         for (const node of nodes) {
-            const title = node.title || node.classType || node.comfyUIId || "Node";
-            const rows = [];
-            if (node.comfyUIId != null && node.comfyUIId !== "") {
-                rows.push({ label: "id", value: String(node.comfyUIId) });
+            body.append(buildComfyNodeSubsection(node));
+        }
+
+        detail.append(body);
+        const setExpanded = (expanded, fromUser) => {
+            detail.classList.toggle("is-collapsed", !expanded);
+            toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+            toggle.setAttribute("aria-label", expanded ? "Collapse ComfyUI nodes" : "Expand ComfyUI nodes");
+            if (fromUser) {
+                detail.comfyUserExpanded = expanded;
             }
-            if (node.classType) {
-                rows.push({ label: "class_type", value: String(node.classType) });
+        };
+        detail.setComfyExpanded = setExpanded;
+        toggle.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setExpanded(detail.classList.contains("is-collapsed"), true);
+        });
+        term.addEventListener("click", (event) => {
+            if (event.target.closest("button")) {
+                return;
             }
-            const inputs = normalizeNodeInputs(node.inputs);
-            if (inputs && typeof inputs === "object" && !Array.isArray(inputs)) {
-                for (const [key, value] of Object.entries(inputs)) {
-                    rows.push({
-                        label: key,
-                        value: formatNodeValue(value),
-                        multiline: isMultilineNodeValue(value)
-                    });
+            setExpanded(detail.classList.contains("is-collapsed"), true);
+        });
+        list.append(term, detail);
+    }
+
+    function buildComfyNodeSubsection(node) {
+        const title = node.title || node.classType || node.comfyUIId || "Node";
+        const section = document.createElement("section");
+        section.className = "comfy-node";
+        const heading = document.createElement("h4");
+        heading.className = "comfy-node-title";
+        heading.dataset.searchText = String(title || "");
+        heading.textContent = title;
+        const grid = document.createElement("ul");
+        grid.className = "recipe-grid";
+
+        const rows = [];
+        if (node.comfyUIId != null && node.comfyUIId !== "") {
+            rows.push({ label: "id", value: node.comfyUIId });
+        }
+        if (node.classType) {
+            rows.push({ label: "class_type", value: node.classType });
+        }
+        const inputs = normalizeNodeInputs(node.inputs);
+        if (inputs && typeof inputs === "object" && !Array.isArray(inputs)) {
+            for (const [key, value] of Object.entries(inputs)) {
+                rows.push({ label: key, value: value });
+            }
+        } else if (inputs != null && inputs !== "") {
+            rows.push({ label: "inputs", value: inputs });
+        }
+
+        for (const row of rows) {
+            if (row.value == null && row.value !== 0) {
+                continue;
+            }
+            grid.append(buildNodeInputRow(row.label, row.value));
+        }
+        section.dataset.searchText = [
+            title,
+            node.comfyUIId || "",
+            node.classType || "",
+            searchTextFromValue(inputs)
+        ].join(" ");
+        section.append(heading, grid);
+        return section;
+    }
+
+    function buildNodeInputRow(label, value) {
+        const item = document.createElement("li");
+        const structured = value !== null && typeof value === "object";
+        if (structured || (typeof value === "string" && (value.length > 80 || value.includes("\n")))) {
+            item.classList.add("is-multiline");
+        }
+        if (structured) {
+            item.classList.add("is-structured");
+        }
+        const key = document.createElement("span");
+        key.className = "recipe-key";
+        key.dataset.searchText = String(label || "");
+        key.textContent = label;
+        const host = document.createElement("div");
+        host.className = "recipe-value-host";
+        host.dataset.searchText = searchTextFromValue(value);
+        appendStructuredValue(host, value);
+        item.dataset.searchText = (key.dataset.searchText + " " + host.dataset.searchText).trim();
+        item.append(key, host);
+        return item;
+    }
+
+    function appendStructuredValue(host, value) {
+        if (value == null) {
+            return;
+        }
+        if (Array.isArray(value)) {
+            const list = document.createElement("div");
+            list.className = "node-array";
+            value.forEach((entry, index) => {
+                if (entry !== null && typeof entry === "object") {
+                    const nest = document.createElement("div");
+                    nest.className = "node-nested";
+                    const idx = document.createElement("span");
+                    idx.className = "recipe-key";
+                    idx.textContent = String(index);
+                    nest.append(idx);
+                    appendStructuredValue(nest, entry);
+                    list.append(nest);
+                } else {
+                    const chip = document.createElement("span");
+                    chip.className = "recipe-value node-array-item";
+                    chip.textContent = String(entry);
+                    list.append(chip);
                 }
-            } else if (inputs != null && inputs !== "") {
-                rows.push({
-                    label: "inputs",
-                    value: formatNodeValue(inputs),
-                    multiline: true
-                });
+            });
+            host.append(list);
+            return;
+        }
+        if (typeof value === "object") {
+            const nest = document.createElement("ul");
+            nest.className = "recipe-grid node-object";
+            for (const [key, entry] of Object.entries(value)) {
+                nest.append(buildNodeInputRow(key, entry));
             }
-            addNode(list, title, "recipe-prompt", rows);
+            host.append(nest);
+            return;
+        }
+        const chip = document.createElement("span");
+        chip.className = "recipe-value";
+        chip.textContent = String(value);
+        host.append(chip);
+    }
+
+    function searchTextFromValue(value) {
+        if (value == null) {
+            return "";
+        }
+        if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+            return String(value);
+        }
+        try {
+            return JSON.stringify(value);
+        } catch (error) {
+            return String(value);
         }
     }
 
@@ -909,30 +1051,6 @@
         return inputs;
     }
 
-    function formatNodeValue(value) {
-        if (value == null) {
-            return "";
-        }
-        if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-            return String(value);
-        }
-        try {
-            return JSON.stringify(value, null, 2);
-        } catch (error) {
-            return String(value);
-        }
-    }
-
-    function isMultilineNodeValue(value) {
-        if (value == null) {
-            return false;
-        }
-        if (typeof value === "string") {
-            return value.length > 80 || value.includes("\n");
-        }
-        return typeof value === "object";
-    }
-
     function addNode(list, title, tone, rows) {
         const term = document.createElement("dt");
         term.className = "recipe-heading " + tone;
@@ -946,20 +1064,7 @@
             if (!row.value && row.value !== 0) {
                 continue;
             }
-            const item = document.createElement("li");
-            if (row.multiline) {
-                item.className = "is-multiline";
-            }
-            const key = document.createElement("span");
-            key.className = "recipe-key";
-            key.dataset.searchText = String(row.label || "");
-            key.textContent = row.label;
-            const value = document.createElement("span");
-            value.className = "recipe-value";
-            value.dataset.searchText = String(row.value);
-            value.textContent = String(row.value);
-            item.append(key, value);
-            grid.append(item);
+            grid.append(buildNodeInputRow(row.label, row.value));
         }
         if (!grid.children.length) {
             return;
@@ -1087,21 +1192,53 @@
     function copyButton(value) {
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "copy-action";
-        button.textContent = "Copy";
-        button.addEventListener("click", async () => {
-            try {
-                await navigator.clipboard.writeText(value);
-                button.textContent = "Copied";
-                window.setTimeout(() => {
-                    button.textContent = "Copy";
-                }, 1200);
-            } catch (error) {
-                button.textContent = "Failed";
-                window.setTimeout(() => {
-                    button.textContent = "Copy";
-                }, 1200);
+        button.className = "copy-prompt";
+        button.setAttribute("aria-label", "Copy");
+        button.innerHTML = [
+            '<svg class="icon-copy" viewBox="0 0 24 24" aria-hidden="true">',
+            '<rect x="8" y="8" width="11" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.75"/>',
+            '<path d="M6 16 H5 a2 2 0 0 1 -2 -2 V5 a2 2 0 0 1 2 -2 h9 a2 2 0 0 1 2 2 v1" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>',
+            "</svg>",
+            '<svg class="icon-check" viewBox="0 0 24 24" aria-hidden="true" hidden>',
+            '<path d="M5 12.5 L10 17.5 L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+            "</svg>",
+            '<span class="copy-state"></span>'
+        ].join("");
+        const iconCopy = button.querySelector(".icon-copy");
+        const iconCheck = button.querySelector(".icon-check");
+        const state = button.querySelector(".copy-state");
+        let resetTimer = 0;
+        const reset = () => {
+            button.classList.remove("is-copied", "is-failed", "is-pressed");
+            iconCopy.removeAttribute("hidden");
+            iconCheck.setAttribute("hidden", "");
+            state.textContent = "";
+            button.setAttribute("aria-label", "Copy");
+        };
+        button.addEventListener("click", async (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            button.classList.add("is-pressed");
+            if (resetTimer) {
+                window.clearTimeout(resetTimer);
             }
+            try {
+                await navigator.clipboard.writeText(String(value ?? ""));
+                button.classList.remove("is-failed");
+                button.classList.add("is-copied");
+                iconCopy.setAttribute("hidden", "");
+                iconCheck.removeAttribute("hidden");
+                state.textContent = "Copied";
+                button.setAttribute("aria-label", "Copied");
+            } catch (error) {
+                button.classList.remove("is-copied");
+                button.classList.add("is-failed");
+                iconCopy.setAttribute("hidden", "");
+                iconCheck.setAttribute("hidden", "");
+                state.textContent = "Failed";
+                button.setAttribute("aria-label", "Copy failed");
+            }
+            resetTimer = window.setTimeout(reset, 1400);
         });
         return button;
     }
@@ -1207,30 +1344,89 @@
             return hits;
         }
 
-        const rows = Array.from(detail.querySelectorAll(".recipe-grid > li"));
-        for (const row of rows) {
-            const key = row.querySelector(".recipe-key");
-            const value = row.querySelector(".recipe-value");
+        if (detail.classList.contains("recipe-comfy")) {
+            return hits + applyComfySectionSearch(heading, detail, needle, headingHits);
+        }
+
+        hits += applyRecipeGridSearch(detail, needle, headingHits);
+        return hits;
+    }
+
+    function applyComfySectionSearch(heading, detail, needle, headingHits) {
+        let hits = 0;
+        const nodes = Array.from(detail.querySelectorAll(":scope > .comfy-nodes-body > .comfy-node"));
+        let matchedNodes = 0;
+        for (const node of nodes) {
+            const title = node.querySelector(".comfy-node-title");
+            const titleRaw = title ? String(title.dataset.searchText || title.textContent || "") : "";
+            if (title && !title.dataset.searchText) {
+                title.dataset.searchText = titleRaw;
+            }
+            const titleHits = countNeedleHits(titleRaw, needle);
+            if (title) {
+                writeHighlightedText(title, titleRaw, needle || "");
+            }
+            const rowHits = applyRecipeGridSearch(node, needle, titleHits + headingHits);
+            const nodeHits = titleHits + rowHits;
+            if (!needle) {
+                node.hidden = false;
+            } else if (headingHits > 0 || nodeHits > 0) {
+                node.hidden = false;
+                matchedNodes += 1;
+                hits += nodeHits;
+            } else {
+                node.hidden = true;
+            }
+        }
+        if (!needle) {
+            if (typeof detail.setComfyExpanded === "function") {
+                detail.setComfyExpanded(Boolean(detail.comfyUserExpanded), false);
+            }
+        } else if (headingHits > 0 || matchedNodes > 0) {
+            if (typeof detail.setComfyExpanded === "function") {
+                detail.setComfyExpanded(true, false);
+            }
+        }
+        return hits;
+    }
+
+    function applyRecipeGridSearch(root, needle, parentHits) {
+        let hits = 0;
+        const targets = Array.from(root.querySelectorAll(".recipe-grid > li")).filter((row) => {
+            return !row.parentElement.classList.contains("node-object");
+        });
+        for (const row of targets) {
+            const key = row.querySelector(":scope > .recipe-key");
+            const host = row.querySelector(":scope > .recipe-value-host");
+            const plain = row.querySelector(":scope > .recipe-value");
             const keyRaw = key ? String(key.dataset.searchText || key.textContent || "") : "";
-            const valueRaw = value ? String(value.dataset.searchText || value.textContent || "") : "";
+            const valueRaw = host
+                ? String(host.dataset.searchText || "")
+                : plain
+                    ? String(plain.dataset.searchText || plain.textContent || "")
+                    : "";
             if (key && !key.dataset.searchText) {
                 key.dataset.searchText = keyRaw;
             }
-            if (value && !value.dataset.searchText) {
-                value.dataset.searchText = valueRaw;
+            if (plain && !plain.dataset.searchText) {
+                plain.dataset.searchText = valueRaw;
             }
             const keyHits = countNeedleHits(keyRaw, needle);
             const valueHits = countNeedleHits(valueRaw, needle);
             const rowHits = keyHits + valueHits;
             if (key) {
-                writeHighlightedText(key, keyRaw, needle && (rowHits > 0 || headingHits > 0) ? needle : "");
+                writeHighlightedText(key, keyRaw, needle && (rowHits > 0 || parentHits > 0) ? needle : "");
             }
-            if (value) {
-                writeHighlightedText(value, valueRaw, needle && (rowHits > 0 || headingHits > 0) ? needle : "");
+            if (plain && !host) {
+                writeHighlightedText(plain, valueRaw, needle && (rowHits > 0 || parentHits > 0) ? needle : "");
+            } else if (host && needle && (rowHits > 0 || parentHits > 0)) {
+                highlightStructuredHost(host, needle);
+            } else if (host && !needle) {
+                // Structured hosts keep their DOM; searchText is enough for matching.
             }
             if (!needle) {
                 row.hidden = false;
-            } else if (headingHits > 0 || rowHits > 0) {
+            } else if (parentHits > 0 || rowHits > 0) {
                 row.hidden = false;
                 hits += rowHits;
             } else {
@@ -1240,29 +1436,50 @@
         return hits;
     }
 
+    function highlightStructuredHost(host, needle) {
+        for (const chip of host.querySelectorAll(".recipe-value")) {
+            const raw = String(chip.dataset.searchText || chip.textContent || "");
+            if (!chip.dataset.searchText) {
+                chip.dataset.searchText = raw;
+            }
+            writeHighlightedText(chip, raw, countNeedleHits(raw, needle) > 0 ? needle : "");
+        }
+    }
+
     function headingSearchText(heading) {
         if (heading.dataset.searchText != null) {
             return heading.dataset.searchText;
         }
-        const copy = heading.querySelector(".copy-action");
+        const skip = heading.querySelector(".copy-prompt, .copy-action, .section-toggle, .section-count");
         const parts = [];
         for (const node of heading.childNodes) {
-            if (copy && (node === copy || (node.nodeType === 1 && node.contains(copy)))) {
+            if (skip && (node === skip || (node.nodeType === 1 && (node === skip || node.contains?.(skip) || skip.contains?.(node))))) {
+                continue;
+            }
+            if (node.nodeType === 1 && node.matches?.(".section-toggle, .section-count, .copy-prompt, .copy-action")) {
                 continue;
             }
             parts.push(node.textContent || "");
         }
-        const raw = parts.join("").trim() || String(heading.textContent || "").replace(/\bCopy\b/g, "").trim();
+        const raw = parts.join("").trim() || String(heading.dataset.searchText || "").trim();
         heading.dataset.searchText = raw;
         return raw;
     }
 
     function paintHeadingSearch(heading, raw, needle) {
-        const copy = heading.querySelector(".copy-action");
+        const copy = heading.querySelector(".copy-prompt, .copy-action");
+        const toggle = heading.querySelector(".section-toggle");
+        const count = heading.querySelector(".section-count");
         heading.replaceChildren();
+        if (toggle) {
+            heading.append(toggle);
+        }
         const label = document.createElement("span");
         writeHighlightedText(label, raw, needle || "");
         heading.append(label);
+        if (count) {
+            heading.append(count);
+        }
         if (copy) {
             heading.append(copy);
         }
@@ -2248,7 +2465,7 @@
         } else {
             const explore = document.createElement("button");
             explore.type = "button";
-            explore.className = "tag-sheet-action";
+            explore.className = "tag-sheet-action tag-sheet-explore";
             explore.textContent = "Explore";
             explore.addEventListener("click", () => {
                 closeTagSheet();
@@ -2260,7 +2477,7 @@
             });
             const edit = document.createElement("button");
             edit.type = "button";
-            edit.className = "tag-sheet-action";
+            edit.className = "tag-sheet-action tag-sheet-edit";
             edit.textContent = "Edit";
             edit.disabled = tagSheetBusy;
             edit.addEventListener("click", () => {
@@ -2271,7 +2488,7 @@
             });
             const remove = document.createElement("button");
             remove.type = "button";
-            remove.className = "tag-sheet-action";
+            remove.className = "tag-sheet-action tag-sheet-delete";
             remove.textContent = "Delete";
             remove.disabled = tagSheetBusy;
             remove.addEventListener("click", () => {
