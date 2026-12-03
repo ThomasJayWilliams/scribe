@@ -119,6 +119,7 @@
     const tagPickerSearch = document.querySelector("#tag-picker-search");
     const tagPickerList = document.querySelector("#tag-picker-list");
     const tagPickerClose = document.querySelector("#tag-picker-close");
+    const tagPickerCreate = document.querySelector("#tag-picker-create");
     const tagPickerSelect = document.querySelector("#tag-picker-select");
     const tagPickerNote = document.querySelector("#tag-picker-note");
     const tagList = document.querySelector("#tag-list");
@@ -156,6 +157,7 @@
     let tagRemovalId = 0;
     let tagRemovalName = "";
     let tagPickerEditor = null;
+    let tagPickerBusy = false;
     const tagPickerSelected = new Set();
     let listRequest = null;
     let listTicket = 0;
@@ -213,8 +215,8 @@
     let toastSeq = 1;
     const toastTimers = new Map();
     const BATCH_TOAST_SETTLE_MS = 2000;
-    const TOAST_INFO_MS = 2000;
-    const TOAST_ERROR_MS = 2000;
+    const TOAST_INFO_MS = 4000;
+    const TOAST_ERROR_MS = 4000;
     const TOAST_ICON_INFO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 10 V17 M12 7 V8.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>';
     const TOAST_ICON_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13 L10 18 L19 7" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" /></svg>';
     const TOAST_ICON_ERR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7 L17 17 M17 7 L7 17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" /></svg>';
@@ -614,7 +616,21 @@
     }
     tagPickerClose.addEventListener("click", () => closeTagPicker());
     tagPickerSelect.addEventListener("click", () => applyTagPicker());
-    tagPickerSearch.addEventListener("input", () => renderTagPicker());
+    if (tagPickerCreate) {
+        tagPickerCreate.addEventListener("click", () => createTagPickerTag());
+    }
+    tagPickerSearch.addEventListener("input", () => {
+        syncTagPickerCreate();
+        renderTagPicker();
+    });
+    tagPickerSearch.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            if (tagPickerCreate && !tagPickerCreate.disabled) {
+                createTagPickerTag();
+            }
+        }
+    });
     tagListClose.addEventListener("click", () => closeTagList());
     sidebarFind.addEventListener("input", () => {
         applyPromptSearch(sidebarPayload, sidebarFind.value, sidebarFind);
@@ -4431,35 +4447,42 @@
             return;
         }
         const tone = host.dataset.tone || "asset";
+        // Asset sidebar edit: Browse-only; create tags in the Browse modal.
+        const browseOnly = Boolean(host.closest(".edit-section"));
         const section = document.createElement("section");
-        section.className = "tag-editor tone-" + tone;
+        section.className = "tag-editor tone-" + tone + (browseOnly ? " is-browse-only" : "");
         const pills = document.createElement("div");
         pills.className = "tag-editor-pills";
         const row = document.createElement("div");
         row.className = "tag-editor-add";
-        const field = document.createElement("div");
-        field.className = "tag-editor-field";
-        const nameLabel = document.createElement("label");
-        nameLabel.append(document.createTextNode("Name"));
-        const input = document.createElement("input");
-        input.type = "text";
-        input.maxLength = 30;
-        input.autocomplete = "off";
-        input.spellcheck = false;
-        input.placeholder = "New tag";
-        input.setAttribute("aria-label", "New tag name");
-        nameLabel.append(input);
-        field.append(nameLabel);
-        const add = document.createElement("button");
-        add.type = "button";
-        add.className = "tag-add";
-        add.textContent = "Add";
+        let input = null;
+        let add = null;
+        if (!browseOnly) {
+            const field = document.createElement("div");
+            field.className = "tag-editor-field";
+            const nameLabel = document.createElement("label");
+            nameLabel.append(document.createTextNode("Name"));
+            input = document.createElement("input");
+            input.type = "text";
+            input.maxLength = 30;
+            input.autocomplete = "off";
+            input.spellcheck = false;
+            input.placeholder = "New tag";
+            input.setAttribute("aria-label", "New tag name");
+            nameLabel.append(input);
+            field.append(nameLabel);
+            add = document.createElement("button");
+            add.type = "button";
+            add.className = "tag-add";
+            add.textContent = "Add";
+            row.append(field, add);
+        }
         const browse = document.createElement("button");
         browse.type = "button";
         browse.className = "tag-browse";
         browse.textContent = "Browse";
-        row.append(field, add, browse);
-        if (!host.closest(".edit-section")) {
+        row.append(browse);
+        if (!browseOnly) {
             const label = document.createElement("span");
             label.className = "tag-editor-label";
             label.textContent = host.dataset.label || "Tags";
@@ -4472,7 +4495,9 @@
         const editor = {
             clear() {
                 state.length = 0;
-                input.value = "";
+                if (input) {
+                    input.value = "";
+                }
                 editor.render();
             },
             load(tags) {
@@ -4487,7 +4512,9 @@
                     seen.add(key);
                     state.push({ name: name, color: entry.color || "" });
                 }
-                input.value = "";
+                if (input) {
+                    input.value = "";
+                }
                 editor.render();
             },
             value() {
@@ -4533,22 +4560,31 @@
                 return;
             }
             state.push({ name: read.name, color: "" });
-            input.value = "";
+            if (input) {
+                input.value = "";
+            }
             editor.render();
         }
 
         function addTag() {
+            if (!input) {
+                return;
+            }
             addNamed(input.value);
         }
 
-        add.addEventListener("click", addTag);
+        if (add) {
+            add.addEventListener("click", addTag);
+        }
         browse.addEventListener("click", () => openTagPicker(editor));
-        input.addEventListener("keydown", (event) => {
-            if (event.key === "Enter") {
-                event.preventDefault();
-                addTag();
-            }
-        });
+        if (input) {
+            input.addEventListener("keydown", (event) => {
+                if (event.key === "Enter") {
+                    event.preventDefault();
+                    addTag();
+                }
+            });
+        }
         tagEditors.set(form, editor);
         editor.render();
     }
@@ -4574,6 +4610,7 @@
 
     function openTagPicker(editor) {
         tagPickerEditor = editor;
+        tagPickerBusy = false;
         tagPickerSelected.clear();
         for (const name of editor.value()) {
             tagPickerSelected.add(name.toLowerCase());
@@ -4581,6 +4618,7 @@
         tagPickerSearch.value = "";
         tagPickerNote.hidden = true;
         tagPicker.hidden = false;
+        syncTagPickerCreate();
         renderTagPicker();
         tagPickerSearch.focus();
     }
@@ -4588,8 +4626,18 @@
     function closeTagPicker() {
         tagPicker.hidden = true;
         tagPickerEditor = null;
+        tagPickerBusy = false;
         tagPickerSelected.clear();
         tagPickerList.replaceChildren();
+        syncTagPickerCreate();
+    }
+
+    function syncTagPickerCreate() {
+        if (!tagPickerCreate) {
+            return;
+        }
+        const length = tagPickerSearch.value.trim().length;
+        tagPickerCreate.disabled = tagPickerBusy || tagPicker.hidden || length < 3 || length > 30;
     }
 
     function renderTagPicker() {
@@ -4631,6 +4679,61 @@
                 }
             });
             tagPickerList.append(button);
+        }
+    }
+
+    async function createTagPickerTag() {
+        if (!tagPickerCreate || tagPickerBusy || tagPicker.hidden) {
+            return;
+        }
+        const read = readTagName(tagPickerSearch.value);
+        if (read.error) {
+            showErrorToast(read.error, { title: "Cannot add tag" });
+            tagPickerSearch.focus();
+            return;
+        }
+        const key = read.name.toLowerCase();
+        const known = tagCatalog.find((entry) => String(entry && entry.name || "").toLowerCase() === key);
+        if (known) {
+            tagPickerSelected.add(key);
+            tagPickerSearch.value = "";
+            syncTagPickerCreate();
+            renderTagPicker();
+            tagPickerSearch.focus();
+            return;
+        }
+        tagPickerBusy = true;
+        syncTagPickerCreate();
+        try {
+            const response = await fetch("/api/tags?tagName=" + encodeURIComponent(read.name), { method: "POST" });
+            if (!response.ok) {
+                tagPickerBusy = false;
+                syncTagPickerCreate();
+                if (!tagPicker.hidden) {
+                    showErrorToast(await errorMessage(response, "The tag could not be added."), {
+                        title: "Add tag failed"
+                    });
+                    tagPickerSearch.focus();
+                }
+                return;
+            }
+            await loadTagCatalog();
+            tagPickerSelected.add(key);
+            tagPickerSearch.value = "";
+            tagPickerBusy = false;
+            syncTagPickerCreate();
+            if (!tagPicker.hidden) {
+                renderTagPicker();
+                tagPickerSearch.focus();
+            }
+            showInfoToast("Tag \"" + read.name + "\" added.", { title: "Tag added", success: true });
+        } catch (error) {
+            tagPickerBusy = false;
+            syncTagPickerCreate();
+            if (!tagPicker.hidden) {
+                showErrorToast("The tag could not be added.", { title: "Add tag failed" });
+                tagPickerSearch.focus();
+            }
         }
     }
 
