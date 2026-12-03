@@ -596,8 +596,10 @@ main {
     gap: 12px;
     width: 100%;
     min-width: 0;
+    max-width: 100%;
     box-sizing: border-box;
     padding: 12px;
+    overflow: hidden;
     border: 1px solid var(--line);
     border-radius: 12px;
     background:
@@ -670,6 +672,10 @@ main {
 }
 
 .sidebar .prompt-edit textarea {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     min-height: 9rem;
     padding: 8px 10px;
     border: 1px solid rgba(126, 200, 195, 0.4);
@@ -682,6 +688,7 @@ main {
     font: 400 1rem/1.45 "Segoe UI", sans-serif;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    word-break: break-word;
     resize: vertical;
 }
 
@@ -719,6 +726,10 @@ main {
 }
 
 .sidebar .comment-edit textarea {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     min-height: 6rem;
     padding: 8px 10px;
     border: 1px solid rgba(214, 192, 122, 0.34);
@@ -731,6 +742,7 @@ main {
     font: 400 1rem/1.45 "Segoe UI", sans-serif;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    word-break: break-word;
     resize: vertical;
 }
 
@@ -1011,6 +1023,9 @@ main {
 .card .recipe-card {
     margin-top: 6px;
     padding: 8px 10px 10px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
     white-space: normal;
     border: 1px solid var(--line);
     border-radius: 12px;
@@ -1051,8 +1066,11 @@ main {
 }
 
 .prompt-text {
-    white-space: pre-wrap;
+    min-width: 0;
+    max-width: 100%;
     overflow-wrap: anywhere;
+    word-break: break-word;
+    white-space: pre-wrap;
 }
 
 .lora-node {
@@ -1129,6 +1147,8 @@ main {
 }
 
 .recipe-value {
+    box-sizing: border-box;
+    min-width: 0;
     max-width: 100%;
     padding: 1px 9px;
     border: 1px solid rgba(255, 255, 255, 0.08);
@@ -1139,6 +1159,15 @@ main {
     line-height: 1.5;
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.recipe-grid li.is-multiline > .recipe-value-host > .recipe-value,
+.recipe-grid li.is-multiline > .recipe-value {
+    display: block;
+    width: 100%;
+    white-space: pre-wrap;
+    border-radius: 10px;
 }
 
 .node-array {
@@ -1158,15 +1187,22 @@ main {
     flex: 1 1 100%;
     flex-direction: column;
     gap: 6px;
+    min-width: 0;
+    max-width: 100%;
     padding: 8px 10px;
+    overflow: hidden;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 10px;
     background: rgba(0, 0, 0, 0.18);
 }
 
 .recipe-grid.node-object {
+    box-sizing: border-box;
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
     padding: 8px 10px;
+    overflow: hidden;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 10px;
     background: rgba(0, 0, 0, 0.18);
@@ -1246,7 +1282,10 @@ main {
     display: flex;
     flex-direction: column;
     gap: 8px;
+    min-width: 0;
+    max-width: 100%;
     padding: 10px;
+    overflow: hidden;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 10px;
     background:
@@ -3365,6 +3404,8 @@ button:focus-visible {
 }
 
 .sidebar button.tag,
+.dialog button.tag,
+.tag-editor-pills button.tag,
 .tag-list button.tag {
     align-self: center;
     flex: none;
@@ -3375,9 +3416,7 @@ button:focus-visible {
     border-style: solid;
     border-radius: 999px;
     box-shadow: none;
-    font-size: 0.75rem;
-    font-weight: 400;
-    line-height: 1.7;
+    font: 400 0.75rem/1.7 inherit;
     cursor: pointer;
 }
 
@@ -3410,6 +3449,8 @@ button:focus-visible {
 }
 
 .sidebar button.tag.tag-custom,
+.dialog button.tag.tag-custom,
+.tag-editor-pills button.tag.tag-custom,
 .tag-list button.tag.tag-custom {
     border-color: var(--tag-color, #8d8d8d);
     color: color-mix(in srgb, var(--tag-color, #8d8d8d) 78%, white);
@@ -3417,6 +3458,8 @@ button:focus-visible {
 }
 
 .sidebar button.tag:hover:not(:disabled),
+.dialog button.tag:hover:not(:disabled),
+.tag-editor-pills button.tag:hover:not(:disabled),
 .tag-list button.tag:hover:not(:disabled) {
     filter: brightness(1.12);
 }
@@ -3530,57 +3573,6 @@ button:focus-visible {
     align-self: flex-end;
     flex: 0 0 auto;
     white-space: nowrap;
-}
-
-.tag-suggest {
-    position: absolute;
-    z-index: 8;
-    top: calc(100% + 4px);
-    left: 0;
-    right: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-    margin: 0;
-    padding: 4px;
-    list-style: none;
-    max-height: min(220px, 36vh);
-    overflow: auto;
-    border: 1px solid rgba(214, 192, 122, 0.45);
-    border-radius: 12px;
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.14), transparent 58%),
-        #12161a;
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.05),
-        0 12px 28px rgba(0, 0, 0, 0.45);
-}
-
-.tag-suggest[hidden] {
-    display: none !important;
-}
-
-.tag-suggest-option {
-    display: flex;
-    align-items: center;
-    margin: 0;
-    padding: 6px 8px;
-    border-radius: 8px;
-    color: inherit;
-    cursor: pointer;
-}
-
-.tag-suggest-option .tag {
-    pointer-events: none;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.tag-suggest-option.is-active,
-.tag-suggest-option:hover {
-    background: rgba(214, 192, 122, 0.16);
 }
 
 .tag-editor-note {
@@ -4472,7 +4464,7 @@ button:focus-visible {
     cursor: pointer;
 }
 
-.dialog button:hover:not(:disabled):not(#upload-cancel):not(#lora-cancel):not(#model-cancel):not(#batch-cancel):not(#confirm-cancel):not(#confirm-delete):not(.resolution-add):not(.resolution-remove):not(.reference-remove):not(.reference-change):not(.reveal):not(.tag-remove):not(.tag-picker-option):not(.search-clear) {
+.dialog button:hover:not(:disabled):not(#upload-cancel):not(#lora-cancel):not(#model-cancel):not(#batch-cancel):not(#confirm-cancel):not(#confirm-delete):not(.resolution-add):not(.resolution-remove):not(.reference-remove):not(.reference-change):not(.reveal):not(.tag):not(.tag-remove):not(.tag-picker-option):not(.search-clear) {
     color: #f3e7c2;
     border-color: rgba(214, 192, 122, 0.75);
     background:
@@ -5430,17 +5422,16 @@ button:focus-visible {
 .tag-sheet-list {
     display: flex;
     flex: 1 1 auto;
-    flex-direction: column;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-content: flex-start;
     align-items: stretch;
-    gap: 10px;
+    gap: 12px;
     min-height: 0;
     overflow: auto;
 }
 
 .tag-sheet-empty {
-    flex: 1 1 auto;
+    flex: 1 1 100%;
     margin: 0;
     padding: 4px 0;
     color: var(--muted);
@@ -5452,9 +5443,11 @@ button:focus-visible {
     flex-direction: column;
     gap: 8px;
     box-sizing: border-box;
-    width: 100%;
+    /* Constant card width; grow only when the tag name needs more room. */
+    width: max-content;
+    min-width: 10.5rem;
     max-width: 100%;
-    padding: 12px 14px;
+    padding: 12px;
     border: 1px solid var(--line);
     border-radius: 12px;
     background: var(--panel);
@@ -5462,30 +5455,29 @@ button:focus-visible {
 
 .tag-sheet-row {
     display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
     width: 100%;
     max-width: 100%;
     min-width: 0;
 }
 
 .tag-sheet-row .tag {
-    align-self: center;
+    align-self: flex-start;
     width: max-content;
-    max-width: 100%;
-    overflow: hidden;
+    max-width: none;
+    overflow: visible;
     padding: 4px 14px;
     font-size: 0.92rem;
     line-height: 1.45;
     white-space: nowrap;
-    text-overflow: ellipsis;
+    text-overflow: clip;
 }
 
 .tag-sheet-row .tag-sheet-rename {
-    flex: 1 1 12rem;
-    min-width: 10rem;
+    width: 100%;
+    min-width: 0;
 }
 
 .tag-sheet-counts {
@@ -5546,15 +5538,13 @@ button:focus-visible {
 
 .tag-sheet-actions {
     display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
+    flex-direction: column;
+    align-items: stretch;
     gap: 8px;
-    margin-left: auto;
 }
 
 .tag-sheet-actions button {
-    align-self: auto;
+    align-self: stretch;
     width: auto;
 }
 
