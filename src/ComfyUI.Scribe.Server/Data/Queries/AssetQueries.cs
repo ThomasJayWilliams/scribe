@@ -293,6 +293,105 @@ namespace ComfyUI.Scribe.Server
             return result;
         }
 
+        /// <summary>
+        /// Gallery place for an asset under the same filters/search as the short list.
+        /// Order matches the gallery: UploadDate DESC, Id DESC. Previous = newer neighbor;
+        /// next = older neighbor. Index is null when the asset is outside the filtered set.
+        /// </summary>
+        public async Task<AssetPlaceViewModel> GetAssetPlaceAsync(
+            long id,
+            AssetShortGetRequest request,
+            CancellationToken cancellationToken)
+        {
+            request ??= new AssetShortGetRequest();
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var exists = connection.CreateCommand();
+            exists.CommandText = $"""
+                SELECT {TAssets_UploadDate}
+                FROM {TAssets}
+                WHERE {TAssets_Id} = $id
+                """;
+            exists.Parameters.AddWithValue("$id", id);
+            var uploadDateObj = await exists.ExecuteScalarAsync(cancellationToken);
+            if (uploadDateObj is null or DBNull)
+            {
+                throw new ServerException(ErrorCode.AssetNotFound,
+                    "Asset is not found.", StatusCodes.Status404NotFound);
+            }
+
+            var uploadDate = Convert.ToInt64(uploadDateObj);
+
+            await using var place = connection.CreateCommand();
+            var source = ApplyAssetListSource(place, request);
+
+            // Sort keys: newer UploadDate first; Id DESC breaks ties (stable with list ORDER BY).
+            const string beforeCurrent = $"""
+                (s.{TAssets_UploadDate} > $uploadDate
+                    OR (s.{TAssets_UploadDate} = $uploadDate AND s.{TAssets_Id} > $id))
+                """;
+            const string afterCurrent = $"""
+                (s.{TAssets_UploadDate} < $uploadDate
+                    OR (s.{TAssets_UploadDate} = $uploadDate AND s.{TAssets_Id} < $id))
+                """;
+
+            place.CommandText += $"""
+                SELECT
+                    (SELECT COUNT(*) FROM {source}) AS TotalCount,
+                    (SELECT COUNT(*) FROM {source} AS s WHERE s.{TAssets_Id} = $id) AS IsMember,
+                    (SELECT COUNT(*) FROM {source} AS s WHERE {beforeCurrent}) AS HigherCount,
+                    (SELECT s.{TAssets_Id} FROM {source} AS s
+                        WHERE {beforeCurrent}
+                        ORDER BY s.{TAssets_UploadDate} ASC, s.{TAssets_Id} ASC
+                        LIMIT 1) AS PreviousId,
+                    (SELECT s.{TAssets_Id} FROM {source} AS s
+                        WHERE {afterCurrent}
+                        ORDER BY s.{TAssets_UploadDate} DESC, s.{TAssets_Id} DESC
+                        LIMIT 1) AS NextId
+                """;
+            place.Parameters.AddWithValue("$id", id);
+            place.Parameters.AddWithValue("$uploadDate", uploadDate);
+
+            long total;
+            long isMember;
+            long higher;
+            long? previousId;
+            long? nextId;
+
+            await using (var reader = await place.ExecuteReaderAsync(cancellationToken))
+            {
+                if (!await reader.ReadAsync(cancellationToken))
+                {
+                    return new AssetPlaceViewModel { Index = null, Total = 0 };
+                }
+
+                total = reader.GetInt64(0);
+                isMember = reader.GetInt64(1);
+                higher = reader.GetInt64(2);
+                previousId = reader.IsDBNull(3) ? null : reader.GetInt64(3);
+                nextId = reader.IsDBNull(4) ? null : reader.GetInt64(4);
+            }
+
+            if (isMember == 0)
+            {
+                return new AssetPlaceViewModel { Index = null, Total = total };
+            }
+
+            return new AssetPlaceViewModel
+            {
+                Index = higher + 1,
+                Total = total,
+                Previous = previousId is long prev
+                    ? await ReadShortAssetAsync(connection, prev, cancellationToken)
+                    : null,
+                Next = nextId is long next
+                    ? await ReadShortAssetAsync(connection, next, cancellationToken)
+                    : null
+            };
+        }
+
         public async Task<PagedResponse<AssetShortViewModel>> GetShortAssetsAsync(
             AssetShortGetRequest request, CancellationToken cancellationToken)
         {
@@ -301,7 +400,61 @@ namespace ComfyUI.Scribe.Server
             await connection.OpenAsync(cancellationToken);
 
             await using var read = connection.CreateCommand();
+            var source = ApplyAssetListSource(read, request);
 
+            read.CommandText += $"""
+                SELECT DISTINCT {TAssets_Id},
+                    {TAssets_IsNSFW},
+                    {TAssets_ThumbnailStorageKey},
+                    {TAssets_AssetStorageKey},
+                    {TAssets_UploadDate},
+                    {TAssets_Duration} IS NOT NULL AND
+                        {TAssets_Duration} > 0 AS IsVideo, 
+                    COUNT(*) OVER() AS TotalCount
+                FROM {source}
+                ORDER BY {TAssets_UploadDate} DESC, {TAssets_Id} DESC
+                LIMIT $pageSize
+                OFFSET $offset
+            """;
+
+            read.Parameters.AddWithValue("$pageSize", request.PageSize);
+            read.Parameters.AddWithValue("$offset", request.PageSize * (request.PageNumber - 1));
+
+            using var reader = await read.ExecuteReaderAsync(cancellationToken);
+
+            var items = new List<AssetShortViewModel>();
+            var result = new PagedResponse<AssetShortViewModel>();
+            int? totalCount = null;
+
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                if (!totalCount.HasValue)
+                {
+                    totalCount = reader.GetInt32(6);
+                }
+
+                items.Add(new AssetShortViewModel
+                {
+                    Id = reader.GetInt64(0),
+                    IsNSFW = reader.GetInt16(1) > 0,
+                    ThumbnailStorageKey = reader.GetString(2),
+                    AssetStorageKey = reader.GetString(3),
+                    IsVideo = reader.GetInt16(5) > 0
+                });
+            }
+
+            result.Items = items;
+            result.TotalCount = totalCount ?? 0;
+
+            return result;
+        }
+
+        /// <summary>
+        /// Builds the shared Base / Filtered CTE used by the short list and place endpoints.
+        /// Returns the CTE alias to SELECT FROM (Base or Filtered).
+        /// </summary>
+        private static string ApplyAssetListSource(SqliteCommand read, AssetShortGetRequest request)
+        {
             read.CommandText = $"""
                 WITH Base AS (
                 SELECT DISTINCT *
@@ -407,55 +560,41 @@ namespace ComfyUI.Scribe.Server
                 }
             }
 
-            var unionToSelectFrom = useFiltered
-                ? "Filtered"
-                : "Base";
+            return useFiltered ? "Filtered" : "Base";
+        }
 
-            read.CommandText += $"""
-                SELECT DISTINCT {TAssets_Id},
+        private static async Task<AssetShortViewModel?> ReadShortAssetAsync(
+            SqliteConnection connection,
+            long id,
+            CancellationToken cancellationToken)
+        {
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TAssets_Id},
                     {TAssets_IsNSFW},
                     {TAssets_ThumbnailStorageKey},
                     {TAssets_AssetStorageKey},
-                    {TAssets_UploadDate},
                     {TAssets_Duration} IS NOT NULL AND
-                        {TAssets_Duration} > 0 AS IsVideo, 
-                    COUNT(*) OVER() AS TotalCount
-                FROM {unionToSelectFrom}
-                ORDER BY {TAssets_UploadDate} DESC
-                LIMIT $pageSize
-                OFFSET $offset
-            """;
+                        {TAssets_Duration} > 0 AS IsVideo
+                FROM {TAssets}
+                WHERE {TAssets_Id} = $id
+                """;
+            read.Parameters.AddWithValue("$id", id);
 
-            read.Parameters.AddWithValue("$pageSize", request.PageSize);
-            read.Parameters.AddWithValue("$offset", request.PageSize * (request.PageNumber - 1));
-
-            using var reader = await read.ExecuteReaderAsync(cancellationToken);
-
-            var items = new List<AssetShortViewModel>();
-            var result = new PagedResponse<AssetShortViewModel>();
-            int? totalCount = null;
-
-            while (await reader.ReadAsync(cancellationToken))
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
             {
-                if (!totalCount.HasValue)
-                {
-                    totalCount = reader.GetInt32(6);
-                }
-
-                items.Add(new AssetShortViewModel
-                {
-                    Id = reader.GetInt64(0),
-                    IsNSFW = reader.GetInt16(1) > 0,
-                    ThumbnailStorageKey = reader.GetString(2),
-                    AssetStorageKey = reader.GetString(3),
-                    IsVideo = reader.GetInt16(5) > 0
-                });
+                return null;
             }
 
-            result.Items = items;
-            result.TotalCount = totalCount ?? 0;
-
-            return result;
+            return new AssetShortViewModel
+            {
+                Id = reader.GetInt64(0),
+                IsNSFW = reader.GetInt16(1) > 0,
+                ThumbnailStorageKey = reader.GetString(2),
+                AssetStorageKey = reader.GetString(3),
+                IsVideo = reader.GetInt16(4) > 0
+            };
         }
     }
 }

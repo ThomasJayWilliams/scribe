@@ -19,6 +19,10 @@
     const pagePrev = document.querySelector("#page-prev");
     const pageNext = document.querySelector("#page-next");
     const pageLabel = document.querySelector("#page-label");
+    const place = document.querySelector("#place");
+    const placeLabel = document.querySelector("#place-label");
+    const placePrevThumb = document.querySelector("#place-prev-thumb");
+    const placeNextThumb = document.querySelector("#place-next-thumb");
     const form = document.querySelector("#filters");
     const libraryMenu = document.querySelector("#library-menu");
     const filtersToggle = document.querySelector("#filters-toggle");
@@ -138,6 +142,9 @@
     let revealed = false;
     const revealedIds = new Set();
     let editing = false;
+    let placeTicket = 0;
+    let placeMove = false;
+    let placeBody = null;
     let removalKind = "library";
     let uploadPreviewUrl = null;
     let uploadPreviewShown = false;
@@ -503,6 +510,192 @@
         return "?" + params.toString();
     }
 
+    function placeQuery() {
+        const params = new URLSearchParams(assetQuery().replace(/^\?/, ""));
+        params.delete("PageNumber");
+        params.delete("PageSize");
+        const text = params.toString();
+        return text ? "?" + text : "";
+    }
+
+    function syncPlaceLock() {
+        if (!place) {
+            return;
+        }
+        const locked = editing || placeMove;
+        place.classList.toggle("is-locked", locked);
+        if (!placeLabel) {
+            return;
+        }
+        if (!placeBody || placeBody.index == null) {
+            placeLabel.textContent = "";
+            return;
+        }
+        const total = Math.max(1, Number(placeBody.total) || 1);
+        let current = Number(placeBody.index) || 1;
+        if (current < 1) {
+            current = 1;
+        }
+        if (current > total) {
+            current = total;
+        }
+        placeLabel.textContent = current + " / " + total;
+    }
+
+    function renderPlaceThumb(host, item) {
+        if (!host) {
+            return;
+        }
+        host.replaceChildren();
+        if (!item) {
+            host.hidden = true;
+            return;
+        }
+        const shortItem = item.thumbnail || item.assetUrl
+            ? item
+            : normalizeShort(item);
+        const frame = thumbnail(shortItem, () => openNeighbor(shortItem));
+        if (!frame) {
+            host.hidden = true;
+            return;
+        }
+        frame.dataset.id = String(shortItem.id);
+        host.hidden = false;
+        host.append(frame);
+    }
+
+    function renderPlace(body) {
+        placeBody = body || null;
+        const outside = !placeBody || placeBody.index == null;
+        renderPlaceThumb(placePrevThumb, outside ? null : placeBody.previous);
+        renderPlaceThumb(placeNextThumb, outside ? null : placeBody.next);
+        syncPlaceLock();
+        applyBlur();
+    }
+
+    async function loadPlace() {
+        const item = activeItem;
+        if (!item || !place || sidebar.hidden) {
+            return;
+        }
+        const ticket = ++placeTicket;
+        try {
+            const response = await fetch("/api/assets/" + item.id + "/place" + placeQuery());
+            if (ticket !== placeTicket) {
+                return;
+            }
+            if (!response.ok || !activeItem || String(activeItem.id) !== String(item.id)) {
+                renderPlace(null);
+                return;
+            }
+            const body = await response.json();
+            if (body.previous) {
+                body.previous = normalizeShort(body.previous);
+            }
+            if (body.next) {
+                body.next = normalizeShort(body.next);
+            }
+            renderPlace(body);
+        } catch (error) {
+            if (ticket !== placeTicket) {
+                return;
+            }
+            renderPlace(null);
+        }
+    }
+
+    async function openNeighbor(item) {
+        if (!item || placeMove || editing || sidebar.hidden || !placeBody || placeBody.index == null) {
+            return;
+        }
+        let neighborIndex = 0;
+        if (placeBody.previous && String(placeBody.previous.id) === String(item.id)) {
+            neighborIndex = placeBody.index - 1;
+        } else if (placeBody.next && String(placeBody.next.id) === String(item.id)) {
+            neighborIndex = placeBody.index + 1;
+        }
+        if (neighborIndex < 1) {
+            return;
+        }
+        placeMove = true;
+        syncPlaceLock();
+        const page = Math.ceil(neighborIndex / PAGE_SIZE);
+        try {
+            await openAsset(item);
+            if (sidebar.hidden || !activeItem || String(activeItem.id) !== String(item.id)) {
+                return;
+            }
+            if (page !== assetPage) {
+                assetPage = page;
+                await refresh({ keepOpen: true, keepId: item.id });
+            }
+            await loadPlace();
+        } finally {
+            placeMove = false;
+            syncPlaceLock();
+        }
+    }
+
+    async function readRemovalFollow() {
+        let current = placeBody;
+        const currentId = activeItem && activeItem.id;
+        if (!current || current.index == null || !currentId) {
+            if (!currentId) {
+                return null;
+            }
+            try {
+                const response = await fetch("/api/assets/" + currentId + "/place" + placeQuery());
+                if (!response.ok) {
+                    return null;
+                }
+                current = await response.json();
+                if (current.previous) {
+                    current.previous = normalizeShort(current.previous);
+                }
+                if (current.next) {
+                    current.next = normalizeShort(current.next);
+                }
+            } catch (error) {
+                return null;
+            }
+        }
+        if (!current || current.index == null) {
+            return null;
+        }
+        const index = Number(current.index);
+        if (!Number.isFinite(index) || index < 1) {
+            return null;
+        }
+        if (current.next && current.next.id && String(current.next.id) !== String(currentId)) {
+            return { item: current.next, index: index };
+        }
+        if (current.previous && current.previous.id && index > 1 && String(current.previous.id) !== String(currentId)) {
+            return { item: current.previous, index: index - 1 };
+        }
+        return null;
+    }
+
+    async function openRemovedNeighbor(follow, removedId) {
+        const index = Number(follow.index);
+        assetPage = Math.max(1, Math.ceil(index / PAGE_SIZE));
+        await refresh({ keepOpen: true, keepId: follow.item.id });
+        if (sidebar.hidden || (activeItem && String(activeItem.id) !== String(removedId))) {
+            return;
+        }
+        await openAsset(follow.item);
+        if (sidebar.hidden) {
+            return;
+        }
+        if (!activeItem || String(activeItem.id) === String(removedId)) {
+            closeSidebar();
+            return;
+        }
+        if (String(activeItem.id) !== String(follow.item.id)) {
+            return;
+        }
+        await loadPlace();
+    }
+
     function commitSearch() {
         if (searchLock) {
             return;
@@ -744,6 +937,7 @@
         const ticket = ++loadTicket;
         exitEdit();
         activeItem = null;
+        renderPlace(null);
         sidebarLoadMark.hidden = false;
         setSidebarOpen(true);
         markOpenCard(item.id);
@@ -766,6 +960,7 @@
             fillPayload(detail);
             applyBlur();
             setSidebarOpen(true);
+            await loadPlace();
         } catch (error) {
             if (ticket !== loadTicket) {
                 return;
@@ -1635,9 +1830,15 @@
         sidebar.hidden = !open;
         scrim.hidden = !open;
         libraryMenu.hidden = open;
+        if (place) {
+            place.hidden = !open;
+        }
         setComfySidebarActions(open);
         if (!open) {
             setToolEditing(false);
+            placeTicket += 1;
+            placeBody = null;
+            renderPlace(null);
         }
     }
 
@@ -1672,6 +1873,7 @@
         editError.textContent = "";
         loadEditorTags(editForm, activeItem);
         setToolEditing(true);
+        syncPlaceLock();
     }
 
     function exitEdit() {
@@ -1682,6 +1884,7 @@
         editError.textContent = "";
         clearEditorTags(editForm);
         setToolEditing(false);
+        syncPlaceLock();
     }
 
     function closeSidebar() {
@@ -1991,13 +2194,21 @@
             return;
         }
         confirmDelete.disabled = true;
+        const removedId = activeItem.id;
+        const follow = await readRemovalFollow();
         try {
-            const response = await fetch("/api/assets/" + activeItem.id, { method: "DELETE" });
+            const response = await fetch("/api/assets/" + removedId, { method: "DELETE" });
             if (!response.ok) {
                 confirmText.textContent = await errorMessage(response, "The file could not be deleted.");
                 return;
             }
             closeConfirm();
+            if (follow) {
+                await openRemovedNeighbor(follow, removedId);
+                if (!sidebar.hidden && activeItem && String(activeItem.id) !== String(removedId)) {
+                    return;
+                }
+            }
             closeSidebar();
             refresh();
         } catch (error) {
@@ -2036,7 +2247,11 @@
 
     function applyBlur() {
         const blurOn = nsfwBlurInput.checked;
-        for (const frame of cards.querySelectorAll(".thumb-frame")) {
+        const frames = [
+            ...cards.querySelectorAll(".thumb-frame"),
+            ...(place ? place.querySelectorAll(".thumb-frame") : [])
+        ];
+        for (const frame of frames) {
             const image = frame.querySelector("img.thumb");
             const eye = frame.querySelector(".reveal");
             if (!image) {
@@ -2044,7 +2259,10 @@
             }
             const censor = image.dataset.nsfw === "true";
             const card = frame.closest(".card");
-            const id = card && card.dataset.id;
+            const placeHost = frame.closest(".place-thumb");
+            const id = (card && card.dataset.id)
+                || (placeHost && frame.dataset.id)
+                || frame.dataset.id;
             const shown = id && revealedIds.has(revealKey(id));
             image.classList.toggle("is-blurred", censor && blurOn && !shown);
             if (eye) {
@@ -2511,12 +2729,36 @@
         return source.filter((node) => !ignored.has(normalizeClassTypeKey(node && node.classType)));
     }
 
-    function refreshActivePayload() {
+    function isComfyNodesExpanded() {
+        const detail = sidebarPayload.querySelector("dd.recipe-comfy");
+        if (!detail) {
+            return false;
+        }
+        if (detail.comfyUserExpanded === true) {
+            return true;
+        }
+        return !detail.classList.contains("is-collapsed");
+    }
+
+    function restoreComfyNodesExpanded() {
+        const detail = sidebarPayload.querySelector("dd.recipe-comfy");
+        if (!detail || typeof detail.setComfyExpanded !== "function") {
+            return;
+        }
+        detail.setComfyExpanded(true, true);
+    }
+
+    function refreshActivePayload(options) {
         if (!activeItem || sidebar.hidden || editing) {
             return;
         }
+        // Ignoring a node (or any payload refresh) must not collapse an open ComfyUI Nodes section.
+        const keepComfyExpanded = Boolean(options && options.keepComfyExpanded) || isComfyNodesExpanded();
         const findValue = sidebarFind ? sidebarFind.value : "";
         fillPayload(activeItem);
+        if (keepComfyExpanded) {
+            restoreComfyNodesExpanded();
+        }
         if (sidebarFind) {
             applyPromptSearch(sidebarPayload, findValue, sidebarFind);
         }
@@ -2590,7 +2832,8 @@
         persistGlobalFiltersState();
         renderComfyIgnoreList();
         syncComfyIgnoreAdd();
-        refreshActivePayload();
+        // From a node pill: keep the ComfyUI Nodes section expanded; only that node disappears.
+        refreshActivePayload(fromNode ? { keepComfyExpanded: true } : undefined);
         if (!fromNode && comfyIgnoreInput) {
             comfyIgnoreInput.focus();
         }
