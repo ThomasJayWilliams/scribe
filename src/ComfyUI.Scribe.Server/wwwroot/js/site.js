@@ -2184,7 +2184,15 @@
                 option.id = "tag-suggest-" + tone + "-" + index;
                 option.setAttribute("role", "option");
                 option.setAttribute("aria-selected", "false");
-                option.textContent = entry.name;
+                option.dataset.tagName = entry.name;
+                option.dataset.tagColor = entry.color || "";
+                const pill = document.createElement("span");
+                pill.className = "tag tag-custom";
+                if (entry.color) {
+                    pill.style.setProperty("--tag-color", entry.color);
+                }
+                pill.textContent = entry.name;
+                option.append(pill);
                 option.addEventListener("mousedown", (event) => {
                     event.preventDefault();
                     addNamed(entry.name, entry.color || "");
@@ -2262,7 +2270,7 @@
                 if (open && activeIndex >= 0) {
                     const option = suggest.querySelectorAll(".tag-suggest-option")[activeIndex];
                     if (option) {
-                        addNamed(option.textContent, "");
+                        addNamed(option.dataset.tagName || "", option.dataset.tagColor || "");
                         return;
                     }
                 }
