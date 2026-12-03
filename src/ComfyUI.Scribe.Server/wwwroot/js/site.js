@@ -25,6 +25,12 @@
     const filterPanel = document.querySelector("#filter-panel");
     const nsfwBlurInput = document.querySelector("#nsfw-blur");
     const nsfwHideInput = document.querySelector("#nsfw-hide");
+    const globalFiltersInput = document.querySelector("#global-filters");
+    const comfyIgnoreInput = document.querySelector("#comfy-ignore-input");
+    const comfyIgnoreAdd = document.querySelector("#comfy-ignore-add");
+    const comfyIgnoreError = document.querySelector("#comfy-ignore-error");
+    const comfyIgnoreList = document.querySelector("#comfy-ignore-list");
+    const comfyIgnoreEmpty = document.querySelector("#comfy-ignore-empty");
     const scrim = document.querySelector("#scrim");
     const sidebar = document.querySelector("#sidebar");
     const sidebarLoadMark = document.querySelector("#sidebar-load-mark");
@@ -101,6 +107,11 @@
     const settingsPanels = Array.from(document.querySelectorAll(".settings-panel"));
     const settingsNavButtons = Array.from(document.querySelectorAll(".settings-nav"));
 
+    const GLOBAL_FILTERS_STORAGE_KEY = "scribe.globalFilters";
+    const globalFiltersState = loadGlobalFiltersState();
+    let globalFiltersEnabled = globalFiltersState.enabled;
+    let comfyIgnoreClassTypes = globalFiltersState.comfyIgnore.slice();
+
     const tagEditors = new Map();
     let tagCatalog = [];
     let tagCatalogTicket = 0;
@@ -155,6 +166,42 @@
         assetPage = 1;
         refresh();
     });
+    if (globalFiltersInput) {
+        globalFiltersInput.checked = globalFiltersEnabled;
+        globalFiltersInput.addEventListener("change", () => {
+            globalFiltersEnabled = Boolean(globalFiltersInput.checked);
+            persistGlobalFiltersState();
+            refreshActivePayload();
+        });
+    }
+    if (comfyIgnoreAdd) {
+        comfyIgnoreAdd.addEventListener("click", () => addComfyIgnoreClassType());
+    }
+    if (comfyIgnoreInput) {
+        comfyIgnoreInput.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                addComfyIgnoreClassType();
+            }
+        });
+        comfyIgnoreInput.addEventListener("input", () => {
+            if (comfyIgnoreError) {
+                comfyIgnoreError.textContent = "";
+            }
+            syncComfyIgnoreAdd();
+        });
+    }
+    if (comfyIgnoreList) {
+        comfyIgnoreList.addEventListener("click", (event) => {
+            const button = event.target.closest("[data-comfy-ignore-remove]");
+            if (!button || !comfyIgnoreList.contains(button)) {
+                return;
+            }
+            removeComfyIgnoreClassType(button.getAttribute("data-comfy-ignore-remove") || "");
+        });
+    }
+    renderComfyIgnoreList();
+    syncComfyIgnoreAdd();
     typeInput.addEventListener("change", () => {
         assetPage = 1;
         refresh();
@@ -897,7 +944,8 @@
     }
 
     function addNodes(list, nodes) {
-        if (!nodes.length) {
+        const visible = visibleComfyNodes(nodes);
+        if (!visible.length) {
             return;
         }
         // One outer ComfyUI section (collapsed by default); each node is a subsection.
@@ -914,7 +962,7 @@
         name.textContent = "ComfyUI Nodes";
         const count = document.createElement("span");
         count.className = "section-count";
-        count.textContent = String(nodes.length);
+        count.textContent = String(visible.length);
         term.append(toggle, name, count);
 
         const detail = document.createElement("dd");
@@ -923,7 +971,7 @@
         const body = document.createElement("div");
         body.className = "comfy-nodes-body";
 
-        for (const node of nodes) {
+        for (const node of visible) {
             body.append(buildComfyNodeSubsection(node));
         }
 
@@ -2354,12 +2402,21 @@
     function openSettingsSheet() {
         leaveBatchPick();
         selectSettingsPanel("global-filters");
+        renderComfyIgnoreList();
+        syncComfyIgnoreAdd();
         settingsSheet.hidden = false;
-        settingsSheetClose.focus();
+        if (comfyIgnoreInput) {
+            comfyIgnoreInput.focus();
+        } else {
+            settingsSheetClose.focus();
+        }
     }
 
     function closeSettingsSheet() {
         settingsSheet.hidden = true;
+        if (comfyIgnoreError) {
+            comfyIgnoreError.textContent = "";
+        }
     }
 
     function selectSettingsPanel(panelId) {
@@ -2370,6 +2427,150 @@
         for (const panel of settingsPanels) {
             panel.hidden = panel.dataset.settingsPanel !== selected;
         }
+    }
+
+    function loadGlobalFiltersState() {
+        try {
+            const raw = localStorage.getItem(GLOBAL_FILTERS_STORAGE_KEY);
+            if (!raw) {
+                return { enabled: true, comfyIgnore: [] };
+            }
+            const data = JSON.parse(raw);
+            const ignore = Array.isArray(data && data.comfyIgnore) ? data.comfyIgnore : [];
+            return {
+                enabled: !(data && data.enabled === false),
+                comfyIgnore: uniqueClassTypes(ignore)
+            };
+        } catch (error) {
+            return { enabled: true, comfyIgnore: [] };
+        }
+    }
+
+    function persistGlobalFiltersState() {
+        try {
+            localStorage.setItem(GLOBAL_FILTERS_STORAGE_KEY, JSON.stringify({
+                enabled: globalFiltersEnabled,
+                comfyIgnore: comfyIgnoreClassTypes.slice()
+            }));
+        } catch (error) {
+            // Ignore quota / private-mode write failures; in-memory state still applies.
+        }
+    }
+
+    function uniqueClassTypes(values) {
+        const seen = new Set();
+        const list = [];
+        for (const value of values) {
+            const name = String(value || "").trim();
+            if (!name || seen.has(name)) {
+                continue;
+            }
+            seen.add(name);
+            list.push(name);
+        }
+        return list;
+    }
+
+    function visibleComfyNodes(nodes) {
+        const source = Array.isArray(nodes) ? nodes : [];
+        if (!globalFiltersEnabled || comfyIgnoreClassTypes.length === 0) {
+            return source;
+        }
+        const ignored = new Set(comfyIgnoreClassTypes);
+        return source.filter((node) => !ignored.has(String(node && node.classType || "").trim()));
+    }
+
+    function refreshActivePayload() {
+        if (!activeItem || sidebar.hidden || editing) {
+            return;
+        }
+        const findValue = sidebarFind ? sidebarFind.value : "";
+        fillPayload(activeItem);
+        if (sidebarFind) {
+            applyPromptSearch(sidebarPayload, findValue, sidebarFind);
+        }
+    }
+
+    function syncComfyIgnoreAdd() {
+        if (!comfyIgnoreAdd || !comfyIgnoreInput) {
+            return;
+        }
+        comfyIgnoreAdd.disabled = !comfyIgnoreInput.value.trim();
+    }
+
+    function renderComfyIgnoreList() {
+        if (!comfyIgnoreList || !comfyIgnoreEmpty) {
+            return;
+        }
+        comfyIgnoreList.replaceChildren();
+        const empty = comfyIgnoreClassTypes.length === 0;
+        comfyIgnoreEmpty.hidden = !empty;
+        comfyIgnoreList.hidden = empty;
+        for (const name of comfyIgnoreClassTypes) {
+            const item = document.createElement("li");
+            item.className = "global-filter-item";
+            const label = document.createElement("span");
+            label.className = "global-filter-item-name";
+            label.textContent = name;
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "global-filter-remove";
+            remove.setAttribute("data-comfy-ignore-remove", name);
+            remove.setAttribute("aria-label", "Remove " + name);
+            remove.textContent = "Remove";
+            item.append(label, remove);
+            comfyIgnoreList.append(item);
+        }
+    }
+
+    function addComfyIgnoreClassType() {
+        if (!comfyIgnoreInput) {
+            return;
+        }
+        const name = comfyIgnoreInput.value.trim();
+        if (!name) {
+            if (comfyIgnoreError) {
+                comfyIgnoreError.textContent = "Enter a ClassType to ignore.";
+            }
+            comfyIgnoreInput.focus();
+            syncComfyIgnoreAdd();
+            return;
+        }
+        if (comfyIgnoreClassTypes.includes(name)) {
+            if (comfyIgnoreError) {
+                comfyIgnoreError.textContent = "This ClassType is already ignored.";
+            }
+            comfyIgnoreInput.focus();
+            return;
+        }
+        comfyIgnoreClassTypes = comfyIgnoreClassTypes.concat(name);
+        comfyIgnoreInput.value = "";
+        if (comfyIgnoreError) {
+            comfyIgnoreError.textContent = "";
+        }
+        persistGlobalFiltersState();
+        renderComfyIgnoreList();
+        syncComfyIgnoreAdd();
+        refreshActivePayload();
+        comfyIgnoreInput.focus();
+    }
+
+    function removeComfyIgnoreClassType(name) {
+        const target = String(name || "").trim();
+        if (!target) {
+            return;
+        }
+        const next = comfyIgnoreClassTypes.filter((entry) => entry !== target);
+        if (next.length === comfyIgnoreClassTypes.length) {
+            return;
+        }
+        comfyIgnoreClassTypes = next;
+        if (comfyIgnoreError) {
+            comfyIgnoreError.textContent = "";
+        }
+        persistGlobalFiltersState();
+        renderComfyIgnoreList();
+        refreshActivePayload();
     }
 
     function syncTagSheetCreate() {

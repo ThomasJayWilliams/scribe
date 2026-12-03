@@ -126,6 +126,11 @@
                     <span class="blur-switch-ui" aria-hidden="true"></span>
                     <span class="blur-switch-label">Hide<br>NSFW</span>
                 </label>
+                <label class="blur-switch">
+                    <input id="global-filters" type="checkbox" checked />
+                    <span class="blur-switch-ui" aria-hidden="true"></span>
+                    <span class="blur-switch-label">Global<br>Filters</span>
+                </label>
             </div>
         </div>
         <div class="library-body">
@@ -359,7 +364,18 @@
             <div class="settings-work-body">
                 <section id="settings-panel-global-filters" class="settings-panel" data-settings-panel="global-filters">
                     <h3 class="settings-panel-title">Global Filters</h3>
-                    <p class="settings-placeholder">Coming soon.</p>
+                    <p class="settings-lead">Client-side filters applied across the app. Toggle them all from the top-bar Global Filters switch.</p>
+                    <div class="global-filter-block">
+                        <h4 class="global-filter-heading">ComfyUI Nodes</h4>
+                        <p class="settings-hint">Hide nodes whose <code>class_type</code> matches a value below (exact match). Ignored nodes are removed from every asset view.</p>
+                        <div class="global-filter-add">
+                            <input id="comfy-ignore-input" type="text" maxlength="120" placeholder="ClassType…" aria-label="ClassType to ignore" />
+                            <button type="button" id="comfy-ignore-add">Add</button>
+                        </div>
+                        <p id="comfy-ignore-error" class="settings-inline-error"></p>
+                        <ul id="comfy-ignore-list" class="global-filter-list" aria-label="Ignored ClassTypes"></ul>
+                        <p id="comfy-ignore-empty" class="settings-placeholder">No ClassTypes ignored.</p>
+                    </div>
                 </section>
             </div>
         </div>
