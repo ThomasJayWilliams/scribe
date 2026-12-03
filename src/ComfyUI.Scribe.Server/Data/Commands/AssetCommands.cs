@@ -211,7 +211,7 @@ namespace ComfyUI.Scribe.Server
             {
                 throw new ServerException(
                     ErrorCode.BatchUploadEmpty,
-                    "Send at least one file in the Files field.",
+                    "Send at least one asset in the Files field.",
                     StatusCodes.Status400BadRequest);
             }
 
@@ -219,7 +219,7 @@ namespace ComfyUI.Scribe.Server
             {
                 throw new ServerException(
                     ErrorCode.BatchUploadTooManyFiles,
-                    $"A batch may contain at most {GeneralConstants.MaxBatchUploadFiles} files. Send chunks of 20–30.",
+                    $"A batch may contain at most {GeneralConstants.MaxBatchUploadFiles} assets. Send chunks of 20–30.",
                     StatusCodes.Status400BadRequest);
             }
 
@@ -250,7 +250,7 @@ namespace ComfyUI.Scribe.Server
                     {
                         throw new ServerException(
                             ErrorCode.UnsupportedMediaType,
-                            "The file is empty.",
+                            "The asset is empty.",
                             StatusCodes.Status400BadRequest);
                     }
 
@@ -336,7 +336,7 @@ namespace ComfyUI.Scribe.Server
             var asset = await _exiftoolWrapper.PreviewAssetAsync(file, cancellationToken)
                 ?? throw new ServerException(
                     ErrorCode.FailedToExtractMetadata,
-                    "ExifTool could not read metadata from this file.",
+                    "ExifTool could not read metadata from this asset.",
                     StatusCodes.Status400BadRequest);
 
             if (string.IsNullOrWhiteSpace(asset.FileType) ||

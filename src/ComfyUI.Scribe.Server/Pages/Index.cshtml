@@ -48,15 +48,9 @@
                 </div>
             </div>
         </div>
-        <div id="sidebar-load-mark" class="load-mark is-compact" hidden role="status">
-            <span class="load-mark-ring" aria-hidden="true">
-                <img src="~/images/scribe-logo.png" asp-append-version="true" alt="" />
-            </span>
-            <span class="load-mark-text">Loading…</span>
-        </div>
         <div class="sidebar-stage">
             <div id="sidebar-media" class="sidebar-media"></div>
-            <button type="button" id="reveal" class="reveal" hidden aria-pressed="false" aria-label="Show this file">
+            <button type="button" id="reveal" class="reveal" hidden aria-pressed="false" aria-label="Show this asset">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" />
                     <circle cx="12" cy="12" r="3" fill="currentColor" />
@@ -208,11 +202,6 @@
                         <button type="button" id="batch-pick-cancel">Cancel</button>
                     </div>
                 </div>
-                <div id="load-mark" class="load-mark" hidden aria-hidden="true">
-                    <span class="load-mark-ring">
-                        <img src="~/images/scribe-logo.png" asp-append-version="true" alt="" />
-                    </span>
-                </div>
                 <div id="cards" class="cards"></div>
                 <nav id="pager" class="pager" aria-label="Pages">
                     <button type="button" id="page-prev" disabled>Previous</button>
@@ -246,19 +235,13 @@
 <div id="upload-dialog" class="overlay" hidden>
     <form id="upload-form" class="dialog add-dialog" novalidate>
         <section class="add-section">
-            <h3 class="add-heading">Files</h3>
+            <h3 class="add-heading">Assets</h3>
             <div id="upload-drop" class="upload-drop">
                 <input id="upload-file" type="file" accept="image/*,video/*" multiple />
                 <div class="upload-drop-copy">
-                    <button type="button" id="upload-browse">Choose files</button>
+                    <button type="button" id="upload-browse">Choose assets</button>
                     <span id="upload-drop-hint">or drop images and videos here (up to 1000)</span>
                 </div>
-            </div>
-            <div id="upload-progress" class="upload-progress" hidden>
-                <div class="upload-progress-track" aria-hidden="true">
-                    <span id="upload-progress-fill" class="upload-progress-fill"></span>
-                </div>
-                <p id="upload-progress-label" class="upload-progress-label" role="status"></p>
             </div>
             <ul id="upload-queue" class="upload-queue" hidden></ul>
             <div id="upload-queue-actions" class="upload-queue-actions" hidden>
@@ -266,7 +249,7 @@
             </div>
             <div id="upload-preview" class="add-preview" hidden>
                 <div id="upload-preview-media" class="add-preview-media"></div>
-                <button type="button" id="upload-reveal" class="reveal" hidden aria-pressed="false" aria-label="Show this file">
+                <button type="button" id="upload-reveal" class="reveal" hidden aria-pressed="false" aria-label="Show this asset">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" />
                         <circle cx="12" cy="12" r="3" fill="currentColor" />
@@ -289,12 +272,6 @@
         <section class="add-section">
             <div class="tag-editor-host" data-tone="asset"></div>
         </section>
-        <div id="upload-load-mark" class="load-mark is-compact" hidden role="status">
-            <span class="load-mark-ring" aria-hidden="true">
-                <img src="~/images/scribe-logo.png" asp-append-version="true" alt="" />
-            </span>
-            <span class="load-mark-text">Loading…</span>
-        </div>
         <div class="dialog-actions">
             <button type="submit" id="upload-submit">Add</button>
             <button type="button" id="upload-cancel">Cancel</button>
@@ -308,12 +285,6 @@
             <h3 id="bulk-tag-title" class="add-heading">Add tag</h3>
             <div class="tag-editor-host" data-tone="asset" data-label="Tags"></div>
         </section>
-        <div id="bulk-tag-load-mark" class="load-mark is-compact" hidden role="status">
-            <span class="load-mark-ring" aria-hidden="true">
-                <img src="~/images/scribe-logo.png" asp-append-version="true" alt="" />
-            </span>
-            <span class="load-mark-text">Updating…</span>
-        </div>
         <div class="dialog-actions">
             <button type="submit" id="bulk-tag-apply">Apply</button>
             <button type="button" id="bulk-tag-cancel">Cancel</button>
@@ -426,11 +397,22 @@
 
 <div id="confirm-dialog" class="overlay" hidden>
     <div class="dialog confirm-dialog" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
-        <h2 id="confirm-title">Delete this file?</h2>
-        <p id="confirm-text">This file will be removed.</p>
+        <h2 id="confirm-title">Delete this asset?</h2>
+        <p id="confirm-text">This asset will be removed.</p>
         <div class="dialog-actions">
             <button type="button" id="confirm-delete" class="danger">Delete</button>
             <button type="button" id="confirm-cancel">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<div id="upload-fail-dialog" class="overlay" hidden>
+    <div class="dialog upload-fail-dialog" role="dialog" aria-modal="true" aria-labelledby="upload-fail-title">
+        <h2 id="upload-fail-title">Upload failures</h2>
+        <p id="upload-fail-summary" class="upload-fail-summary"></p>
+        <ul id="upload-fail-list" class="upload-fail-list"></ul>
+        <div class="dialog-actions">
+            <button type="button" id="upload-fail-close">Close</button>
         </div>
     </div>
 </div>

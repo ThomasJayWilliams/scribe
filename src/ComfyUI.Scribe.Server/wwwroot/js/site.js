@@ -14,7 +14,6 @@
     const tagFilter = document.querySelector("#tag-filter");
     const filtersClear = document.querySelector("#filters-clear");
     const status = document.querySelector("#status");
-    const loadMark = document.querySelector("#load-mark");
     const cards = document.querySelector("#cards");
     const library = cards ? cards.closest(".library") : null;
     const pagePrev = document.querySelector("#page-prev");
@@ -37,7 +36,6 @@
     const comfyIgnoreEmpty = document.querySelector("#comfy-ignore-empty");
     const scrim = document.querySelector("#scrim");
     const sidebar = document.querySelector("#sidebar");
-    const sidebarLoadMark = document.querySelector("#sidebar-load-mark");
     const sidebarMedia = document.querySelector("#sidebar-media");
     const sidebarPayload = document.querySelector("#sidebar-payload");
     const sidebarClose = document.querySelector("#sidebar-close");
@@ -64,9 +62,6 @@
     const uploadFile = document.querySelector("#upload-file");
     const uploadBrowse = document.querySelector("#upload-browse");
     const uploadDrop = document.querySelector("#upload-drop");
-    const uploadProgress = document.querySelector("#upload-progress");
-    const uploadProgressFill = document.querySelector("#upload-progress-fill");
-    const uploadProgressLabel = document.querySelector("#upload-progress-label");
     const uploadQueueEl = document.querySelector("#upload-queue");
     const uploadQueueActions = document.querySelector("#upload-queue-actions");
     const uploadRetryFailed = document.querySelector("#upload-retry-failed");
@@ -75,7 +70,6 @@
     const uploadReveal = document.querySelector("#upload-reveal");
     const uploadNsfw = document.querySelector("#upload-nsfw");
     const uploadSubmit = document.querySelector("#upload-submit");
-    const uploadLoadMark = document.querySelector("#upload-load-mark");
     const uploadCancel = document.querySelector("#upload-cancel");
     const uploadComment = document.querySelector("#upload-comment");
     const batchToggle = document.querySelector("#batch-toggle");
@@ -99,12 +93,15 @@
     const bulkTagTitle = document.querySelector("#bulk-tag-title");
     const bulkTagApply = document.querySelector("#bulk-tag-apply");
     const bulkTagCancel = document.querySelector("#bulk-tag-cancel");
-    const bulkTagLoadMark = document.querySelector("#bulk-tag-load-mark");
     const confirmTitle = document.querySelector("#confirm-title");
     const confirmDialog = document.querySelector("#confirm-dialog");
     const confirmText = document.querySelector("#confirm-text");
     const confirmDelete = document.querySelector("#confirm-delete");
     const confirmCancel = document.querySelector("#confirm-cancel");
+    const uploadFailDialog = document.querySelector("#upload-fail-dialog");
+    const uploadFailSummary = document.querySelector("#upload-fail-summary");
+    const uploadFailList = document.querySelector("#upload-fail-list");
+    const uploadFailClose = document.querySelector("#upload-fail-close");
     const toastHost = document.querySelector("#toast-host");
     const toastStack = document.querySelector("#toast-stack");
     const batchToast = document.querySelector("#batch-toast");
@@ -185,6 +182,7 @@
     let uploadQueue = [];
     let uploadQueueSeq = 1;
     let uploadBusy = false;
+    let uploadFailDetails = [];
     let uploadBackground = false;
     let uploadSharedTags = [];
     let uploadSharedNsfw = false;
@@ -192,13 +190,13 @@
     const UPLOAD_BATCH_CHUNK_SIZE = 25;
     const UPLOAD_QUEUE_MAX = 1000;
     const UPLOAD_ERROR_BY_CODE = {
-        13: "ExifTool could not read this file.",
+        13: "ExifTool could not read this asset.",
         14: "This media format is not supported.",
         15: "Could not save the asset to the database.",
-        16: "This file is already in the library.",
+        16: "This asset is already in the library.",
         21: "Seaweed Filer is down or unreachable.",
-        22: "Send at least one file.",
-        23: "Too many files in one batch request."
+        22: "Send at least one asset.",
+        23: "Too many assets in one batch request."
     };
     let lightboxZoomed = false;
     let lightboxX = 0;
@@ -232,6 +230,10 @@
         revealedIds.clear();
         uploadPreviewShown = false;
         applyBlur();
+        showInfoToast(
+            nsfwBlurInput.checked ? "NSFW blur enabled." : "NSFW blur disabled.",
+            { title: "Settings", success: true }
+        );
     });
     nsfwHideInput.addEventListener("change", () => {
         assetPage = 1;
@@ -243,6 +245,10 @@
             globalFiltersEnabled = Boolean(globalFiltersInput.checked);
             persistGlobalFiltersState();
             refreshActivePayload();
+            showInfoToast(
+                globalFiltersEnabled ? "Global filters enabled." : "Global filters disabled.",
+                { title: "Settings", success: true }
+            );
         });
     }
     if (comfyIgnoreAdd) {
@@ -305,12 +311,15 @@
     sidebarClose.addEventListener("click", () => closeSidebar());
     scrim.addEventListener("click", () => closeSidebar());
     editButton.addEventListener("click", () => enterEdit());
-    discardButton.addEventListener("click", () => exitEdit());
+    discardButton.addEventListener("click", () => {
+        exitEdit();
+        showInfoToast("Changes discarded.", { title: "Discarded" });
+    });
     deleteButton.addEventListener("click", () => {
         if (!activeItem) {
             return;
         }
-        showConfirm("library", "Delete this file?", "This file will be removed.", "Delete");
+        showConfirm("library", "Delete this asset?", "This asset will be removed.", "Delete");
     });
     exportButton.addEventListener("click", () => {
         if (!activeItem || !hasComfyMetadata(activeItem)) {
@@ -524,8 +533,8 @@
         const count = batchPicked.size;
         showConfirm(
             "batch-pick",
-            count === 1 ? "Delete this file?" : "Delete these " + count + " files?",
-            count === 1 ? "This file will be removed." : "These files will be removed.",
+            count === 1 ? "Delete this asset?" : "Delete these " + count + " assets?",
+            count === 1 ? "This asset will be removed." : "These assets will be removed.",
             "Delete"
         );
     });
@@ -565,6 +574,16 @@
     }
     confirmCancel.addEventListener("click", () => closeConfirm());
     confirmDelete.addEventListener("click", () => confirmRemoval());
+    if (uploadFailClose) {
+        uploadFailClose.addEventListener("click", () => closeUploadFailDialog());
+    }
+    if (uploadFailDialog) {
+        uploadFailDialog.addEventListener("click", (event) => {
+            if (event.target === uploadFailDialog) {
+                closeUploadFailDialog();
+            }
+        });
+    }
     if (tagsToggle && tagsPanel) {
         tagsToggle.addEventListener("click", () => {
             const willOpen = tagsPanel.hidden;
@@ -602,6 +621,10 @@
 
     document.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
+            if (uploadFailDialog && !uploadFailDialog.hidden) {
+                closeUploadFailDialog();
+                return;
+            }
             if (!confirmDialog.hidden) {
                 closeConfirm();
                 return;
@@ -802,6 +825,7 @@
 
     function overlayBlocksAssetNav() {
         return !confirmDialog.hidden
+            || (uploadFailDialog && !uploadFailDialog.hidden)
             || !lightbox.hidden
             || !tagPicker.hidden
             || (bulkTagDialog && !bulkTagDialog.hidden)
@@ -1079,12 +1103,10 @@
     function beginListLoad() {
         status.textContent = "Loading records…";
         status.classList.add("is-quiet");
-        loadMark.hidden = false;
     }
 
     function endListLoad(message) {
         status.classList.remove("is-quiet");
-        loadMark.hidden = true;
         status.textContent = message || "";
     }
 
@@ -1115,7 +1137,8 @@
             if (!response.ok) {
                 galleryItems = [];
                 galleryTotal = 0;
-                endListLoad("The list could not be loaded.");
+                endListLoad("");
+                showErrorToast("The asset list could not be loaded.", { title: "Load failed" });
                 showPager(1, 0);
                 return;
             }
@@ -1153,7 +1176,8 @@
             }
             galleryItems = [];
             galleryTotal = 0;
-            endListLoad("The list could not be loaded.");
+            endListLoad("");
+            showErrorToast("The asset list could not be loaded.", { title: "Load failed" });
             showPager(1, 0);
         }
     }
@@ -1253,7 +1277,7 @@
             eye.className = "reveal";
             eye.hidden = !nsfwBlurInput.checked;
             eye.setAttribute("aria-pressed", shown ? "true" : "false");
-            eye.setAttribute("aria-label", shown ? "Blur this file" : "Show this file");
+            eye.setAttribute("aria-label", shown ? "Blur this asset" : "Show this asset");
             eye.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="12" r="3" fill="currentColor" /><path class="reveal-slash" d="M4 20 L20 4" fill="none" stroke="currentColor" stroke-width="2" /></svg>';
             eye.addEventListener("click", (event) => {
                 event.preventDefault();
@@ -1308,7 +1332,6 @@
         exitEdit();
         activeItem = null;
         renderPlace(null);
-        sidebarLoadMark.hidden = false;
         setSidebarOpen(true);
         markOpenCard(item.id);
         try {
@@ -1317,7 +1340,7 @@
                 return;
             }
             if (!response.ok) {
-                showErrorToast("The file could not be loaded.", { title: "Open failed" });
+                showErrorToast("The asset could not be loaded.", { title: "Open failed" });
                 return;
             }
             const detail = normalizeDetail(await response.json());
@@ -1335,11 +1358,7 @@
             if (ticket !== loadTicket) {
                 return;
             }
-            showErrorToast("The file could not be loaded.", { title: "Open failed" });
-        } finally {
-            if (ticket === loadTicket) {
-                sidebarLoadMark.hidden = true;
-            }
+            showErrorToast("The asset could not be loaded.", { title: "Open failed" });
         }
     }
 
@@ -2335,7 +2354,12 @@
             return;
         }
         saveButton.disabled = true;
-        sidebarLoadMark.hidden = false;
+        showBatchToast({
+            kind: "save",
+            title: "Saving…",
+            detail: "Updating asset details",
+            indeterminate: true
+        });
         try {
             const body = {
                 comment: comment.comment,
@@ -2348,19 +2372,26 @@
                 body: JSON.stringify(body)
             });
             if (!response.ok) {
-                showErrorToast(await errorMessage(response, "The file could not be saved."), { title: "Save failed" });
+                hideBatchToastIf("save");
+                showErrorToast(await errorMessage(response, "The asset could not be saved."), { title: "Save failed" });
                 return;
             }
             const id = activeItem.id;
             exitEdit();
             await loadTagCatalog();
             await refresh({ keepId: id });
-            showInfoToast("File details saved.", { title: "Saved", success: true });
+            settleBatchToast({
+                state: "success",
+                title: "Saved",
+                detail: "Asset details saved.",
+                ratio: 1,
+                pctText: "100%"
+            });
         } catch (error) {
-            showErrorToast("The file could not be saved.", { title: "Save failed" });
+            hideBatchToastIf("save");
+            showErrorToast("The asset could not be saved.", { title: "Save failed" });
         } finally {
             saveButton.disabled = false;
-            sidebarLoadMark.hidden = true;
         }
     }
 
@@ -2385,7 +2416,6 @@
         clearEditorTags(uploadForm);
         clearUploadPreview();
         renderUploadQueue();
-        setUploadProgress(null);
     }
 
     function closeUpload() {
@@ -2394,14 +2424,13 @@
                 uploadDialog.hidden = true;
                 return;
             }
-            showErrorToast("Wait for the current upload to finish. Failed files can be retried after.", {
+            showErrorToast("Wait for the current upload to finish. Failed assets can be retried after.", {
                 title: "Upload in progress"
             });
             return;
         }
         uploadDialog.hidden = true;
         uploadBackground = false;
-        uploadLoadMark.hidden = true;
         uploadSubmit.disabled = false;
         uploadDrop.classList.remove("is-dragover");
         uploadQueue = [];
@@ -2409,13 +2438,11 @@
         uploadSharedNsfw = false;
         clearUploadPreview();
         renderUploadQueue();
-        setUploadProgress(null);
     }
 
     function concealUploadForBackground() {
         uploadBackground = true;
         uploadDialog.hidden = true;
-        uploadLoadMark.hidden = true;
         uploadDrop.classList.remove("is-dragover");
         clearUploadPreview();
     }
@@ -2487,7 +2514,7 @@
         options = options || {};
         const room = UPLOAD_QUEUE_MAX - uploadQueue.length;
         if (room <= 0) {
-            showErrorToast("Upload queue is full (max " + UPLOAD_QUEUE_MAX + " files).", {
+            showErrorToast("Upload queue is full (max " + UPLOAD_QUEUE_MAX + " assets).", {
                 title: "Queue full"
             });
             return 0;
@@ -2518,12 +2545,12 @@
         }
         if (accepted.length === 0) {
             if (skippedCap) {
-                showErrorToast("Upload queue is full (max " + UPLOAD_QUEUE_MAX + " files).", {
+                showErrorToast("Upload queue is full (max " + UPLOAD_QUEUE_MAX + " assets).", {
                     title: "Queue full"
                 });
             } else if (files.length) {
-                showErrorToast("Only image and video files can be added.", {
-                    title: "Unsupported files"
+                showErrorToast("Only image and video assets can be added.", {
+                    title: "Unsupported assets"
                 });
             }
             return 0;
@@ -2532,16 +2559,16 @@
         const notes = [];
         if (skippedType) {
             notes.push(skippedType === 1
-                ? "1 non-media file was skipped."
-                : skippedType + " non-media files were skipped.");
+                ? "1 non-media item was skipped."
+                : skippedType + " non-media items were skipped.");
         }
         if (skippedCap) {
             notes.push(skippedCap === 1
-                ? "1 file was not queued (max " + UPLOAD_QUEUE_MAX + ")."
-                : skippedCap + " files were not queued (max " + UPLOAD_QUEUE_MAX + ").");
+                ? "1 asset was not queued (max " + UPLOAD_QUEUE_MAX + ")."
+                : skippedCap + " assets were not queued (max " + UPLOAD_QUEUE_MAX + ").");
         }
         if (notes.length) {
-            showInfoToast(notes.join(" "), { title: "Some files skipped" });
+            showInfoToast(notes.join(" "), { title: "Some assets skipped" });
         }
         renderUploadQueue();
         const previewSource = uploadQueue.find((entry) => entry.status === "pending") || uploadQueue[0];
@@ -2581,7 +2608,7 @@
 
             const name = document.createElement("span");
             name.className = "upload-queue-name";
-            name.textContent = item.file.name || "Untitled file";
+            name.textContent = item.file.name || "Untitled asset";
             main.append(name);
 
             const meta = document.createElement("span");
@@ -2609,7 +2636,7 @@
                 remove.className = "upload-queue-remove";
                 remove.dataset.uploadAction = "remove";
                 remove.dataset.uploadId = String(item.id);
-                remove.setAttribute("aria-label", "Remove " + (item.file.name || "file"));
+                remove.setAttribute("aria-label", "Remove " + (item.file.name || "asset"));
                 remove.textContent = "Remove";
                 actions.append(remove);
             }
@@ -2756,9 +2783,12 @@
             const button = document.createElement("button");
             button.type = "button";
             button.textContent = options.actionLabel;
+            const dismissOnAction = options.dismissOnAction !== false;
             button.addEventListener("click", () => {
                 const handler = options.onAction;
-                dismissToastElement(toast);
+                if (dismissOnAction) {
+                    dismissToastElement(toast);
+                }
                 if (typeof handler === "function") {
                     handler();
                 }
@@ -2796,7 +2826,8 @@
             title: options.title || "Error",
             detail: detail,
             actionLabel: options.actionLabel,
-            onAction: options.onAction
+            onAction: options.onAction,
+            dismissOnAction: options.dismissOnAction
         };
         if (Number.isFinite(Number(options.autoHideMs))) {
             toastOptions.autoHideMs = Number(options.autoHideMs);
@@ -2851,6 +2882,12 @@
             batchToastAction.textContent = "";
         }
         syncToastHostOffset();
+    }
+
+    function hideBatchToastIf(kind) {
+        if (batchToastKind === kind) {
+            hideBatchToast();
+        }
     }
 
     function showBatchToast(options) {
@@ -2993,23 +3030,9 @@
         }, handoffMs);
     }
 
-    function setUploadProgress(state) {
-        if (!state) {
-            uploadProgress.hidden = true;
-            uploadProgressFill.style.width = "0%";
-            uploadProgressLabel.textContent = "";
-            return;
-        }
-        uploadProgress.hidden = false;
-        const pct = Math.max(0, Math.min(100, Math.round((state.ratio || 0) * 100)));
-        uploadProgressFill.style.width = pct + "%";
-        uploadProgressLabel.textContent = state.label || (pct + "%");
-    }
-
     function updateOverallUploadProgress(currentItem, chunkMeta) {
         const total = uploadQueue.length;
         if (!total) {
-            setUploadProgress(null);
             return;
         }
         const done = uploadQueue.filter((entry) => entry.status === "done").length;
@@ -3036,7 +3059,6 @@
         } else if (failed && finished === total) {
             label = done + " added, " + failed + " failed";
         }
-        setUploadProgress({ ratio, label });
         if (batchToastKind === "upload" && !batchToast.hidden) {
             const current = Math.min(total, finished + (currentItem || chunkMeta ? 1 : 0));
             updateBatchToast({
@@ -3059,11 +3081,11 @@
         if (detail && detail.code != null && UPLOAD_ERROR_BY_CODE[detail.code]) {
             return UPLOAD_ERROR_BY_CODE[detail.code];
         }
-        return fallback || "The file could not be added.";
+        return fallback || "The asset could not be added.";
     }
 
     function parseUploadFailureMessage(result, fallback) {
-        let message = fallback || "The file could not be added.";
+        let message = fallback || "The asset could not be added.";
         try {
             const parsed = JSON.parse(result.bodyText || "null");
             if (Array.isArray(parsed) && parsed[0]) {
@@ -3073,7 +3095,7 @@
             } else if (result.status === 503) {
                 message = "Seaweed Filer is down or unreachable.";
             } else if (result.status === 409) {
-                message = "This file is already in the library.";
+                message = "This asset is already in the library.";
             }
         } catch (error) {
             if (result.status === 503) {
@@ -3081,7 +3103,7 @@
             } else if (/filer|connection refused|seaweed/i.test(result.bodyText || "")) {
                 message = "Seaweed Filer is down or unreachable.";
             } else if (/exiftool/i.test(result.bodyText || "")) {
-                message = "ExifTool could not read this file.";
+                message = "ExifTool could not read this asset.";
             }
         }
         return message;
@@ -3188,7 +3210,7 @@
         if (!result.ok) {
             item.status = "failed";
             item.phase = "failed";
-            item.error = parseUploadFailureMessage(result, "The file could not be added.");
+            item.error = parseUploadFailureMessage(result, "The asset could not be added.");
             renderUploadQueue();
             updateOverallUploadProgress(item);
             return { added: 0, lastId: 0 };
@@ -3226,7 +3248,7 @@
             size: active.length,
             ratio: 0,
             label: "Uploading chunk " + chunkOrdinal + " of " + chunkTotal
-                + " (" + active.length + " files)"
+                + " (" + active.length + " assets)"
         });
 
         const data = new FormData();
@@ -3324,7 +3346,7 @@
                 item.progress = 0;
                 item.error = friendlyUploadError(
                     row && row.error,
-                    "The file could not be added."
+                    "The asset could not be added."
                 );
             }
         }
@@ -3357,7 +3379,7 @@
         }
         if (targets.length === 0) {
             showErrorToast(
-                uploadQueue.length ? "Nothing left to upload." : "Choose at least one file.",
+                uploadQueue.length ? "Nothing left to upload." : "Choose at least one asset.",
                 { title: "Cannot upload" }
             );
             renderUploadQueue();
@@ -3378,27 +3400,23 @@
         if (options.background) {
             uploadBackground = true;
         }
-        const showToast = uploadBackground || targets.length > 1;
         uploadBusy = true;
         uploadSubmit.disabled = true;
-        uploadLoadMark.hidden = uploadBackground;
         uploadBrowse.disabled = true;
         renderUploadQueue();
-        if (showToast) {
-            showBatchToast({
-                kind: "upload",
-                title: targets.length === 1 ? "Adding file" : "Adding " + targets.length + " files",
-                detail: "Preparing upload…",
-                current: 0,
-                total: targets.length,
-                ratio: 0
-            });
-        }
+        showBatchToast({
+            kind: "upload",
+            title: targets.length === 1 ? "Adding asset" : "Adding " + targets.length + " assets",
+            detail: "Preparing upload…",
+            current: 0,
+            total: targets.length,
+            ratio: 0
+        });
         let lastId = 0;
         let addedCount = 0;
         try {
             if (targets.length === 1) {
-                // Keep single-file POST for clearer per-file progress.
+                // Keep single-asset POST for clearer per-item progress.
                 const single = await uploadSingleQueuedItem(targets[0], commentText, tags, nsfw);
                 addedCount += single.added;
                 if (single.lastId) {
@@ -3433,64 +3451,53 @@
                 const successText = addedCount === 1
                     ? "1 asset uploaded."
                     : addedCount + " assets uploaded.";
-                if (showToast) {
-                    settleBatchToast({
-                        state: "success",
-                        title: "Upload complete",
-                        detail: successText,
-                        ratio: 1,
-                        pctText: "100%"
-                    });
-                } else {
-                    showInfoToast(successText, { title: "Upload complete", success: true });
-                }
+                settleBatchToast({
+                    state: "success",
+                    title: "Upload complete",
+                    detail: successText,
+                    ratio: 1,
+                    pctText: "100%"
+                });
                 closeUpload();
                 return;
             }
             if (failedLeft.length) {
-                const message = failedLeft.length === 1
-                    ? "1 file failed. Retry it without re-adding the batch."
-                    : failedLeft.length + " files failed. Retry them without re-adding the batch.";
-                if (uploadBackground) {
-                    uploadBackground = false;
-                    uploadDialog.hidden = false;
-                }
                 const doneCount = uploadQueue.filter((entry) => entry.status === "done").length;
-                const reviewAction = {
-                    actionLabel: "Review queue",
-                    onAction: () => {
-                        uploadDialog.hidden = false;
-                        renderUploadQueue();
-                    }
-                };
-                if (showToast) {
-                    settleBatchToast({
-                        state: doneCount > 0 ? "partial" : "error",
-                        title: doneCount > 0 ? "Upload finished with errors" : "Upload failed",
-                        detail: message,
-                        ratio: uploadQueue.length ? doneCount / uploadQueue.length : 0,
-                        pctText: doneCount + "/" + uploadQueue.length,
-                        actionLabel: reviewAction.actionLabel,
-                        onAction: reviewAction.onAction
-                    });
-                } else {
-                    showErrorToast(message, {
-                        title: doneCount > 0 ? "Upload finished with errors" : "Upload failed",
-                        actionLabel: reviewAction.actionLabel,
-                        onAction: reviewAction.onAction
-                    });
+                uploadFailDetails = failedLeft.map((item) => ({
+                    name: (item.file && item.file.name) || "Untitled asset",
+                    error: String(item.error || "").trim() || "The asset could not be added."
+                }));
+                hideBatchToast();
+                if (doneCount > 0) {
+                    const successText = doneCount === 1
+                        ? "1 asset uploaded."
+                        : doneCount + " assets uploaded.";
+                    showInfoToast(successText, { title: "Upload complete", success: true });
                 }
+                const failText = failedLeft.length === 1
+                    ? "1 asset failed to upload."
+                    : failedLeft.length + " assets failed to upload.";
+                showErrorToast(failText, {
+                    title: doneCount > 0 ? "Some assets failed" : "Upload failed",
+                    autoHideMs: 0,
+                    actionLabel: "Details",
+                    dismissOnAction: false,
+                    onAction: () => openUploadFailDialog(uploadFailDetails)
+                });
+                // Do not reopen the Add modal — sticky toast + Details replaces it.
+                uploadBusy = false;
+                uploadBackground = false;
+                uploadDialog.hidden = true;
+                uploadQueue = [];
+                uploadSharedTags = [];
+                uploadSharedNsfw = false;
+                clearUploadPreview();
+                renderUploadQueue();
             }
         } finally {
             uploadBusy = false;
-            uploadLoadMark.hidden = true;
             uploadBrowse.disabled = false;
             renderUploadQueue();
-            if (uploadQueue.some((entry) => entry.status === "failed" || entry.status === "pending")) {
-                updateOverallUploadProgress(null);
-            } else if (!uploadDialog.hidden) {
-                setUploadProgress(null);
-            }
         }
     }
 
@@ -3705,9 +3712,6 @@
         }
         bulkTagDialog.hidden = true;
         bulkTagMode = "";
-        if (bulkTagLoadMark) {
-            bulkTagLoadMark.hidden = true;
-        }
         if (bulkTagApply) {
             bulkTagApply.disabled = false;
         }
@@ -3732,7 +3736,7 @@
     async function fetchAssetDetail(id) {
         const response = await fetch("/api/assets/" + id);
         if (!response.ok) {
-            throw new Error(await errorMessage(response, "The file could not be loaded."));
+            throw new Error(await errorMessage(response, "The asset could not be loaded."));
         }
         return normalizeDetail(await response.json());
     }
@@ -3744,7 +3748,7 @@
             body: JSON.stringify(body)
         });
         if (!response.ok) {
-            throw new Error(await errorMessage(response, "The file could not be saved."));
+            throw new Error(await errorMessage(response, "The asset could not be saved."));
         }
     }
 
@@ -3768,9 +3772,6 @@
         setSelectBarBusy(true);
         if (bulkTagApply) {
             bulkTagApply.disabled = true;
-        }
-        if (bulkTagLoadMark) {
-            bulkTagLoadMark.hidden = false;
         }
         closeBulkTagDialog();
         showBatchToast({
@@ -3825,8 +3826,8 @@
             await refresh({ keepSelect: true, keepOpen: true });
             if (failed) {
                 const failText = failed === ids.length
-                    ? (lastError || "The selected files could not be updated.")
-                    : failed + " of " + ids.length + " files could not be updated.";
+                    ? (lastError || "The selected assets could not be updated.")
+                    : failed + " of " + ids.length + " assets could not be updated.";
                 settleBatchToast({
                     state: failed === ids.length ? "error" : "partial",
                     title: failed === ids.length ? "Tag update failed" : "Tag update partial",
@@ -3836,8 +3837,8 @@
                 });
             } else {
                 const okText = mode === "remove"
-                    ? (ids.length === 1 ? "Tag removed from 1 file." : "Tag removed from " + ids.length + " files.")
-                    : (ids.length === 1 ? "Tag added to 1 file." : "Tag added to " + ids.length + " files.");
+                    ? (ids.length === 1 ? "Tag removed from 1 asset." : "Tag removed from " + ids.length + " assets.")
+                    : (ids.length === 1 ? "Tag added to 1 asset." : "Tag added to " + ids.length + " assets.");
                 settleBatchToast({
                     state: "success",
                     title: mode === "remove" ? "Tags removed" : "Tags added",
@@ -3847,9 +3848,6 @@
                 });
             }
         } finally {
-            if (bulkTagLoadMark) {
-                bulkTagLoadMark.hidden = true;
-            }
             if (bulkTagApply) {
                 bulkTagApply.disabled = false;
             }
@@ -3899,8 +3897,8 @@
             await refresh({ keepSelect: true, keepOpen: true });
             if (failed) {
                 const failText = failed === ids.length
-                    ? (lastError || "The selected files could not be updated.")
-                    : failed + " of " + ids.length + " files could not be updated.";
+                    ? (lastError || "The selected assets could not be updated.")
+                    : failed + " of " + ids.length + " assets could not be updated.";
                 settleBatchToast({
                     state: failed === ids.length ? "error" : "partial",
                     title: "NSFW update incomplete",
@@ -3910,8 +3908,8 @@
                 });
             } else {
                 const okText = value
-                    ? (ids.length === 1 ? "Marked 1 file NSFW." : "Marked " + ids.length + " files NSFW.")
-                    : (ids.length === 1 ? "Cleared NSFW on 1 file." : "Cleared NSFW on " + ids.length + " files.");
+                    ? (ids.length === 1 ? "Marked 1 asset NSFW." : "Marked " + ids.length + " assets NSFW.")
+                    : (ids.length === 1 ? "Cleared NSFW on 1 asset." : "Cleared NSFW on " + ids.length + " assets.");
                 settleBatchToast({
                     state: "success",
                     title: value ? "NSFW marked" : "NSFW cleared",
@@ -3939,6 +3937,48 @@
         confirmDialog.hidden = true;
         confirmDelete.disabled = false;
         removalKind = "library";
+    }
+
+    function openUploadFailDialog(failures) {
+        if (!uploadFailDialog || !uploadFailList) {
+            return;
+        }
+        const rows = Array.isArray(failures) ? failures : uploadFailDetails;
+        uploadFailList.replaceChildren();
+        if (uploadFailSummary) {
+            uploadFailSummary.textContent = rows.length === 1
+                ? "1 asset failed."
+                : rows.length + " assets failed.";
+        }
+        for (const row of rows) {
+            const item = document.createElement("li");
+            item.className = "upload-fail-item";
+            const name = document.createElement("p");
+            name.className = "upload-fail-name";
+            name.textContent = row && row.name ? row.name : "Untitled asset";
+            const error = document.createElement("p");
+            error.className = "upload-fail-error";
+            error.textContent = row && row.error ? row.error : "The asset could not be added.";
+            item.append(name, error);
+            uploadFailList.append(item);
+        }
+        uploadFailDialog.hidden = false;
+        if (uploadFailClose) {
+            uploadFailClose.focus();
+        }
+    }
+
+    function closeUploadFailDialog() {
+        if (!uploadFailDialog) {
+            return;
+        }
+        uploadFailDialog.hidden = true;
+        if (uploadFailList) {
+            uploadFailList.replaceChildren();
+        }
+        if (uploadFailSummary) {
+            uploadFailSummary.textContent = "";
+        }
     }
 
     async function confirmRemoval() {
@@ -3989,7 +4029,7 @@
         try {
             const response = await fetch("/api/assets/" + removedId, { method: "DELETE" });
             if (!response.ok) {
-                const message = await errorMessage(response, "The file could not be deleted.");
+                const message = await errorMessage(response, "The asset could not be deleted.");
                 showErrorToast(message, { title: "Delete failed" });
                 return;
             }
@@ -3997,15 +4037,15 @@
             if (follow) {
                 await openRemovedNeighbor(follow, removedId);
                 if (!sidebar.hidden && activeItem && String(activeItem.id) !== String(removedId)) {
-                    showInfoToast("File deleted.", { title: "Deleted", success: true });
+                    showInfoToast("Asset deleted.", { title: "Deleted", success: true });
                     return;
                 }
             }
             closeSidebar();
-            showInfoToast("File deleted.", { title: "Deleted", success: true });
+            showInfoToast("Asset deleted.", { title: "Deleted", success: true });
             refresh();
         } catch (error) {
-            showErrorToast("The file could not be deleted.", { title: "Delete failed" });
+            showErrorToast("The asset could not be deleted.", { title: "Delete failed" });
         } finally {
             confirmDelete.disabled = false;
         }
@@ -4020,7 +4060,7 @@
         batchPickBusy = true;
         showBatchToast({
             kind: "batch-delete",
-            title: ids.length === 1 ? "Deleting file" : "Deleting " + ids.length + " files",
+            title: ids.length === 1 ? "Deleting asset" : "Deleting " + ids.length + " assets",
             detail: "Removing from library…",
             indeterminate: true,
             pctText: ids.length === 1 ? "1" : "0/" + ids.length
@@ -4032,7 +4072,7 @@
             }
             const response = await fetch("/api/assets?" + params.toString(), { method: "DELETE" });
             if (!response.ok) {
-                const message = await errorMessage(response, "The files could not be deleted.");
+                const message = await errorMessage(response, "The assets could not be deleted.");
                 settleBatchToast({
                     state: "error",
                     title: "Delete failed",
@@ -4047,8 +4087,8 @@
             }
             leaveBatchPick();
             const okText = ids.length === 1
-                ? "1 file deleted."
-                : ids.length + " files deleted.";
+                ? "1 asset deleted."
+                : ids.length + " assets deleted.";
             settleBatchToast({
                 state: "success",
                 title: "Deleted",
@@ -4061,7 +4101,7 @@
             settleBatchToast({
                 state: "error",
                 title: "Delete failed",
-                detail: "The files could not be deleted.",
+                detail: "The assets could not be deleted.",
                 ratio: 0,
                 pctText: "0/" + ids.length
             });
@@ -4091,7 +4131,7 @@
             if (eye) {
                 eye.hidden = !(censor && blurOn);
                 eye.setAttribute("aria-pressed", shown ? "true" : "false");
-                eye.setAttribute("aria-label", shown ? "Blur this file" : "Show this file");
+                eye.setAttribute("aria-label", shown ? "Blur this asset" : "Show this asset");
             }
         }
         if (activeItem && sidebarMedia.querySelector("img, video")) {
@@ -4100,7 +4140,7 @@
             sidebarMedia.classList.toggle("is-blurred", censor && blurOn && !revealed);
             revealButton.hidden = !(censor && blurOn);
             revealButton.setAttribute("aria-pressed", revealed ? "true" : "false");
-            revealButton.setAttribute("aria-label", revealed ? "Blur this file" : "Show this file");
+            revealButton.setAttribute("aria-label", revealed ? "Blur this asset" : "Show this asset");
         } else {
             sidebarMedia.classList.remove("is-blurred");
             revealButton.hidden = true;
@@ -4714,6 +4754,7 @@
         syncComfyIgnoreAdd();
         // From a node pill: keep the ComfyUI Nodes section expanded; only that node disappears.
         refreshActivePayload(fromNode ? { keepComfyExpanded: true } : undefined);
+        showInfoToast('Ignored "' + name + '".', { title: "Settings", success: true });
         if (!fromNode && comfyIgnoreInput) {
             comfyIgnoreInput.focus();
         }
@@ -4734,6 +4775,10 @@
         persistGlobalFiltersState();
         renderComfyIgnoreList();
         refreshActivePayload();
+        showInfoToast('Removed "' + String(name || "").trim() + '" from ignore list.', {
+            title: "Settings",
+            success: true
+        });
     }
 
     function syncTagSheetCreate() {
@@ -5191,7 +5236,12 @@
             return;
         }
         exportButton.disabled = true;
-        sidebarLoadMark.hidden = false;
+        showBatchToast({
+            kind: "export",
+            title: "Exporting workflow…",
+            detail: "Preparing download",
+            indeterminate: true
+        });
         const responsePromise = fetch("/api/assets/" + item.id + "/workflow");
         let handle;
         try {
@@ -5206,6 +5256,7 @@
                 });
             } catch (error) {
                 responsePromise.catch(() => {});
+                hideBatchToastIf("export");
                 if (error && error.name === "AbortError") {
                     return;
                 }
@@ -5215,11 +5266,13 @@
             const response = await responsePromise;
             if (response.status === 404) {
                 await discardSavedFile(handle);
+                hideBatchToastIf("export");
                 showErrorToast("This asset has no workflow.", { title: "Export WF" });
                 return;
             }
             if (!response.ok) {
                 await discardSavedFile(handle);
+                hideBatchToastIf("export");
                 showErrorToast(await errorMessage(response, "The workflow could not be exported."), {
                     title: "Export failed"
                 });
@@ -5229,13 +5282,19 @@
             const writable = await handle.createWritable();
             await writable.write(new Blob([text], { type: "application/json" }));
             await writable.close();
-            showInfoToast("Workflow exported.", { title: "Exported", success: true });
+            settleBatchToast({
+                state: "success",
+                title: "Exported",
+                detail: "Workflow exported.",
+                ratio: 1,
+                pctText: "100%"
+            });
         } catch (error) {
             await discardSavedFile(handle);
+            hideBatchToastIf("export");
             showErrorToast("The workflow could not be exported.", { title: "Export failed" });
         } finally {
             exportButton.disabled = sidebar.classList.contains("is-editing");
-            sidebarLoadMark.hidden = true;
         }
     }
 
@@ -5252,7 +5311,12 @@
             return;
         }
         publishButton.disabled = true;
-        sidebarLoadMark.hidden = false;
+        showBatchToast({
+            kind: "publish",
+            title: "Publishing…",
+            detail: "Preparing download",
+            indeterminate: true
+        });
         const responsePromise = fetch("/api/assets/" + item.id + "/publish");
         let handle;
         try {
@@ -5266,6 +5330,7 @@
                 handle = await window.showSaveFilePicker(options);
             } catch (error) {
                 responsePromise.catch(() => {});
+                hideBatchToastIf("publish");
                 if (error && error.name === "AbortError") {
                     return;
                 }
@@ -5275,6 +5340,7 @@
             const response = await responsePromise;
             if (!response.ok) {
                 await discardSavedFile(handle);
+                hideBatchToastIf("publish");
                 showErrorToast(await errorMessage(response, "The asset could not be published."), {
                     title: "Publish failed"
                 });
@@ -5284,13 +5350,19 @@
             const writable = await handle.createWritable();
             await writable.write(blob);
             await writable.close();
-            showInfoToast("Published.", { title: "Published", success: true });
+            settleBatchToast({
+                state: "success",
+                title: "Published",
+                detail: "Asset published.",
+                ratio: 1,
+                pctText: "100%"
+            });
         } catch (error) {
             await discardSavedFile(handle);
+            hideBatchToastIf("publish");
             showErrorToast("The asset could not be published.", { title: "Publish failed" });
         } finally {
             publishButton.disabled = sidebar.classList.contains("is-editing");
-            sidebarLoadMark.hidden = true;
         }
     }
 
