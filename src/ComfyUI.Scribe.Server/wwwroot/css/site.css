@@ -6003,16 +6003,6 @@ button:focus-visible {
     display: none;
 }
 
-.toast-dismiss {
-    width: 1.7rem;
-    height: 1.7rem;
-}
-
-.toast-dismiss svg {
-    width: 0.9rem;
-    height: 0.9rem;
-}
-
 .toast-actions {
     display: flex;
     margin-top: 12px;
@@ -6178,20 +6168,6 @@ button:focus-visible {
 
 .batch-toast-pct:empty {
     display: none;
-}
-
-.batch-toast-dismiss {
-    width: 1.7rem;
-    height: 1.7rem;
-}
-
-.batch-toast-dismiss[hidden] {
-    display: none !important;
-}
-
-.batch-toast-dismiss svg {
-    width: 0.95rem;
-    height: 0.95rem;
 }
 
 .batch-toast-track {
