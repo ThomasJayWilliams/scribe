@@ -19,6 +19,10 @@
     const pagePrev = document.querySelector("#page-prev");
     const pageNext = document.querySelector("#page-next");
     const pageLabel = document.querySelector("#page-label");
+    const place = document.querySelector("#place");
+    const placeLabel = document.querySelector("#place-label");
+    const placePrevThumb = document.querySelector("#place-prev-thumb");
+    const placeNextThumb = document.querySelector("#place-next-thumb");
     const form = document.querySelector("#filters");
     const libraryMenu = document.querySelector("#library-menu");
     const filtersToggle = document.querySelector("#filters-toggle");
@@ -138,6 +142,11 @@
     let revealed = false;
     const revealedIds = new Set();
     let editing = false;
+    let placeTicket = 0;
+    let placeMove = false;
+    let placeBody = null;
+    let galleryItems = [];
+    let galleryTotal = 0;
     let removalKind = "library";
     let uploadPreviewUrl = null;
     let uploadPreviewShown = false;
@@ -503,6 +512,219 @@
         return "?" + params.toString();
     }
 
+    function syncPlaceLock() {
+        if (!place) {
+            return;
+        }
+        const locked = editing || placeMove;
+        place.classList.toggle("is-locked", locked);
+        if (!placeLabel) {
+            return;
+        }
+        if (!placeBody || placeBody.index == null) {
+            placeLabel.textContent = "";
+            return;
+        }
+        const total = Math.max(1, Number(placeBody.total) || 1);
+        let current = Number(placeBody.index) || 1;
+        if (current < 1) {
+            current = 1;
+        }
+        if (current > total) {
+            current = total;
+        }
+        placeLabel.textContent = current + " / " + total;
+    }
+
+    function renderPlaceThumb(host, item) {
+        if (!host) {
+            return;
+        }
+        host.replaceChildren();
+        if (!item) {
+            host.hidden = true;
+            return;
+        }
+        const shortItem = item.thumbnail || item.assetUrl
+            ? item
+            : normalizeShort(item);
+        const frame = thumbnail(shortItem, () => openNeighbor(shortItem));
+        if (!frame) {
+            host.hidden = true;
+            return;
+        }
+        frame.dataset.id = String(shortItem.id);
+        host.hidden = false;
+        host.append(frame);
+    }
+
+    function renderPlace(body) {
+        placeBody = body || null;
+        const outside = !placeBody || placeBody.index == null;
+        renderPlaceThumb(placePrevThumb, outside ? null : placeBody.previous);
+        renderPlaceThumb(placeNextThumb, outside ? null : placeBody.next);
+        syncPlaceLock();
+        applyBlur();
+    }
+
+    function galleryQueryForPage(page) {
+        const params = new URLSearchParams(assetQuery().replace(/^\?/, ""));
+        params.set("PageNumber", String(Math.max(1, Number(page) || 1)));
+        params.set("PageSize", String(PAGE_SIZE));
+        return "?" + params.toString();
+    }
+
+    async function fetchGalleryPageItems(page) {
+        const response = await fetch("/api/assets" + galleryQueryForPage(page));
+        if (!response.ok) {
+            return [];
+        }
+        const body = await response.json();
+        return (body.items || []).map(normalizeShort);
+    }
+
+    function galleryIndexOf(id) {
+        return galleryItems.findIndex((entry) => String(entry.id) === String(id));
+    }
+
+    async function resolveGalleryNeighbors(id) {
+        const localIndex = galleryIndexOf(id);
+        if (localIndex < 0) {
+            return null;
+        }
+        const total = Math.max(0, Number(galleryTotal) || 0);
+        const globalIndex = (assetPage - 1) * PAGE_SIZE + localIndex + 1;
+        let previous = localIndex > 0 ? galleryItems[localIndex - 1] : null;
+        let next = localIndex + 1 < galleryItems.length ? galleryItems[localIndex + 1] : null;
+
+        // Page edges: pull the adjacent gallery page via the existing list API (not /place).
+        if (!previous && assetPage > 1) {
+            const prior = await fetchGalleryPageItems(assetPage - 1);
+            if (prior.length) {
+                previous = prior[prior.length - 1];
+            }
+        }
+        if (!next && globalIndex < total) {
+            const following = await fetchGalleryPageItems(assetPage + 1);
+            if (following.length) {
+                next = following[0];
+            }
+        }
+
+        return {
+            index: globalIndex,
+            total: total,
+            previous: previous,
+            next: next
+        };
+    }
+
+    async function loadPlace() {
+        const item = activeItem;
+        if (!item || !place || sidebar.hidden) {
+            return;
+        }
+        const ticket = ++placeTicket;
+        try {
+            const body = await resolveGalleryNeighbors(item.id);
+            if (ticket !== placeTicket) {
+                return;
+            }
+            if (!body || !activeItem || String(activeItem.id) !== String(item.id)) {
+                renderPlace(null);
+                return;
+            }
+            renderPlace(body);
+        } catch (error) {
+            if (ticket !== placeTicket) {
+                return;
+            }
+            renderPlace(null);
+        }
+    }
+
+    async function openNeighbor(item) {
+        if (!item || placeMove || editing || sidebar.hidden || !placeBody || placeBody.index == null) {
+            return;
+        }
+        let neighborIndex = 0;
+        if (placeBody.previous && String(placeBody.previous.id) === String(item.id)) {
+            neighborIndex = placeBody.index - 1;
+        } else if (placeBody.next && String(placeBody.next.id) === String(item.id)) {
+            neighborIndex = placeBody.index + 1;
+        }
+        if (neighborIndex < 1) {
+            return;
+        }
+        placeMove = true;
+        syncPlaceLock();
+        const page = Math.ceil(neighborIndex / PAGE_SIZE);
+        try {
+            await openAsset(item);
+            if (sidebar.hidden || !activeItem || String(activeItem.id) !== String(item.id)) {
+                return;
+            }
+            if (page !== assetPage) {
+                assetPage = page;
+                await refresh({ keepOpen: true, keepId: item.id });
+            }
+            await loadPlace();
+        } finally {
+            placeMove = false;
+            syncPlaceLock();
+        }
+    }
+
+    async function readRemovalFollow() {
+        const currentId = activeItem && activeItem.id;
+        if (!currentId) {
+            return null;
+        }
+        let current = placeBody;
+        if (!current || current.index == null) {
+            try {
+                current = await resolveGalleryNeighbors(currentId);
+            } catch (error) {
+                return null;
+            }
+        }
+        if (!current || current.index == null) {
+            return null;
+        }
+        const index = Number(current.index);
+        if (!Number.isFinite(index) || index < 1) {
+            return null;
+        }
+        if (current.next && current.next.id && String(current.next.id) !== String(currentId)) {
+            return { item: current.next, index: index };
+        }
+        if (current.previous && current.previous.id && index > 1 && String(current.previous.id) !== String(currentId)) {
+            return { item: current.previous, index: index - 1 };
+        }
+        return null;
+    }
+
+    async function openRemovedNeighbor(follow, removedId) {
+        const index = Number(follow.index);
+        assetPage = Math.max(1, Math.ceil(index / PAGE_SIZE));
+        await refresh({ keepOpen: true, keepId: follow.item.id });
+        if (sidebar.hidden || (activeItem && String(activeItem.id) !== String(removedId))) {
+            return;
+        }
+        await openAsset(follow.item);
+        if (sidebar.hidden) {
+            return;
+        }
+        if (!activeItem || String(activeItem.id) === String(removedId)) {
+            closeSidebar();
+            return;
+        }
+        if (String(activeItem.id) !== String(follow.item.id)) {
+            return;
+        }
+        await loadPlace();
+    }
+
     function commitSearch() {
         if (searchLock) {
             return;
@@ -589,6 +811,8 @@
                 return;
             }
             if (!response.ok) {
+                galleryItems = [];
+                galleryTotal = 0;
                 endListLoad("The list could not be loaded.");
                 showPager(1, 0);
                 return;
@@ -598,7 +822,9 @@
                 return;
             }
             const items = (body.items || []).map(normalizeShort);
-            assetPage = showPager(assetPage, body.totalCount);
+            galleryItems = items;
+            galleryTotal = Math.max(0, Number(body.totalCount) || 0);
+            assetPage = showPager(assetPage, galleryTotal);
             endListLoad("");
             for (const item of items) {
                 cards.append(renderCard(item));
@@ -606,6 +832,9 @@
             settleBatchPick();
             if (keepOpen && keepId) {
                 markOpenCard(keepId);
+                if (activeItem && String(activeItem.id) === String(keepId)) {
+                    loadPlace();
+                }
             } else if (keepId) {
                 const match = items.find((item) => item.id === keepId);
                 const card = [...cards.querySelectorAll(".card")].find((entry) => entry.dataset.id === String(keepId));
@@ -620,6 +849,8 @@
             if (error.name === "AbortError" || ticket !== listTicket) {
                 return;
             }
+            galleryItems = [];
+            galleryTotal = 0;
             endListLoad("The list could not be loaded.");
             showPager(1, 0);
         }
@@ -744,6 +975,7 @@
         const ticket = ++loadTicket;
         exitEdit();
         activeItem = null;
+        renderPlace(null);
         sidebarLoadMark.hidden = false;
         setSidebarOpen(true);
         markOpenCard(item.id);
@@ -766,6 +998,7 @@
             fillPayload(detail);
             applyBlur();
             setSidebarOpen(true);
+            await loadPlace();
         } catch (error) {
             if (ticket !== loadTicket) {
                 return;
@@ -1101,7 +1334,9 @@
                 } else {
                     const chip = document.createElement("span");
                     chip.className = "recipe-value node-array-item";
-                    chip.textContent = String(entry);
+                    const text = String(entry);
+                    chip.dataset.searchText = text;
+                    chip.textContent = text;
                     list.append(chip);
                 }
             });
@@ -1119,7 +1354,9 @@
         }
         const chip = document.createElement("span");
         chip.className = "recipe-value";
-        chip.textContent = String(value);
+        const text = String(value);
+        chip.dataset.searchText = text;
+        chip.textContent = text;
         host.append(chip);
     }
 
@@ -1357,8 +1594,29 @@
         hits += applySidebarTagsSearch(needle);
         hits += applySidebarPayloadSearch(list, needle);
 
+        if (!needle) {
+            // Empty query must leave no leftover first-letter / prior-match marks.
+            clearSidebarSearchHighlights(list);
+        }
+
         markSearch(input, !needle || hits > 0);
         showFindCount(input, hits);
+    }
+
+    function clearSidebarSearchHighlights(list) {
+        const roots = [sidebarTitle, sidebarTags, list].filter(Boolean);
+        for (const root of roots) {
+            let mark;
+            while ((mark = root.querySelector("mark.prompt-hit"))) {
+                const parent = mark.parentElement;
+                if (parent && parent.dataset.searchText != null) {
+                    parent.textContent = parent.dataset.searchText;
+                    continue;
+                }
+                mark.replaceWith(document.createTextNode(mark.textContent || ""));
+            }
+            root.normalize();
+        }
     }
 
     function applySidebarTitleSearch(needle) {
@@ -1524,10 +1782,13 @@
             }
             if (plain && !host) {
                 writeHighlightedText(plain, valueRaw, needle && (rowHits > 0 || parentHits > 0) ? needle : "");
-            } else if (host && needle && (rowHits > 0 || parentHits > 0)) {
-                highlightStructuredHost(host, needle);
-            } else if (host && !needle) {
-                // Structured hosts keep their DOM; searchText is enough for matching.
+            } else if (host) {
+                // Always repaint host chips so clearing the query removes prior marks.
+                if (needle && (rowHits > 0 || parentHits > 0)) {
+                    highlightStructuredHost(host, needle);
+                } else {
+                    clearStructuredHostHighlights(host);
+                }
             }
             if (!needle) {
                 row.hidden = false;
@@ -1541,13 +1802,34 @@
         return hits;
     }
 
+    function chipSearchText(chip) {
+        const stored = chip.dataset.searchText;
+        if (stored != null && stored !== "") {
+            return stored;
+        }
+        // Fall back without mark wrappers if searchText was never stamped.
+        const raw = String(chip.textContent || "");
+        chip.dataset.searchText = raw;
+        return raw;
+    }
+
     function highlightStructuredHost(host, needle) {
         for (const chip of host.querySelectorAll(".recipe-value")) {
-            const raw = String(chip.dataset.searchText || chip.textContent || "");
-            if (!chip.dataset.searchText) {
-                chip.dataset.searchText = raw;
-            }
+            const raw = chipSearchText(chip);
             writeHighlightedText(chip, raw, countNeedleHits(raw, needle) > 0 ? needle : "");
+        }
+    }
+
+    function clearStructuredHostHighlights(host) {
+        for (const chip of host.querySelectorAll(".recipe-value")) {
+            writeHighlightedText(chip, chipSearchText(chip), "");
+        }
+        // Nested object keys may have been painted by an earlier search pass.
+        for (const key of host.querySelectorAll(".recipe-key")) {
+            const raw = String(key.dataset.searchText || "");
+            if (raw || key.querySelector("mark.prompt-hit")) {
+                writeHighlightedText(key, raw || String(key.textContent || ""), "");
+            }
         }
     }
 
@@ -1635,9 +1917,15 @@
         sidebar.hidden = !open;
         scrim.hidden = !open;
         libraryMenu.hidden = open;
+        if (place) {
+            place.hidden = !open;
+        }
         setComfySidebarActions(open);
         if (!open) {
             setToolEditing(false);
+            placeTicket += 1;
+            placeBody = null;
+            renderPlace(null);
         }
     }
 
@@ -1672,6 +1960,7 @@
         editError.textContent = "";
         loadEditorTags(editForm, activeItem);
         setToolEditing(true);
+        syncPlaceLock();
     }
 
     function exitEdit() {
@@ -1682,6 +1971,7 @@
         editError.textContent = "";
         clearEditorTags(editForm);
         setToolEditing(false);
+        syncPlaceLock();
     }
 
     function closeSidebar() {
@@ -1991,13 +2281,21 @@
             return;
         }
         confirmDelete.disabled = true;
+        const removedId = activeItem.id;
+        const follow = await readRemovalFollow();
         try {
-            const response = await fetch("/api/assets/" + activeItem.id, { method: "DELETE" });
+            const response = await fetch("/api/assets/" + removedId, { method: "DELETE" });
             if (!response.ok) {
                 confirmText.textContent = await errorMessage(response, "The file could not be deleted.");
                 return;
             }
             closeConfirm();
+            if (follow) {
+                await openRemovedNeighbor(follow, removedId);
+                if (!sidebar.hidden && activeItem && String(activeItem.id) !== String(removedId)) {
+                    return;
+                }
+            }
             closeSidebar();
             refresh();
         } catch (error) {
@@ -2036,7 +2334,11 @@
 
     function applyBlur() {
         const blurOn = nsfwBlurInput.checked;
-        for (const frame of cards.querySelectorAll(".thumb-frame")) {
+        const frames = [
+            ...cards.querySelectorAll(".thumb-frame"),
+            ...(place ? place.querySelectorAll(".thumb-frame") : [])
+        ];
+        for (const frame of frames) {
             const image = frame.querySelector("img.thumb");
             const eye = frame.querySelector(".reveal");
             if (!image) {
@@ -2044,7 +2346,10 @@
             }
             const censor = image.dataset.nsfw === "true";
             const card = frame.closest(".card");
-            const id = card && card.dataset.id;
+            const placeHost = frame.closest(".place-thumb");
+            const id = (card && card.dataset.id)
+                || (placeHost && frame.dataset.id)
+                || frame.dataset.id;
             const shown = id && revealedIds.has(revealKey(id));
             image.classList.toggle("is-blurred", censor && blurOn && !shown);
             if (eye) {
@@ -2511,12 +2816,36 @@
         return source.filter((node) => !ignored.has(normalizeClassTypeKey(node && node.classType)));
     }
 
-    function refreshActivePayload() {
+    function isComfyNodesExpanded() {
+        const detail = sidebarPayload.querySelector("dd.recipe-comfy");
+        if (!detail) {
+            return false;
+        }
+        if (detail.comfyUserExpanded === true) {
+            return true;
+        }
+        return !detail.classList.contains("is-collapsed");
+    }
+
+    function restoreComfyNodesExpanded() {
+        const detail = sidebarPayload.querySelector("dd.recipe-comfy");
+        if (!detail || typeof detail.setComfyExpanded !== "function") {
+            return;
+        }
+        detail.setComfyExpanded(true, true);
+    }
+
+    function refreshActivePayload(options) {
         if (!activeItem || sidebar.hidden || editing) {
             return;
         }
+        // Ignoring a node (or any payload refresh) must not collapse an open ComfyUI Nodes section.
+        const keepComfyExpanded = Boolean(options && options.keepComfyExpanded) || isComfyNodesExpanded();
         const findValue = sidebarFind ? sidebarFind.value : "";
         fillPayload(activeItem);
+        if (keepComfyExpanded) {
+            restoreComfyNodesExpanded();
+        }
         if (sidebarFind) {
             applyPromptSearch(sidebarPayload, findValue, sidebarFind);
         }
@@ -2590,7 +2919,8 @@
         persistGlobalFiltersState();
         renderComfyIgnoreList();
         syncComfyIgnoreAdd();
-        refreshActivePayload();
+        // From a node pill: keep the ComfyUI Nodes section expanded; only that node disappears.
+        refreshActivePayload(fromNode ? { keepComfyExpanded: true } : undefined);
         if (!fromNode && comfyIgnoreInput) {
             comfyIgnoreInput.focus();
         }

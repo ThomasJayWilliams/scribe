@@ -301,7 +301,61 @@ namespace ComfyUI.Scribe.Server
             await connection.OpenAsync(cancellationToken);
 
             await using var read = connection.CreateCommand();
+            var source = ApplyAssetListSource(read, request);
 
+            read.CommandText += $"""
+                SELECT DISTINCT {TAssets_Id},
+                    {TAssets_IsNSFW},
+                    {TAssets_ThumbnailStorageKey},
+                    {TAssets_AssetStorageKey},
+                    {TAssets_UploadDate},
+                    {TAssets_Duration} IS NOT NULL AND
+                        {TAssets_Duration} > 0 AS IsVideo, 
+                    COUNT(*) OVER() AS TotalCount
+                FROM {source}
+                ORDER BY {TAssets_UploadDate} DESC, {TAssets_Id} DESC
+                LIMIT $pageSize
+                OFFSET $offset
+            """;
+
+            read.Parameters.AddWithValue("$pageSize", request.PageSize);
+            read.Parameters.AddWithValue("$offset", request.PageSize * (request.PageNumber - 1));
+
+            using var reader = await read.ExecuteReaderAsync(cancellationToken);
+
+            var items = new List<AssetShortViewModel>();
+            var result = new PagedResponse<AssetShortViewModel>();
+            int? totalCount = null;
+
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                if (!totalCount.HasValue)
+                {
+                    totalCount = reader.GetInt32(6);
+                }
+
+                items.Add(new AssetShortViewModel
+                {
+                    Id = reader.GetInt64(0),
+                    IsNSFW = reader.GetInt16(1) > 0,
+                    ThumbnailStorageKey = reader.GetString(2),
+                    AssetStorageKey = reader.GetString(3),
+                    IsVideo = reader.GetInt16(5) > 0
+                });
+            }
+
+            result.Items = items;
+            result.TotalCount = totalCount ?? 0;
+
+            return result;
+        }
+
+        /// <summary>
+        /// Builds the shared Base / Filtered CTE used by the short list and place endpoints.
+        /// Returns the CTE alias to SELECT FROM (Base or Filtered).
+        /// </summary>
+        private static string ApplyAssetListSource(SqliteCommand read, AssetShortGetRequest request)
+        {
             read.CommandText = $"""
                 WITH Base AS (
                 SELECT DISTINCT *
@@ -407,55 +461,8 @@ namespace ComfyUI.Scribe.Server
                 }
             }
 
-            var unionToSelectFrom = useFiltered
-                ? "Filtered"
-                : "Base";
-
-            read.CommandText += $"""
-                SELECT DISTINCT {TAssets_Id},
-                    {TAssets_IsNSFW},
-                    {TAssets_ThumbnailStorageKey},
-                    {TAssets_AssetStorageKey},
-                    {TAssets_UploadDate},
-                    {TAssets_Duration} IS NOT NULL AND
-                        {TAssets_Duration} > 0 AS IsVideo, 
-                    COUNT(*) OVER() AS TotalCount
-                FROM {unionToSelectFrom}
-                ORDER BY {TAssets_UploadDate} DESC
-                LIMIT $pageSize
-                OFFSET $offset
-            """;
-
-            read.Parameters.AddWithValue("$pageSize", request.PageSize);
-            read.Parameters.AddWithValue("$offset", request.PageSize * (request.PageNumber - 1));
-
-            using var reader = await read.ExecuteReaderAsync(cancellationToken);
-
-            var items = new List<AssetShortViewModel>();
-            var result = new PagedResponse<AssetShortViewModel>();
-            int? totalCount = null;
-
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                if (!totalCount.HasValue)
-                {
-                    totalCount = reader.GetInt32(6);
-                }
-
-                items.Add(new AssetShortViewModel
-                {
-                    Id = reader.GetInt64(0),
-                    IsNSFW = reader.GetInt16(1) > 0,
-                    ThumbnailStorageKey = reader.GetString(2),
-                    AssetStorageKey = reader.GetString(3),
-                    IsVideo = reader.GetInt16(5) > 0
-                });
-            }
-
-            result.Items = items;
-            result.TotalCount = totalCount ?? 0;
-
-            return result;
+            return useFiltered ? "Filtered" : "Base";
         }
+
     }
 }

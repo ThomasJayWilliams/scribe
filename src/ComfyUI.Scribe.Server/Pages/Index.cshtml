@@ -95,6 +95,13 @@
             </div>
         </form>
     </aside>
+    <nav id="place" class="place" hidden aria-label="Neighbor">
+        <div class="place-stack pager">
+            <div id="place-prev-thumb" class="place-thumb" hidden></div>
+            <span id="place-label" class="page-label"></span>
+            <div id="place-next-thumb" class="place-thumb" hidden></div>
+        </div>
+    </nav>
     <form id="filters" class="library-shell" role="search">
         <div class="toolbar">
             <div class="toolbar-main">
@@ -364,7 +371,6 @@
             <div class="settings-work-body">
                 <section id="settings-panel-global-filters" class="settings-panel" data-settings-panel="global-filters">
                     <h3 class="settings-panel-title">Global Filters</h3>
-                    <p class="settings-lead">Client-side filters applied across the app. Toggle them all from the top-bar Global Filters switch.</p>
                     <div class="global-filter-block">
                         <h4 class="global-filter-heading">ComfyUI Nodes</h4>
                         <p class="settings-hint">Hide nodes whose <code>class_type</code> matches a value below (case-insensitive). Ignored nodes are removed from every asset view.</p>

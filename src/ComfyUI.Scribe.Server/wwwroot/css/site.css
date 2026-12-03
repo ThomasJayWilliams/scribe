@@ -3092,8 +3092,10 @@ button:focus-visible {
 }
 
 .place .place-stack {
+    display: flex;
     flex-direction: column;
     align-items: stretch;
+    justify-content: center;
     gap: 12px;
     width: 100%;
     margin: 0;
@@ -5835,10 +5837,12 @@ button:focus-visible {
 }
 
 .global-filter-add input {
+    box-sizing: border-box;
     flex: 1 1 auto;
     min-width: 0;
     height: 46px;
-    padding: 8px 14px;
+    margin: 0;
+    padding: 0 14px;
     color: var(--ink);
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.14), transparent 58%),
@@ -5854,9 +5858,14 @@ button:focus-visible {
 }
 
 #comfy-ignore-add {
+    box-sizing: border-box;
     flex: 0 0 auto;
+    align-self: stretch;
     min-width: 7.5rem;
-    height: 46px;
+    width: auto;
+    height: auto;
+    min-height: 46px;
+    margin: 0;
     padding: 0 20px;
     color: var(--accent-ink);
     background:
@@ -5865,6 +5874,7 @@ button:focus-visible {
     border-radius: 12px;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
     font: 700 1.05rem/1 "Segoe UI", sans-serif;
+    line-height: 1;
     cursor: pointer;
 }
 
