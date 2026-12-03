@@ -5740,6 +5740,10 @@ button:focus-visible {
     outline: none;
 }
 
+.settings-menu .menu-foot {
+    margin-top: auto;
+}
+
 .settings-work {
     display: flex;
     flex: 1 1 auto;
@@ -5753,21 +5757,13 @@ button:focus-visible {
     display: flex;
     flex: 0 0 auto;
     align-items: center;
+    justify-content: flex-end;
     gap: 12px;
     padding: 18px 20px;
     border-bottom: 1px solid var(--line);
     background:
         linear-gradient(180deg, rgba(214, 192, 122, 0.1), transparent 70%),
         #161a1d;
-}
-
-.settings-sheet-title {
-    flex: 1 1 auto;
-    margin: 0;
-    color: var(--ink);
-    font-size: 1.35rem;
-    font-weight: 700;
-    line-height: 1;
 }
 
 .settings-work-body {

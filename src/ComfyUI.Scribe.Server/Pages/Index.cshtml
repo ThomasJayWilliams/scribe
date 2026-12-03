@@ -196,9 +196,6 @@
                     </svg>
                     <span>Settings</span>
                 </button>
-                <div class="menu-foot">
-                    <p class="menu-foot-version">@AppVersion.Display</p>
-                </div>
             </nav>
             <div class="library">
                 <p id="status" role="status"></p>
@@ -347,7 +344,7 @@
 </div>
 
 <div id="settings-sheet" class="overlay settings-sheet" hidden>
-    <div class="settings-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="settings-sheet-title">
+    <div class="settings-sheet-panel" role="dialog" aria-modal="true" aria-label="Settings">
         <nav id="settings-menu" class="settings-menu" aria-label="Settings">
             <button type="button" class="settings-nav" data-settings-panel="global-filters" aria-pressed="true">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -358,10 +355,12 @@
                 </svg>
                 <span>Global Filters</span>
             </button>
+            <div class="menu-foot">
+                <p class="menu-foot-version">@AppVersion.Display</p>
+            </div>
         </nav>
         <div class="settings-work">
             <div class="settings-work-head">
-                <h2 id="settings-sheet-title" class="settings-sheet-title">Settings</h2>
                 <button type="button" id="settings-sheet-close" class="picker-close" aria-label="Close">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
