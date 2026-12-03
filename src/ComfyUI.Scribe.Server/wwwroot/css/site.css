@@ -1391,6 +1391,11 @@ main {
     align-items: center;
 }
 
+.toolbar-main > .search-line {
+    flex: 1 1 auto;
+    min-width: 12rem;
+}
+
 @media (max-width: 1280px) {
     .toolbar-main {
         flex-wrap: wrap;
