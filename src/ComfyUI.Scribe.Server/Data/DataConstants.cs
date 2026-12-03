@@ -54,5 +54,6 @@ namespace ComfyUI.Scribe.Server
         public const string TSeaweedFS_Id = "Id";
         public const string TSeaweedFS_ActiveAssetDirectory = "ActiveAssetDirectory";
         public const string TSeaweedFS_ActiveThumbnailDirectory = "ActiveThumbnailDirectory";
+        public const string TSeaweedFS_TotalAssetsDiskUsage = "TotalAssetsDiskUsage";
     }
 }

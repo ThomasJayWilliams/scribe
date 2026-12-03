@@ -103,6 +103,38 @@ namespace ComfyUI.Scribe.Server
             }
         }
 
+        public async Task DeleteBatchAssetAsync(long[] ids, CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+
+            await connection.OpenAsync(cancellationToken);
+
+            await using var delete = connection.CreateCommand();
+
+            delete.CommandText = $"""
+                DELETE FROM {TAssets}
+                WHERE 
+            """;
+
+            for (int i = 0; i < ids.Length; i++)
+            {
+                if (i > 0)
+                {
+                    delete.CommandText += " OR ";
+                }
+
+                delete.CommandText += $"""{TAssets_Id} = $id_{i}""";                
+                delete.Parameters.AddWithValue("$id_{i}", ids[i]);
+            }
+
+            var result = await delete.ExecuteNonQueryAsync(cancellationToken);
+
+            if (result == 0)
+            {
+                throw new ServerException(ErrorCode.AssetNotFound, "Asset is not found.", StatusCodes.Status404NotFound);
+            }
+        }
+
         public async Task DeleteAssetAsync(long id, CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);

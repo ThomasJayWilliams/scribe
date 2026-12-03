@@ -72,5 +72,15 @@ namespace ComfyUI.Scribe.Server
 
             return NoContent();
         }
+
+        [HttpDelete]
+        public async Task<IActionResult> DeleteBatchAsync(
+            [FromQuery] long[] ids,
+            CancellationToken cancellationToken)
+        {
+            await _commands.DeleteBatchAssetAsync(ids, cancellationToken);
+
+            return NoContent();
+        }
     }
 }
