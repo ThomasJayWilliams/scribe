@@ -121,8 +121,9 @@ namespace ComfyUI.Scribe.Server
         public long? SizeBytes { get; init; }
         /// <summary>
         /// False when Comfy hash-deduped to an existing asset (multipart tags ignored).
-        /// Scribe then ensures Imported via <c>from-hash</c> and/or <c>POST …/tags</c>
-        /// until Comfy reports <c>input</c>.
+        /// Scribe then ensures Imported via create-time paths only (<c>from-hash</c>,
+        /// then delete+reupload). Cloud forbids adding reserved category <c>input</c>
+        /// via <c>POST …/tags</c>.
         /// </summary>
         public bool? CreatedNew { get; init; }
         /// <summary>Tags from Comfy (must include <c>input</c> for Imported).</summary>

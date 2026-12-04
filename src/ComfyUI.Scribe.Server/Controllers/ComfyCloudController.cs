@@ -78,8 +78,9 @@ namespace ComfyUI.Scribe.Server
 
         /// <summary>
         /// Upload one library asset into Comfy Media Assets → Imported
-        /// (<c>POST /api/assets</c> with <c>tags=["input"]</c>; dedupe handled via
-        /// from-hash / tags). Not the v2 job-asset path. Optional <c>fileName</c>.
+        /// (<c>POST /api/assets</c> with create-time <c>tags=["input"]</c>;
+        /// dedupe via from-hash / delete+reupload — never <c>POST …/tags</c> with
+        /// reserved <c>input</c>). Not the v2 job-asset path. Optional <c>fileName</c>.
         /// </summary>
         [HttpPost("assets/{id:long}/cloud-assets")]
         [Consumes("application/json")]

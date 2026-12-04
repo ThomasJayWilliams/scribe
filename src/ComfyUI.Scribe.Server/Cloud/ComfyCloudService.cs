@@ -221,7 +221,7 @@ namespace ComfyUI.Scribe.Server
                     StatusCodes.Status500InternalServerError);
             }
 
-            // See docs/comfy-imported-upload.md — multipart tags, then from-hash /tags on dedupe.
+            // See docs/comfy-imported-upload.md — create-time input only (never POST …/tags).
             var uploaded = await _client.UploadLibraryAssetAsync(
                 baseUrl,
                 apiKey,
