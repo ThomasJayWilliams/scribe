@@ -1245,6 +1245,12 @@ main {
         #161a1d;
 }
 
+.sidebar-payload .sidebar-fullname {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
 .sidebar-payload .recipe-card.recipe-file,
 .card .recipe-card.recipe-file {
     background:

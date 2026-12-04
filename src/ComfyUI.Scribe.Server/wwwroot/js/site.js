@@ -1552,8 +1552,10 @@
 
     function fillPayload(item) {
         sidebarPayload.replaceChildren();
-        showSidebarTitle(item.fileName || "Asset");
+        const fullName = item.fileName || "Asset";
+        showSidebarTitle(fullName);
         showSidebarTags(item);
+        addFullNameField(sidebarPayload, fullName);
         addPromptField(sidebarPayload, "Comment", item.comment || "", true);
         addNodes(sidebarPayload, item.nodes || []);
         const fileRows = [
@@ -1576,6 +1578,22 @@
         }
         addNode(sidebarPayload, item.type === "video" ? "Video" : "Image", "recipe-file", fileRows);
         applyPromptSearch(sidebarPayload, sidebarFind.value, sidebarFind);
+    }
+
+    function addFullNameField(list, fileName) {
+        const name = String(fileName || "").trim();
+        if (!name) {
+            return;
+        }
+        const term = document.createElement("dt");
+        term.className = "recipe-heading recipe-file";
+        term.dataset.searchText = "Filename";
+        term.textContent = "Filename";
+        const detail = document.createElement("dd");
+        detail.className = "recipe-card recipe-file sidebar-fullname";
+        detail.dataset.searchText = name;
+        detail.textContent = name;
+        list.append(term, detail);
     }
 
     function showSidebarTitle(text) {
