@@ -98,14 +98,22 @@ namespace ComfyUI.Scribe.Server
     }
 
     /// <summary>
-    /// Upload one Scribe library asset to Comfy <c>POST /api/v2/assets</c>.
+    /// Upload one Scribe library asset into Comfy Media Assets (Imported).
     /// </summary>
     public sealed class ComfyCloudUploadAssetRequest
     {
         /// <summary>
-        /// Optional Comfy <c>file_path</c> / display name. When omitted, uses the library file name.
+        /// Optional Comfy display name. When omitted, uses the library asset name.
         /// </summary>
         public string? FileName { get; set; }
+
+        /// <summary>
+        /// When true (default), strip ExifTool metadata (Prompt/Workflow and other
+        /// embedded tags) before the Comfy multipart upload — same spirit as Publish.
+        /// When false, upload original library bytes unchanged.
+        /// Null / omitted is treated as true.
+        /// </summary>
+        public bool? StripMetadata { get; set; }
     }
 
     /// <summary>

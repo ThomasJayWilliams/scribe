@@ -4318,6 +4318,10 @@ button:focus-visible {
     font: 500 0.95rem/1.35 "Segoe UI", sans-serif;
 }
 
+.cloud-load-dialog .cloud-load-strip {
+    margin-top: 2px;
+}
+
 .confirm-dialog p {
     margin: 0;
 }

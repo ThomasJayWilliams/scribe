@@ -50,6 +50,7 @@
     const cloudLoadDialog = document.querySelector("#cloud-load-dialog");
     const cloudLoadForm = document.querySelector("#cloud-load-form");
     const cloudLoadFilename = document.querySelector("#cloud-load-filename");
+    const cloudLoadStripMetadata = document.querySelector("#cloud-load-strip-metadata");
     const cloudLoadSubmit = document.querySelector("#cloud-load-submit");
     const cloudLoadCancel = document.querySelector("#cloud-load-cancel");
     const editButton = document.querySelector("#sidebar-edit");
@@ -6373,6 +6374,12 @@
         return null;
     }
 
+    function resetCloudLoadStripMetadata() {
+        if (cloudLoadStripMetadata) {
+            cloudLoadStripMetadata.checked = true;
+        }
+    }
+
     function closeCloudLoadDialog() {
         if (!cloudLoadDialog || cloudLoadDialog.hidden) {
             return;
@@ -6384,6 +6391,7 @@
         if (cloudLoadFilename) {
             cloudLoadFilename.value = "";
         }
+        resetCloudLoadStripMetadata();
     }
 
     function openCloudLoadDialog(item) {
@@ -6399,6 +6407,7 @@
         if (cloudLoadFilename) {
             cloudLoadFilename.value = item.fileName || "";
         }
+        resetCloudLoadStripMetadata();
         cloudLoadDialog.hidden = false;
         if (cloudLoadFilename) {
             cloudLoadFilename.focus();
@@ -6426,6 +6435,8 @@
             return;
         }
 
+        const stripMetadata = !cloudLoadStripMetadata || cloudLoadStripMetadata.checked;
+
         cloudLoadBusy = true;
         setComfySidebarActions(!sidebar.hidden);
         if (cloudLoadSubmit) {
@@ -6433,6 +6444,9 @@
         }
         if (cloudLoadCancel) {
             cloudLoadCancel.disabled = true;
+        }
+        if (cloudLoadStripMetadata) {
+            cloudLoadStripMetadata.disabled = true;
         }
         closeCloudLoadDialogForced();
         showBatchToast({
@@ -6446,7 +6460,10 @@
             const response = await fetch("/api/assets/" + item.id + "/cloud-assets", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ fileName: fileName })
+                body: JSON.stringify({
+                    fileName: fileName,
+                    stripMetadata: stripMetadata
+                })
             });
             if (!response.ok) {
                 hideBatchToastIf("cloud-load");
@@ -6484,6 +6501,9 @@
             if (cloudLoadCancel) {
                 cloudLoadCancel.disabled = false;
             }
+            if (cloudLoadStripMetadata) {
+                cloudLoadStripMetadata.disabled = false;
+            }
             setComfySidebarActions(!sidebar.hidden);
         }
     }
@@ -6495,6 +6515,7 @@
         if (cloudLoadFilename) {
             cloudLoadFilename.value = "";
         }
+        resetCloudLoadStripMetadata();
     }
 
     function closeCloudWizard() {

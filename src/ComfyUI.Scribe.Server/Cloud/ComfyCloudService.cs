@@ -221,6 +221,24 @@ namespace ComfyUI.Scribe.Server
                     StatusCodes.Status500InternalServerError);
             }
 
+            // Default ON: strip Prompt/Workflow and other embedded metadata before upload
+            // (same ExifTool path as Publish). Explicit false keeps original bytes.
+            var stripMetadata = request?.StripMetadata != false;
+            if (stripMetadata)
+            {
+                try
+                {
+                    bytes = await _exiftool.StripAllAsync(bytes, mimeType, cancellationToken);
+                }
+                catch (InvalidOperationException)
+                {
+                    throw new ServerException(
+                        ErrorCode.ComfyCloudRequestFailed,
+                        "Could not strip metadata from this asset before uploading to Comfy.",
+                        StatusCodes.Status500InternalServerError);
+                }
+            }
+
             // See docs/comfy-imported-upload.md — create-time input only (never POST …/tags).
             var uploaded = await _client.UploadLibraryAssetAsync(
                 baseUrl,
@@ -240,10 +258,11 @@ namespace ComfyUI.Scribe.Server
             }
 
             _logger.LogInformation(
-                "Load to Comfy (Imported): Scribe asset {ScribeAssetId} → Comfy {ComfyAssetId} ({FileName}, createdNew={CreatedNew}, tags=[{Tags}]).",
+                "Load to Comfy (Imported): Scribe asset {ScribeAssetId} → Comfy {ComfyAssetId} ({FileName}, stripMetadata={StripMetadata}, createdNew={CreatedNew}, tags=[{Tags}]).",
                 assetId,
                 uploaded.Id,
                 uploaded.Name ?? fileName,
+                stripMetadata,
                 uploaded.CreatedNew,
                 string.Join(',', uploaded.Tags));
 
