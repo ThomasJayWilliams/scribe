@@ -29,7 +29,16 @@
 
     <Feature Id="ProductFeature" Title="ComfyUI Scribe" Level="1">
       <!-- PublishDir is an absolute path ending with a trailing separator from build-msi.ps1. -->
-      <Files Include="$(var.PublishDir)**" Directory="INSTALLFOLDER" />
+      <Files Include="$(var.PublishDir)**" Directory="INSTALLFOLDER">
+        <!--
+          ICE60 / WIX1076: harvested Id flsiGMzUhNeKoR6C64X_j4DzsylB5Q =
+          CreateIdentifier("fls", "INSTALLFOLDER", "e_sqlite3.dll").
+          Microsoft.Data.Sqlite's native DLL is versioned but has no LANGID in VERSIONINFO.
+          Author it explicitly with language-neutral LANGID 0 (ICE60 guidance).
+        -->
+        <Exclude Files="$(var.PublishDir)e_sqlite3.dll" />
+      </Files>
+      <ComponentGroupRef Id="SqliteNative" />
       <ComponentGroupRef Id="ShortcutsAndAcl" />
     </Feature>
 
@@ -41,6 +50,17 @@
       <Directory Id="ApplicationProgramsFolder" Name="ComfyUI Scribe" />
     </StandardDirectory>
   </Package>
+
+  <Fragment>
+    <ComponentGroup Id="SqliteNative" Directory="INSTALLFOLDER">
+      <Component Id="SqliteNativeDll" Guid="E7A1B2C3-D4E5-4F60-9A1B-2C3D4E5F6071">
+        <File Id="e_sqlite3.dll"
+              Source="$(var.PublishDir)e_sqlite3.dll"
+              KeyPath="yes"
+              DefaultLanguage="0" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
 
   <Fragment>
     <ComponentGroup Id="ShortcutsAndAcl" Directory="INSTALLFOLDER">
