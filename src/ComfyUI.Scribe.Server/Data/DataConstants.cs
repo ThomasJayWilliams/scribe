@@ -63,6 +63,7 @@ namespace ComfyUI.Scribe.Server
         public const string TAppSettings_Value = "Value";
 
         public const string AppSetting_ComfyCloudApiKey = "ComfyCloudApiKey";
+        public const string AppSetting_ComfyCloudBaseUrl = "ComfyCloudBaseUrl";
 
         public const string TComfyCloudJobs = "ComfyCloudJobs";
         public const string TComfyCloudJobs_Id = "Id";

@@ -376,7 +376,7 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M7.5 17.5 H16.2 A4.2 4.2 0 0 0 16.5 9.2 5.4 5.4 0 0 0 6.4 10.1 3.6 3.6 0 0 0 7.5 17.5 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
                 </svg>
-                <span>Comfy Cloud</span>
+                <span>Comfy API</span>
             </button>
             <div class="menu-foot">
                 <p class="menu-foot-version">@AppVersion.Display</p>
@@ -403,13 +403,21 @@
                     </div>
                 </section>
                 <section id="settings-panel-comfy-cloud" class="settings-panel" data-settings-panel="comfy-cloud" hidden>
-                    <h3 class="settings-panel-title">Comfy Cloud</h3>
+                    <h3 class="settings-panel-title">Comfy API</h3>
+                    <div class="global-filter-block">
+                        <h4 class="global-filter-heading">Base URL</h4>
+                        <p class="settings-hint">Default is Comfy Cloud (<code>https://cloud.comfy.org</code>). For local ComfyUI, run <code>comfy-api-proxy</code> and set <code>http://127.0.0.1:8189</code>. Same v2 job submit/poll paths either way.</p>
+                        <div class="global-filter-add settings-cloud-key-row">
+                            <input id="comfy-cloud-base" type="url" maxlength="300" autocomplete="off" placeholder="https://cloud.comfy.org" aria-label="Comfy API base URL" />
+                            <button type="button" id="comfy-cloud-base-save">Save</button>
+                        </div>
+                    </div>
                     <div class="global-filter-block">
                         <h4 class="global-filter-heading">API key</h4>
-                        <p class="settings-hint">Paste a key from <code>platform.comfy.org</code> (<code>comfyui-…</code>). It is stored only on the Scribe server — never in the browser.</p>
+                        <p class="settings-hint">Cloud: paste a key from <code>platform.comfy.org</code> (<code>comfyui-…</code>). Local proxy: optional (only if you started it with <code>--token</code>). Stored only on the Scribe server — never in the browser.</p>
                         <p id="comfy-cloud-status" class="settings-cloud-status" aria-live="polite">Checking…</p>
                         <div class="global-filter-add settings-cloud-key-row">
-                            <input id="comfy-cloud-key" type="password" maxlength="200" autocomplete="off" placeholder="comfyui-…" aria-label="Comfy Cloud API key" />
+                            <input id="comfy-cloud-key" type="password" maxlength="200" autocomplete="off" placeholder="comfyui-… or local token" aria-label="Comfy API key" />
                             <button type="button" id="comfy-cloud-save">Save</button>
                         </div>
                         <div class="settings-cloud-actions">

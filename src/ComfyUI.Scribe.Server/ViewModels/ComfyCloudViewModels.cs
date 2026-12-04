@@ -6,17 +6,26 @@ namespace ComfyUI.Scribe.Server
     {
         public bool Configured { get; init; }
         public string? MaskedKey { get; init; }
+        /// <summary>Effective Comfy API base URL (Cloud default or Settings override).</summary>
+        public string BaseUrl { get; init; } = ComfyCloudOptions.DefaultBaseUrl;
+        /// <summary>True when Settings stores a custom base URL (not the Cloud default).</summary>
+        public bool CustomBaseUrl { get; init; }
     }
 
     public sealed record ComfyCloudApiKeyRequest
     {
         public string? ApiKey { get; init; }
+        /// <summary>
+        /// Optional Comfy API base URL. Omit to leave unchanged; empty string resets to Cloud default.
+        /// </summary>
+        public string? BaseUrl { get; init; }
     }
 
     public sealed record ComfyCloudConnectionTestResult
     {
         public bool Ok { get; init; }
         public string? Message { get; init; }
+        public string? BaseUrl { get; init; }
     }
 
     /// <summary>

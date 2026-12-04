@@ -19,6 +19,7 @@ namespace ComfyUI.Scribe.Server
         private readonly AppSettingsCommands _settingsCommands;
         private readonly AppSettingsQueries _settingsQueries;
         private readonly ComfyCloudClient _client;
+        private readonly ComfyCloudOptions _options;
         private readonly ComfyCloudJobCommands _jobCommands;
         private readonly ComfyCloudJobQueries _jobQueries;
         private readonly AssetQueries _assetQueries;
@@ -30,6 +31,7 @@ namespace ComfyUI.Scribe.Server
             AppSettingsCommands settingsCommands,
             AppSettingsQueries settingsQueries,
             ComfyCloudClient client,
+            ComfyCloudOptions options,
             ComfyCloudJobCommands jobCommands,
             ComfyCloudJobQueries jobQueries,
             AssetQueries assetQueries,
@@ -40,6 +42,7 @@ namespace ComfyUI.Scribe.Server
             _settingsCommands = settingsCommands;
             _settingsQueries = settingsQueries;
             _client = client;
+            _options = options;
             _jobCommands = jobCommands;
             _jobQueries = jobQueries;
             _assetQueries = assetQueries;
@@ -51,47 +54,73 @@ namespace ComfyUI.Scribe.Server
         public async Task<ComfyCloudSettingsStatus> GetSettingsStatusAsync(CancellationToken cancellationToken)
         {
             var key = await _settingsQueries.GetAsync(AppSetting_ComfyCloudApiKey, cancellationToken);
-            if (string.IsNullOrWhiteSpace(key))
-            {
-                return new ComfyCloudSettingsStatus { Configured = false };
-            }
+            var (baseUrl, customBase) = await ResolveBaseUrlAsync(cancellationToken);
+            var hasKey = !string.IsNullOrWhiteSpace(key);
+            var configured = hasKey || ComfyEndpoint.IsLocalBase(baseUrl);
 
             return new ComfyCloudSettingsStatus
             {
-                Configured = true,
-                MaskedKey = MaskApiKey(key)
+                Configured = configured,
+                MaskedKey = hasKey ? MaskApiKey(key!) : null,
+                BaseUrl = baseUrl,
+                CustomBaseUrl = customBase
             };
         }
 
-        public async Task<ComfyCloudSettingsStatus> SetApiKeyAsync(
-            string? apiKey,
+        public async Task<ComfyCloudSettingsStatus> SetSettingsAsync(
+            ComfyCloudApiKeyRequest? request,
             CancellationToken cancellationToken)
         {
-            var trimmed = (apiKey ?? string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(trimmed))
+            var updatedKey = false;
+            var updatedBase = false;
+
+            if (request?.BaseUrl is not null)
+            {
+                var raw = request.BaseUrl.Trim();
+                if (string.IsNullOrWhiteSpace(raw))
+                {
+                    await _settingsCommands.DeleteAsync(AppSetting_ComfyCloudBaseUrl, cancellationToken);
+                }
+                else
+                {
+                    var normalized = ComfyEndpoint.NormalizeBaseUrl(
+                        raw,
+                        FallbackBaseUrl());
+                    await _settingsCommands.SetAsync(
+                        AppSetting_ComfyCloudBaseUrl,
+                        normalized,
+                        cancellationToken);
+                }
+
+                updatedBase = true;
+            }
+
+            if (request?.ApiKey is not null)
+            {
+                var trimmed = request.ApiKey.Trim();
+                if (string.IsNullOrWhiteSpace(trimmed))
+                {
+                    throw new ServerException(
+                        ErrorCode.ComfyCloudApiKeyInvalid,
+                        "API key is required.",
+                        StatusCodes.Status400BadRequest);
+                }
+
+                var (baseUrl, _) = await ResolveBaseUrlAsync(cancellationToken);
+                ValidateApiKeyForBase(trimmed, baseUrl);
+                await _settingsCommands.SetAsync(AppSetting_ComfyCloudApiKey, trimmed, cancellationToken);
+                updatedKey = true;
+            }
+
+            if (!updatedKey && !updatedBase)
             {
                 throw new ServerException(
                     ErrorCode.ComfyCloudApiKeyInvalid,
-                    "API key is required.",
+                    "Provide an API key and/or base URL to save.",
                     StatusCodes.Status400BadRequest);
             }
 
-            if (!trimmed.StartsWith("comfyui-", StringComparison.OrdinalIgnoreCase) ||
-                trimmed.Length < 16)
-            {
-                throw new ServerException(
-                    ErrorCode.ComfyCloudApiKeyInvalid,
-                    "API key must look like comfyui-…",
-                    StatusCodes.Status400BadRequest);
-            }
-
-            await _settingsCommands.SetAsync(AppSetting_ComfyCloudApiKey, trimmed, cancellationToken);
-
-            return new ComfyCloudSettingsStatus
-            {
-                Configured = true,
-                MaskedKey = MaskApiKey(trimmed)
-            };
+            return await GetSettingsStatusAsync(cancellationToken);
         }
 
         public async Task ClearApiKeyAsync(CancellationToken cancellationToken)
@@ -101,14 +130,18 @@ namespace ComfyUI.Scribe.Server
 
         public async Task<ComfyCloudConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken)
         {
-            var key = await RequireApiKeyAsync(cancellationToken);
+            var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: true, cancellationToken);
             try
             {
-                await _client.TestConnectionAsync(key, cancellationToken);
+                await _client.TestConnectionAsync(baseUrl, apiKey, cancellationToken);
+                var label = ComfyEndpoint.IsCloudBase(baseUrl)
+                    ? "Connected to Comfy Cloud."
+                    : $"Connected to {baseUrl}.";
                 return new ComfyCloudConnectionTestResult
                 {
                     Ok = true,
-                    Message = "Connected to Comfy Cloud."
+                    Message = label,
+                    BaseUrl = baseUrl
                 };
             }
             catch (ServerException ex)
@@ -116,7 +149,8 @@ namespace ComfyUI.Scribe.Server
                 return new ComfyCloudConnectionTestResult
                 {
                     Ok = false,
-                    Message = ex.Message
+                    Message = ex.Message,
+                    BaseUrl = baseUrl
                 };
             }
         }
@@ -138,7 +172,7 @@ namespace ComfyUI.Scribe.Server
             ComfyCloudStartJobRequest? request,
             CancellationToken cancellationToken)
         {
-            var apiKey = await RequireApiKeyAsync(cancellationToken);
+            var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: true, cancellationToken);
 
             JsonElement workflow;
             var edited = request?.Workflow ?? default;
@@ -159,7 +193,7 @@ namespace ComfyUI.Scribe.Server
 
             var idempotencyKey = $"scribe-{assetId}-{Guid.NewGuid():N}";
             var submitted = await _client.SubmitJobAsync(
-                apiKey, workflow, idempotencyKey, cancellationToken);
+                baseUrl, apiKey, workflow, idempotencyKey, cancellationToken);
 
             var localId = await _jobCommands.InsertAsync(
                 submitted.Id!,
@@ -189,8 +223,8 @@ namespace ComfyUI.Scribe.Server
                 return local;
             }
 
-            var apiKey = await RequireApiKeyAsync(cancellationToken);
-            var remote = await _client.GetJobAsync(apiKey, local.CloudJobId, cancellationToken);
+            var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: true, cancellationToken);
+            var remote = await _client.GetJobAsync(baseUrl, apiKey, local.CloudJobId, cancellationToken);
             var status = NormalizeStatus(remote.Status) ?? local.Status;
             var progress = remote.Progress?.Value;
             var progressMessage = BuildProgressMessage(remote);
@@ -288,9 +322,9 @@ namespace ComfyUI.Scribe.Server
                 }
             }
 
-            var apiKey = await RequireApiKeyAsync(cancellationToken);
+            var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: true, cancellationToken);
             var (bytes, mime) = await _client.DownloadAssetContentAsync(
-                apiKey, outputId, preferredUrl, cancellationToken);
+                baseUrl, apiKey, outputId, preferredUrl, cancellationToken);
 
             var resolvedType = string.IsNullOrWhiteSpace(mime) ? contentType : mime;
             if (string.IsNullOrWhiteSpace(resolvedType))
@@ -303,6 +337,7 @@ namespace ComfyUI.Scribe.Server
                 : Path.GetFileName(name);
 
             bytes = await EnsureComfyTagsOnCloudOutputAsync(
+                baseUrl,
                 apiKey,
                 cloudJobId,
                 sourceAssetId,
@@ -317,7 +352,8 @@ namespace ComfyUI.Scribe.Server
         /// Fill missing Prompt / Workflow tags on Cloud output bytes before Preview.
         /// </summary>
         private async Task<byte[]> EnsureComfyTagsOnCloudOutputAsync(
-            string apiKey,
+            string baseUrl,
+            string? apiKey,
             string cloudJobId,
             long sourceAssetId,
             byte[] bytes,
@@ -349,7 +385,7 @@ namespace ComfyUI.Scribe.Server
                 try
                 {
                     var recovered = await _client.GetJobWorkflowAsync(
-                        apiKey, cloudJobId, cancellationToken);
+                        baseUrl, apiKey, cloudJobId, cancellationToken);
                     var format = recovered.Format?.Trim().ToLowerInvariant();
                     var raw = recovered.Workflow.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
                         ? null
@@ -564,10 +600,32 @@ namespace ComfyUI.Scribe.Server
             CancellationToken cancellationToken)
             => _assetQueries.GetCloudFieldsAsync(assetId, cancellationToken);
 
-        private async Task<string> RequireApiKeyAsync(CancellationToken cancellationToken)
+        private string FallbackBaseUrl()
+            => string.IsNullOrWhiteSpace(_options.BaseUrl)
+                ? ComfyCloudOptions.DefaultBaseUrl
+                : _options.BaseUrl.Trim().TrimEnd('/');
+
+        private async Task<(string BaseUrl, bool Custom)> ResolveBaseUrlAsync(
+            CancellationToken cancellationToken)
         {
+            var stored = await _settingsQueries.GetAsync(AppSetting_ComfyCloudBaseUrl, cancellationToken);
+            if (string.IsNullOrWhiteSpace(stored))
+            {
+                return (FallbackBaseUrl(), false);
+            }
+
+            return (stored.Trim().TrimEnd('/'), true);
+        }
+
+        private async Task<(string BaseUrl, string? ApiKey)> ResolveEndpointAsync(
+            bool requireReady,
+            CancellationToken cancellationToken)
+        {
+            var (baseUrl, _) = await ResolveBaseUrlAsync(cancellationToken);
             var key = await _settingsQueries.GetAsync(AppSetting_ComfyCloudApiKey, cancellationToken);
-            if (string.IsNullOrWhiteSpace(key))
+            key = string.IsNullOrWhiteSpace(key) ? null : key.Trim();
+
+            if (requireReady && ComfyEndpoint.RequiresApiKey(baseUrl) && key is null)
             {
                 throw new ServerException(
                     ErrorCode.ComfyCloudApiKeyMissing,
@@ -575,7 +633,33 @@ namespace ComfyUI.Scribe.Server
                     StatusCodes.Status400BadRequest);
             }
 
-            return key;
+            return (baseUrl, key);
+        }
+
+        private static void ValidateApiKeyForBase(string apiKey, string baseUrl)
+        {
+            if (ComfyEndpoint.IsLocalBase(baseUrl))
+            {
+                // Local comfy-api-proxy --token may be any static bearer string.
+                if (apiKey.Length < 4)
+                {
+                    throw new ServerException(
+                        ErrorCode.ComfyCloudApiKeyInvalid,
+                        "API token is too short.",
+                        StatusCodes.Status400BadRequest);
+                }
+
+                return;
+            }
+
+            if (!apiKey.StartsWith("comfyui-", StringComparison.OrdinalIgnoreCase) ||
+                apiKey.Length < 16)
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudApiKeyInvalid,
+                    "API key must look like comfyui-…",
+                    StatusCodes.Status400BadRequest);
+            }
         }
 
         private static string? NormalizeStatus(string? status)
@@ -625,9 +709,14 @@ namespace ComfyUI.Scribe.Server
         internal static string MaskApiKey(string key)
         {
             var trimmed = key.Trim();
+            if (trimmed.Length <= 8)
+            {
+                return "****";
+            }
+
             if (trimmed.Length <= 12)
             {
-                return "comfyui-****";
+                return trimmed[..4] + "…";
             }
 
             return trimmed[..8] + "…" + trimmed[^4..];

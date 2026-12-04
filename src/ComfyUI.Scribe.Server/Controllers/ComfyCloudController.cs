@@ -14,7 +14,7 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
-        /// Masked Comfy Cloud API key status. Never returns the full key.
+        /// Masked Comfy API key status + effective base URL. Never returns the full key.
         /// </summary>
         [HttpGet("settings/comfy-cloud")]
         [ProducesResponseType(typeof(ComfyCloudSettingsStatus), StatusCodes.Status200OK)]
@@ -24,20 +24,21 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
-        /// Store a Comfy Cloud API key server-side (never written to localStorage / SPA).
+        /// Store a Comfy API key and/or base URL server-side (never written to localStorage / SPA).
+        /// Empty <c>baseUrl</c> resets to Cloud default. Local <c>comfy-api-proxy</c> may omit the key.
         /// </summary>
         [HttpPut("settings/comfy-cloud")]
         [Consumes("application/json")]
         [ProducesResponseType(typeof(ComfyCloudSettingsStatus), StatusCodes.Status200OK)]
-        public async Task<IActionResult> SetApiKeyAsync(
+        public async Task<IActionResult> SetSettingsAsync(
             [FromBody] ComfyCloudApiKeyRequest request,
             CancellationToken cancellationToken)
         {
-            return Ok(await _service.SetApiKeyAsync(request?.ApiKey, cancellationToken));
+            return Ok(await _service.SetSettingsAsync(request, cancellationToken));
         }
 
         /// <summary>
-        /// Clear the stored Comfy Cloud API key.
+        /// Clear the stored Comfy API key (base URL is kept).
         /// </summary>
         [HttpDelete("settings/comfy-cloud")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -48,7 +49,8 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
-        /// Optional connection probe against Comfy Cloud (<c>GET /api/user</c>).
+        /// Connection probe against the configured base
+        /// (Cloud: <c>GET /api/user</c>; local proxy: <c>GET /api/v2/health</c>).
         /// </summary>
         [HttpPost("settings/comfy-cloud/test")]
         [ProducesResponseType(typeof(ComfyCloudConnectionTestResult), StatusCodes.Status200OK)]

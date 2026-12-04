@@ -6,7 +6,8 @@ using System.Text.Json;
 namespace ComfyUI.Scribe.Server
 {
     /// <summary>
-    /// Server-side HTTP client for Comfy Cloud. The API key never leaves the Scribe process.
+    /// Server-side HTTP client for Comfy API v2 (Cloud, deployments, or local comfy-api-proxy).
+    /// Credentials never leave the Scribe process.
     /// </summary>
     public sealed class ComfyCloudClient
     {
@@ -29,24 +30,55 @@ namespace ComfyUI.Scribe.Server
             _logger = logger;
         }
 
-        public async Task TestConnectionAsync(string apiKey, CancellationToken cancellationToken)
+        public async Task TestConnectionAsync(
+            string baseUrl,
+            string? apiKey,
+            CancellationToken cancellationToken)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, Combine("api/user"));
-            // v1 Cloud account probe; API keys are accepted via X-API-Key.
-            request.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
+            if (ComfyEndpoint.IsCloudBase(baseUrl))
+            {
+                if (string.IsNullOrWhiteSpace(apiKey))
+                {
+                    throw new ServerException(
+                        ErrorCode.ComfyCloudApiKeyMissing,
+                        "Add a Comfy Cloud API key in Settings first.",
+                        StatusCodes.Status400BadRequest);
+                }
 
-            using var response = await _http.SendAsync(request, cancellationToken);
-            if (response.IsSuccessStatusCode)
+                using var request = new HttpRequestMessage(HttpMethod.Get, Combine(baseUrl, "api/user"));
+                // v1 Cloud account probe; API keys are accepted via X-API-Key.
+                request.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
+
+                using var response = await _http.SendAsync(request, cancellationToken);
+                if (response.IsSuccessStatusCode)
+                {
+                    return;
+                }
+
+                var body = await SafeReadBodyAsync(response, cancellationToken);
+                throw MapHttpError(response.StatusCode, body, "Comfy Cloud connection test failed.");
+            }
+
+            // Local comfy-api-proxy / self-hosted v2: unauthenticated health probe.
+            using var health = new HttpRequestMessage(HttpMethod.Get, Combine(baseUrl, "api/v2/health"));
+            ApplyBearer(health, apiKey);
+
+            using var healthResponse = await _http.SendAsync(health, cancellationToken);
+            if (healthResponse.IsSuccessStatusCode)
             {
                 return;
             }
 
-            var body = await SafeReadBodyAsync(response, cancellationToken);
-            throw MapHttpError(response.StatusCode, body, "Comfy Cloud connection test failed.");
+            var healthBody = await SafeReadBodyAsync(healthResponse, cancellationToken);
+            throw MapHttpError(
+                healthResponse.StatusCode,
+                healthBody,
+                "Comfy API connection test failed.");
         }
 
         public async Task<ComfyCloudJobDto> SubmitJobAsync(
-            string apiKey,
+            string baseUrl,
+            string? apiKey,
             JsonElement workflow,
             string? idempotencyKey,
             CancellationToken cancellationToken)
@@ -57,11 +89,11 @@ namespace ComfyUI.Scribe.Server
                 Encoding.UTF8,
                 "application/json");
 
-            using var request = new HttpRequestMessage(HttpMethod.Post, Combine("api/v2/jobs"))
+            using var request = new HttpRequestMessage(HttpMethod.Post, Combine(baseUrl, "api/v2/jobs"))
             {
                 Content = content
             };
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            ApplyBearer(request, apiKey);
             if (!string.IsNullOrWhiteSpace(idempotencyKey))
             {
                 request.Headers.TryAddWithoutValidation("Idempotency-Key", idempotencyKey);
@@ -72,20 +104,20 @@ namespace ComfyUI.Scribe.Server
 
             if (response.StatusCode != HttpStatusCode.Created && !response.IsSuccessStatusCode)
             {
-                throw MapHttpError(response.StatusCode, body, "Comfy Cloud rejected the job.");
+                throw MapHttpError(response.StatusCode, body, "Comfy API rejected the job.");
             }
 
             var job = JsonSerializer.Deserialize<ComfyCloudJobDto>(body, JsonOptions)
                 ?? throw new ServerException(
                     ErrorCode.ComfyCloudRequestFailed,
-                    "Comfy Cloud returned an empty job response.",
+                    "Comfy API returned an empty job response.",
                     StatusCodes.Status502BadGateway);
 
             if (string.IsNullOrWhiteSpace(job.Id))
             {
                 throw new ServerException(
                     ErrorCode.ComfyCloudRequestFailed,
-                    "Comfy Cloud did not return a job id.",
+                    "Comfy API did not return a job id.",
                     StatusCodes.Status502BadGateway);
             }
 
@@ -93,74 +125,77 @@ namespace ComfyUI.Scribe.Server
         }
 
         public async Task<ComfyCloudJobDto> GetJobAsync(
-            string apiKey,
+            string baseUrl,
+            string? apiKey,
             string cloudJobId,
             CancellationToken cancellationToken)
         {
             using var request = new HttpRequestMessage(
                 HttpMethod.Get,
-                Combine($"api/v2/jobs/{Uri.EscapeDataString(cloudJobId)}"));
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                Combine(baseUrl, $"api/v2/jobs/{Uri.EscapeDataString(cloudJobId)}"));
+            ApplyBearer(request, apiKey);
 
             using var response = await _http.SendAsync(request, cancellationToken);
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
-                throw MapHttpError(response.StatusCode, body, "Could not read Comfy Cloud job status.");
+                throw MapHttpError(response.StatusCode, body, "Could not read Comfy job status.");
             }
 
             var job = JsonSerializer.Deserialize<ComfyCloudJobDto>(body, JsonOptions)
                 ?? throw new ServerException(
                     ErrorCode.ComfyCloudRequestFailed,
-                    "Comfy Cloud returned an empty job status.",
+                    "Comfy API returned an empty job status.",
                     StatusCodes.Status502BadGateway);
 
             return job;
         }
 
         /// <summary>
-        /// Recover the workflow behind a Cloud job.
+        /// Recover the workflow behind a job.
         /// API-submitted jobs return <c>format: api</c> (Prompt graph).
         /// Editor-pinned jobs may return <c>format: save</c> (UI Workflow).
         /// </summary>
         public async Task<ComfyCloudJobWorkflowDto> GetJobWorkflowAsync(
-            string apiKey,
+            string baseUrl,
+            string? apiKey,
             string cloudJobId,
             CancellationToken cancellationToken)
         {
             using var request = new HttpRequestMessage(
                 HttpMethod.Get,
-                Combine($"api/v2/jobs/{Uri.EscapeDataString(cloudJobId)}/workflow"));
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                Combine(baseUrl, $"api/v2/jobs/{Uri.EscapeDataString(cloudJobId)}/workflow"));
+            ApplyBearer(request, apiKey);
 
             using var response = await _http.SendAsync(request, cancellationToken);
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
-                throw MapHttpError(response.StatusCode, body, "Could not read Comfy Cloud job workflow.");
+                throw MapHttpError(response.StatusCode, body, "Could not read Comfy job workflow.");
             }
 
             var payload = JsonSerializer.Deserialize<ComfyCloudJobWorkflowDto>(body, JsonOptions)
                 ?? throw new ServerException(
                     ErrorCode.ComfyCloudRequestFailed,
-                    "Comfy Cloud returned an empty workflow payload.",
+                    "Comfy API returned an empty workflow payload.",
                     StatusCodes.Status502BadGateway);
 
             return payload;
         }
 
         public async Task<(byte[] Bytes, string? ContentType)> DownloadAssetContentAsync(
-            string apiKey,
+            string baseUrl,
+            string? apiKey,
             string assetId,
             string? preferredUrl,
             CancellationToken cancellationToken)
         {
             // Prefer the authenticated content endpoint; Cloud answers 302 to a signed URL.
-            var contentPath = Combine($"api/v2/assets/{Uri.EscapeDataString(assetId)}/content");
+            var contentPath = Combine(baseUrl, $"api/v2/assets/{Uri.EscapeDataString(assetId)}/content");
             using var request = new HttpRequestMessage(HttpMethod.Get, contentPath);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            ApplyBearer(request, apiKey);
 
             using var response = await _http.SendAsync(
                 request,
@@ -179,7 +214,7 @@ namespace ComfyUI.Scribe.Server
                 if (!signed.IsSuccessStatusCode)
                 {
                     var failBody = await SafeReadBodyAsync(signed, cancellationToken);
-                    throw MapHttpError(signed.StatusCode, failBody, "Could not download Comfy Cloud output.");
+                    throw MapHttpError(signed.StatusCode, failBody, "Could not download Comfy output.");
                 }
 
                 var signedBytes = await signed.Content.ReadAsByteArrayAsync(cancellationToken);
@@ -189,17 +224,28 @@ namespace ComfyUI.Scribe.Server
             if (!response.IsSuccessStatusCode)
             {
                 var body = await SafeReadBodyAsync(response, cancellationToken);
-                throw MapHttpError(response.StatusCode, body, "Could not download Comfy Cloud output.");
+                throw MapHttpError(response.StatusCode, body, "Could not download Comfy output.");
             }
 
             var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
             return (bytes, response.Content.Headers.ContentType?.MediaType);
         }
 
-        private Uri Combine(string relative)
+        private Uri Combine(string? baseUrl, string relative)
         {
-            var baseUrl = (_options.BaseUrl ?? "https://cloud.comfy.org").TrimEnd('/') + "/";
-            return new Uri(new Uri(baseUrl), relative);
+            var resolved = string.IsNullOrWhiteSpace(baseUrl)
+                ? (_options.BaseUrl ?? ComfyCloudOptions.DefaultBaseUrl)
+                : baseUrl;
+            var root = resolved.TrimEnd('/') + "/";
+            return new Uri(new Uri(root), relative);
+        }
+
+        private static void ApplyBearer(HttpRequestMessage request, string? apiKey)
+        {
+            if (!string.IsNullOrWhiteSpace(apiKey))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            }
         }
 
         private static async Task<string> SafeReadBodyAsync(
@@ -220,7 +266,7 @@ namespace ComfyUI.Scribe.Server
         {
             var detail = ExtractErrorMessage(body) ?? fallback;
             _logger.LogWarning(
-                "Comfy Cloud HTTP {Status}: {Detail}",
+                "Comfy API HTTP {Status}: {Detail}",
                 (int)status,
                 detail);
 
@@ -302,6 +348,63 @@ namespace ComfyUI.Scribe.Server
             if (trimmed.Length > 180)
             {
                 trimmed = trimmed[..177] + "...";
+            }
+
+            return trimmed;
+        }
+    }
+
+    /// <summary>Shared helpers for resolving Cloud vs local Comfy API endpoints.</summary>
+    internal static class ComfyEndpoint
+    {
+        public static bool IsCloudBase(string? baseUrl)
+        {
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                return true;
+            }
+
+            if (!Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var uri))
+            {
+                return false;
+            }
+
+            return string.Equals(uri.Host, "cloud.comfy.org", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsLocalBase(string? baseUrl)
+        {
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                return false;
+            }
+
+            if (!Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var uri))
+            {
+                return false;
+            }
+
+            return uri.IsLoopback;
+        }
+
+        public static bool RequiresApiKey(string? baseUrl)
+            => !IsLocalBase(baseUrl);
+
+        public static string NormalizeBaseUrl(string? baseUrl, string fallback)
+        {
+            var trimmed = (baseUrl ?? string.Empty).Trim().TrimEnd('/');
+            if (string.IsNullOrWhiteSpace(trimmed))
+            {
+                return fallback.Trim().TrimEnd('/');
+            }
+
+            if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Base URL must be an absolute http(s) URL.",
+                    StatusCodes.Status400BadRequest);
             }
 
             return trimmed;

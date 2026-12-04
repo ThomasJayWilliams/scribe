@@ -4,7 +4,9 @@ namespace ComfyUI.Scribe.Server
     {
         public const string SectionName = "ComfyCloud";
 
-        /// <summary>Base URL for Comfy Cloud (no trailing slash).</summary>
-        public string BaseUrl { get; set; } = "https://cloud.comfy.org";
+        public const string DefaultBaseUrl = "https://cloud.comfy.org";
+
+        /// <summary>Default / fallback base URL (no trailing slash). Overridden by Settings.</summary>
+        public string BaseUrl { get; set; } = DefaultBaseUrl;
     }
 }

@@ -47,6 +47,7 @@
 #tag-picker-create,
 #comfy-ignore-add,
 #comfy-cloud-save,
+#comfy-cloud-base-save,
 #comfy-cloud-test,
 #comfy-cloud-clear,
 #cloud-wizard-back,
@@ -109,6 +110,7 @@
 #tag-picker-create:hover:not(:disabled),
 #comfy-ignore-add:hover:not(:disabled),
 #comfy-cloud-save:hover:not(:disabled),
+#comfy-cloud-base-save:hover:not(:disabled),
 #comfy-cloud-test:hover:not(:disabled),
 #comfy-cloud-clear:hover:not(:disabled),
 #cloud-wizard-back:hover:not(:disabled),
@@ -169,6 +171,7 @@
 #tag-picker-create:disabled,
 #comfy-ignore-add:disabled,
 #comfy-cloud-save:disabled,
+#comfy-cloud-base-save:disabled,
 #comfy-cloud-test:disabled,
 #comfy-cloud-clear:disabled,
 #cloud-wizard-back:disabled,
@@ -215,6 +218,7 @@
 .tag-editor .tag-add,
 #comfy-ignore-add,
 #comfy-cloud-save,
+#comfy-cloud-base-save,
 #cloud-wizard-run,
 #sidebar-preview-save,
 #batch-save,
@@ -5928,7 +5932,8 @@ button:focus-visible {
     margin-bottom: 12px;
 }
 
-#comfy-cloud-save {
+#comfy-cloud-save,
+#comfy-cloud-base-save {
     box-sizing: border-box;
     flex: 0 0 auto;
     align-self: stretch;

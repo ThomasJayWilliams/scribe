@@ -144,10 +144,13 @@
     const settingsPanels = Array.from(document.querySelectorAll(".settings-panel"));
     const settingsNavButtons = Array.from(document.querySelectorAll(".settings-nav"));
     const comfyCloudStatus = document.querySelector("#comfy-cloud-status");
+    const comfyCloudBaseInput = document.querySelector("#comfy-cloud-base");
+    const comfyCloudBaseSave = document.querySelector("#comfy-cloud-base-save");
     const comfyCloudKeyInput = document.querySelector("#comfy-cloud-key");
     const comfyCloudSave = document.querySelector("#comfy-cloud-save");
     const comfyCloudTest = document.querySelector("#comfy-cloud-test");
     const comfyCloudClear = document.querySelector("#comfy-cloud-clear");
+    const COMFY_DEFAULT_BASE_URL = "https://cloud.comfy.org";
     const cloudWizard = document.querySelector("#cloud-wizard");
     const cloudWizardClose = document.querySelector("#cloud-wizard-close");
     const cloudWizardCancel = document.querySelector("#cloud-wizard-cancel");
@@ -260,6 +263,7 @@
             [previewSaveButton, "green"],
             [bulkTagApply, "green"],
             [comfyCloudSave, "green"],
+            [comfyCloudBaseSave, "green"],
             [cloudWizardRun, "green"],
             [uploadCancel, "red"],
             [bulkTagCancel, "red"],
@@ -350,6 +354,9 @@
             );
         });
     }
+    if (comfyCloudBaseSave) {
+        comfyCloudBaseSave.addEventListener("click", () => saveComfyCloudBaseUrl());
+    }
     if (comfyCloudSave) {
         comfyCloudSave.addEventListener("click", () => saveComfyCloudKey());
     }
@@ -358,6 +365,14 @@
     }
     if (comfyCloudTest) {
         comfyCloudTest.addEventListener("click", () => testComfyCloudConnection());
+    }
+    if (comfyCloudBaseInput) {
+        comfyCloudBaseInput.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                saveComfyCloudBaseUrl();
+            }
+        });
     }
     if (comfyCloudKeyInput) {
         comfyCloudKeyInput.addEventListener("keydown", (event) => {
@@ -4755,7 +4770,9 @@
         }
         if (selected === "comfy-cloud") {
             refreshComfyCloudSettings();
-            if (comfyCloudKeyInput) {
+            if (comfyCloudBaseInput) {
+                comfyCloudBaseInput.focus();
+            } else if (comfyCloudKeyInput) {
                 comfyCloudKeyInput.focus();
             }
         }
@@ -4767,24 +4784,46 @@
         }
     }
 
+    function applyComfyCloudSettingsData(data) {
+        comfyCloudConfigured = Boolean(data && data.configured);
+        const baseUrl = (data && data.baseUrl) || COMFY_DEFAULT_BASE_URL;
+        if (comfyCloudBaseInput) {
+            comfyCloudBaseInput.value = baseUrl;
+            comfyCloudBaseInput.placeholder = COMFY_DEFAULT_BASE_URL;
+        }
+        const parts = [];
+        parts.push("Base: " + baseUrl);
+        if (data && data.maskedKey) {
+            parts.push("Key: " + data.maskedKey);
+        } else if (isLocalComfyBase(baseUrl)) {
+            parts.push("No API key (optional for local).");
+        } else {
+            parts.push("No API key stored.");
+        }
+        setComfyCloudStatusText(parts.join(" · "));
+        setComfySidebarActions(!sidebar.hidden);
+    }
+
+    function isLocalComfyBase(baseUrl) {
+        try {
+            const host = new URL(String(baseUrl || "")).hostname.toLowerCase();
+            return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+        } catch (error) {
+            return false;
+        }
+    }
+
     async function refreshComfyCloudSettings() {
         setComfyCloudStatusText("Checking…");
         try {
             const response = await fetch("/api/settings/comfy-cloud");
             if (!response.ok) {
-                setComfyCloudStatusText("Could not load key status.");
+                setComfyCloudStatusText("Could not load settings.");
                 return;
             }
-            const data = await response.json();
-            comfyCloudConfigured = Boolean(data && data.configured);
-            if (comfyCloudConfigured) {
-                setComfyCloudStatusText("Configured: " + (data.maskedKey || "comfyui-…"));
-            } else {
-                setComfyCloudStatusText("No API key stored.");
-            }
-            setComfySidebarActions(!sidebar.hidden);
+            applyComfyCloudSettingsData(await response.json());
         } catch (error) {
-            setComfyCloudStatusText("Could not load key status.");
+            setComfyCloudStatusText("Could not load settings.");
         }
     }
 
@@ -4802,13 +4841,51 @@
         }
     }
 
+    async function saveComfyCloudBaseUrl() {
+        if (!comfyCloudBaseInput) {
+            return;
+        }
+        const raw = String(comfyCloudBaseInput.value || "").trim();
+        // Empty input resets to Cloud default.
+        const baseUrl = raw || "";
+        if (comfyCloudBaseSave) {
+            comfyCloudBaseSave.disabled = true;
+        }
+        try {
+            const response = await fetch("/api/settings/comfy-cloud", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ baseUrl: baseUrl })
+            });
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "The base URL could not be saved."), {
+                    title: "Comfy API"
+                });
+                return;
+            }
+            applyComfyCloudSettingsData(await response.json());
+            showInfoToast(
+                baseUrl
+                    ? "Base URL saved on the server."
+                    : "Base URL reset to Comfy Cloud.",
+                { title: "Comfy API", success: true }
+            );
+        } catch (error) {
+            showErrorToast("The base URL could not be saved.", { title: "Comfy API" });
+        } finally {
+            if (comfyCloudBaseSave) {
+                comfyCloudBaseSave.disabled = false;
+            }
+        }
+    }
+
     async function saveComfyCloudKey() {
         if (!comfyCloudKeyInput) {
             return;
         }
         const apiKey = String(comfyCloudKeyInput.value || "").trim();
         if (!apiKey) {
-            showErrorToast("Paste a Comfy Cloud API key first.", { title: "Comfy Cloud" });
+            showErrorToast("Paste an API key or local token first.", { title: "Comfy API" });
             return;
         }
         if (comfyCloudSave) {
@@ -4822,22 +4899,16 @@
             });
             if (!response.ok) {
                 showErrorToast(await errorMessage(response, "The API key could not be saved."), {
-                    title: "Comfy Cloud"
+                    title: "Comfy API"
                 });
                 return;
             }
             const data = await response.json();
-            comfyCloudConfigured = Boolean(data && data.configured);
             comfyCloudKeyInput.value = "";
-            setComfyCloudStatusText(
-                comfyCloudConfigured
-                    ? "Configured: " + (data.maskedKey || "comfyui-…")
-                    : "No API key stored."
-            );
-            setComfySidebarActions(!sidebar.hidden);
-            showInfoToast("API key saved on the server.", { title: "Comfy Cloud", success: true });
+            applyComfyCloudSettingsData(data);
+            showInfoToast("API key saved on the server.", { title: "Comfy API", success: true });
         } catch (error) {
-            showErrorToast("The API key could not be saved.", { title: "Comfy Cloud" });
+            showErrorToast("The API key could not be saved.", { title: "Comfy API" });
         } finally {
             if (comfyCloudSave) {
                 comfyCloudSave.disabled = false;
@@ -4853,19 +4924,17 @@
             const response = await fetch("/api/settings/comfy-cloud", { method: "DELETE" });
             if (!response.ok && response.status !== 204) {
                 showErrorToast(await errorMessage(response, "The API key could not be cleared."), {
-                    title: "Comfy Cloud"
+                    title: "Comfy API"
                 });
                 return;
             }
-            comfyCloudConfigured = false;
             if (comfyCloudKeyInput) {
                 comfyCloudKeyInput.value = "";
             }
-            setComfyCloudStatusText("No API key stored.");
-            setComfySidebarActions(!sidebar.hidden);
-            showInfoToast("API key cleared.", { title: "Comfy Cloud", success: true });
+            await refreshComfyCloudSettings();
+            showInfoToast("API key cleared.", { title: "Comfy API", success: true });
         } catch (error) {
-            showErrorToast("The API key could not be cleared.", { title: "Comfy Cloud" });
+            showErrorToast("The API key could not be cleared.", { title: "Comfy API" });
         } finally {
             if (comfyCloudClear) {
                 comfyCloudClear.disabled = false;
@@ -4875,7 +4944,10 @@
 
     async function testComfyCloudConnection() {
         if (!comfyCloudConfigured) {
-            showErrorToast("Save an API key before testing.", { title: "Comfy Cloud" });
+            showErrorToast(
+                "Save a Cloud API key, or set a local base URL first.",
+                { title: "Comfy API" }
+            );
             return;
         }
         if (comfyCloudTest) {
@@ -4885,23 +4957,23 @@
             const response = await fetch("/api/settings/comfy-cloud/test", { method: "POST" });
             if (!response.ok) {
                 showErrorToast(await errorMessage(response, "Connection test failed."), {
-                    title: "Comfy Cloud"
+                    title: "Comfy API"
                 });
                 return;
             }
             const data = await response.json();
             if (data && data.ok) {
-                showInfoToast(data.message || "Connected to Comfy Cloud.", {
-                    title: "Comfy Cloud",
+                showInfoToast(data.message || "Connected.", {
+                    title: "Comfy API",
                     success: true
                 });
             } else {
                 showErrorToast((data && data.message) || "Connection test failed.", {
-                    title: "Comfy Cloud"
+                    title: "Comfy API"
                 });
             }
         } catch (error) {
-            showErrorToast("Connection test failed.", { title: "Comfy Cloud" });
+            showErrorToast("Connection test failed.", { title: "Comfy API" });
         } finally {
             if (comfyCloudTest) {
                 comfyCloudTest.disabled = false;
@@ -5776,7 +5848,7 @@
             return;
         }
         if (!comfyCloudConfigured) {
-            showErrorToast("Add a Comfy Cloud API key in Settings first.", {
+            showErrorToast("Add a Comfy API key or local base URL in Settings first.", {
                 title: "Run on Cloud"
             });
             return;
