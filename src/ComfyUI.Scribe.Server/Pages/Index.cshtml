@@ -30,6 +30,7 @@
                 <div class="sidebar-tools-start">
                     <button type="button" id="sidebar-export" class="export-wf" hidden>Export WF</button>
                     <button type="button" id="sidebar-publish" hidden>Publish</button>
+                    <button type="button" id="sidebar-cloud-load" hidden>Load to Comfy</button>
                     <button type="button" id="sidebar-cloud-run" hidden>Run on Cloud</button>
                     <span class="find-line search-field">
                         <input id="sidebar-find" class="sidebar-find" type="search" placeholder="Search..." aria-label="Search" />
@@ -547,6 +548,21 @@
             <button type="button" id="confirm-cancel">Cancel</button>
         </div>
     </div>
+</div>
+
+<div id="cloud-load-dialog" class="overlay" hidden>
+    <form id="cloud-load-form" class="dialog cloud-load-dialog" novalidate>
+        <h2 id="cloud-load-title">Load to Comfy</h2>
+        <p class="cloud-load-hint">Upload this library asset into Comfy as a v2 asset input.</p>
+        <label class="cloud-load-field">
+            <span class="cloud-load-label">Filename</span>
+            <input id="cloud-load-filename" type="text" maxlength="255" autocomplete="off" spellcheck="false" aria-label="Comfy filename" />
+        </label>
+        <div class="dialog-actions">
+            <button type="submit" id="cloud-load-submit">Upload</button>
+            <button type="button" id="cloud-load-cancel">Cancel</button>
+        </div>
+    </form>
 </div>
 
 <div id="upload-fail-dialog" class="overlay" hidden>

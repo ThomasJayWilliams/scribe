@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using static ComfyUI.Scribe.Server.DataConstants;
@@ -166,6 +167,82 @@ namespace ComfyUI.Scribe.Server
             {
                 AssetId = assetId,
                 Prompt = workflow
+            };
+        }
+
+        /// <summary>
+        /// Upload one library asset to Comfy v2 assets (Load to Comfy) without starting a job.
+        /// </summary>
+        public async Task<ComfyCloudUploadedAssetViewModel> UploadLibraryAssetAsync(
+            long assetId,
+            ComfyCloudUploadAssetRequest? request,
+            CancellationToken cancellationToken)
+        {
+            var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: true, cancellationToken);
+            var (defaultName, storageKey, mimeType, _) = await LoadAssetCloudFieldsAsync(
+                assetId, cancellationToken);
+
+            var fileName = string.IsNullOrWhiteSpace(request?.FileName)
+                ? defaultName
+                : Path.GetFileName(request!.FileName.Trim());
+            if (string.IsNullOrWhiteSpace(fileName) || fileName is "." or "..")
+            {
+                fileName = defaultName;
+            }
+
+            // Cloud rejects names that start with '.' or exceed 255 bytes.
+            if (fileName.StartsWith('.'))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Filename must not start with a dot.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            if (Encoding.UTF8.GetByteCount(fileName) > 255)
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Filename is too long for Comfy (max 255 bytes).",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            byte[] bytes;
+            try
+            {
+                bytes = await _seaweed.ReadAsync(storageKey, cancellationToken);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or IOException)
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Could not read this library asset for Comfy upload.",
+                    StatusCodes.Status500InternalServerError);
+            }
+
+            var uploaded = await _client.UploadAssetAsync(
+                baseUrl,
+                apiKey,
+                bytes,
+                mimeType,
+                fileName,
+                cancellationToken);
+
+            _logger.LogInformation(
+                "Load to Comfy: Scribe asset {ScribeAssetId} → Comfy {ComfyAssetId} ({FileName}).",
+                assetId,
+                uploaded.Id,
+                uploaded.FilePath ?? fileName);
+
+            return new ComfyCloudUploadedAssetViewModel
+            {
+                AssetId = assetId,
+                ComfyAssetId = uploaded.Id!,
+                Hash = uploaded.Hash,
+                FilePath = string.IsNullOrWhiteSpace(uploaded.FilePath) ? fileName : uploaded.FilePath!,
+                ContentType = uploaded.ContentType ?? mimeType,
+                SizeBytes = uploaded.SizeBytes ?? bytes.LongLength,
+                CreatedNew = uploaded.CreatedNew
             };
         }
 

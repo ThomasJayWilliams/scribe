@@ -77,6 +77,26 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
+        /// Upload one library asset to Comfy <c>POST /api/v2/assets</c> (Load to Comfy).
+        /// Does not start a job. Optional body <c>fileName</c> sets Comfy <c>file_path</c>.
+        /// </summary>
+        [HttpPost("assets/{id:long}/cloud-assets")]
+        [Consumes("application/json")]
+        [ProducesResponseType(typeof(ComfyCloudUploadedAssetViewModel), StatusCodes.Status200OK)]
+        public async Task<IActionResult> UploadAssetToComfyAsync(
+            [FromRoute] long id,
+            [FromBody] ComfyCloudUploadAssetRequest? request,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(id))
+            {
+                return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Asset id is invalid."));
+            }
+
+            return Ok(await _service.UploadLibraryAssetAsync(id, request, cancellationToken));
+        }
+
+        /// <summary>
         /// Submit an API-format Prompt to Comfy Cloud <c>POST /api/v2/jobs</c>.
         /// Body may include an edited workflow, optional <c>inputs</c> (Scribe asset →
         /// Comfy <c>core/ASSET</c> loader bindings), plus optional ingest tags/NSFW/comment.

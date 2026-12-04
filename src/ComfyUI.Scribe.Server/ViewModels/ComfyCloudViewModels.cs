@@ -97,6 +97,31 @@ namespace ComfyUI.Scribe.Server
         public long[]? AssetIds { get; set; }
     }
 
+    /// <summary>
+    /// Upload one Scribe library asset to Comfy <c>POST /api/v2/assets</c>.
+    /// </summary>
+    public sealed class ComfyCloudUploadAssetRequest
+    {
+        /// <summary>
+        /// Optional Comfy <c>file_path</c> / display name. When omitted, uses the library file name.
+        /// </summary>
+        public string? FileName { get; set; }
+    }
+
+    /// <summary>
+    /// Result of uploading a Scribe asset into Comfy v2 assets (for Load to Comfy).
+    /// </summary>
+    public sealed record ComfyCloudUploadedAssetViewModel
+    {
+        public long AssetId { get; init; }
+        public string ComfyAssetId { get; init; } = string.Empty;
+        public string? Hash { get; init; }
+        public string FilePath { get; init; } = string.Empty;
+        public string? ContentType { get; init; }
+        public long? SizeBytes { get; init; }
+        public bool? CreatedNew { get; init; }
+    }
+
     public sealed record ComfyCloudJobViewModel
     {
         public long Id { get; init; }

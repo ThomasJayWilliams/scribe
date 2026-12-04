@@ -45,7 +45,13 @@
     const sidebarTags = document.querySelector("#sidebar-tags");
     const exportButton = document.querySelector("#sidebar-export");
     const publishButton = document.querySelector("#sidebar-publish");
+    const cloudLoadButton = document.querySelector("#sidebar-cloud-load");
     const cloudRunButton = document.querySelector("#sidebar-cloud-run");
+    const cloudLoadDialog = document.querySelector("#cloud-load-dialog");
+    const cloudLoadForm = document.querySelector("#cloud-load-form");
+    const cloudLoadFilename = document.querySelector("#cloud-load-filename");
+    const cloudLoadSubmit = document.querySelector("#cloud-load-submit");
+    const cloudLoadCancel = document.querySelector("#cloud-load-cancel");
     const editButton = document.querySelector("#sidebar-edit");
     const deleteButton = document.querySelector("#sidebar-delete");
     const discardButton = document.querySelector("#sidebar-discard");
@@ -187,6 +193,7 @@
     let comfyIgnoreClassTypes = globalFiltersState.comfyIgnore.slice();
     let comfyCloudConfigured = false;
     let cloudRunBusy = false;
+    let cloudLoadBusy = false;
     let cloudPollTimer = 0;
     let cloudWizardAsset = null;
     let cloudWizardPrompt = null;
@@ -315,7 +322,10 @@
             [editButton, "gold"],
             [exportButton, "gold"],
             [publishButton, "gold"],
+            [cloudLoadButton, "gold"],
             [cloudRunButton, "gold"],
+            [cloudLoadSubmit, "gold"],
+            [cloudLoadCancel, "red"],
             [searchGo, "gold"]
         ]);
     }
@@ -505,6 +515,23 @@
         }
         publishAsset(activeItem);
     });
+    if (cloudLoadButton) {
+        cloudLoadButton.addEventListener("click", () => {
+            if (!activeItem || !canLoadToComfy(activeItem) || cloudLoadBusy) {
+                return;
+            }
+            openCloudLoadDialog(activeItem);
+        });
+    }
+    if (cloudLoadCancel) {
+        cloudLoadCancel.addEventListener("click", () => closeCloudLoadDialog());
+    }
+    if (cloudLoadForm) {
+        cloudLoadForm.addEventListener("submit", (event) => {
+            event.preventDefault();
+            submitCloudLoadDialog();
+        });
+    }
     if (cloudRunButton) {
         cloudRunButton.addEventListener("click", () => {
             if (!activeItem || !canRunOnCloud(activeItem) || cloudRunBusy || cloudWizardLoading) {
@@ -807,6 +834,7 @@
     bindOverlayBackdropClose(settingsSheet, closeSettingsSheet);
     bindOverlayBackdropClose(cloudWizard, closeCloudWizard);
     bindOverlayBackdropClose(cloudAssetPicker, closeCloudAssetPicker);
+    bindOverlayBackdropClose(cloudLoadDialog, closeCloudLoadDialog);
     if (tagsToggle && tagsPanel) {
         tagsToggle.addEventListener("click", () => {
             const willOpen = tagsPanel.hidden;
@@ -1092,6 +1120,7 @@
             || !tagSheet.hidden
             || !settingsSheet.hidden
             || (cloudWizard && !cloudWizard.hidden)
+            || (cloudLoadDialog && !cloudLoadDialog.hidden)
             || !uploadDialog.hidden;
     }
 
@@ -2571,6 +2600,11 @@
         return Boolean(item && hasPromptMeta(item) && comfyCloudConfigured);
     }
 
+    function canLoadToComfy(item) {
+        // Any library asset can upload to Comfy v2 assets (no Prompt required).
+        return Boolean(item && item.id && comfyCloudConfigured);
+    }
+
     function setComfySidebarActions(open) {
         const showExport = Boolean(open && hasWorkflowMeta(activeItem));
         const showPublish = Boolean(open && hasPublishableMeta(activeItem));
@@ -2578,6 +2612,12 @@
         exportButton.disabled = !showExport || sidebar.classList.contains("is-editing") || previewBusy;
         publishButton.hidden = !showPublish;
         publishButton.disabled = !showPublish || sidebar.classList.contains("is-editing") || previewBusy;
+        if (cloudLoadButton) {
+            cloudLoadButton.hidden = previewing || !(open && canLoadToComfy(activeItem));
+            cloudLoadButton.disabled = cloudLoadBusy
+                || previewing
+                || sidebar.classList.contains("is-editing");
+        }
         if (cloudRunButton) {
             // Preview is unsaved — no Cloud re-run from this shell.
             cloudRunButton.hidden = previewing || !(open && canRunOnCloud(activeItem));
@@ -2624,6 +2664,7 @@
                 || button.classList.contains("preview-action")
                 || button === exportButton
                 || button === publishButton
+                || button === cloudLoadButton
                 || button === cloudRunButton
             ) {
                 continue;
@@ -6330,6 +6371,122 @@
             return Math.max(0, Math.min(1, job.progress));
         }
         return null;
+    }
+
+    function closeCloudLoadDialog() {
+        if (!cloudLoadDialog || cloudLoadDialog.hidden) {
+            return;
+        }
+        if (cloudLoadBusy) {
+            return;
+        }
+        cloudLoadDialog.hidden = true;
+        if (cloudLoadFilename) {
+            cloudLoadFilename.value = "";
+        }
+    }
+
+    function openCloudLoadDialog(item) {
+        if (!item || !cloudLoadDialog || cloudLoadBusy) {
+            return;
+        }
+        if (!comfyCloudConfigured) {
+            showErrorToast("Add a Comfy API key or local base URL in Settings first.", {
+                title: "Load to Comfy"
+            });
+            return;
+        }
+        if (cloudLoadFilename) {
+            cloudLoadFilename.value = item.fileName || "";
+        }
+        cloudLoadDialog.hidden = false;
+        if (cloudLoadFilename) {
+            cloudLoadFilename.focus();
+            cloudLoadFilename.select();
+        }
+    }
+
+    async function submitCloudLoadDialog() {
+        const item = activeItem;
+        if (!item || !canLoadToComfy(item) || cloudLoadBusy) {
+            return;
+        }
+        const fileName = cloudLoadFilename
+            ? String(cloudLoadFilename.value || "").trim()
+            : "";
+        if (!fileName) {
+            showErrorToast("Filename is required.", { title: "Load to Comfy" });
+            if (cloudLoadFilename) {
+                cloudLoadFilename.focus();
+            }
+            return;
+        }
+        if (fileName.startsWith(".")) {
+            showErrorToast("Filename must not start with a dot.", { title: "Load to Comfy" });
+            return;
+        }
+
+        cloudLoadBusy = true;
+        setComfySidebarActions(!sidebar.hidden);
+        if (cloudLoadSubmit) {
+            cloudLoadSubmit.disabled = true;
+        }
+        if (cloudLoadCancel) {
+            cloudLoadCancel.disabled = true;
+        }
+        closeCloudLoadDialogForced();
+        showBatchToast({
+            kind: "cloud-load",
+            title: "Loading to Comfy…",
+            detail: fileName,
+            indeterminate: true
+        });
+
+        try {
+            const response = await fetch("/api/assets/" + item.id + "/cloud-assets", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ fileName: fileName })
+            });
+            if (!response.ok) {
+                hideBatchToastIf("cloud-load");
+                showErrorToast(await errorMessage(response, "Could not upload to Comfy."), {
+                    title: "Load to Comfy"
+                });
+                return;
+            }
+            const data = await response.json();
+            const path = data.filePath || data.FilePath || fileName;
+            const comfyId = data.comfyAssetId || data.ComfyAssetId || "";
+            settleBatchToast({
+                state: "success",
+                title: "Loaded to Comfy",
+                detail: path + (comfyId ? (" · " + comfyId) : ""),
+                ratio: 1,
+                pctText: "100%"
+            });
+        } catch (error) {
+            hideBatchToastIf("cloud-load");
+            showErrorToast("Could not upload to Comfy.", { title: "Load to Comfy" });
+        } finally {
+            cloudLoadBusy = false;
+            if (cloudLoadSubmit) {
+                cloudLoadSubmit.disabled = false;
+            }
+            if (cloudLoadCancel) {
+                cloudLoadCancel.disabled = false;
+            }
+            setComfySidebarActions(!sidebar.hidden);
+        }
+    }
+
+    function closeCloudLoadDialogForced() {
+        if (cloudLoadDialog) {
+            cloudLoadDialog.hidden = true;
+        }
+        if (cloudLoadFilename) {
+            cloudLoadFilename.value = "";
+        }
     }
 
     function closeCloudWizard() {
