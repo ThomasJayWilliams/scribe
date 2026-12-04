@@ -2750,7 +2750,8 @@ input[type="search"]::-webkit-search-decoration {
     padding-right: 10px;
 }
 
-.toolbar .blur-switch .blur-switch-label {
+.toolbar .blur-switch .blur-switch-label,
+.dialog .nsfw-switch .blur-switch-label {
     display: flex;
     flex-direction: column;
     align-items: flex-start;

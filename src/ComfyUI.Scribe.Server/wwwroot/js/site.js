@@ -362,6 +362,8 @@
         typeInput.value = "";
         tagFilter.value = "";
         assetPage = 1;
+        filterPanel.hidden = true;
+        filtersToggle.setAttribute("aria-expanded", "false");
         refresh();
     });
     searchGo.addEventListener("click", () => commitSearch());
