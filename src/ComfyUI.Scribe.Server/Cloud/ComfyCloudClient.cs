@@ -120,6 +120,38 @@ namespace ComfyUI.Scribe.Server
             return job;
         }
 
+        /// <summary>
+        /// Recover the workflow behind a Cloud job.
+        /// API-submitted jobs return <c>format: api</c> (Prompt graph).
+        /// Editor-pinned jobs may return <c>format: save</c> (UI Workflow).
+        /// </summary>
+        public async Task<ComfyCloudJobWorkflowDto> GetJobWorkflowAsync(
+            string apiKey,
+            string cloudJobId,
+            CancellationToken cancellationToken)
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                Combine($"api/v2/jobs/{Uri.EscapeDataString(cloudJobId)}/workflow"));
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+
+            using var response = await _http.SendAsync(request, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw MapHttpError(response.StatusCode, body, "Could not read Comfy Cloud job workflow.");
+            }
+
+            var payload = JsonSerializer.Deserialize<ComfyCloudJobWorkflowDto>(body, JsonOptions)
+                ?? throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Comfy Cloud returned an empty workflow payload.",
+                    StatusCodes.Status502BadGateway);
+
+            return payload;
+        }
+
         public async Task<(byte[] Bytes, string? ContentType)> DownloadAssetContentAsync(
             string apiKey,
             string assetId,
@@ -311,5 +343,11 @@ namespace ComfyUI.Scribe.Server
     {
         public string? Message { get; set; }
         public string? Type { get; set; }
+    }
+
+    public sealed class ComfyCloudJobWorkflowDto
+    {
+        public JsonElement Workflow { get; set; }
+        public string? Format { get; set; }
     }
 }

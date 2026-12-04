@@ -243,6 +243,10 @@ namespace ComfyUI.Scribe.Server
 
         /// <summary>
         /// Proxy-download one Cloud job output for Preview (does not save to the library).
+        /// Cloud's content endpoint has no metadata query params, and v2 API jobs ignore
+        /// <c>extra_pnginfo</c>, so outputs often lack embedded Prompt/Workflow. When tags
+        /// are missing we recover from <c>GET /api/v2/jobs/{id}/workflow</c> and/or the
+        /// source asset, then Exif-write them before returning bytes.
         /// </summary>
         public async Task<(byte[] Bytes, string ContentType, string FileName)> GetOutputContentAsync(
             long localJobId,
@@ -257,7 +261,7 @@ namespace ComfyUI.Scribe.Server
                     StatusCodes.Status400BadRequest);
             }
 
-            var (cloudJobId, outputsJson) = await _jobCommands.GetOutputLookupAsync(
+            var (cloudJobId, sourceAssetId, outputsJson) = await _jobCommands.GetOutputLookupAsync(
                 localJobId, cancellationToken);
 
             string? preferredUrl = null;
@@ -298,8 +302,124 @@ namespace ComfyUI.Scribe.Server
                 ? $"cloud-{outputId}{ExiftoolWrapper.ExtensionFor(resolvedType)}"
                 : Path.GetFileName(name);
 
-            _ = cloudJobId;
+            bytes = await EnsureComfyTagsOnCloudOutputAsync(
+                apiKey,
+                cloudJobId,
+                sourceAssetId,
+                bytes,
+                resolvedType,
+                cancellationToken);
+
             return (bytes, resolvedType, fileName);
+        }
+
+        /// <summary>
+        /// Fill missing Prompt / Workflow tags on Cloud output bytes before Preview.
+        /// </summary>
+        private async Task<byte[]> EnsureComfyTagsOnCloudOutputAsync(
+            string apiKey,
+            string cloudJobId,
+            long sourceAssetId,
+            byte[] bytes,
+            string contentType,
+            CancellationToken cancellationToken)
+        {
+            bool hasPrompt;
+            bool hasWorkflow;
+            try
+            {
+                (hasPrompt, hasWorkflow) = await _exiftool.ProbeComfyTagsAsync(bytes, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not probe Comfy tags on Cloud output; returning raw bytes.");
+                return bytes;
+            }
+
+            if (hasPrompt && hasWorkflow)
+            {
+                return bytes;
+            }
+
+            string? promptJson = null;
+            string? workflowJson = null;
+
+            if (!hasPrompt || !hasWorkflow)
+            {
+                try
+                {
+                    var recovered = await _client.GetJobWorkflowAsync(
+                        apiKey, cloudJobId, cancellationToken);
+                    var format = recovered.Format?.Trim().ToLowerInvariant();
+                    var raw = recovered.Workflow.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
+                        ? null
+                        : recovered.Workflow.GetRawText();
+
+                    if (!string.IsNullOrWhiteSpace(raw))
+                    {
+                        if (string.Equals(format, "save", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (!hasWorkflow)
+                            {
+                                workflowJson = raw;
+                            }
+                        }
+                        else
+                        {
+                            // format: api (typical for v2 API submits) → Prompt tag.
+                            if (!hasPrompt)
+                            {
+                                promptJson = raw;
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Could not recover workflow for Cloud job {CloudJobId}.",
+                        cloudJobId);
+                }
+            }
+
+            if (!hasWorkflow && string.IsNullOrWhiteSpace(workflowJson) && sourceAssetId > 0)
+            {
+                try
+                {
+                    var (_, storageKey, _) = await LoadAssetCloudFieldsAsync(
+                        sourceAssetId, cancellationToken);
+                    var sourceBytes = await _seaweed.ReadAsync(storageKey, cancellationToken);
+                    workflowJson = await _exiftool.ReadWorkflowAsync(sourceBytes, cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(
+                        ex,
+                        "No source Workflow to copy onto Cloud output for asset {AssetId}.",
+                        sourceAssetId);
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(promptJson) && string.IsNullOrWhiteSpace(workflowJson))
+            {
+                return bytes;
+            }
+
+            try
+            {
+                return await _exiftool.WriteComfyTagsAsync(
+                    bytes,
+                    contentType,
+                    hasPrompt ? null : promptJson,
+                    hasWorkflow ? null : workflowJson,
+                    cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "ExifTool could not embed Comfy tags on Cloud output; returning raw bytes.");
+                return bytes;
+            }
         }
 
         private async Task<JsonElement> LoadPromptWorkflowAsync(

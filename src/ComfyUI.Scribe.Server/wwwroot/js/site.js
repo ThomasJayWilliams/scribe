@@ -388,7 +388,7 @@
         showConfirm("library", "Delete this asset?", "This asset will be removed.", "Delete");
     });
     exportButton.addEventListener("click", () => {
-        if (!activeItem || !hasComfyMetadata(activeItem)) {
+        if (!activeItem || !hasWorkflowMeta(activeItem)) {
             return;
         }
         if (previewing) {
@@ -398,7 +398,7 @@
         exportWorkflow(activeItem);
     });
     publishButton.addEventListener("click", () => {
-        if (!activeItem || !hasComfyMetadata(activeItem)) {
+        if (!activeItem || !hasPublishableMeta(activeItem)) {
             return;
         }
         if (previewing) {
@@ -2402,21 +2402,30 @@
         badge.classList.toggle("is-zero", count === 0);
     }
 
-    function hasComfyMetadata(item) {
-        // Workflow tag presence drives Export WF / Publish visibility.
+    function hasWorkflowMeta(item) {
         return Boolean(item && (item.hasWorkflow || item.HasWorkflow));
     }
 
+    function hasPromptMeta(item) {
+        return Boolean(item && (item.hasPrompt || item.HasPrompt));
+    }
+
+    function hasPublishableMeta(item) {
+        // Publish strips any Comfy tags — Prompt alone is enough (esp. Cloud Preview).
+        return hasWorkflowMeta(item) || hasPromptMeta(item);
+    }
+
     function canRunOnCloud(item) {
-        return Boolean(item && item.hasPrompt && comfyCloudConfigured);
+        return Boolean(item && hasPromptMeta(item) && comfyCloudConfigured);
     }
 
     function setComfySidebarActions(open) {
-        const showExport = Boolean(open && hasComfyMetadata(activeItem));
+        const showExport = Boolean(open && hasWorkflowMeta(activeItem));
+        const showPublish = Boolean(open && hasPublishableMeta(activeItem));
         exportButton.hidden = !showExport;
         exportButton.disabled = !showExport || sidebar.classList.contains("is-editing") || previewBusy;
-        publishButton.hidden = !showExport;
-        publishButton.disabled = !showExport || sidebar.classList.contains("is-editing") || previewBusy;
+        publishButton.hidden = !showPublish;
+        publishButton.disabled = !showPublish || sidebar.classList.contains("is-editing") || previewBusy;
         if (cloudRunButton) {
             // Preview is unsaved — no Cloud re-run from this shell.
             cloudRunButton.hidden = previewing || !(open && canRunOnCloud(activeItem));
@@ -5885,7 +5894,7 @@
         if (!item) {
             return;
         }
-        if (!hasComfyMetadata(item)) {
+        if (!hasPublishableMeta(item)) {
             showErrorToast("This asset has no ComfyUI metadata.", { title: "Publish" });
             return;
         }
@@ -6805,7 +6814,7 @@
         if (!previewing || !previewFile || previewBusy) {
             return;
         }
-        if (!hasComfyMetadata(activeItem)) {
+        if (!hasPublishableMeta(activeItem)) {
             showErrorToast("This asset has no ComfyUI metadata.", { title: "Publish" });
             return;
         }

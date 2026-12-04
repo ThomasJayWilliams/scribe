@@ -5950,16 +5950,29 @@ button:focus-visible {
 }
 
 .cloud-wizard-nodes {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    max-width: 48rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: start;
+    width: 100%;
+    max-width: 72rem;
+    margin: 0 auto;
     padding: 10px;
     border: 1px solid rgba(214, 192, 122, 0.28);
     border-radius: 12px;
     background:
         linear-gradient(165deg, rgba(214, 192, 122, 0.08), transparent 62%),
         #14181b;
+}
+
+@media (max-width: 900px) {
+    .cloud-wizard-nodes {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+#cloud-wizard-nodes-empty {
+    grid-column: 1 / -1;
 }
 
 .cloud-wizard-node.comfy-node {
@@ -6042,10 +6055,18 @@ button:focus-visible {
 
 .cloud-wizard-field.is-readonly input,
 .cloud-wizard-field.is-readonly textarea,
-.cloud-wizard-link input:disabled {
+.cloud-wizard-link input:disabled,
+.cloud-wizard-link input:read-only,
+.cloud-wizard-grid > li.is-readonly input,
+.cloud-wizard-grid > li.is-readonly textarea {
     opacity: 0.72;
-    cursor: default;
     color: var(--muted);
+    cursor: not-allowed;
+}
+
+.cloud-wizard-grid > li.is-readonly,
+.cloud-wizard-field.is-readonly {
+    cursor: not-allowed;
 }
 
 .cloud-wizard-grid .node-object,

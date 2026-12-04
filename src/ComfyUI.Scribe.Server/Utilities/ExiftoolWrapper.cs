@@ -386,6 +386,150 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
+        /// Probe whether Prompt / Workflow tags are present (case-insensitive ExifTool keys).
+        /// </summary>
+        public async Task<(bool HasPrompt, bool HasWorkflow)> ProbeComfyTagsAsync(
+            byte[] content,
+            CancellationToken cancellationToken)
+        {
+            if (content.Length == 0)
+            {
+                return (false, false);
+            }
+
+            var prompt = await ReadPromptAsync(content, cancellationToken);
+            var workflow = await ReadWorkflowAsync(content, cancellationToken);
+            return (
+                !string.IsNullOrWhiteSpace(prompt),
+                !string.IsNullOrWhiteSpace(workflow));
+        }
+
+        /// <summary>
+        /// Write missing ComfyUI Prompt / Workflow PNG text (or format-equivalent) tags via ExifTool.
+        /// Existing tags are left alone; pass null to skip a field.
+        /// </summary>
+        public async Task<byte[]> WriteComfyTagsAsync(
+            byte[] content,
+            string contentType,
+            string? promptJson,
+            string? workflowJson,
+            CancellationToken cancellationToken)
+        {
+            if (content.Length == 0)
+            {
+                throw new InvalidOperationException("The asset is empty.");
+            }
+
+            var writePrompt = !string.IsNullOrWhiteSpace(promptJson);
+            var writeWorkflow = !string.IsNullOrWhiteSpace(workflowJson);
+            if (!writePrompt && !writeWorkflow)
+            {
+                return content;
+            }
+
+            var folder = Path.Combine(Path.GetTempPath(), "comfyui-scribe-comfy-tags");
+            Directory.CreateDirectory(folder);
+            var stem = Guid.NewGuid().ToString("N");
+            var extension = ExtensionFor(contentType);
+            var input = Path.Combine(folder, stem + extension);
+            var output = Path.Combine(folder, stem + "-tagged" + extension);
+            string? promptFile = null;
+            string? workflowFile = null;
+
+            try
+            {
+                await File.WriteAllBytesAsync(input, content, cancellationToken);
+                if (writePrompt)
+                {
+                    promptFile = Path.Combine(folder, stem + "-prompt.json");
+                    await File.WriteAllTextAsync(promptFile, promptJson, cancellationToken);
+                }
+
+                if (writeWorkflow)
+                {
+                    workflowFile = Path.Combine(folder, stem + "-workflow.json");
+                    await File.WriteAllTextAsync(workflowFile, workflowJson, cancellationToken);
+                }
+
+                var start = new ProcessStartInfo
+                {
+                    FileName = _executablePath,
+                    WorkingDirectory = Path.GetDirectoryName(_executablePath)!,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                // -o writes a new file so the source bytes stay intact on failure.
+                start.ArgumentList.Add("-o");
+                start.ArgumentList.Add(output);
+                if (writePrompt)
+                {
+                    start.ArgumentList.Add($"-{PromptPropertyName}<={promptFile}");
+                }
+
+                if (writeWorkflow)
+                {
+                    start.ArgumentList.Add($"-{WorkflowPropertyName}<={workflowFile}");
+                }
+
+                start.ArgumentList.Add(input);
+
+                using var process = new Process { StartInfo = start };
+                if (!process.Start())
+                {
+                    throw new InvalidOperationException("ExifTool could not be started.");
+                }
+
+                var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
+                var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+                try
+                {
+                    await process.WaitForExitAsync(cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    TryKill(process);
+                    throw;
+                }
+
+                await stdout;
+                var error = await stderr;
+                if (process.ExitCode != 0 || !File.Exists(output))
+                {
+                    throw new InvalidOperationException(
+                        string.IsNullOrWhiteSpace(error)
+                            ? "ExifTool could not write ComfyUI metadata."
+                            : error.Trim());
+                }
+
+                var tagged = await File.ReadAllBytesAsync(output, cancellationToken);
+                if (tagged.Length == 0)
+                {
+                    throw new InvalidOperationException("ExifTool wrote an empty file.");
+                }
+
+                return tagged;
+            }
+            finally
+            {
+                TryDelete(input);
+                TryDelete(output);
+                TryDelete(input + "_original");
+                TryDelete(output + "_original");
+                if (promptFile is not null)
+                {
+                    TryDelete(promptFile);
+                }
+
+                if (workflowFile is not null)
+                {
+                    TryDelete(workflowFile);
+                }
+            }
+        }
+
+        /// <summary>
         /// Strips embedded metadata for publish downloads (v1 FilesController publish intent).
         /// </summary>
         public async Task<byte[]> StripAllAsync(byte[] content, string contentType, CancellationToken cancellationToken)

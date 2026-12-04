@@ -142,7 +142,7 @@ namespace ComfyUI.Scribe.Server
             }
         }
 
-        public async Task<(string CloudJobId, string? OutputsJson)> GetOutputLookupAsync(
+        public async Task<(string CloudJobId, long SourceAssetId, string? OutputsJson)> GetOutputLookupAsync(
             long id,
             CancellationToken cancellationToken)
         {
@@ -151,7 +151,9 @@ namespace ComfyUI.Scribe.Server
 
             await using var read = connection.CreateCommand();
             read.CommandText = $"""
-                SELECT {TComfyCloudJobs_CloudJobId}, {TComfyCloudJobs_OutputsJson}
+                SELECT {TComfyCloudJobs_CloudJobId},
+                    {TComfyCloudJobs_SourceAssetId},
+                    {TComfyCloudJobs_OutputsJson}
                 FROM {TComfyCloudJobs}
                 WHERE {TComfyCloudJobs_Id} = $id
                 """;
@@ -168,7 +170,8 @@ namespace ComfyUI.Scribe.Server
 
             return (
                 reader.GetString(0),
-                reader.IsDBNull(1) ? null : reader.GetString(1));
+                reader.GetInt64(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2));
         }
     }
 }
