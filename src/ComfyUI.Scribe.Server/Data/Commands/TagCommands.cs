@@ -10,18 +10,13 @@ namespace ComfyUI.Scribe.Server
 
         public TagCommands(ScribeDBOptions options)
         {
-            _connectionString = new SqliteConnectionStringBuilder
-            {
-                DataSource = options.DatabasePath,
-                Mode = SqliteOpenMode.ReadWriteCreate,
-                ForeignKeys = true
-            }.ConnectionString;
+            _connectionString = SqliteHelper.BuildConnectionString(options.DatabasePath);
         }
 
         public async Task<TagViewModel[]> InsertManyTagsAsync(
            string[] tagNames, CancellationToken cancellationToken)
         {
-            if (!tagNames.Any())
+            if (tagNames.Length == 0)
             {
                 throw new ServerException(ErrorCode.TagAddRequestBodyIsNull, "Tags collection is null.");
             }
@@ -32,47 +27,40 @@ namespace ComfyUI.Scribe.Server
 
             await using var insert = connection.CreateCommand();
 
-            insert.CommandText = $"""
-                INSERT OR IGNORE INTO {TTags} ({TTags_Name}, {TTags_Color})
-                VALUES 
-            """;
+            var sql = new System.Text.StringBuilder();
+            sql.Append("INSERT OR IGNORE INTO ").Append(TTags)
+                .Append(" (").Append(TTags_Name).Append(", ").Append(TTags_Color).Append(") VALUES ");
 
             for (int i = 0; i < tagNames.Length; i++)
             {
                 if (i > 0)
                 {
-                    insert.CommandText += ", ";
+                    sql.Append(", ");
                 }
 
-                insert.CommandText += $"""
-                    ($name_{i}, $color_{i}) 
-                """;
-
+                sql.Append("($name_").Append(i).Append(", $color_").Append(i).Append(')');
                 insert.Parameters.AddWithValue($"$name_{i}", tagNames[i]);
                 insert.Parameters.AddWithValue($"$color_{i}", RandomColor());
             }
 
-            insert.CommandText += $"""
-                ON CONFLICT({TTags_Name}) DO NOTHING;
-
-                SELECT * FROM {TTags}
-                WHERE 
-            """;
+            sql.Append(" ON CONFLICT(").Append(TTags_Name).Append(") DO NOTHING; SELECT ")
+                .Append(TTags_Id).Append(", ").Append(TTags_Name).Append(", ").Append(TTags_Color)
+                .Append(" FROM ").Append(TTags).Append(" WHERE ");
 
             for (int i = 0; i < tagNames.Length; i++)
             {
                 if (i > 0)
                 {
-                    insert.CommandText += " OR ";
+                    sql.Append(" OR ");
                 }
 
-                insert.CommandText += $"""
-                    {TTags_Name} = $name_{i}
-                """;
+                sql.Append(TTags_Name).Append(" = $name_").Append(i);
             }
 
-            var reader = await insert.ExecuteReaderAsync(cancellationToken);
-            var tags = new List<TagViewModel>();
+            insert.CommandText = sql.ToString();
+
+            await using var reader = await insert.ExecuteReaderAsync(cancellationToken);
+            var tags = new List<TagViewModel>(tagNames.Length);
 
             while (await reader.ReadAsync(cancellationToken))
             {
@@ -209,19 +197,22 @@ namespace ComfyUI.Scribe.Server
                     ) VALUES 
                 """;
                 
-                for (int i = 0; i < ids.Count(); i++)
+                var values = new System.Text.StringBuilder();
+                for (int i = 0; i < ids.Length; i++)
                 {
                     if (i > 0)
                     {
-                        insert.CommandText += ", ";
+                        values.Append(", ");
                     }
 
-                    insert.CommandText += $"""($assetId, $tagId_{i})""";
+                    values.Append("($assetId, $tagId_").Append(i).Append(')');
                     insert.Parameters.AddWithValue($"$tagId_{i}", ids[i]);
                 }
+
+                insert.CommandText += values.ToString();
             }
 
-            var result = await insert.ExecuteNonQueryAsync(cancellationToken);
+            _ = await insert.ExecuteNonQueryAsync(cancellationToken);
         }
 
         public static string RandomColor()

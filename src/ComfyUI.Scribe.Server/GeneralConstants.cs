@@ -21,5 +21,11 @@ namespace ComfyUI.Scribe.Server
             "DV", "FLV", "F4V", "M2TS", "M4V", "MKV", "MOV", "MP4",
             "MPG", "MXF", "OGV", "WEBM"
         ];
+
+        /// <summary>
+        /// Case-insensitive O(1) lookup used on the upload hot path.
+        /// </summary>
+        public static readonly HashSet<string> SupportedMediaTypeSet =
+            new(SupportedMediaTypes, StringComparer.InvariantCultureIgnoreCase);
     }
 }

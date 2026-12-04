@@ -16,12 +16,7 @@ namespace ComfyUI.Scribe.Server
         {
             _exiftoolWrapper = exiftoolWrapper;
             _seaweedFSClient = seaweedFSClient;
-            _connectionString = new SqliteConnectionStringBuilder
-            {
-                DataSource = scribeDBOptions.DatabasePath,
-                Mode = SqliteOpenMode.ReadWriteCreate,
-                ForeignKeys = true
-            }.ConnectionString;
+            _connectionString = SqliteHelper.BuildConnectionString(scribeDBOptions.DatabasePath);
         }
 
         public Task<AssetViewModel> PreviewAssetAsync(IFormFile file, CancellationToken cancellationToken)
@@ -105,6 +100,85 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
+        /// Export Workflow JSON from an unsaved preview upload (Cloud Preview → Export WF).
+        /// </summary>
+        public async Task<AssetWorkflowResult> ExportPreviewWorkflowAsync(
+            IFormFile file,
+            CancellationToken cancellationToken)
+        {
+            if (file is null || file.Length <= 0)
+            {
+                throw new ServerException(
+                    ErrorCode.FailedToExtractMetadata,
+                    "Asset file is required.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var content = await FormFileBytes.ReadAllAsync(file, cancellationToken);
+
+            string? workflow;
+            try
+            {
+                workflow = await _exiftoolWrapper.ReadWorkflowAsync(content, cancellationToken);
+            }
+            catch (InvalidOperationException)
+            {
+                throw new ServerException(
+                    ErrorCode.AssetWorkflowFailed,
+                    "The workflow could not be exported.",
+                    StatusCodes.Status500InternalServerError);
+            }
+
+            if (string.IsNullOrWhiteSpace(workflow))
+            {
+                throw new ServerException(
+                    ErrorCode.AssetHasNoWorkflow,
+                    "This asset has no workflow.",
+                    StatusCodes.Status404NotFound);
+            }
+
+            return new AssetWorkflowResult(workflow, WorkflowDownloadName(file.FileName));
+        }
+
+        /// <summary>
+        /// Strip metadata from an unsaved preview upload (Cloud output Preview → Publish).
+        /// </summary>
+        public async Task<AssetPublishResult> PublishPreviewAsync(
+            IFormFile file,
+            CancellationToken cancellationToken)
+        {
+            if (file is null || file.Length <= 0)
+            {
+                throw new ServerException(
+                    ErrorCode.FailedToExtractMetadata,
+                    "Asset file is required.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var content = await FormFileBytes.ReadAllAsync(file, cancellationToken);
+
+            var mimeType = string.IsNullOrWhiteSpace(file.ContentType)
+                ? "application/octet-stream"
+                : file.ContentType;
+            var fileName = string.IsNullOrWhiteSpace(file.FileName)
+                ? "published" + ExiftoolWrapper.ExtensionFor(mimeType)
+                : Path.GetFileName(file.FileName);
+
+            try
+            {
+                var cleaned = await _exiftoolWrapper.StripAllAsync(content, mimeType, cancellationToken);
+                return new AssetPublishResult(cleaned, mimeType, fileName);
+            }
+            catch (InvalidOperationException)
+            {
+                throw new ServerException(
+                    ErrorCode.AssetPublishFailed,
+                    "The asset could not be published.",
+                    StatusCodes.Status500InternalServerError);
+            }
+        }
+
+        /// <summary>
         /// Loads the asset from Seaweed and returns bytes with metadata stripped via ExifTool
         /// (same intent as v1 GET /api/files/{id}/publish). Returns file content, not a storage key.
         /// </summary>
@@ -163,134 +237,188 @@ namespace ComfyUI.Scribe.Server
 
             await connection.OpenAsync(cancellationToken);
 
+            // Separate queries avoid the nodes×tags cartesian product from a triple JOIN.
             await using var read = connection.CreateCommand();
-
             read.CommandText = $"""
-                SELECT a.{TAssets_Id},
-                    a.{TAssets_FileName},
-                    a.{TAssets_FileType},
-                    a.{TAssets_MIMEType},
-                    a.{TAssets_ContentHash},
-                    a.{TAssets_IsNSFW},
-                    a.{TAssets_SizeBytes},
-                    a.{TAssets_Comment},
-                    a.{TAssets_AssetStorageKey},
-                    a.{TAssets_ThumbnailStorageKey},
-                    a.{TAssets_PixelWidth},
-                    a.{TAssets_PixelHeight},
-                    a.{TAssets_Duration},
-                    a.{TAssets_Megapixels},
-                    a.{TAssets_FrameRate},
-                    a.{TAssets_UploadDate},
-                    a.{TAssets_HasWorkflow},
-                    n.{TAssetNodes_ComfyUIId},
-                    n.{TAssetNodes_Title},
-                    n.{TAssetNodes_ClassType},
-                    n.{TAssetNodes_Inputs},
-                    t.{TTags_Id},
-                    t.{TTags_Name},
-                    t.{TTags_Color}
-                FROM {TAssets} AS a
-                LEFT JOIN {TAssetNodes} AS n
-                ON n.{TAssetNodes_AssetId} = $id
-                LEFT JOIN {TAssetTags} AS at
-                ON at.{TAssetTags_AssetId} = a.{TAssets_Id}
-                LEFT JOIN {TTags} AS t
-                ON t.{TTags_Id} = at.{TAssetTags_TagId}
-                WHERE a.{TAssets_Id} = $id
-            """;
+                SELECT {TAssets_Id},
+                    {TAssets_FileName},
+                    {TAssets_FileType},
+                    {TAssets_MIMEType},
+                    {TAssets_ContentHash},
+                    {TAssets_IsNSFW},
+                    {TAssets_SizeBytes},
+                    {TAssets_Comment},
+                    {TAssets_AssetStorageKey},
+                    {TAssets_ThumbnailStorageKey},
+                    {TAssets_PixelWidth},
+                    {TAssets_PixelHeight},
+                    {TAssets_Duration},
+                    {TAssets_Megapixels},
+                    {TAssets_FrameRate},
+                    {TAssets_UploadDate},
+                    {TAssets_HasWorkflow},
+                    {TAssets_HasPrompt}
+                FROM {TAssets}
+                WHERE {TAssets_Id} = $id
+                """;
             read.Parameters.AddWithValue("$id", id);
 
-            using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            AssetViewModel result;
+            await using (var reader = await read.ExecuteReaderAsync(cancellationToken))
+            {
+                if (!await reader.ReadAsync(cancellationToken))
+                {
+                    throw new ServerException(ErrorCode.AssetNotFound,
+                        "Asset is not found.", StatusCodes.Status404NotFound);
+                }
 
+                result = new AssetViewModel
+                {
+                    Id = reader.GetInt64(0),
+                    FileName = reader.GetString(1),
+                    FileType = reader.GetString(2),
+                    MIMEType = reader.GetString(3),
+                    ContentHash = reader.GetString(4),
+                    IsNSFW = reader.GetInt16(5) > 0,
+                    SizeBytes = reader.GetInt64(6),
+                    Comment = reader.IsDBNull(7) ? null : reader.GetString(7),
+                    AssetStorageKey = reader.GetString(8),
+                    ThumbnailStorageKey = reader.GetString(9),
+                    PixelWidth = reader.GetInt32(10),
+                    PixelHeight = reader.GetInt32(11),
+                    Duration = reader.IsDBNull(12) ? null : reader.GetDouble(12),
+                    Megapixels = reader.IsDBNull(13) ? null : reader.GetDouble(13),
+                    FrameRate = reader.IsDBNull(14) ? null : reader.GetDouble(14),
+                    UploadDate = reader.GetInt64(15),
+                    HasWorkflow = reader.GetInt16(16) > 0,
+                    HasPrompt = reader.GetInt16(17) > 0
+                };
+            }
+
+            var nodes = await ReadNodesAsync(connection, id, cancellationToken);
+            var tags = await ReadTagsAsync(connection, id, cancellationToken);
+
+            result.ComfyUINodes = nodes;
+            result.Tags = tags;
+
+            return result;
+        }
+
+        /// <summary>
+        /// Lightweight fields for Cloud run / output tagging / input upload — skips nodes and tags.
+        /// </summary>
+        public async Task<(string FileName, string StorageKey, string MimeType, bool HasPrompt)> GetCloudFieldsAsync(
+            long id,
+            CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TAssets_FileName},
+                    {TAssets_AssetStorageKey},
+                    {TAssets_MIMEType},
+                    {TAssets_HasPrompt}
+                FROM {TAssets}
+                WHERE {TAssets_Id} = $id
+                """;
+            read.Parameters.AddWithValue("$id", id);
+
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
             if (!await reader.ReadAsync(cancellationToken))
             {
                 throw new ServerException(ErrorCode.AssetNotFound,
                     "Asset is not found.", StatusCodes.Status404NotFound);
             }
 
-            var result = new AssetViewModel
+            var fileName = reader.IsDBNull(0) ? "asset" : reader.GetString(0);
+            var storageKey = reader.GetString(1);
+            var mimeType = reader.IsDBNull(2) ? "application/octet-stream" : reader.GetString(2);
+            var hasPrompt = reader.GetInt16(3) > 0;
+
+            if (string.IsNullOrWhiteSpace(storageKey))
             {
-                Id = reader.GetInt64(0),
-                FileName = reader.GetString(1),
-                FileType = reader.GetString(2),
-                MIMEType = reader.GetString(3),
-                ContentHash = reader.GetString(4),
-                IsNSFW = reader.GetInt16(5) > 0,
-                SizeBytes = reader.GetInt64(6),
-                Comment = reader.IsDBNull(7)
-                    ? null
-                    : reader.GetString(7),
-                AssetStorageKey = reader.GetString(8),
-                ThumbnailStorageKey = reader.GetString(9),
-                PixelWidth = reader.GetInt32(10),
-                PixelHeight = reader.GetInt32(11),
-                Duration = reader.IsDBNull(12)
-                    ? null
-                    : reader.GetDouble(12),
-                Megapixels = reader.IsDBNull(13)
-                    ? null
-                    : reader.GetDouble(13),
-                FrameRate = reader.IsDBNull(14)
-                    ? null
-                    : reader.GetDouble(14),
-                UploadDate = reader.GetInt64(15),
-                HasWorkflow = reader.GetInt16(16) > 0
-            };
+                throw new ServerException(ErrorCode.AssetNotFound,
+                    "Asset is not found.", StatusCodes.Status404NotFound);
+            }
+
+            return (
+                string.IsNullOrWhiteSpace(fileName) ? "asset" : fileName,
+                storageKey,
+                string.IsNullOrWhiteSpace(mimeType) ? "application/octet-stream" : mimeType,
+                hasPrompt);
+        }
+
+        private static async Task<List<AssetNodeModel>> ReadNodesAsync(
+            SqliteConnection connection,
+            long assetId,
+            CancellationToken cancellationToken)
+        {
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TAssetNodes_ComfyUIId},
+                    {TAssetNodes_Title},
+                    {TAssetNodes_ClassType},
+                    {TAssetNodes_Inputs}
+                FROM {TAssetNodes}
+                WHERE {TAssetNodes_AssetId} = $id
+                """;
+            read.Parameters.AddWithValue("$id", assetId);
 
             var nodes = new List<AssetNodeModel>();
-            var tags = new List<TagViewModel>();
-            var seenNodeIds = new HashSet<string>(StringComparer.Ordinal);
-            var seenTagIds = new HashSet<long>();
-
-            do
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
             {
-                if (!await reader.IsDBNullAsync(17, cancellationToken))
+                JsonDocument? inputs = null;
+                if (!reader.IsDBNull(3))
                 {
-                    var comfyUIId = reader.GetString(17);
-
-                    if (seenNodeIds.Add(comfyUIId))
+                    var inputsJson = reader.GetString(3);
+                    if (!string.IsNullOrWhiteSpace(inputsJson))
                     {
-                        JsonDocument? inputs = null;
-                        if (!await reader.IsDBNullAsync(20, cancellationToken))
-                        {
-                            var inputsJson = reader.GetString(20);
-                            if (!string.IsNullOrWhiteSpace(inputsJson))
-                            {
-                                inputs = JsonDocument.Parse(inputsJson);
-                            }
-                        }
-
-                        nodes.Add(new AssetNodeModel
-                        {
-                            ComfyUIId = comfyUIId,
-                            Title = reader.GetString(18),
-                            ClassType = reader.GetString(19),
-                            Inputs = inputs
-                        });
+                        inputs = JsonDocument.Parse(inputsJson);
                     }
                 }
 
-                if (!await reader.IsDBNullAsync(21, cancellationToken))
+                nodes.Add(new AssetNodeModel
                 {
-                    var tagId = reader.GetInt64(21);
+                    ComfyUIId = reader.GetString(0),
+                    Title = reader.GetString(1),
+                    ClassType = reader.GetString(2),
+                    Inputs = inputs
+                });
+            }
 
-                    if (seenTagIds.Add(tagId))
-                    {
-                        tags.Add(new TagViewModel
-                        {
-                            Id = tagId,
-                            Name = reader.GetString(22),
-                            Color = reader.GetString(23)
-                        });
-                    }
-                }
-            } while (await reader.ReadAsync(cancellationToken));
+            return nodes;
+        }
 
-            result.ComfyUINodes = nodes;
-            result.Tags = tags;
+        private static async Task<List<TagViewModel>> ReadTagsAsync(
+            SqliteConnection connection,
+            long assetId,
+            CancellationToken cancellationToken)
+        {
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT t.{TTags_Id}, t.{TTags_Name}, t.{TTags_Color}
+                FROM {TAssetTags} AS at
+                JOIN {TTags} AS t ON t.{TTags_Id} = at.{TAssetTags_TagId}
+                WHERE at.{TAssetTags_AssetId} = $id
+                """;
+            read.Parameters.AddWithValue("$id", assetId);
 
-            return result;
+            var tags = new List<TagViewModel>();
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                tags.Add(new TagViewModel
+                {
+                    Id = reader.GetInt64(0),
+                    Name = reader.GetString(1),
+                    Color = reader.GetString(2)
+                });
+            }
+
+            return tags;
         }
 
         public async Task<PagedResponse<AssetShortViewModel>> GetShortAssetsAsync(
@@ -304,7 +432,7 @@ namespace ComfyUI.Scribe.Server
             var source = ApplyAssetListSource(read, request);
 
             read.CommandText += $"""
-                SELECT DISTINCT {TAssets_Id},
+                SELECT {TAssets_Id},
                     {TAssets_IsNSFW},
                     {TAssets_ThumbnailStorageKey},
                     {TAssets_AssetStorageKey},
@@ -350,6 +478,16 @@ namespace ComfyUI.Scribe.Server
             return result;
         }
 
+        // Columns required by the short gallery list — avoid SELECT * materialization.
+        private const string ShortListColumns = $"""
+            {TAssets_Id},
+            {TAssets_IsNSFW},
+            {TAssets_ThumbnailStorageKey},
+            {TAssets_AssetStorageKey},
+            {TAssets_UploadDate},
+            {TAssets_Duration}
+            """;
+
         /// <summary>
         /// Builds the shared Base / Filtered CTE used by the short list and place endpoints.
         /// Returns the CTE alias to SELECT FROM (Base or Filtered).
@@ -358,7 +496,7 @@ namespace ComfyUI.Scribe.Server
         {
             read.CommandText = $"""
                 WITH Base AS (
-                SELECT DISTINCT *
+                SELECT {ShortListColumns}
                 FROM {TAssets})
             """;
 
@@ -367,19 +505,22 @@ namespace ComfyUI.Scribe.Server
                 read.CommandText = $"""
                     WITH
                     FilteredByAssetFTS AS (
-                        SELECT DISTINCT a.*
+                        SELECT a.{TAssets_Id}, a.{TAssets_IsNSFW}, a.{TAssets_ThumbnailStorageKey},
+                            a.{TAssets_AssetStorageKey}, a.{TAssets_UploadDate}, a.{TAssets_Duration}
                         FROM {TAssets} AS a
                         JOIN (SELECT {TFTSAssets_RowId} FROM {TFTSAssets} WHERE {TFTSAssets} MATCH $search) AS afts
                         ON afts.{TFTSAssets_RowId} = a.{TAssets_Id}),
                     FilteredByAssetNodeFTS AS (
-                        SELECT DISTINCT a.*
+                        SELECT DISTINCT a.{TAssets_Id}, a.{TAssets_IsNSFW}, a.{TAssets_ThumbnailStorageKey},
+                            a.{TAssets_AssetStorageKey}, a.{TAssets_UploadDate}, a.{TAssets_Duration}
                         FROM {TAssets} AS a
                         JOIN {TAssetNodes} AS an
                         ON a.{TAssets_Id} = an.{TAssetNodes_AssetId}
                         JOIN (SELECT {TFTSAssetNodes_RowId} FROM {TFTSAssetNodes} WHERE {TFTSAssetNodes} MATCH $search) AS anfts
                         ON anfts.{TFTSAssetNodes_RowId} = an.{TAssetNodes_Id}),
                     FilteredByTag AS (
-                        SELECT DISTINCT a.*
+                        SELECT DISTINCT a.{TAssets_Id}, a.{TAssets_IsNSFW}, a.{TAssets_ThumbnailStorageKey},
+                            a.{TAssets_AssetStorageKey}, a.{TAssets_UploadDate}, a.{TAssets_Duration}
                         FROM {TAssets} AS a
                         JOIN {TAssetTags} AS at
                         ON at.{TAssetTags_AssetId} = a.{TAssets_Id}
@@ -387,11 +528,11 @@ namespace ComfyUI.Scribe.Server
                         ON t.{TTags_Id} = at.{TAssetTags_TagId} 
                         WHERE t.{TTags_Name} LIKE $likeSearch OR t.{TTags_Name} IS NULL),
                     Base AS (
-                        SELECT DISTINCT * FROM FilteredByAssetFTS
+                        SELECT * FROM FilteredByAssetFTS
                         UNION
-                        SELECT DISTINCT * FROM FilteredByAssetNodeFTS
+                        SELECT * FROM FilteredByAssetNodeFTS
                         UNION
-                        SELECT DISTINCT * FROM FilteredByTag)
+                        SELECT * FROM FilteredByTag)
                 """;
 
                 read.Parameters.AddWithValue("$likeSearch", $"%{request.Search}%");

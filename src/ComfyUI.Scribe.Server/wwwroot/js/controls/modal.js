@@ -1,0 +1,54 @@
+(() => {
+    const root = (window.ScribeControls = window.ScribeControls || {});
+
+    /**
+     * Backdrop click closes an overlay when the event target is the overlay itself.
+     * @param {HTMLElement|null} overlay
+     * @param {Function} closeFn
+     */
+    root.bindOverlayBackdropClose = function bindOverlayBackdropClose(overlay, closeFn) {
+        if (!overlay || typeof closeFn !== "function") {
+            return;
+        }
+        overlay.addEventListener("click", (event) => {
+            if (event.target === overlay) {
+                closeFn();
+            }
+        });
+    };
+
+    /**
+     * Show / hide a modal overlay while toggling aria-hidden.
+     * @param {HTMLElement|null} overlay
+     * @param {boolean} open
+     */
+    root.setOverlayOpen = function setOverlayOpen(overlay, open) {
+        if (!overlay) {
+            return;
+        }
+        overlay.hidden = !open;
+        if (open) {
+            overlay.removeAttribute("aria-hidden");
+        } else {
+            overlay.setAttribute("aria-hidden", "true");
+        }
+    };
+
+    /**
+     * Shared modal chrome helpers for panels that already exist in Index.cshtml.
+     * Returns references so callers can wire close buttons consistently.
+     */
+    root.wireModalChrome = function wireModalChrome(options) {
+        options = options || {};
+        const overlay = options.overlay;
+        const closeButton = options.closeButton;
+        const closeFn = options.onClose;
+        if (typeof closeFn === "function") {
+            root.bindOverlayBackdropClose(overlay, closeFn);
+            if (closeButton) {
+                closeButton.addEventListener("click", () => closeFn());
+            }
+        }
+        return { overlay, closeButton, close: closeFn };
+    };
+})();

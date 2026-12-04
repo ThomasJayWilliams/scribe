@@ -1,5 +1,6 @@
-﻿using Microsoft.Data.Sqlite;
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Data.Sqlite;
 using static ComfyUI.Scribe.Server.DataConstants;
 
 namespace ComfyUI.Scribe.Server
@@ -18,6 +19,13 @@ namespace ComfyUI.Scribe.Server
         private readonly TagCommands _tagCommands;
         private readonly ILogger<AssetCommands> _logger;
 
+        // Avoid listing Seaweed directories on every upload — track active dirs + counts in-process.
+        private readonly SemaphoreSlim _storageDirLock = new(1, 1);
+        private long _cachedAssetDir;
+        private long _cachedThumbnailDir;
+        private int _cachedAssetCount = -1;
+        private int _cachedThumbnailCount = -1;
+
         public AssetCommands(ScribeDBOptions options,
             ExiftoolWrapper exiftoolWrapper,
             SeaweedFSClient seaweedFSClient,
@@ -25,12 +33,7 @@ namespace ComfyUI.Scribe.Server
             TagCommands tagCommands,
             ILogger<AssetCommands> logger)
         {
-            _connectionString = new SqliteConnectionStringBuilder
-            {
-                DataSource = options.DatabasePath,
-                Mode = SqliteOpenMode.ReadWriteCreate,
-                ForeignKeys = true
-            }.ConnectionString;
+            _connectionString = SqliteHelper.BuildConnectionString(options.DatabasePath);
 
             _exiftoolWrapper = exiftoolWrapper;
             _seaweedFSClient = seaweedFSClient;
@@ -41,38 +44,7 @@ namespace ComfyUI.Scribe.Server
 
         public async Task UpdateAssetAsync(long assetId, AssetUpdateRequest request, CancellationToken cancellationToken)
         {
-            await using (var connection = new SqliteConnection(_connectionString))
-            {
-                await connection.OpenAsync(cancellationToken);
-
-                await using var exists = connection.CreateCommand();
-
-                exists.CommandText = $"""
-                    SELECT EXISTS (SELECT 1 FROM {TAssets} WHERE {TAssets_Id} = $id)
-                """;
-                exists.Parameters.AddWithValue("$id", assetId);
-
-                // EXISTS returns a scalar (0/1); ExecuteNonQuery always returns -1 for SELECT.
-                var existsValue = await exists.ExecuteScalarAsync(cancellationToken);
-                var result = existsValue is long l ? l : Convert.ToInt64(existsValue);
-
-                if (result == 0)
-                {
-                    throw new ServerException(ErrorCode.AssetNotFound,
-                        "Asset is not found.", StatusCodes.Status404NotFound);
-                }
-            }
-
-            TagViewModel[]? newTags = null;
-
-            if (request.Tags is not null && request.Tags.Any())
-            {
-                newTags = await _tagCommands.InsertManyTagsAsync(request.Tags, cancellationToken);
-            }
-
-            await _tagCommands.UpdateAssetTagsAsync(
-                assetId, newTags?.Select(t => t.Id)?.ToArray(), cancellationToken);
-
+            // Update the asset row first so a missing id returns 404 before any tag FK inserts.
             await using (var connection = new SqliteConnection(_connectionString))
             {
                 await connection.OpenAsync(cancellationToken);
@@ -84,18 +56,12 @@ namespace ComfyUI.Scribe.Server
                         {TAssets_Comment} = $comment,
                         {TAssets_IsNSFW} = $isNSFW
                     WHERE {TAssets_Id} = $id
-                """;
+                    """;
 
                 update.Parameters.AddWithValue("$id", assetId);
-                update.Parameters.AddWithValue("$comment", string.IsNullOrWhiteSpace(request.Comment)
-                    ? DBNull.Value : request.Comment);
+                update.Parameters.AddWithValue("$comment", SqliteHelper.DbNullIfWhiteSpace(request.Comment));
 
-                var nsfw = request.IsNSFW.HasValue
-                    ? request.IsNSFW.Value
-                        ? 1
-                        : 0
-                    : 0;
-
+                var nsfw = request.IsNSFW == true ? 1 : 0;
                 update.Parameters.AddWithValue("$isNSFW", nsfw);
 
                 var result = await update.ExecuteNonQueryAsync(cancellationToken);
@@ -106,6 +72,16 @@ namespace ComfyUI.Scribe.Server
                         "Asset is not found.", StatusCodes.Status404NotFound);
                 }
             }
+
+            TagViewModel[]? newTags = null;
+
+            if (request.Tags is { Length: > 0 })
+            {
+                newTags = await _tagCommands.InsertManyTagsAsync(request.Tags, cancellationToken);
+            }
+
+            await _tagCommands.UpdateAssetTagsAsync(
+                assetId, newTags?.Select(t => t.Id).ToArray(), cancellationToken);
         }
 
         public async Task DeleteBatchAssetAsync(long[] ids, CancellationToken cancellationToken)
@@ -124,21 +100,15 @@ namespace ComfyUI.Scribe.Server
 
             await using var delete = connection.CreateCommand();
 
-            delete.CommandText = $"""
-                DELETE FROM {TAssets}
-                WHERE 
-            """;
-
-            for (int i = 0; i < ids.Length; i++)
+            var sql = new StringBuilder();
+            sql.Append("DELETE FROM ").Append(TAssets).Append(" WHERE ");
+            if (!SqliteHelper.AppendInClause(sql, delete.Parameters, TAssets_Id, ids))
             {
-                if (i > 0)
-                {
-                    delete.CommandText += " OR ";
-                }
-
-                delete.CommandText += $"""{TAssets_Id} = $id_{i}""";
-                delete.Parameters.AddWithValue($"$id_{i}", ids[i]);
+                throw new ServerException(ErrorCode.IdIsInvalid,
+                    "At least one asset id is required.", StatusCodes.Status400BadRequest);
             }
+
+            delete.CommandText = sql.ToString();
 
             var result = await delete.ExecuteNonQueryAsync(cancellationToken);
 
@@ -181,7 +151,7 @@ namespace ComfyUI.Scribe.Server
         {
             IEnumerable<TagViewModel>? tags = null;
 
-            if (request.Tags is not null && request.Tags.Any())
+            if (request.Tags is { Length: > 0 })
             {
                 tags = await _tagCommands.InsertManyTagsAsync(request.Tags, cancellationToken);
             }
@@ -203,6 +173,7 @@ namespace ComfyUI.Scribe.Server
             {
                 Asset = outcome.Asset,
                 SkippedDuplicate = outcome.SkippedDuplicate,
+                ExistingAssetId = outcome.ExistingAssetId,
                 FileName = fileName
             };
         }
@@ -238,7 +209,7 @@ namespace ComfyUI.Scribe.Server
 
             IEnumerable<TagViewModel>? tags = null;
 
-            if (request.Tags is not null && request.Tags.Any())
+            if (request.Tags is { Length: > 0 })
             {
                 // Resolve shared tags once for the whole chunk.
                 tags = await _tagCommands.InsertManyTagsAsync(request.Tags, cancellationToken);
@@ -285,7 +256,8 @@ namespace ComfyUI.Scribe.Server
                             Index = index,
                             FileName = fileName,
                             Ok = true,
-                            SkippedDuplicate = true
+                            SkippedDuplicate = true,
+                            ExistingAssetId = outcome.ExistingAssetId
                         });
                         duplicateFileNames.Add(fileName);
                         skippedDuplicates += 1;
@@ -346,7 +318,94 @@ namespace ComfyUI.Scribe.Server
             };
         }
 
-        private sealed record InsertOneOutcome(AssetViewModel? Asset, bool SkippedDuplicate);
+        /// <summary>
+        /// Ingest raw bytes (e.g. Comfy Cloud job outputs) as a new library asset.
+        /// Content-hash duplicates are skipped when <paramref name="ignoreDuplicates"/> is true.
+        /// </summary>
+        public async Task<AssetUploadResult> InsertAssetFromBytesAsync(
+            byte[] content,
+            string fileName,
+            string? contentType,
+            string? comment,
+            bool isNsfw,
+            bool ignoreDuplicates,
+            CancellationToken cancellationToken,
+            IEnumerable<TagViewModel>? tags = null)
+        {
+            if (content is null || content.Length == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.FailedToExtractMetadata,
+                    "The downloaded asset is empty.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var safeName = string.IsNullOrWhiteSpace(fileName)
+                ? "cloud-output" + ExiftoolWrapper.ExtensionFor(contentType)
+                : Path.GetFileName(fileName);
+
+            IFormFile formFile = new ByteArrayFormFile(
+                content,
+                safeName,
+                string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType);
+
+            var outcome = await InsertOneAssetAsync(
+                formFile,
+                safeName,
+                comment,
+                isNsfw,
+                tags,
+                ignoreDuplicates,
+                cancellationToken);
+
+            return new AssetUploadResult
+            {
+                Asset = outcome.Asset,
+                SkippedDuplicate = outcome.SkippedDuplicate,
+                ExistingAssetId = outcome.ExistingAssetId,
+                FileName = safeName
+            };
+        }
+
+        /// <summary>
+        /// <see cref="IFormFile"/> over a byte array that returns a fresh stream on each open
+        /// (hash → ExifTool → thumbnail → Seaweed each call <c>OpenReadStream</c>).
+        /// </summary>
+        private sealed class ByteArrayFormFile : IFormFile
+        {
+            private readonly byte[] _content;
+
+            public ByteArrayFormFile(byte[] content, string fileName, string contentType)
+            {
+                _content = content;
+                FileName = fileName;
+                Name = "file";
+                ContentType = contentType;
+                Headers = new HeaderDictionary
+                {
+                    ["Content-Type"] = contentType
+                };
+            }
+
+            public string ContentType { get; }
+            public string ContentDisposition => $"form-data; name=\"{Name}\"; filename=\"{FileName}\"";
+            public IHeaderDictionary Headers { get; }
+            public long Length => _content.LongLength;
+            public string Name { get; }
+            public string FileName { get; }
+
+            public Stream OpenReadStream() => new MemoryStream(_content, writable: false);
+
+            public void CopyTo(Stream target) => target.Write(_content, 0, _content.Length);
+
+            public Task CopyToAsync(Stream target, CancellationToken cancellationToken = default)
+                => target.WriteAsync(_content, cancellationToken).AsTask();
+        }
+
+        private sealed record InsertOneOutcome(
+            AssetViewModel? Asset,
+            bool SkippedDuplicate,
+            long ExistingAssetId = 0);
 
         private async Task<InsertOneOutcome> InsertOneAssetAsync(
             IFormFile file,
@@ -364,14 +423,16 @@ namespace ComfyUI.Scribe.Server
                 contentHash = BitConverter.ToString(
                     await SHA256.HashDataAsync(fileStream, cancellationToken));
 
-                if (await IsDuplicateAsync(contentHash, cancellationToken))
+                var existingId = await FindDuplicateIdAsync(contentHash, cancellationToken);
+                if (existingId > 0)
                 {
                     if (ignoreDuplicates)
                     {
                         _logger.LogInformation(
-                            "Skipping duplicate asset upload for {FileName}.",
-                            fileName);
-                        return new InsertOneOutcome(null, true);
+                            "Skipping duplicate asset upload for {FileName} (existing {ExistingAssetId}).",
+                            fileName,
+                            existingId);
+                        return new InsertOneOutcome(null, true, existingId);
                     }
 
                     throw new ServerException(ErrorCode.DuplicateAsset,
@@ -385,8 +446,7 @@ namespace ComfyUI.Scribe.Server
                     StatusCodes.Status400BadRequest);
 
             if (string.IsNullOrWhiteSpace(asset.FileType) ||
-                !GeneralConstants.SupportedMediaTypes.Contains(
-                    asset.FileType, StringComparer.InvariantCultureIgnoreCase))
+                !GeneralConstants.SupportedMediaTypeSet.Contains(asset.FileType))
             {
                 var format = string.IsNullOrWhiteSpace(asset.FileType) ? "unknown" : asset.FileType;
                 throw new ServerException(ErrorCode.UnsupportedMediaType,
@@ -397,41 +457,61 @@ namespace ComfyUI.Scribe.Server
             asset.Comment = comment;
             asset.ContentHash = contentHash;
 
+            // Open the source once for thumb + Seaweed when the stream is seekable.
+            await using var sourceStream = file.OpenReadStream();
             Stream thumbnail;
 
             if (asset.Duration > 0 && asset.FrameRate > 0)
             {
                 thumbnail = await _thumbnailGenerator.GenerateThumbnailForVideoAsync(
-                    file.OpenReadStream(), asset.PixelWidth, asset.PixelHeight, cancellationToken);
+                    sourceStream, asset.PixelWidth, asset.PixelHeight, cancellationToken);
             }
-
             else
             {
                 thumbnail = await _thumbnailGenerator.GenerateThumbnailForImageAsync(
-                    file.OpenReadStream(), asset.PixelWidth, asset.PixelHeight, cancellationToken);
+                    sourceStream, asset.PixelWidth, asset.PixelHeight, cancellationToken);
             }
 
-            thumbnail.Position = 0;
+            await using (thumbnail)
+            {
+                if (sourceStream.CanSeek)
+                {
+                    sourceStream.Position = 0;
+                }
 
-            var storageKeys = await BuildStorageKeysAsync(cancellationToken);
+                thumbnail.Position = 0;
 
-            asset.AssetStorageKey = storageKeys.Item1;
-            asset.ThumbnailStorageKey = storageKeys.Item2;
+                var storageKeys = await BuildStorageKeysAsync(cancellationToken);
 
-            await _seaweedFSClient.UploadAsync(file.OpenReadStream(), asset.AssetStorageKey, cancellationToken);
-            await _seaweedFSClient.UploadAsync(thumbnail, asset.ThumbnailStorageKey, cancellationToken);
+                asset.AssetStorageKey = storageKeys.AssetKey;
+                asset.ThumbnailStorageKey = storageKeys.ThumbnailKey;
+
+                // Sequential puts: StreamContent consumes each stream; keep order deterministic.
+                await _seaweedFSClient.UploadAsync(
+                    sourceStream, asset.AssetStorageKey, cancellationToken);
+                await _seaweedFSClient.UploadAsync(
+                    thumbnail, asset.ThumbnailStorageKey, cancellationToken);
+            }
 
             asset.UploadDate = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
             var assetId = await SaveAssetToDatabaseAsync(asset, cancellationToken);
             asset.Id = assetId;
 
-            if (tags is not null && tags.Any())
+            if (tags is not null)
             {
-                await _tagCommands.UpdateAssetTagsAsync(
-                    assetId, tags.Select(t => t.Id).ToArray(), cancellationToken);
+                var tagList = tags as IList<TagViewModel> ?? tags.ToList();
+                if (tagList.Count > 0)
+                {
+                    var tagIds = new long[tagList.Count];
+                    for (var i = 0; i < tagList.Count; i++)
+                    {
+                        tagIds[i] = tagList[i].Id;
+                    }
 
-                asset.Tags = tags;
+                    await _tagCommands.UpdateAssetTagsAsync(assetId, tagIds, cancellationToken);
+                    asset.Tags = tagList;
+                }
             }
 
             return new InsertOneOutcome(asset, false);
@@ -452,22 +532,12 @@ namespace ComfyUI.Scribe.Server
 
             await using var read = connection.CreateCommand();
 
-            read.CommandText = $"""
-                SELECT {TAssets_AssetStorageKey}, {TAssets_ThumbnailStorageKey}
-                FROM {TAssets}
-                WHERE 
-            """;
-
-            for (int i = 0; i < ids.Length; i++)
-            {
-                if (i > 0)
-                {
-                    read.CommandText += " OR ";
-                }
-
-                read.CommandText += $"""{TAssets_Id} = $id_{i}""";
-                read.Parameters.AddWithValue($"$id_{i}", ids[i]);
-            }
+            var sql = new StringBuilder();
+            sql.Append("SELECT ").Append(TAssets_AssetStorageKey).Append(", ")
+                .Append(TAssets_ThumbnailStorageKey)
+                .Append(" FROM ").Append(TAssets).Append(" WHERE ");
+            SqliteHelper.AppendInClause(sql, read.Parameters, TAssets_Id, ids);
+            read.CommandText = sql.ToString();
 
             await using var reader = await read.ExecuteReaderAsync(cancellationToken);
 
@@ -483,10 +553,16 @@ namespace ComfyUI.Scribe.Server
             IEnumerable<(string AssetKey, string ThumbnailKey)> storageKeys,
             CancellationToken cancellationToken)
         {
+            var deletes = new List<Task>();
             foreach (var (assetKey, thumbnailKey) in storageKeys)
             {
-                await TryDeleteSeaweedKeyAsync(assetKey, cancellationToken);
-                await TryDeleteSeaweedKeyAsync(thumbnailKey, cancellationToken);
+                deletes.Add(TryDeleteSeaweedKeyAsync(assetKey, cancellationToken));
+                deletes.Add(TryDeleteSeaweedKeyAsync(thumbnailKey, cancellationToken));
+            }
+
+            if (deletes.Count > 0)
+            {
+                await Task.WhenAll(deletes);
             }
         }
 
@@ -518,7 +594,10 @@ namespace ComfyUI.Scribe.Server
             }
         }
 
-        private async Task<bool> IsDuplicateAsync(string contentHash, CancellationToken cancellationToken)
+        /// <summary>
+        /// Returns the existing asset id for a content hash, or 0 when none.
+        /// </summary>
+        private async Task<long> FindDuplicateIdAsync(string contentHash, CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);
 
@@ -530,16 +609,20 @@ namespace ComfyUI.Scribe.Server
                 SELECT {TAssets_Id}
                 FROM {TAssets}
                 WHERE {TAssets_ContentHash} = $hash
+                LIMIT 1
             """;
 
             read.Parameters.AddWithValue("$hash", contentHash);
 
-            using var reader = await read.ExecuteReaderAsync(cancellationToken);
-            var isDuplicate = reader.HasRows;
-
+            var value = await read.ExecuteScalarAsync(cancellationToken);
             await connection.CloseAsync();
 
-            return isDuplicate;
+            if (value is null || value is DBNull)
+            {
+                return 0;
+            }
+
+            return Convert.ToInt64(value);
         }
 
         private async Task<long> SaveAssetToDatabaseAsync(AssetViewModel asset, CancellationToken cancellationToken)
@@ -567,7 +650,8 @@ namespace ComfyUI.Scribe.Server
                     {TAssets_SizeBytes},
                     {TAssets_ThumbnailStorageKey},
                     {TAssets_UploadDate},
-                    {TAssets_HasWorkflow}
+                    {TAssets_HasWorkflow},
+                    {TAssets_HasPrompt}
                 ) VALUES (
                     $fileName,
                     $assetSK,
@@ -584,7 +668,8 @@ namespace ComfyUI.Scribe.Server
                     $sizeBytes,
                     $thumbnailSK,
                     $uploadDate,
-                    $hasWorkflow
+                    $hasWorkflow,
+                    $hasPrompt
                 )
                 ON CONFLICT ({TAssets_ContentHash}) DO NOTHING
                 RETURNING {TAssets_Id}
@@ -592,13 +677,13 @@ namespace ComfyUI.Scribe.Server
 
             insert.Parameters.AddWithValue("$fileName", asset.FileName);
             insert.Parameters.AddWithValue("$assetSK", asset.AssetStorageKey);
-            insert.Parameters.AddWithValue("$comment", string.IsNullOrWhiteSpace(asset.Comment) ? DBNull.Value : asset.Comment);
+            insert.Parameters.AddWithValue("$comment", SqliteHelper.DbNullIfWhiteSpace(asset.Comment));
             insert.Parameters.AddWithValue("$hash", asset.ContentHash);
-            insert.Parameters.AddWithValue("$duration", asset.Duration is null ? DBNull.Value : asset.Duration);
+            insert.Parameters.AddWithValue("$duration", SqliteHelper.DbNullIfNull(asset.Duration));
             insert.Parameters.AddWithValue("$fileType", asset.FileType);
-            insert.Parameters.AddWithValue("$frameRate", asset.FrameRate is null ? DBNull.Value : asset.FrameRate);
+            insert.Parameters.AddWithValue("$frameRate", SqliteHelper.DbNullIfNull(asset.FrameRate));
             insert.Parameters.AddWithValue("$isNSFW", asset.IsNSFW);
-            insert.Parameters.AddWithValue("$megapixels", asset.Megapixels is null ? DBNull.Value : asset.Megapixels);
+            insert.Parameters.AddWithValue("$megapixels", SqliteHelper.DbNullIfNull(asset.Megapixels));
             insert.Parameters.AddWithValue("$mimeType", asset.MIMEType);
             insert.Parameters.AddWithValue("$width", asset.PixelWidth);
             insert.Parameters.AddWithValue("$height", asset.PixelHeight);
@@ -606,133 +691,182 @@ namespace ComfyUI.Scribe.Server
             insert.Parameters.AddWithValue("$thumbnailSK", asset.ThumbnailStorageKey);
             insert.Parameters.AddWithValue("$uploadDate", asset.UploadDate);
             insert.Parameters.AddWithValue("$hasWorkflow", asset.HasWorkflow ? 1 : 0);
+            insert.Parameters.AddWithValue("$hasPrompt", asset.HasPrompt ? 1 : 0);
 
-            using var reader = await insert.ExecuteReaderAsync(cancellationToken);
+            await using var reader = await insert.ExecuteReaderAsync(cancellationToken);
 
-            _ = await reader.ReadAsync(cancellationToken);
-
-            if (!reader.HasRows)
+            if (!await reader.ReadAsync(cancellationToken))
             {
                 throw new ServerException(
                     ErrorCode.FailedToSaveAssetToDatabase, "No rows inserted.", StatusCodes.Status400BadRequest);
             }
 
             var assetId = reader.GetInt64(0);
+            await reader.CloseAsync();
 
-            if (asset.ComfyUINodes is not null &&
-                asset.ComfyUINodes.Any())
+            if (asset.ComfyUINodes is not null)
             {
-                using var insertNodes = connection.CreateCommand();
-
-                insertNodes.CommandText = $"""
-                    INSERT INTO {TAssetNodes} (
-                        {TAssetNodes_AssetId},
-                        {TAssetNodes_ClassType},
-                        {TAssetNodes_ComfyUIId},
-                        {TAssetNodes_Title},
-                        {TAssetNodes_Inputs}
-                    ) VALUES 
-                """;
-
-                insertNodes.Parameters.AddWithValue("$assetId", assetId);
-                var counter = 1;
-
-                foreach (var node in asset.ComfyUINodes)
+                var nodes = asset.ComfyUINodes as IList<AssetNodeModel> ?? asset.ComfyUINodes.ToList();
+                if (nodes.Count > 0)
                 {
-                    insertNodes.CommandText += $"""
-                        ($assetId, $classType_{counter}, $comfyUIId_{counter}, $title_{counter}, $inputs_{counter}), 
-                    """;
+                    await using var insertNodes = connection.CreateCommand();
 
-                    insertNodes.Parameters.AddWithValue($"$classType_{counter}", node.ClassType ?? string.Empty);
-                    insertNodes.Parameters.AddWithValue($"$comfyUIId_{counter}", node.ComfyUIId ?? string.Empty);
-                    insertNodes.Parameters.AddWithValue($"$title_{counter}", node.Title ?? string.Empty);
-                    insertNodes.Parameters.AddWithValue(
-                        $"$inputs_{counter}",
-                        (object?)node.Inputs?.RootElement.GetRawText() ?? DBNull.Value);
+                    var nodeSql = new StringBuilder();
+                    nodeSql.Append($"""
+                        INSERT INTO {TAssetNodes} (
+                            {TAssetNodes_AssetId},
+                            {TAssetNodes_ClassType},
+                            {TAssetNodes_ComfyUIId},
+                            {TAssetNodes_Title},
+                            {TAssetNodes_Inputs}
+                        ) VALUES 
+                        """);
 
-                    counter++;
+                    insertNodes.Parameters.AddWithValue("$assetId", assetId);
+
+                    for (var counter = 1; counter <= nodes.Count; counter++)
+                    {
+                        var node = nodes[counter - 1];
+                        if (counter > 1)
+                        {
+                            nodeSql.Append(", ");
+                        }
+
+                        nodeSql.Append("($assetId, $classType_").Append(counter)
+                            .Append(", $comfyUIId_").Append(counter)
+                            .Append(", $title_").Append(counter)
+                            .Append(", $inputs_").Append(counter).Append(')');
+
+                        insertNodes.Parameters.AddWithValue($"$classType_{counter}", node.ClassType ?? string.Empty);
+                        insertNodes.Parameters.AddWithValue($"$comfyUIId_{counter}", node.ComfyUIId ?? string.Empty);
+                        insertNodes.Parameters.AddWithValue($"$title_{counter}", node.Title ?? string.Empty);
+                        insertNodes.Parameters.AddWithValue(
+                            $"$inputs_{counter}",
+                            (object?)node.Inputs?.RootElement.GetRawText() ?? DBNull.Value);
+                    }
+
+                    insertNodes.CommandText = nodeSql.ToString();
+                    _ = await insertNodes.ExecuteNonQueryAsync(cancellationToken);
                 }
-
-                insertNodes.CommandText = insertNodes.CommandText.TrimEnd(',', ' ', '\r', '\n');
-
-                _ = await insertNodes.ExecuteNonQueryAsync(cancellationToken);
             }
-
-            await connection.CloseAsync();
 
             return assetId;
         }
 
-        private async Task<Tuple<string, string>> BuildStorageKeysAsync(CancellationToken cancellationToken)
+        private readonly record struct StorageKeyPair(string AssetKey, string ThumbnailKey);
+
+        private async Task<StorageKeyPair> BuildStorageKeysAsync(CancellationToken cancellationToken)
+        {
+            await _storageDirLock.WaitAsync(cancellationToken);
+            try
+            {
+                if (_cachedAssetCount < 0 || _cachedThumbnailCount < 0)
+                {
+                    await RefreshStorageDirCacheAsync(cancellationToken);
+                }
+
+                var assetActiveDir = _cachedAssetDir;
+                var thumbnailActiveDir = _cachedThumbnailDir;
+                var dirNamesChanged = false;
+
+                if (_cachedAssetCount > MaxFilesPerDir)
+                {
+                    assetActiveDir = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    _cachedAssetDir = assetActiveDir;
+                    _cachedAssetCount = 0;
+                    dirNamesChanged = true;
+                }
+
+                if (_cachedThumbnailCount > MaxFilesPerDir)
+                {
+                    thumbnailActiveDir = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    _cachedThumbnailDir = thumbnailActiveDir;
+                    _cachedThumbnailCount = 0;
+                    dirNamesChanged = true;
+                }
+
+                if (dirNamesChanged)
+                {
+                    await PersistActiveDirectoriesAsync(assetActiveDir, thumbnailActiveDir, cancellationToken);
+                }
+
+                _cachedAssetCount++;
+                _cachedThumbnailCount++;
+
+                var unixTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
+                var firstPart = unixTime.AsSpan(unixTime.Length - 3, 3);
+                var secondPart = unixTime.AsSpan(unixTime.Length - 6, 3);
+                // Unique suffix so sequential batch inserts in the same millisecond do not collide.
+                var unique = Guid.NewGuid().ToString("N")[..8];
+
+                var assetSK = $"{AssetDirName}/{assetActiveDir}/{firstPart}_a_{secondPart}_{unique}";
+                var thumbnailSK = $"{ThumbnailDirName}/{thumbnailActiveDir}/{firstPart}_t_{secondPart}_{unique}";
+
+                return new StorageKeyPair(assetSK, thumbnailSK);
+            }
+            finally
+            {
+                _storageDirLock.Release();
+            }
+        }
+
+        private async Task RefreshStorageDirCacheAsync(CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);
-
             await connection.OpenAsync(cancellationToken);
 
             await using var read = connection.CreateCommand();
-
             read.CommandText = $"""
-                SELECT * FROM {TSeaweedFS}
-            """;
-
-            var reader = await read.ExecuteReaderAsync(cancellationToken);
-
-            _ = await reader.ReadAsync(cancellationToken);
-
-            var assetActiveDir = reader.GetInt64(1);
-            var assetDirCount = await _seaweedFSClient.GetFileCountAsync(
-                $"{AssetDirName}/{assetActiveDir}", cancellationToken);
-
-            var thumbnailActiveDir = reader.GetInt64(2);
-            var thumbnailDirCount = await _seaweedFSClient.GetFileCountAsync(
-                $"{ThumbnailDirName}/{thumbnailActiveDir}", cancellationToken);
-
-            var assetSK = string.Empty;
-            var thumbnailSK = string.Empty;
-            var dirNamesChanged = false;
-
-            if (assetDirCount > MaxFilesPerDir)
-            {
-                assetActiveDir = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                dirNamesChanged = true;
-            }
-
-            if (thumbnailDirCount > MaxFilesPerDir)
-            {
-                thumbnailActiveDir = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                dirNamesChanged = true;
-            }
-
-            if (dirNamesChanged)
-            {
-                await using var update = connection.CreateCommand();
-
-                update.CommandText = $"""
-                    UPDATE {TSeaweedFS}
-                    SET {TSeaweedFS_ActiveAssetDirectory} = $assetDir,
-                        {TSeaweedFS_ActiveThumbnailDirectory} = $thumbnailDir
-                    WHERE {TSeaweedFS_Id} = 1
+                SELECT {TSeaweedFS_ActiveAssetDirectory}, {TSeaweedFS_ActiveThumbnailDirectory}
+                FROM {TSeaweedFS}
+                WHERE {TSeaweedFS_Id} = 1
                 """;
 
-                update.Parameters.AddWithValue("$assetDir", assetActiveDir);
-                update.Parameters.AddWithValue("$thumbnailDir", thumbnailActiveDir);
-
-                await update.ExecuteNonQueryAsync(cancellationToken);
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                throw new ServerException(
+                    ErrorCode.SeaweedFilerUnavailable,
+                    "Seaweed directory state is missing.",
+                    StatusCodes.Status503ServiceUnavailable);
             }
 
-            await connection.CloseAsync();
+            var assetActiveDir = reader.GetInt64(0);
+            var thumbnailActiveDir = reader.GetInt64(1);
+            await reader.CloseAsync();
 
-            var unixTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
-            var firstPart = unixTime.Substring(unixTime.Length - 3, 3);
-            var secondPart = unixTime.Substring(unixTime.Length - 6, 3);
-            // Unique suffix so sequential batch inserts in the same millisecond do not collide.
-            var unique = Guid.NewGuid().ToString("N")[..8];
+            // One-time filer listing when the process cache is cold.
+            var assetCountTask = _seaweedFSClient.GetFileCountAsync(
+                $"{AssetDirName}/{assetActiveDir}", cancellationToken);
+            var thumbCountTask = _seaweedFSClient.GetFileCountAsync(
+                $"{ThumbnailDirName}/{thumbnailActiveDir}", cancellationToken);
+            var assetCount = await assetCountTask;
+            var thumbCount = await thumbCountTask;
 
-            assetSK = $"{AssetDirName}/{assetActiveDir}/{firstPart}_a_{secondPart}_{unique}";
+            _cachedAssetDir = assetActiveDir;
+            _cachedThumbnailDir = thumbnailActiveDir;
+            _cachedAssetCount = assetCount;
+            _cachedThumbnailCount = thumbCount;
+        }
 
-            thumbnailSK = $"{ThumbnailDirName}/{thumbnailActiveDir}/{firstPart}_t_{secondPart}_{unique}";
+        private async Task PersistActiveDirectoriesAsync(
+            long assetActiveDir,
+            long thumbnailActiveDir,
+            CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
 
-            return new Tuple<string, string>(assetSK, thumbnailSK);
+            await using var update = connection.CreateCommand();
+            update.CommandText = $"""
+                UPDATE {TSeaweedFS}
+                SET {TSeaweedFS_ActiveAssetDirectory} = $assetDir,
+                    {TSeaweedFS_ActiveThumbnailDirectory} = $thumbnailDir
+                WHERE {TSeaweedFS_Id} = 1
+                """;
+            update.Parameters.AddWithValue("$assetDir", assetActiveDir);
+            update.Parameters.AddWithValue("$thumbnailDir", thumbnailActiveDir);
+            await update.ExecuteNonQueryAsync(cancellationToken);
         }
     }
 }

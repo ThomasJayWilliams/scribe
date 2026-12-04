@@ -22,14 +22,18 @@
     --cta-green-border: rgba(61, 186, 111, 0.72);
     --cta-green-fill: rgba(61, 186, 111, 0.1);
     --cta-green-glow: inset 0 0 18px rgba(61, 186, 111, 0.28), inset 0 0 5px rgba(61, 186, 111, 0.16);
-    --cta-green-glow-hover: inset 0 0 26px rgba(61, 186, 111, 0.42), inset 0 0 8px rgba(61, 186, 111, 0.24);
-    --cta-green-fill-hover: rgba(61, 186, 111, 0.16);
+    /* Slightly stronger than red/gold alphas so green hover reads equally on dark UI */
+    --cta-green-glow-hover: inset 0 0 28px rgba(61, 186, 111, 0.52), inset 0 0 10px rgba(61, 186, 111, 0.3);
+    --cta-green-fill-hover: rgba(61, 186, 111, 0.22);
     --cta-red-ink: #ffb6bc;
     --cta-red-border: rgba(228, 84, 96, 0.72);
     --cta-red-fill: rgba(228, 84, 96, 0.1);
     --cta-red-glow: inset 0 0 18px rgba(228, 84, 96, 0.28), inset 0 0 5px rgba(228, 84, 96, 0.16);
     --cta-red-glow-hover: inset 0 0 26px rgba(228, 84, 96, 0.42), inset 0 0 8px rgba(228, 84, 96, 0.24);
     --cta-red-fill-hover: rgba(228, 84, 96, 0.16);
+    /* Shared CTA type — keep family/weight/size identical app-wide (incl. Add Browse). */
+    --cta-font: 750 0.84rem/1 "Segoe UI", sans-serif;
+    --cta-letter-spacing: 0.04em;
 }
 
 /* Shared M3 inner-glow CTA — gold by default; tint with role vars/classes */
@@ -42,6 +46,19 @@
 #tag-sheet-create,
 #tag-picker-create,
 #comfy-ignore-add,
+#comfy-cloud-save,
+#comfy-cloud-base-save,
+#comfy-cloud-test,
+#comfy-cloud-clear,
+#cloud-load-submit,
+#cloud-load-cancel,
+#cloud-wizard-back,
+#cloud-wizard-next,
+#cloud-wizard-skip,
+#cloud-wizard-run,
+#cloud-wizard-cancel,
+#sidebar-preview-save,
+#sidebar-preview-discard,
 #filters-clear,
 #reference-clear,
 #tag-picker-select,
@@ -62,6 +79,7 @@
 .dialog button.upload-queue-remove,
 .toast-actions button,
 .batch-toast-actions button,
+.upload-fail-view,
 .search-go,
 .card-actions button {
     position: relative;
@@ -72,8 +90,8 @@
     border: 1px solid var(--cta-border);
     border-radius: 11px;
     box-shadow: var(--cta-glow);
-    font: 750 0.84rem/1 "Segoe UI", sans-serif;
-    letter-spacing: 0.04em;
+    font: var(--cta-font);
+    letter-spacing: var(--cta-letter-spacing);
     text-transform: uppercase;
     text-align: center;
     cursor: pointer;
@@ -93,11 +111,23 @@
 #tag-sheet-create:hover:not(:disabled),
 #tag-picker-create:hover:not(:disabled),
 #comfy-ignore-add:hover:not(:disabled),
+#comfy-cloud-save:hover:not(:disabled),
+#comfy-cloud-base-save:hover:not(:disabled),
+#comfy-cloud-test:hover:not(:disabled),
+#comfy-cloud-clear:hover:not(:disabled),
+#cloud-wizard-back:hover:not(:disabled),
+#cloud-wizard-next:hover:not(:disabled),
+#cloud-wizard-skip:hover:not(:disabled),
+#cloud-wizard-run:hover:not(:disabled),
+#cloud-wizard-cancel:hover:not(:disabled),
+#sidebar-preview-save:hover:not(:disabled),
+#sidebar-preview-discard:hover:not(:disabled),
 #filters-clear:hover:not(:disabled),
 #reference-clear:hover:not(:disabled),
 #tag-picker-select:hover:not(:disabled),
 #upload-browse:hover:not(:disabled),
 #batch-save:hover:not(:disabled),
+#select-add-tag:hover:not(:disabled),
 .global-filter-remove:hover:not(:disabled),
 .tag-editor .tag-add:hover:not(:disabled),
 .tag-editor .tag-browse:hover:not(:disabled),
@@ -113,6 +143,7 @@
 .dialog button.upload-queue-remove:hover:not(:disabled),
 .toast-actions button:hover,
 .batch-toast-actions button:hover,
+.upload-fail-view:hover:not(:disabled),
 .search-go:hover:not(:disabled),
 .card-actions button:hover:not(:disabled) {
     background: var(--cta-fill-hover);
@@ -131,6 +162,53 @@
     box-shadow: var(--cta-glow);
 }
 
+/* Disabled CTAs (esp. gated Adds) look inactive — same treatment app-wide */
+.app-cta:disabled,
+.sidebar-tools button:not(.app-x):disabled,
+.sidebar-tools-end button:disabled,
+.select-bar button:disabled,
+.batch-pick button:disabled,
+.tag-sheet-actions button:disabled,
+#tag-sheet-create:disabled,
+#tag-picker-create:disabled,
+#comfy-ignore-add:disabled,
+#comfy-cloud-save:disabled,
+#comfy-cloud-base-save:disabled,
+#comfy-cloud-test:disabled,
+#comfy-cloud-clear:disabled,
+#cloud-wizard-back:disabled,
+#cloud-wizard-next:disabled,
+#cloud-wizard-skip:disabled,
+#cloud-wizard-run:disabled,
+#cloud-wizard-cancel:disabled,
+#sidebar-preview-save:disabled,
+#sidebar-preview-discard:disabled,
+#filters-clear:disabled,
+#reference-clear:disabled,
+#tag-picker-select:disabled,
+#upload-browse:disabled,
+#batch-save:disabled,
+#select-add-tag:disabled,
+.global-filter-remove:disabled,
+.tag-editor .tag-add:disabled,
+.tag-editor .tag-browse:disabled,
+.dialog .dialog-actions button:not(.app-x):disabled,
+.dialog #upload-submit:disabled,
+.dialog #upload-cancel:disabled,
+.dialog #bulk-tag-apply:disabled,
+.dialog #bulk-tag-cancel:disabled,
+.dialog #confirm-delete:disabled,
+.dialog #confirm-cancel:disabled,
+.dialog #upload-retry-failed:disabled,
+.dialog button.upload-queue-retry:disabled,
+.dialog button.upload-queue-remove:disabled,
+.upload-fail-view:disabled,
+.search-go:disabled,
+.card-actions button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
 /* Green — Save / Add only */
 .app-cta-green,
 #sidebar-save,
@@ -141,6 +219,10 @@
 .tag-sheet-actions .tag-sheet-save,
 .tag-editor .tag-add,
 #comfy-ignore-add,
+#comfy-cloud-save,
+#comfy-cloud-base-save,
+#cloud-wizard-run,
+#sidebar-preview-save,
 #batch-save,
 #select-add-tag,
 #bulk-tag-apply {
@@ -175,6 +257,10 @@
 #select-nsfw-off,
 #filters-clear,
 #reference-clear,
+#comfy-cloud-clear,
+#cloud-wizard-cancel,
+#cloud-load-cancel,
+#sidebar-preview-discard,
 .dialog button.upload-queue-remove {
     --cta-ink: var(--cta-red-ink);
     --cta-border: var(--cta-red-border);
@@ -236,6 +322,14 @@ main {
     overflow: hidden;
     background: var(--panel);
     border-right: 1px solid var(--line);
+}
+
+/* Duplicate Details → View: asset sidebar stacks above the fail/skip dialog (.overlay = 40). */
+.viewer.is-asset-over-dialog .scrim {
+    z-index: 45;
+}
+.viewer.is-asset-over-dialog .sidebar {
+    z-index: 46;
 }
 
 .sidebar.sidebar-layer {
@@ -373,6 +467,11 @@ main {
     white-space: nowrap;
 }
 
+.sidebar-tools button[hidden],
+.sidebar-tools a.civitai-link[hidden] {
+    display: none !important;
+}
+
 .sidebar-tools a.civitai-link {
     display: inline-flex;
     align-items: center;
@@ -495,7 +594,9 @@ main {
     font: 700 1.45rem/1.2 "Segoe UI", sans-serif;
     letter-spacing: 0.01em;
     text-shadow: 0 0 18px rgba(214, 192, 122, 0.28);
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .sidebar-title.is-lora {
@@ -1199,6 +1300,12 @@ main {
         #161a1d;
 }
 
+.sidebar-payload .sidebar-fullname {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
 .sidebar-payload .recipe-card.recipe-file,
 .card .recipe-card.recipe-file {
     background:
@@ -1864,6 +1971,7 @@ main {
 .library-menu #filters-toggle,
 .library-menu #batch-toggle,
 .library-menu #tags-toggle,
+.library-menu #jobs-open,
 .library-menu #settings-open,
 .library-menu #civitai-open {
     display: flex;
@@ -1885,7 +1993,7 @@ main {
     cursor: pointer;
 }
 
-.library-menu #settings-open {
+.library-menu #jobs-open {
     margin-top: auto;
 }
 
@@ -1893,6 +2001,7 @@ main {
 .library-menu #filters-toggle svg,
 .library-menu #batch-toggle svg,
 .library-menu #tags-toggle svg,
+.library-menu #jobs-open svg,
 .library-menu #settings-open svg,
 .library-menu #civitai-open svg {
     display: block;
@@ -1905,6 +2014,7 @@ main {
 .library-menu #filters-toggle:hover,
 .library-menu #batch-toggle:hover,
 .library-menu #tags-toggle:hover,
+.library-menu #jobs-open:hover,
 .library-menu #settings-open:hover,
 .library-menu #civitai-open:hover {
     color: var(--accent);
@@ -1913,6 +2023,7 @@ main {
 
 .viewer.is-loras .library-menu #upload-open:hover,
 .viewer.is-loras .library-menu #tags-toggle:hover,
+.viewer.is-loras .library-menu #jobs-open:hover,
 .viewer.is-loras .library-menu #settings-open:hover,
 .viewer.is-loras .library-menu #civitai-open:hover,
 .viewer.is-loras .library-menu #filters-toggle:hover,
@@ -1930,6 +2041,7 @@ main {
 
 .viewer.is-models .library-menu #upload-open:hover,
 .viewer.is-models .library-menu #tags-toggle:hover,
+.viewer.is-models .library-menu #jobs-open:hover,
 .viewer.is-models .library-menu #settings-open:hover,
 .viewer.is-models .library-menu #civitai-open:hover,
 .viewer.is-models .library-menu #filters-toggle:hover,
@@ -2662,8 +2774,10 @@ input[type="search"]::-webkit-search-decoration {
 
 .toolbar .blur-switch,
 .sidebar .nsfw-switch,
-.dialog .nsfw-switch {
+.dialog .nsfw-switch,
+.cloud-wizard .nsfw-switch {
     position: relative;
+    display: flex;
     flex-direction: row;
     align-items: center;
     align-self: center;
@@ -2688,7 +2802,8 @@ input[type="search"]::-webkit-search-decoration {
 
 .toolbar .blur-switch:has(input:checked),
 .sidebar .nsfw-switch:has(input:checked),
-.dialog .nsfw-switch:has(input:checked) {
+.dialog .nsfw-switch:has(input:checked),
+.cloud-wizard .nsfw-switch:has(input:checked) {
     border-left-color: var(--accent);
     color: var(--accent);
     background:
@@ -2701,7 +2816,8 @@ input[type="search"]::-webkit-search-decoration {
 }
 
 .sidebar .nsfw-switch,
-.dialog .nsfw-switch {
+.dialog .nsfw-switch,
+.cloud-wizard .nsfw-switch {
     align-self: flex-start;
     width: auto;
     height: 52px;
@@ -2715,7 +2831,8 @@ input[type="search"]::-webkit-search-decoration {
     padding-right: 10px;
 }
 
-.toolbar .blur-switch .blur-switch-label {
+.toolbar .blur-switch .blur-switch-label,
+.dialog .nsfw-switch .blur-switch-label {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -3226,6 +3343,17 @@ button:focus-visible {
     cursor: pointer;
 }
 
+.thumb-frame.is-thumb-missing {
+    min-height: 140px;
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.08), transparent 60%),
+        #0e1012;
+}
+
+.thumb-frame.is-thumb-missing .thumb {
+    display: none;
+}
+
 .card button.reveal,
 .card .thumb-frame .reveal {
     position: absolute;
@@ -3603,11 +3731,6 @@ button:focus-visible {
     background: rgba(255, 255, 255, 0.14);
     border: 0;
     box-shadow: none;
-}
-
-.tag-picker,
-.tag-list {
-    z-index: 55;
 }
 
 .tag-picker-sheet,
@@ -4076,7 +4199,8 @@ button:focus-visible {
 }
 
 .sidebar .nsfw-switch input,
-.dialog .nsfw-switch input {
+.dialog .nsfw-switch input,
+.cloud-wizard .nsfw-switch input {
     position: absolute;
     width: 1px;
     min-width: 0;
@@ -4134,6 +4258,13 @@ button:focus-visible {
     backdrop-filter: blur(8px);
 }
 
+/* Tag Browse / asset library picker must stack above Runner (.cloud-wizard { z-index: 42 }). */
+.overlay.tag-picker,
+.overlay.tag-list,
+.overlay.cloud-asset-picker {
+    z-index: 90;
+}
+
 .dialog {
     width: min(560px, 100%);
     max-height: calc(100vh - 48px);
@@ -4148,6 +4279,49 @@ button:focus-visible {
 }
 
 .dialog h2,
+.cloud-load-dialog {
+    width: min(420px, 100%);
+    gap: 14px;
+}
+
+.cloud-load-hint {
+    margin: 0;
+    color: var(--muted);
+    font: 500 0.92rem/1.4 "Segoe UI", sans-serif;
+}
+
+.cloud-load-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.cloud-load-label {
+    font: 650 0.78rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.cloud-load-field input {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: 10px 12px;
+    color: var(--ink);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.12), transparent 58%),
+        #101416;
+    border: 1px solid rgba(214, 192, 122, 0.38);
+    border-radius: 10px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    font: 500 0.95rem/1.35 "Segoe UI", sans-serif;
+}
+
+.cloud-load-dialog .cloud-load-strip {
+    margin-top: 2px;
+}
+
 .confirm-dialog p {
     margin: 0;
 }
@@ -4256,10 +4430,10 @@ button:focus-visible {
     margin-left: auto;
 }
 
+/* Layout-only for dialog buttons — do NOT reset font (that broke Add Browse CTA type). */
 .dialog button:not(.app-x) {
     padding: 8px 14px;
     border-radius: 11px;
-    font: inherit;
     cursor: pointer;
 }
 
@@ -4433,6 +4607,24 @@ button:focus-visible {
     display: grid;
     gap: 4px;
     min-width: 0;
+}
+
+.upload-fail-item-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.upload-fail-item-row .upload-fail-body {
+    flex: 1 1 auto;
+}
+
+.upload-fail-view {
+    flex: 0 0 auto;
+    align-self: center;
+    margin: 0;
+    padding: 8px 12px;
 }
 
 .upload-fail-name {
@@ -4829,7 +5021,7 @@ button:focus-visible {
 .dialog button#upload-retry-failed {
     margin: 0;
     padding: 6px 10px;
-    font-size: 0.78rem;
+    /* Keep shared --cta-font; only compact the hit box. */
 }
 
 .upload-queue-actions {
@@ -5229,6 +5421,212 @@ button:focus-visible {
 .picker-close > svg {
     width: 16px;
     height: 16px;
+}
+
+.jobs-sheet {
+    z-index: 40;
+    align-items: stretch;
+    justify-content: stretch;
+    padding: 0;
+}
+
+.jobs-sheet-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--bg);
+}
+
+.jobs-sheet-panel::before {
+    content: "";
+    position: absolute;
+    z-index: 6;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 3px;
+    background: var(--accent);
+    pointer-events: none;
+}
+
+.jobs-sheet .toolbar {
+    position: static;
+    flex: 0 0 auto;
+}
+
+.jobs-sheet-title {
+    flex: 0 0 auto;
+    margin: 0 8px 0 0;
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.jobs-sheet-subtitle {
+    flex: 1 1 auto;
+    margin: 0;
+    min-width: 0;
+    color: var(--muted, #9aa3ad);
+    font: 400 0.95rem/1.2 "Segoe UI", sans-serif;
+}
+
+.jobs-sheet-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 12px 20px 28px;
+}
+
+.jobs-sheet-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.jobs-sheet-empty {
+    margin: 24px 0 0;
+    color: var(--muted, #9aa3ad);
+    font: 400 1rem/1.4 "Segoe UI", sans-serif;
+}
+
+.jobs-sheet-item {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: center;
+    padding: 12px 14px;
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.08), transparent 58%),
+        #161a1d;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+}
+
+.jobs-sheet-thumb {
+    width: 64px;
+    height: 64px;
+    object-fit: cover;
+    border-radius: 8px;
+    background: #0f1214;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.jobs-sheet-thumb.is-placeholder {
+    display: grid;
+    place-items: center;
+    color: var(--muted, #9aa3ad);
+    font: 600 0.75rem/1 "Segoe UI", sans-serif;
+}
+
+.jobs-sheet-main {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.jobs-sheet-name-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.jobs-sheet-name {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 600 1.05rem/1.2 "Segoe UI", sans-serif;
+}
+
+.jobs-sheet-saved-mark {
+    flex: 0 0 auto;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(143, 219, 154, 0.55);
+    color: #8fdb9a;
+    background:
+        linear-gradient(160deg, rgba(143, 219, 154, 0.28), transparent 62%),
+        #161a1d;
+    font: 600 0.75rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.jobs-sheet-item.is-saved {
+    border-color: rgba(143, 219, 154, 0.35);
+}
+
+.jobs-sheet-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: baseline;
+    color: var(--muted, #9aa3ad);
+    font: 400 0.9rem/1.3 "Segoe UI", sans-serif;
+}
+
+.jobs-sheet-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    text-transform: capitalize;
+    color: var(--ink);
+}
+
+.jobs-sheet-status[data-status="succeeded"] {
+    color: #8fdb9a;
+}
+
+.jobs-sheet-status[data-status="failed"],
+.jobs-sheet-status[data-status="canceled"],
+.jobs-sheet-status[data-status="expired"] {
+    color: #f0a0a0;
+}
+
+.jobs-sheet-status[data-status="queued"],
+.jobs-sheet-status[data-status="pending"],
+.jobs-sheet-status[data-status="running"] {
+    color: var(--accent);
+}
+
+.jobs-sheet-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+.jobs-sheet-actions .app-cta {
+    min-height: 40px;
+    padding: 0 14px;
+    font-size: 0.92rem;
+}
+
+@media (max-width: 720px) {
+    .jobs-sheet-item {
+        grid-template-columns: 52px minmax(0, 1fr);
+    }
+
+    .jobs-sheet-thumb {
+        width: 52px;
+        height: 52px;
+    }
+
+    .jobs-sheet-actions {
+        grid-column: 1 / -1;
+        justify-content: stretch;
+    }
+
+    .jobs-sheet-actions .app-cta {
+        flex: 1 1 auto;
+    }
 }
 
 .tag-sheet {
@@ -5737,11 +6135,6 @@ button:focus-visible {
     padding: 0 20px;
 }
 
-#comfy-ignore-add:disabled {
-    opacity: 0.55;
-    cursor: default;
-}
-
 .global-filter-list {
     display: flex;
     flex-direction: column;
@@ -5785,6 +6178,610 @@ button:focus-visible {
     --cta-glow: var(--cta-red-glow);
     --cta-glow-hover: var(--cta-red-glow-hover);
     --cta-fill-hover: var(--cta-red-fill-hover);
+}
+
+.settings-cloud-status {
+    margin: 0 0 12px;
+    color: var(--ink);
+    font: 600 0.95rem/1.35 "Segoe UI", sans-serif;
+}
+
+.settings-cloud-key-row {
+    margin-bottom: 12px;
+}
+
+#comfy-cloud-save,
+#comfy-cloud-base-save {
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    align-self: stretch;
+    min-width: 7.5rem;
+    min-height: 46px;
+    margin: 0;
+    padding: 0 20px;
+}
+
+.settings-cloud-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+}
+
+.settings-cloud-actions button {
+    min-height: 40px;
+    padding: 0 16px;
+}
+
+.cloud-wizard {
+    z-index: 42;
+    align-items: stretch;
+    justify-content: stretch;
+    padding: 0;
+}
+
+.cloud-wizard-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background:
+        radial-gradient(120% 80% at 12% -10%, rgba(214, 192, 122, 0.16), transparent 48%),
+        var(--bg);
+}
+
+.cloud-wizard-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex: 0 0 auto;
+    padding: 18px 12px 14px;
+    border-bottom: 1px solid var(--line);
+    background:
+        linear-gradient(180deg, rgba(214, 192, 122, 0.12), transparent 70%),
+        #161a1d;
+}
+
+.cloud-wizard-head-main {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.cloud-wizard-title {
+    margin: 0;
+    color: var(--accent);
+    font: 750 1.2rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+}
+
+.cloud-wizard-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cloud-wizard-steps li {
+    display: inline-flex;
+    align-items: center;
+    min-height: 30px;
+    padding: 0 12px;
+    border: 1px solid rgba(214, 192, 122, 0.28);
+    border-radius: 999px;
+    color: var(--muted);
+    background: rgba(8, 10, 12, 0.35);
+    font: 650 0.78rem/1 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.cloud-wizard-steps li.is-active {
+    color: var(--accent);
+    border-color: rgba(214, 192, 122, 0.72);
+    background: rgba(214, 192, 122, 0.12);
+}
+
+.cloud-wizard-steps li.is-done {
+    color: var(--cta-green-ink);
+    border-color: rgba(61, 186, 111, 0.55);
+    background: rgba(61, 186, 111, 0.1);
+}
+
+.cloud-wizard-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    /* Full-bleed content — keep side gutters tight so masonry tiles stay readable. */
+    padding: 14px 10px 12px;
+}
+
+.cloud-wizard-step[hidden] {
+    display: none !important;
+}
+
+.cloud-wizard-nodes {
+    /* Masonry tiles: up to 3 cols, but each keeps ~22rem — drops to 2/1 when squeezed. */
+    columns: 3 22rem;
+    column-gap: 12px;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 10px;
+    border: 1px solid rgba(214, 192, 122, 0.28);
+    border-radius: 12px;
+    background:
+        linear-gradient(165deg, rgba(214, 192, 122, 0.08), transparent 62%),
+        #14181b;
+}
+
+.cloud-wizard-node.comfy-node {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0 0 12px;
+    padding: 10px;
+    overflow: hidden;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 1px solid rgba(214, 192, 122, 0.55);
+    border-radius: 10px;
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.1), transparent 58%),
+        #121618;
+}
+
+.cloud-wizard-node .comfy-node-title,
+.cloud-wizard-node-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--accent);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.cloud-wizard-node-id {
+    color: var(--muted);
+    font: 600 0.72rem/1 "Segoe UI", monospace;
+    letter-spacing: 0.03em;
+    text-transform: none;
+}
+
+.cloud-wizard-grid.recipe-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cloud-wizard-grid.recipe-grid > li {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+}
+
+.cloud-wizard-grid .recipe-key {
+    color: var(--muted);
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.cloud-wizard-grid .recipe-value-host {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+}
+
+.cloud-wizard-grid > li.is-readonly .recipe-key::after {
+    content: " (read-only)";
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 500;
+    opacity: 0.75;
+}
+
+.cloud-wizard-field.is-readonly input,
+.cloud-wizard-field.is-readonly textarea,
+.cloud-wizard-link input:disabled,
+.cloud-wizard-link input:read-only,
+.cloud-wizard-grid > li.is-readonly input,
+.cloud-wizard-grid > li.is-readonly textarea {
+    opacity: 0.72;
+    color: var(--muted);
+    cursor: not-allowed;
+}
+
+.cloud-wizard-grid > li.is-readonly,
+.cloud-wizard-field.is-readonly {
+    cursor: not-allowed;
+}
+
+.cloud-wizard-grid .node-object,
+.cloud-wizard-grid .node-array {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    background: rgba(8, 10, 12, 0.28);
+    list-style: none;
+}
+
+.cloud-wizard-field,
+.cloud-wizard-link {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+    width: 100%;
+}
+
+.cloud-wizard-field input[type="text"],
+.cloud-wizard-field input[type="number"],
+.cloud-wizard-field textarea,
+.cloud-wizard-link input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 8px 10px;
+    color: var(--ink);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.12), transparent 58%),
+        #101416;
+    border: 1px solid rgba(214, 192, 122, 0.38);
+    border-radius: 10px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    font: 500 0.95rem/1.35 "Segoe UI", sans-serif;
+}
+
+.cloud-wizard-field textarea,
+.cloud-wizard-field .cloud-wizard-textarea {
+    min-height: 9rem;
+    resize: vertical;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+}
+
+.cloud-wizard-field input[type="checkbox"] {
+    width: 1.1rem;
+    height: 1.1rem;
+    accent-color: var(--accent);
+}
+
+.cloud-wizard-asset-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+}
+
+.cloud-wizard-asset-field .cloud-wizard-field {
+    width: 100%;
+}
+
+.cloud-wizard-asset-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.cloud-wizard-asset-actions .app-cta {
+    padding: 8px 12px;
+    font-size: 0.78rem;
+}
+
+.cloud-wizard-asset-pick {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid rgba(214, 192, 122, 0.38);
+    border-radius: 10px;
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.12), transparent 58%),
+        #101416;
+}
+
+.cloud-wizard-asset-pick img {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+    object-fit: cover;
+    border-radius: 8px;
+    background: #0a0c0e;
+}
+
+.cloud-wizard-asset-pick-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.cloud-wizard-asset-pick-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 600 0.9rem/1.3 "Segoe UI", sans-serif;
+    color: var(--ink);
+}
+
+.cloud-wizard-asset-pick-note {
+    font: 500 0.75rem/1.3 "Segoe UI", sans-serif;
+    color: var(--muted);
+}
+
+.cloud-asset-picker-sheet {
+    width: min(720px, 100%);
+    max-height: calc(100vh - 48px);
+    gap: 14px;
+}
+
+.cloud-asset-picker-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.cloud-asset-picker-top .search-field {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.cloud-asset-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 10px;
+    max-height: min(52vh, 420px);
+    overflow: auto;
+    padding: 2px;
+}
+
+.cloud-asset-picker-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 8px;
+    color: inherit;
+    text-align: left;
+    background: rgba(8, 10, 12, 0.35);
+    border: 1px solid rgba(214, 192, 122, 0.28);
+    border-radius: 10px;
+    cursor: pointer;
+    transition:
+        border-color 160ms ease,
+        background-color 160ms ease,
+        box-shadow 160ms ease;
+}
+
+.cloud-asset-picker-card:hover {
+    border-color: rgba(214, 192, 122, 0.55);
+    background: rgba(214, 192, 122, 0.08);
+    box-shadow: inset 0 0 14px rgba(214, 192, 122, 0.16);
+}
+
+.cloud-asset-picker-card img,
+.cloud-asset-picker-card .cloud-asset-picker-fallback {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: 8px;
+    background: #0a0c0e;
+}
+
+.cloud-asset-picker-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font: 600 0.72rem/1.2 "Segoe UI", sans-serif;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.cloud-asset-picker-card span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 500 0.78rem/1.25 "Segoe UI", sans-serif;
+    color: var(--ink);
+}
+
+.cloud-asset-picker-foot {
+    display: flex;
+    justify-content: center;
+}
+
+.cloud-wizard-link input {
+    flex: 1 1 8rem;
+    width: auto;
+}
+
+.cloud-wizard-link-slot {
+    flex: 0 0 5.5rem;
+}
+
+.cloud-wizard-ingest {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 36rem;
+}
+
+.cloud-wizard-ingest .add-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0;
+    padding: 18px 18px 16px;
+    border: 1px solid rgba(214, 192, 122, 0.34);
+    border-left: 3px solid var(--accent);
+    border-radius: 12px;
+    background:
+        linear-gradient(165deg, rgba(214, 192, 122, 0.12), transparent 62%),
+        #161a1d;
+}
+
+.cloud-wizard-ingest .add-heading {
+    margin: 0;
+    color: var(--accent);
+    font: 700 0.95rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+}
+
+.cloud-wizard-ingest .comment-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.cloud-wizard-ingest .comment-edit-label {
+    display: flex;
+    align-items: center;
+    padding-left: 8px;
+    border-left: 3px solid var(--accent);
+    color: var(--accent);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.cloud-wizard-ingest .comment-edit textarea,
+.cloud-wizard-ingest #cloud-wizard-comment {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 7rem;
+    margin: 0;
+    padding: 10px 12px;
+    color: var(--ink);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.12), transparent 58%),
+        #101416;
+    border: 1px solid rgba(214, 192, 122, 0.38);
+    border-radius: 12px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    font: 500 1rem/1.45 "Segoe UI", sans-serif;
+    text-transform: none;
+    letter-spacing: 0;
+    resize: vertical;
+}
+
+.cloud-wizard-ingest .tag-editor.is-browse-only .tag-editor-add {
+    justify-content: flex-start;
+}
+
+.cloud-wizard-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: 0 0 auto;
+    padding: 14px 12px 18px;
+    border-top: 1px solid var(--line);
+    background: #161a1d;
+}
+
+.cloud-wizard-foot-start {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+    min-width: 0;
+}
+
+.cloud-wizard-foot-end {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.cloud-wizard-hide-switch.blur-switch {
+    position: relative;
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 8px 12px 8px 10px;
+    max-width: 15rem;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    border-radius: 12px;
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.16), transparent 62%),
+        #161a1d;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    color: var(--accent);
+    cursor: pointer;
+    user-select: none;
+    box-sizing: border-box;
+}
+
+.cloud-wizard-hide-switch .blur-switch-label {
+    order: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.15;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: inherit;
+}
+
+.cloud-wizard-hide-switch:not(:has(input:checked)) {
+    border-left-color: var(--line);
+    color: var(--muted);
+    background:
+        linear-gradient(160deg, rgba(255, 255, 255, 0.04), transparent 62%),
+        #161a1d;
+}
+
+.cloud-wizard-hide-switch[hidden],
+.cloud-wizard-foot button[hidden] {
+    display: none !important;
 }
 
 .sidebar .sidebar-payload a.reference-link,
@@ -5884,9 +6881,19 @@ button:focus-visible {
         linear-gradient(180deg, #2a1c1f, #171a1d);
 }
 
-.toast.is-info .toast-card,
-.toast.is-success .toast-card {
+.toast.is-info .toast-card {
     border-color: rgba(214, 192, 122, 0.5);
+}
+
+.toast.is-success .toast-card {
+    border-color: var(--cta-green-border);
+    background:
+        linear-gradient(155deg, var(--cta-green-fill), transparent 52%),
+        linear-gradient(180deg, #1c2420, #171a1d);
+    box-shadow:
+        0 16px 34px rgba(0, 0, 0, 0.42),
+        var(--cta-green-glow),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .toast-head {
@@ -5907,6 +6914,14 @@ button:focus-visible {
 
 .toast.is-error .toast-mark {
     color: #ff9aa3;
+}
+
+.toast.is-success .toast-mark {
+    color: var(--cta-green-ink);
+}
+
+.toast.is-success .toast-title {
+    color: var(--cta-green-ink);
 }
 
 .toast-mark svg {
@@ -6048,7 +7063,7 @@ button:focus-visible {
 }
 
 .batch-toast.is-success .batch-toast-mark {
-    color: #d9c784;
+    color: var(--cta-green-ink);
 }
 
 .batch-toast.is-partial .batch-toast-mark {
@@ -6063,7 +7078,18 @@ button:focus-visible {
 }
 
 .batch-toast.is-success .batch-toast-card {
-    border-color: rgba(214, 192, 122, 0.55);
+    border-color: var(--cta-green-border);
+    background:
+        linear-gradient(155deg, var(--cta-green-fill), transparent 52%),
+        linear-gradient(180deg, #1c2420, #171a1d);
+    box-shadow:
+        0 18px 40px rgba(0, 0, 0, 0.45),
+        var(--cta-green-glow),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.batch-toast.is-success .batch-toast-title {
+    color: var(--cta-green-ink);
 }
 
 .batch-toast-copy {
@@ -6132,7 +7158,8 @@ button:focus-visible {
 .batch-toast.is-success .batch-toast-fill {
     width: 100% !important;
     animation: none;
-    background: linear-gradient(90deg, #9a8650, var(--accent));
+    background: linear-gradient(90deg, #2f7a4f, #3dba6f, #9aecc0);
+    box-shadow: inset 0 0 8px rgba(61, 186, 111, 0.28);
 }
 
 .batch-toast.is-error .batch-toast-fill {

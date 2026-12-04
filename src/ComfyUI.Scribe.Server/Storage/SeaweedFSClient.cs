@@ -63,7 +63,7 @@ namespace ComfyUI.Scribe.Server
                         StatusCodes.Status503ServiceUnavailable);
                 }
 
-                using var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                await using var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken);
                 using var document = await JsonDocument.ParseAsync(contentStream, cancellationToken: cancellationToken);
 
                 var entries = document.RootElement.GetProperty("Entries");
@@ -73,7 +73,9 @@ namespace ComfyUI.Scribe.Server
                     return 0;
                 }
 
-                return entries.EnumerateArray().Count();
+                return entries.ValueKind == JsonValueKind.Array
+                    ? entries.GetArrayLength()
+                    : 0;
             }
             catch (ServerException)
             {
@@ -107,7 +109,7 @@ namespace ComfyUI.Scribe.Server
                 streamContent.Headers.ContentType = MediaTypeHeaderValue
                     .Parse("application/octet-stream");
 
-                var result = await _http.PutAsync(uriBuilder.Uri, streamContent, token);
+                using var result = await _http.PutAsync(uriBuilder.Uri, streamContent, token);
 
                 if (result.StatusCode != HttpStatusCode.Created)
                 {
@@ -216,16 +218,18 @@ namespace ComfyUI.Scribe.Server
                 Path = storageKey
             };
 
-            using var response = await _http.GetAsync(uriBuilder.Uri, cancellationToken);
+            using var response = await _http.GetAsync(
+                uriBuilder.Uri,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
 
-            if (response is null ||
-                response.StatusCode != HttpStatusCode.OK ||
+            if (response.StatusCode != HttpStatusCode.OK ||
                 response.Content is null)
             {
                 throw new InvalidOperationException("File not found.");
             }
 
-            return await response.Content.ReadAsByteArrayAsync();
+            return await response.Content.ReadAsByteArrayAsync(cancellationToken);
         }
     }
 }

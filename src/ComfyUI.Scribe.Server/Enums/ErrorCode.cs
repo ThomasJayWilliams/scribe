@@ -23,8 +23,15 @@
         AssetPublishFailed,
         AssetHasNoWorkflow,
         AssetWorkflowFailed,
+        AssetHasNoPrompt,
+        AssetPromptFailed,
         SeaweedFilerUnavailable,
         BatchUploadEmpty,
-        BatchUploadTooManyFiles
+        BatchUploadTooManyFiles,
+        ComfyCloudApiKeyMissing,
+        ComfyCloudApiKeyInvalid,
+        ComfyCloudRequestFailed,
+        ComfyCloudJobFailed,
+        ComfyCloudJobNotFound
     }
 }

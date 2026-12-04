@@ -494,3 +494,6 @@ $RECYCLE.BIN/
 
 # SeaweedFS binary and local volume data. The app stays portable without committing them.
 src/ComfyUI.Scribe.Server/seaweed/
+src/ComfyUI.Scribe.Server/exiftool-linux/
+
+src/ComfyUI.Scribe.Server/ComfyUI.Scribe.Server.db-*

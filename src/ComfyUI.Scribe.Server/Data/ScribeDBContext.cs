@@ -9,12 +9,7 @@ namespace ComfyUI.Scribe.Server
 
         public ScribeDBContext(ScribeDBOptions options)
         {
-            _connectionString = new SqliteConnectionStringBuilder
-            {
-                DataSource = options.DatabasePath,
-                Mode = SqliteOpenMode.ReadWriteCreate,
-                ForeignKeys = true
-            }.ConnectionString;
+            _connectionString = SqliteHelper.BuildConnectionString(options.DatabasePath);
         }
 
         public void Initialize()
@@ -25,11 +20,15 @@ namespace ComfyUI.Scribe.Server
 
             try
             {
+                ApplyPerformancePragmas(con);
                 InitializeAssets(con);
                 InitializeTags(con);
                 InitializeSeaweedFS(con);
                 InitializeAssetTags(con);
                 InitializeAssetNodes(con);
+                InitializeAppSettings(con);
+                InitializeComfyCloudJobs(con);
+                InitializeHotPathIndexes(con);
             }
             catch
             {
@@ -40,6 +39,37 @@ namespace ComfyUI.Scribe.Server
                 con.Close();
                 con.Dispose();
             }
+        }
+
+        /// <summary>
+        /// WAL + sane sync for concurrent read/write on the assets hot path.
+        /// </summary>
+        private static void ApplyPerformancePragmas(SqliteConnection con)
+        {
+            using var pragma = con.CreateCommand();
+            pragma.CommandText = """
+                PRAGMA journal_mode=WAL;
+                PRAGMA synchronous=NORMAL;
+                PRAGMA temp_store=MEMORY;
+                PRAGMA foreign_keys=ON;
+                """;
+            pragma.ExecuteNonQuery();
+        }
+
+        private static void InitializeHotPathIndexes(SqliteConnection con)
+        {
+            using var indexes = con.CreateCommand();
+            indexes.CommandText = $"""
+                CREATE INDEX IF NOT EXISTS IX_Assets_UploadDate_Id
+                    ON {TAssets}({TAssets_UploadDate} DESC, {TAssets_Id} DESC);
+                CREATE INDEX IF NOT EXISTS IX_AssetTags_TagId
+                    ON {TAssetTags}({TAssetTags_TagId});
+                CREATE INDEX IF NOT EXISTS IX_AssetTags_AssetId
+                    ON {TAssetTags}({TAssetTags_AssetId});
+                CREATE INDEX IF NOT EXISTS IX_AssetNodes_AssetId
+                    ON {TAssetNodes}({TAssetNodes_AssetId});
+                """;
+            indexes.ExecuteNonQuery();
         }
 
         private static void InitializeAssets(SqliteConnection con)
@@ -64,7 +94,8 @@ namespace ComfyUI.Scribe.Server
                     {TAssets_Megapixels} REAL NULL,
                     {TAssets_FrameRate} REAL NULL,
                     {TAssets_UploadDate} INTEGER NOT NULL,
-                    {TAssets_HasWorkflow} INTEGER NOT NULL DEFAULT 0
+                    {TAssets_HasWorkflow} INTEGER NOT NULL DEFAULT 0,
+                    {TAssets_HasPrompt} INTEGER NOT NULL DEFAULT 0
                 );
                 """;
             assets.ExecuteNonQuery();
@@ -226,6 +257,41 @@ namespace ComfyUI.Scribe.Server
             """;
 
             assetNodesSearch.ExecuteNonQuery();
+        }
+
+        private static void InitializeAppSettings(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TAppSettings} (
+                    {TAppSettings_Key} TEXT PRIMARY KEY,
+                    {TAppSettings_Value} TEXT NOT NULL
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        private static void InitializeComfyCloudJobs(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TComfyCloudJobs} (
+                    {TComfyCloudJobs_Id} INTEGER PRIMARY KEY,
+                    {TComfyCloudJobs_CloudJobId} TEXT NOT NULL UNIQUE,
+                    {TComfyCloudJobs_SourceAssetId} INTEGER NOT NULL REFERENCES {TAssets}({TAssets_Id}) ON DELETE CASCADE,
+                    {TComfyCloudJobs_Status} TEXT NOT NULL,
+                    {TComfyCloudJobs_Progress} REAL NULL,
+                    {TComfyCloudJobs_ProgressMessage} TEXT NULL,
+                    {TComfyCloudJobs_ErrorMessage} TEXT NULL,
+                    {TComfyCloudJobs_CreatedAt} INTEGER NOT NULL,
+                    {TComfyCloudJobs_UpdatedAt} INTEGER NOT NULL,
+                    {TComfyCloudJobs_IngestedAssetIds} TEXT NULL,
+                    {TComfyCloudJobs_IngestMeta} TEXT NULL,
+                    {TComfyCloudJobs_OutputsJson} TEXT NULL,
+                    {TComfyCloudJobs_PromptJson} TEXT NULL
+                );
+                """;
+            command.ExecuteNonQuery();
         }
     }
 }
