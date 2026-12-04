@@ -18,6 +18,7 @@ namespace ComfyUI.Scribe.Server
             long sourceAssetId,
             string status,
             string? ingestMetaJson,
+            string? promptJson,
             CancellationToken cancellationToken)
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -33,14 +34,16 @@ namespace ComfyUI.Scribe.Server
                     {TComfyCloudJobs_Status},
                     {TComfyCloudJobs_CreatedAt},
                     {TComfyCloudJobs_UpdatedAt},
-                    {TComfyCloudJobs_IngestMeta}
+                    {TComfyCloudJobs_IngestMeta},
+                    {TComfyCloudJobs_PromptJson}
                 ) VALUES (
                     $cloudJobId,
                     $sourceAssetId,
                     $status,
                     $createdAt,
                     $updatedAt,
-                    $ingestMeta
+                    $ingestMeta,
+                    $promptJson
                 )
                 RETURNING {TComfyCloudJobs_Id}
                 """;
@@ -52,6 +55,9 @@ namespace ComfyUI.Scribe.Server
             insert.Parameters.AddWithValue(
                 "$ingestMeta",
                 string.IsNullOrWhiteSpace(ingestMetaJson) ? DBNull.Value : ingestMetaJson);
+            insert.Parameters.AddWithValue(
+                "$promptJson",
+                string.IsNullOrWhiteSpace(promptJson) ? DBNull.Value : promptJson);
 
             var id = await insert.ExecuteScalarAsync(cancellationToken);
             return Convert.ToInt64(id);
@@ -78,6 +84,36 @@ namespace ComfyUI.Scribe.Server
 
             var text = Convert.ToString(value);
             return string.IsNullOrWhiteSpace(text) ? null : text;
+        }
+
+        public async Task<(long SourceAssetId, string? PromptJson)> GetPromptLookupAsync(
+            long id,
+            CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TComfyCloudJobs_SourceAssetId},
+                    {TComfyCloudJobs_PromptJson}
+                FROM {TComfyCloudJobs}
+                WHERE {TComfyCloudJobs_Id} = $id
+                """;
+            read.Parameters.AddWithValue("$id", id);
+
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudJobNotFound,
+                    "Cloud job is not found.",
+                    StatusCodes.Status404NotFound);
+            }
+
+            return (
+                reader.GetInt64(0),
+                reader.IsDBNull(1) ? null : reader.GetString(1));
         }
 
         public async Task UpdateStatusAsync(

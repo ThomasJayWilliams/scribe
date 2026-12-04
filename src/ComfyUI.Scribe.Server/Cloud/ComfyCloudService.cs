@@ -188,6 +188,7 @@ namespace ComfyUI.Scribe.Server
 
             var ingestMeta = BuildIngestMeta(request);
             var ingestMetaJson = JsonSerializer.Serialize(ingestMeta, JsonOptions);
+            var promptJson = workflow.GetRawText();
 
             var (fileName, _, _) = await LoadAssetCloudFieldsAsync(assetId, cancellationToken);
 
@@ -200,6 +201,7 @@ namespace ComfyUI.Scribe.Server
                 assetId,
                 NormalizeStatus(submitted.Status) ?? "queued",
                 ingestMetaJson,
+                promptJson,
                 cancellationToken);
 
             _logger.LogInformation(
@@ -210,6 +212,51 @@ namespace ComfyUI.Scribe.Server
                 fileName);
 
             return await _jobQueries.GetByIdAsync(localId, cancellationToken);
+        }
+
+        public Task<IReadOnlyList<ComfyCloudJobViewModel>> ListRecentJobsAsync(
+            int? limit,
+            CancellationToken cancellationToken)
+        {
+            return _jobQueries.ListRecentAsync(limit ?? 50, cancellationToken);
+        }
+
+        public async Task<ComfyCloudPromptViewModel> GetJobPromptAsync(
+            long localJobId,
+            CancellationToken cancellationToken)
+        {
+            var (sourceAssetId, promptJson) = await _jobCommands.GetPromptLookupAsync(
+                localJobId, cancellationToken);
+
+            if (string.IsNullOrWhiteSpace(promptJson))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudJobFailed,
+                    "This job has no stored Prompt for Rerun.",
+                    StatusCodes.Status404NotFound);
+            }
+
+            JsonElement prompt;
+            try
+            {
+                using var document = JsonDocument.Parse(promptJson);
+                prompt = document.RootElement.Clone();
+            }
+            catch (JsonException)
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudJobFailed,
+                    "Stored Prompt for this job is invalid.",
+                    StatusCodes.Status500InternalServerError);
+            }
+
+            ValidateApiPrompt(prompt);
+
+            return new ComfyCloudPromptViewModel
+            {
+                AssetId = sourceAssetId,
+                Prompt = prompt
+            };
         }
 
         public async Task<ComfyCloudJobViewModel> RefreshJobAsync(

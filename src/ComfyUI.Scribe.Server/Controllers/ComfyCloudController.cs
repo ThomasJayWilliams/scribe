@@ -98,6 +98,18 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
+        /// Recent Scribe-started Cloud jobs (local ComfyCloudJobs history).
+        /// </summary>
+        [HttpGet("cloud-jobs")]
+        [ProducesResponseType(typeof(IReadOnlyList<ComfyCloudJobViewModel>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> ListJobsAsync(
+            [FromQuery] int? limit,
+            CancellationToken cancellationToken)
+        {
+            return Ok(await _service.ListRecentJobsAsync(limit, cancellationToken));
+        }
+
+        /// <summary>
         /// Poll a Scribe-tracked Cloud job: refresh from Cloud. On success, returns outputs for Preview
         /// (does not auto-ingest into the library).
         /// </summary>
@@ -113,6 +125,23 @@ namespace ComfyUI.Scribe.Server
             }
 
             return Ok(await _service.RefreshJobAsync(id, cancellationToken));
+        }
+
+        /// <summary>
+        /// Stored API-format Prompt for a Scribe Cloud job (Rerun / Runner seed).
+        /// </summary>
+        [HttpGet("cloud-jobs/{id:long}/prompt")]
+        [ProducesResponseType(typeof(ComfyCloudPromptViewModel), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetJobPromptAsync(
+            [FromRoute] long id,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(id))
+            {
+                return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Job id is invalid."));
+            }
+
+            return Ok(await _service.GetJobPromptAsync(id, cancellationToken));
         }
 
         /// <summary>

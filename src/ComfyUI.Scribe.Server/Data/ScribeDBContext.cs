@@ -289,7 +289,8 @@ namespace ComfyUI.Scribe.Server
                     {TComfyCloudJobs_UpdatedAt} INTEGER NOT NULL,
                     {TComfyCloudJobs_IngestedAssetIds} TEXT NULL,
                     {TComfyCloudJobs_IngestMeta} TEXT NULL,
-                    {TComfyCloudJobs_OutputsJson} TEXT NULL
+                    {TComfyCloudJobs_OutputsJson} TEXT NULL,
+                    {TComfyCloudJobs_PromptJson} TEXT NULL
                 );
                 """;
             command.ExecuteNonQuery();
@@ -297,6 +298,8 @@ namespace ComfyUI.Scribe.Server
             // Existing Phase A DBs: wizard ingest meta + cached Cloud outputs (no auto-ingest).
             EnsureColumn(con, TComfyCloudJobs, TComfyCloudJobs_IngestMeta, "TEXT NULL");
             EnsureColumn(con, TComfyCloudJobs, TComfyCloudJobs_OutputsJson, "TEXT NULL");
+            // Job history Rerun: persist the submitted API-format Prompt.
+            EnsureColumn(con, TComfyCloudJobs, TComfyCloudJobs_PromptJson, "TEXT NULL");
         }
 
         /// <summary>

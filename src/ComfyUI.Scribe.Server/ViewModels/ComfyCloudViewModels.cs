@@ -82,5 +82,13 @@ namespace ComfyUI.Scribe.Server
         public long UpdatedAt { get; init; }
         public IReadOnlyList<long>? IngestedAssetIds { get; init; }
         public IReadOnlyList<ComfyCloudOutputViewModel>? Outputs { get; init; }
+        /// <summary>Wizard ingest tags/NSFW/comment captured at submit (for Preview Save).</summary>
+        public ComfyCloudIngestMeta? IngestMeta { get; init; }
+        /// <summary>True when a submitted Prompt was stored for Rerun.</summary>
+        public bool HasPrompt { get; init; }
+        /// <summary>Source asset file name when still in the library.</summary>
+        public string? SourceFileName { get; init; }
+        /// <summary>Source asset thumbnail Seaweed key when still in the library.</summary>
+        public string? SourceThumbnailStorageKey { get; init; }
     }
 }

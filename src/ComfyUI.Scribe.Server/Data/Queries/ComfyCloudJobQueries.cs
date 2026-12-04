@@ -24,20 +24,8 @@ namespace ComfyUI.Scribe.Server
             await connection.OpenAsync(cancellationToken);
 
             await using var read = connection.CreateCommand();
-            read.CommandText = $"""
-                SELECT {TComfyCloudJobs_Id},
-                    {TComfyCloudJobs_CloudJobId},
-                    {TComfyCloudJobs_SourceAssetId},
-                    {TComfyCloudJobs_Status},
-                    {TComfyCloudJobs_Progress},
-                    {TComfyCloudJobs_ProgressMessage},
-                    {TComfyCloudJobs_ErrorMessage},
-                    {TComfyCloudJobs_CreatedAt},
-                    {TComfyCloudJobs_UpdatedAt},
-                    {TComfyCloudJobs_IngestedAssetIds},
-                    {TComfyCloudJobs_OutputsJson}
-                FROM {TComfyCloudJobs}
-                WHERE {TComfyCloudJobs_Id} = $id
+            read.CommandText = JobSelectSql + $"""
+                WHERE j.{TComfyCloudJobs_Id} = $id
                 """;
             read.Parameters.AddWithValue("$id", id);
 
@@ -52,6 +40,56 @@ namespace ComfyUI.Scribe.Server
 
             return Map(reader);
         }
+
+        public async Task<IReadOnlyList<ComfyCloudJobViewModel>> ListRecentAsync(
+            int limit,
+            CancellationToken cancellationToken)
+        {
+            var take = Math.Clamp(limit, 1, 200);
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = JobSelectSql + $"""
+                ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC
+                LIMIT $limit
+                """;
+            read.Parameters.AddWithValue("$limit", take);
+
+            var jobs = new List<ComfyCloudJobViewModel>();
+            using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                jobs.Add(Map(reader));
+            }
+
+            return jobs;
+        }
+
+        private static readonly string JobSelectSql = $"""
+            SELECT j.{TComfyCloudJobs_Id},
+                j.{TComfyCloudJobs_CloudJobId},
+                j.{TComfyCloudJobs_SourceAssetId},
+                j.{TComfyCloudJobs_Status},
+                j.{TComfyCloudJobs_Progress},
+                j.{TComfyCloudJobs_ProgressMessage},
+                j.{TComfyCloudJobs_ErrorMessage},
+                j.{TComfyCloudJobs_CreatedAt},
+                j.{TComfyCloudJobs_UpdatedAt},
+                j.{TComfyCloudJobs_IngestedAssetIds},
+                j.{TComfyCloudJobs_OutputsJson},
+                j.{TComfyCloudJobs_IngestMeta},
+                CASE
+                    WHEN j.{TComfyCloudJobs_PromptJson} IS NOT NULL
+                        AND length(trim(j.{TComfyCloudJobs_PromptJson})) > 0
+                    THEN 1 ELSE 0
+                END,
+                a.{TAssets_FileName},
+                a.{TAssets_ThumbnailStorageKey}
+            FROM {TComfyCloudJobs} j
+            LEFT JOIN {TAssets} a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
+            """;
 
         private static ComfyCloudJobViewModel Map(SqliteDataReader reader)
         {
@@ -76,6 +114,16 @@ namespace ComfyUI.Scribe.Server
                 }
             }
 
+            ComfyCloudIngestMeta? ingestMeta = null;
+            if (!reader.IsDBNull(11))
+            {
+                var raw = reader.GetString(11);
+                if (!string.IsNullOrWhiteSpace(raw))
+                {
+                    ingestMeta = JsonSerializer.Deserialize<ComfyCloudIngestMeta>(raw, JsonOptions);
+                }
+            }
+
             return new ComfyCloudJobViewModel
             {
                 Id = reader.GetInt64(0),
@@ -88,7 +136,11 @@ namespace ComfyUI.Scribe.Server
                 CreatedAt = reader.GetInt64(7),
                 UpdatedAt = reader.GetInt64(8),
                 IngestedAssetIds = ingested,
-                Outputs = outputs
+                Outputs = outputs,
+                IngestMeta = ingestMeta,
+                HasPrompt = reader.GetInt64(12) != 0,
+                SourceFileName = reader.IsDBNull(13) ? null : reader.GetString(13),
+                SourceThumbnailStorageKey = reader.IsDBNull(14) ? null : reader.GetString(14)
             };
         }
     }

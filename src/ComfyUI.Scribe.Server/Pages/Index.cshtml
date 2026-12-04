@@ -189,6 +189,13 @@
                     <button type="button" id="batch-edit-toggle" aria-pressed="false">Batch Edit</button>
                     <button type="button" id="tags-open">Browse</button>
                 </div>
+                <button type="button" id="jobs-open">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.75" />
+                        <path d="M12 7.5 V12.2 L15.2 14.4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span>Jobs</span>
+                </button>
                 <button type="button" id="settings-open">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.75" />
@@ -329,6 +336,24 @@
             <partial name="_DismissXIcon" />
         </button>
         <div id="tag-list-pills" class="tags tag-list-pills"></div>
+    </div>
+</div>
+
+<div id="jobs-sheet" class="overlay jobs-sheet" hidden>
+    <div class="jobs-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="jobs-sheet-title">
+        <div class="toolbar">
+            <div class="toolbar-main">
+                <h2 id="jobs-sheet-title" class="jobs-sheet-title">Jobs</h2>
+                <p class="jobs-sheet-subtitle">Recent Comfy runs started from Scribe</p>
+                <button type="button" id="jobs-sheet-close" class="app-x picker-close" aria-label="Close">
+                    <partial name="_DismissXIcon" />
+                </button>
+            </div>
+        </div>
+        <div class="jobs-sheet-body">
+            <div id="jobs-sheet-list" class="jobs-sheet-list" aria-live="polite"></div>
+            <p id="jobs-sheet-empty" class="jobs-sheet-empty" hidden>No Cloud jobs yet. Run an asset from the sidebar.</p>
+        </div>
     </div>
 </div>
 
