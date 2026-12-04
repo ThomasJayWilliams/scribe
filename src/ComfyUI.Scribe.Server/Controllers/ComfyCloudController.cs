@@ -78,7 +78,8 @@ namespace ComfyUI.Scribe.Server
 
         /// <summary>
         /// Submit an API-format Prompt to Comfy Cloud <c>POST /api/v2/jobs</c>.
-        /// Body may include an edited workflow plus optional ingest tags/NSFW/comment.
+        /// Body may include an edited workflow, optional <c>inputs</c> (Scribe asset →
+        /// Comfy <c>core/ASSET</c> loader bindings), plus optional ingest tags/NSFW/comment.
         /// Scribe proxies with the stored key; the browser never talks to Cloud with the key.
         /// </summary>
         [HttpPost("assets/{id:long}/cloud-jobs")]

@@ -311,9 +311,9 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
-        /// Lightweight fields for Cloud run / output tagging — skips nodes and tags.
+        /// Lightweight fields for Cloud run / output tagging / input upload — skips nodes and tags.
         /// </summary>
-        public async Task<(string FileName, string StorageKey, bool HasPrompt)> GetCloudFieldsAsync(
+        public async Task<(string FileName, string StorageKey, string MimeType, bool HasPrompt)> GetCloudFieldsAsync(
             long id,
             CancellationToken cancellationToken)
         {
@@ -324,6 +324,7 @@ namespace ComfyUI.Scribe.Server
             read.CommandText = $"""
                 SELECT {TAssets_FileName},
                     {TAssets_AssetStorageKey},
+                    {TAssets_MIMEType},
                     {TAssets_HasPrompt}
                 FROM {TAssets}
                 WHERE {TAssets_Id} = $id
@@ -339,7 +340,8 @@ namespace ComfyUI.Scribe.Server
 
             var fileName = reader.IsDBNull(0) ? "asset" : reader.GetString(0);
             var storageKey = reader.GetString(1);
-            var hasPrompt = reader.GetInt16(2) > 0;
+            var mimeType = reader.IsDBNull(2) ? "application/octet-stream" : reader.GetString(2);
+            var hasPrompt = reader.GetInt16(3) > 0;
 
             if (string.IsNullOrWhiteSpace(storageKey))
             {
@@ -347,7 +349,11 @@ namespace ComfyUI.Scribe.Server
                     "Asset is not found.", StatusCodes.Status404NotFound);
             }
 
-            return (string.IsNullOrWhiteSpace(fileName) ? "asset" : fileName, storageKey, hasPrompt);
+            return (
+                string.IsNullOrWhiteSpace(fileName) ? "asset" : fileName,
+                storageKey,
+                string.IsNullOrWhiteSpace(mimeType) ? "application/octet-stream" : mimeType,
+                hasPrompt);
         }
 
         private static async Task<List<AssetNodeModel>> ReadNodesAsync(

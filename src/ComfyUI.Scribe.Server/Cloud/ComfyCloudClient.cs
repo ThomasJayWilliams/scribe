@@ -185,6 +185,82 @@ namespace ComfyUI.Scribe.Server
             return payload;
         }
 
+        /// <summary>
+        /// Upload bytes to Comfy <c>POST /api/v2/assets</c> (multipart; <c>file</c> last).
+        /// Returns the minted asset record for <c>core/ASSET</c> binding.
+        /// </summary>
+        public async Task<ComfyCloudUploadedAssetDto> UploadAssetAsync(
+            string baseUrl,
+            string? apiKey,
+            byte[] bytes,
+            string contentType,
+            string filePath,
+            CancellationToken cancellationToken)
+        {
+            if (bytes is null || bytes.Length == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Cannot upload an empty asset to Comfy.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var mime = string.IsNullOrWhiteSpace(contentType)
+                ? "application/octet-stream"
+                : contentType.Trim();
+            var path = string.IsNullOrWhiteSpace(filePath)
+                ? "asset.bin"
+                : Path.GetFileName(filePath.Trim());
+            if (string.IsNullOrWhiteSpace(path) || path is "." or "..")
+            {
+                path = "asset.bin";
+            }
+
+            // Field order matters on Cloud: metadata parts before file; file must be last.
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent(mime), "content_type");
+            form.Add(new StringContent(path), "file_path");
+
+            var fileContent = new ByteArrayContent(bytes);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue(mime);
+            form.Add(fileContent, "file", path);
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, Combine(baseUrl, "api/v2/assets"))
+            {
+                Content = form
+            };
+            ApplyBearer(request, apiKey);
+
+            using var response = await _http.SendAsync(request, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            if (response.StatusCode != HttpStatusCode.Created && !response.IsSuccessStatusCode)
+            {
+                throw MapHttpError(response.StatusCode, body, "Comfy API rejected the asset upload.");
+            }
+
+            var uploaded = JsonSerializer.Deserialize<ComfyCloudUploadedAssetDto>(body, JsonOptions)
+                ?? throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Comfy API returned an empty asset upload response.",
+                    StatusCodes.Status502BadGateway);
+
+            if (string.IsNullOrWhiteSpace(uploaded.Id))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Comfy API did not return an asset id.",
+                    StatusCodes.Status502BadGateway);
+            }
+
+            if (string.IsNullOrWhiteSpace(uploaded.FilePath))
+            {
+                uploaded.FilePath = path;
+            }
+
+            return uploaded;
+        }
+
         public async Task<(byte[] Bytes, string? ContentType)> DownloadAssetContentAsync(
             string baseUrl,
             string? apiKey,
@@ -451,5 +527,24 @@ namespace ComfyUI.Scribe.Server
     {
         public JsonElement Workflow { get; set; }
         public string? Format { get; set; }
+    }
+
+    /// <summary>Response from <c>POST /api/v2/assets</c> (snake_case wire fields).</summary>
+    public sealed class ComfyCloudUploadedAssetDto
+    {
+        public string? Id { get; set; }
+        public string? Hash { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("file_path")]
+        public string? FilePath { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("content_type")]
+        public string? ContentType { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("size_bytes")]
+        public long? SizeBytes { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("created_new")]
+        public bool? CreatedNew { get; set; }
     }
 }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using static ComfyUI.Scribe.Server.DataConstants;
 
 namespace ComfyUI.Scribe.Server
@@ -187,11 +188,15 @@ namespace ComfyUI.Scribe.Server
                 workflow = await LoadPromptWorkflowAsync(assetId, cancellationToken);
             }
 
+            // Upload Scribe library assets → Comfy v2 assets and bind into loader widgets.
+            workflow = await ApplyInputBindingsAsync(
+                baseUrl, apiKey, workflow, request?.Inputs, cancellationToken);
+
             var ingestMeta = BuildIngestMeta(request);
             var ingestMetaJson = JsonSerializer.Serialize(ingestMeta, JsonOptions);
             var promptJson = workflow.GetRawText();
 
-            var (fileName, _, _) = await LoadAssetCloudFieldsAsync(assetId, cancellationToken);
+            var (fileName, _, _, _) = await LoadAssetCloudFieldsAsync(assetId, cancellationToken);
 
             var idempotencyKey = $"scribe-{assetId}-{Guid.NewGuid():N}";
             var submitted = await _client.SubmitJobAsync(
@@ -494,7 +499,7 @@ namespace ComfyUI.Scribe.Server
             {
                 try
                 {
-                    var (_, storageKey, _) = await LoadAssetCloudFieldsAsync(
+                    var (_, storageKey, _, _) = await LoadAssetCloudFieldsAsync(
                         sourceAssetId, cancellationToken);
                     var sourceBytes = await _seaweed.ReadAsync(storageKey, cancellationToken);
                     workflowJson = await _exiftool.ReadWorkflowAsync(sourceBytes, cancellationToken);
@@ -533,7 +538,7 @@ namespace ComfyUI.Scribe.Server
             long assetId,
             CancellationToken cancellationToken)
         {
-            var (fileName, storageKey, hasPrompt) = await LoadAssetCloudFieldsAsync(
+            var (fileName, storageKey, _, hasPrompt) = await LoadAssetCloudFieldsAsync(
                 assetId, cancellationToken);
 
             if (!hasPrompt)
@@ -666,7 +671,139 @@ namespace ComfyUI.Scribe.Server
                 || mime.StartsWith("video/", StringComparison.Ordinal);
         }
 
-        private Task<(string FileName, string StorageKey, bool HasPrompt)> LoadAssetCloudFieldsAsync(
+        /// <summary>
+        /// Upload each Scribe library binding to Comfy and replace the Prompt
+        /// filename widget with <c>core/ASSET</c> (LoadImage.image, etc.).
+        /// Duplicate Scribe asset ids upload once and reuse the Comfy record.
+        /// </summary>
+        private async Task<JsonElement> ApplyInputBindingsAsync(
+            string baseUrl,
+            string? apiKey,
+            JsonElement workflow,
+            IReadOnlyList<ComfyCloudJobInputBinding>? bindings,
+            CancellationToken cancellationToken)
+        {
+            var list = (bindings ?? [])
+                .Where(b => b is not null)
+                .Where(b => !string.IsNullOrWhiteSpace(b.NodeId))
+                .Where(b => !string.IsNullOrWhiteSpace(b.Input))
+                .Where(b => b.AssetId > 0)
+                .ToList();
+
+            if (list.Count == 0)
+            {
+                return workflow;
+            }
+
+            JsonObject root;
+            try
+            {
+                root = JsonNode.Parse(workflow.GetRawText()) as JsonObject
+                    ?? throw new JsonException("Prompt root is not an object.");
+            }
+            catch (JsonException)
+            {
+                throw new ServerException(
+                    ErrorCode.AssetPromptFailed,
+                    "The Prompt metadata is not valid JSON.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            // Scribe asset id → uploaded Comfy core/ASSET node (dedupe uploads).
+            var uploaded = new Dictionary<long, JsonObject>();
+
+            foreach (var binding in list)
+            {
+                var nodeId = binding.NodeId.Trim();
+                var inputName = binding.Input.Trim();
+
+                if (root[nodeId] is not JsonObject node)
+                {
+                    throw new ServerException(
+                        ErrorCode.ComfyCloudRequestFailed,
+                        $"Prompt has no node '{nodeId}' for input binding.",
+                        StatusCodes.Status400BadRequest);
+                }
+
+                if (node["inputs"] is not JsonObject inputs)
+                {
+                    throw new ServerException(
+                        ErrorCode.ComfyCloudRequestFailed,
+                        $"Node '{nodeId}' has no inputs object for binding '{inputName}'.",
+                        StatusCodes.Status400BadRequest);
+                }
+
+                if (!uploaded.TryGetValue(binding.AssetId, out var assetRef))
+                {
+                    assetRef = await UploadScribeAssetAsComfyAsync(
+                        baseUrl, apiKey, binding.AssetId, cancellationToken);
+                    uploaded[binding.AssetId] = assetRef;
+                }
+
+                // Clone per binding so JsonNode parentage stays unique.
+                inputs[inputName] = assetRef.DeepClone();
+            }
+
+            return JsonSerializer.SerializeToElement(root);
+        }
+
+        private async Task<JsonObject> UploadScribeAssetAsComfyAsync(
+            string baseUrl,
+            string? apiKey,
+            long scribeAssetId,
+            CancellationToken cancellationToken)
+        {
+            var (fileName, storageKey, mimeType, _) = await LoadAssetCloudFieldsAsync(
+                scribeAssetId, cancellationToken);
+
+            byte[] bytes;
+            try
+            {
+                bytes = await _seaweed.ReadAsync(storageKey, cancellationToken);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or IOException)
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    $"Could not read library asset {scribeAssetId} for Comfy upload.",
+                    StatusCodes.Status500InternalServerError);
+            }
+
+            var comfyAsset = await _client.UploadAssetAsync(
+                baseUrl,
+                apiKey,
+                bytes,
+                mimeType,
+                fileName,
+                cancellationToken);
+
+            _logger.LogInformation(
+                "Uploaded Scribe asset {ScribeAssetId} to Comfy asset {ComfyAssetId} ({FileName}).",
+                scribeAssetId,
+                comfyAsset.Id,
+                fileName);
+
+            var info = new JsonObject
+            {
+                ["id"] = comfyAsset.Id
+            };
+            if (!string.IsNullOrWhiteSpace(comfyAsset.Hash))
+            {
+                info["hash"] = comfyAsset.Hash;
+            }
+
+            info["file_path"] = string.IsNullOrWhiteSpace(comfyAsset.FilePath)
+                ? fileName
+                : comfyAsset.FilePath;
+
+            return new JsonObject
+            {
+                ["__type"] = "core/ASSET",
+                ["info"] = info
+            };
+        }
+
+        private Task<(string FileName, string StorageKey, string MimeType, bool HasPrompt)> LoadAssetCloudFieldsAsync(
             long assetId,
             CancellationToken cancellationToken)
             => _assetQueries.GetCloudFieldsAsync(assetId, cancellationToken);

@@ -38,6 +38,22 @@ namespace ComfyUI.Scribe.Server
     }
 
     /// <summary>
+    /// Bind a Scribe library asset into a Prompt loader widget (e.g. LoadImage.image)
+    /// as Comfy <c>core/ASSET</c> before job submit.
+    /// </summary>
+    public sealed class ComfyCloudJobInputBinding
+    {
+        /// <summary>API-format node id (object key in the Prompt graph).</summary>
+        public string NodeId { get; set; } = string.Empty;
+
+        /// <summary>Filename widget input name (e.g. <c>image</c>, <c>file</c>).</summary>
+        public string Input { get; set; } = string.Empty;
+
+        /// <summary>Scribe library asset id — bytes are uploaded to Comfy v2 assets.</summary>
+        public long AssetId { get; set; }
+    }
+
+    /// <summary>
     /// Start a Cloud job with an optional edited Prompt and optional ingest metadata.
     /// </summary>
     public sealed class ComfyCloudStartJobRequest
@@ -46,6 +62,13 @@ namespace ComfyUI.Scribe.Server
         /// Edited API-format Prompt. When omitted/undefined, Scribe reads Prompt from the source asset.
         /// </summary>
         public JsonElement Workflow { get; set; }
+
+        /// <summary>
+        /// Optional Scribe→Comfy input bindings. Server uploads each asset and replaces
+        /// the named filename widget with <c>core/ASSET</c> before <c>POST /api/v2/jobs</c>.
+        /// Omit / leave empty to keep existing Prompt widget values.
+        /// </summary>
+        public List<ComfyCloudJobInputBinding>? Inputs { get; set; }
 
         public string[]? Tags { get; set; }
         public bool IsNsfw { get; set; }

@@ -515,6 +515,29 @@
     </div>
 </div>
 
+<div id="cloud-asset-picker" class="overlay cloud-asset-picker" hidden>
+    <div class="dialog cloud-asset-picker-sheet" role="dialog" aria-modal="true" aria-label="Library assets">
+        <div class="cloud-asset-picker-top">
+            <div class="search-field">
+                <input id="cloud-asset-picker-search" type="search" maxlength="120" placeholder="Search library…" aria-label="Search library assets" />
+                <span class="search-trail">
+                    <button type="button" class="app-x search-clear" aria-label="Clear search">
+                        <partial name="_DismissXIcon" />
+                    </button>
+                </span>
+            </div>
+            <button type="button" id="cloud-asset-picker-close" class="app-x sidebar-x" aria-label="Close">
+                <partial name="_DismissXIcon" />
+            </button>
+        </div>
+        <div id="cloud-asset-picker-grid" class="cloud-asset-picker-grid" aria-live="polite"></div>
+        <p id="cloud-asset-picker-empty" class="tag-picker-empty" hidden>No assets match.</p>
+        <div class="cloud-asset-picker-foot">
+            <button type="button" id="cloud-asset-picker-more" class="app-cta" hidden>Load more</button>
+        </div>
+    </div>
+</div>
+
 <div id="confirm-dialog" class="overlay" hidden>
     <div class="dialog confirm-dialog" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
         <h2 id="confirm-title">Delete this asset?</h2>

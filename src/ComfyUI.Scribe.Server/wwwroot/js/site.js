@@ -174,6 +174,12 @@
     const cloudWizardNsfw = document.querySelector("#cloud-wizard-nsfw");
     const cloudWizardHideAdditional = document.querySelector("#cloud-wizard-hide-additional");
     const cloudWizardHideAdditionalWrap = document.querySelector("#cloud-wizard-hide-additional-wrap");
+    const cloudAssetPicker = document.querySelector("#cloud-asset-picker");
+    const cloudAssetPickerClose = document.querySelector("#cloud-asset-picker-close");
+    const cloudAssetPickerSearch = document.querySelector("#cloud-asset-picker-search");
+    const cloudAssetPickerGrid = document.querySelector("#cloud-asset-picker-grid");
+    const cloudAssetPickerEmpty = document.querySelector("#cloud-asset-picker-empty");
+    const cloudAssetPickerMore = document.querySelector("#cloud-asset-picker-more");
 
     const GLOBAL_FILTERS_STORAGE_KEY = "scribe.globalFilters";
     const globalFiltersState = loadGlobalFiltersState();
@@ -186,6 +192,14 @@
     let cloudWizardPrompt = null;
     let cloudWizardStep = 1;
     let cloudWizardLoading = false;
+    /** @type {Map<string, {nodeId:string,input:string,assetId:number,fileName:string,thumbnail:string,isVideo:boolean}>} */
+    let cloudWizardInputBindings = new Map();
+    let cloudAssetPickerTarget = null;
+    let cloudAssetPickerPage = 1;
+    let cloudAssetPickerSearchValue = "";
+    let cloudAssetPickerBusy = false;
+    let cloudAssetPickerTicket = 0;
+    let cloudAssetPickerHasMore = false;
     let cloudPreviewMeta = { tags: [], isNsfw: false, comment: null };
     let cloudPreviewJobId = 0;
     let previewing = false;
@@ -524,6 +538,32 @@
             }
         });
     }
+    if (cloudAssetPickerClose) {
+        cloudAssetPickerClose.addEventListener("click", () => closeCloudAssetPicker());
+    }
+    if (cloudAssetPickerMore) {
+        cloudAssetPickerMore.addEventListener("click", () => loadCloudAssetPickerPage(cloudAssetPickerPage + 1, true));
+    }
+    if (cloudAssetPickerSearch) {
+        cloudAssetPickerSearch.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter") {
+                return;
+            }
+            event.preventDefault();
+            cloudAssetPickerSearchValue = String(cloudAssetPickerSearch.value || "").trim();
+            loadCloudAssetPickerPage(1, false);
+        });
+        const searchClear = cloudAssetPickerSearch.closest(".search-field")
+            ? cloudAssetPickerSearch.closest(".search-field").querySelector(".search-clear")
+            : null;
+        if (searchClear) {
+            searchClear.addEventListener("click", () => {
+                cloudAssetPickerSearch.value = "";
+                cloudAssetPickerSearchValue = "";
+                loadCloudAssetPickerPage(1, false);
+            });
+        }
+    }
     editForm.addEventListener("submit", (event) => {
         event.preventDefault();
         saveEdit();
@@ -766,6 +806,7 @@
     bindOverlayBackdropClose(jobsSheet, closeJobsSheet);
     bindOverlayBackdropClose(settingsSheet, closeSettingsSheet);
     bindOverlayBackdropClose(cloudWizard, closeCloudWizard);
+    bindOverlayBackdropClose(cloudAssetPicker, closeCloudAssetPicker);
     if (tagsToggle && tagsPanel) {
         tagsToggle.addEventListener("click", () => {
             const willOpen = tagsPanel.hidden;
@@ -1045,6 +1086,7 @@
             || (uploadFailDialog && !uploadFailDialog.hidden)
             || !lightbox.hidden
             || !tagPicker.hidden
+            || (cloudAssetPicker && !cloudAssetPicker.hidden)
             || (bulkTagDialog && !bulkTagDialog.hidden)
             || !tagList.hidden
             || !tagSheet.hidden
@@ -6297,13 +6339,15 @@
         if (cloudWizardLoading) {
             return;
         }
-        // Don't leave Browse trapped under/behind the closed Runner.
+        // Don't leave Browse / library picker trapped under/behind the closed Runner.
         if (tagPicker && !tagPicker.hidden) {
             closeTagPicker();
         }
+        closeCloudAssetPicker();
         cloudWizard.hidden = true;
         cloudWizardAsset = null;
         cloudWizardPrompt = null;
+        cloudWizardInputBindings = new Map();
         cloudWizardStep = 1;
         if (cloudWizardNodes) {
             cloudWizardNodes.replaceChildren();
@@ -6377,6 +6421,7 @@
 
             cloudWizardAsset = item;
             cloudWizardPrompt = prompt;
+            cloudWizardInputBindings = new Map();
             if (cloudWizardNodes) {
                 cloudWizardNodes.replaceChildren();
             }
@@ -6408,11 +6453,13 @@
         if (tagPicker && !tagPicker.hidden) {
             closeTagPicker();
         }
+        closeCloudAssetPicker();
         if (cloudWizard) {
             cloudWizard.hidden = true;
         }
         cloudWizardAsset = null;
         cloudWizardPrompt = null;
+        cloudWizardInputBindings = new Map();
         cloudWizardStep = 1;
         if (cloudWizardNodes) {
             cloudWizardNodes.replaceChildren();
@@ -6526,10 +6573,16 @@
 
             const grid = document.createElement("ul");
             grid.className = "recipe-grid cloud-wizard-grid";
+            const classType = String(node.class_type || "");
             for (const [key, value, additional] of visibleEntries) {
                 grid.append(buildCloudWizardInputRow(key, value, (next) => {
                     inputs[key] = next;
-                }, { readOnly: additional }));
+                }, {
+                    readOnly: additional,
+                    nodeId: String(nodeId),
+                    classType: classType,
+                    inputKey: key
+                }));
             }
             section.append(heading, grid);
             cloudWizardNodes.append(section);
@@ -6554,29 +6607,385 @@
             && Number.isFinite(value[1]);
     }
 
+    function cloudWizardBindingKey(nodeId, inputKey) {
+        return String(nodeId) + "\0" + String(inputKey);
+    }
+
+    function isCloudCoreAssetRef(value) {
+        return value !== null
+            && typeof value === "object"
+            && !Array.isArray(value)
+            && String(value.__type || "") === "core/ASSET";
+    }
+
+    function isCloudFilenameWidget(classType, key, value) {
+        if (isCloudLinkRef(value)) {
+            return false;
+        }
+        if (isCloudCoreAssetRef(value)) {
+            return true;
+        }
+        if (typeof value !== "string") {
+            return false;
+        }
+        const keyNorm = String(key || "").toLowerCase();
+        const ct = String(classType || "").toLowerCase();
+        const known = {
+            loadimage: ["image"],
+            loadimagemask: ["image"],
+            loadimageoutput: ["image"],
+            loadvideo: ["file", "video"],
+            vhs_loadvideo: ["video", "file", "image"],
+            loadaudio: ["audio"],
+            load3d: ["model_file"]
+        };
+        if (known[ct] && known[ct].includes(keyNorm)) {
+            return true;
+        }
+        if (/^load/i.test(String(classType || ""))
+            && ["image", "file", "video", "audio", "model_file"].includes(keyNorm)) {
+            return true;
+        }
+        // Generic filename-looking string widgets (image/file).
+        if (["image", "file"].includes(keyNorm) && /\.\w{2,5}$/.test(value)) {
+            return true;
+        }
+        return false;
+    }
+
+    function cloudAssetPickerMediaKind(classType, inputKey) {
+        const keyNorm = String(inputKey || "").toLowerCase();
+        const ct = String(classType || "").toLowerCase();
+        if (keyNorm === "video" || ct.includes("video")) {
+            return "Video";
+        }
+        if (keyNorm === "image" || ct.includes("image")) {
+            return "Image";
+        }
+        return "";
+    }
+
     function buildCloudWizardInputRow(label, value, assign, options) {
         const readOnly = Boolean(options && options.readOnly);
+        const nodeId = options && options.nodeId != null ? String(options.nodeId) : "";
+        const classType = options && options.classType != null ? String(options.classType) : "";
+        const inputKey = options && options.inputKey != null ? String(options.inputKey) : label;
         const item = document.createElement("li");
         item.classList.add("cloud-wizard-input");
         if (readOnly) {
             item.classList.add("is-additional", "is-readonly");
         }
-        const structured = value !== null && typeof value === "object";
+        const filenameWidget = !readOnly && nodeId
+            && isCloudFilenameWidget(classType, inputKey, value);
+        const structured = value !== null && typeof value === "object" && !isCloudCoreAssetRef(value);
         const longText = typeof value === "string" && (value.length > 48 || value.includes("\n"));
-        if (structured || longText) {
+        if ((structured || longText) && !filenameWidget) {
             item.classList.add("is-multiline");
         }
-        if (structured) {
+        if (structured && !filenameWidget) {
             item.classList.add("is-structured");
+        }
+        if (filenameWidget) {
+            item.classList.add("is-asset-input");
         }
         const key = document.createElement("span");
         key.className = "recipe-key";
         key.textContent = label || "(unnamed)";
         const host = document.createElement("div");
         host.className = "recipe-value-host";
-        appendCloudWizardValue(host, value, assign, { readOnly: readOnly });
+        if (filenameWidget) {
+            appendCloudWizardAssetField(host, value, assign, {
+                nodeId: nodeId,
+                classType: classType,
+                inputKey: inputKey
+            });
+        } else {
+            appendCloudWizardValue(host, value, assign, {
+                readOnly: readOnly,
+                nodeId: nodeId,
+                classType: classType
+            });
+        }
         item.append(key, host);
         return item;
+    }
+
+    function displayValueForCloudAssetField(value) {
+        if (isCloudCoreAssetRef(value)) {
+            const info = value.info && typeof value.info === "object" ? value.info : null;
+            return (info && (info.file_path || info.filePath)) || "Comfy asset";
+        }
+        return value == null ? "" : String(value);
+    }
+
+    function appendCloudWizardAssetField(host, value, assign, options) {
+        const nodeId = String(options.nodeId || "");
+        const inputKey = String(options.inputKey || "");
+        const classType = String(options.classType || "");
+        const bindKey = cloudWizardBindingKey(nodeId, inputKey);
+        let keptValue = displayValueForCloudAssetField(value);
+
+        const wrap = document.createElement("div");
+        wrap.className = "cloud-wizard-asset-field";
+
+        const textHost = document.createElement("div");
+        const pickHost = document.createElement("div");
+        pickHost.className = "cloud-wizard-asset-pick";
+        pickHost.hidden = true;
+
+        const actions = document.createElement("div");
+        actions.className = "cloud-wizard-asset-actions";
+        const libraryBtn = document.createElement("button");
+        libraryBtn.type = "button";
+        libraryBtn.className = "app-cta";
+        libraryBtn.textContent = "Library";
+        const clearBtn = document.createElement("button");
+        clearBtn.type = "button";
+        clearBtn.className = "app-cta app-cta-red";
+        clearBtn.textContent = "Keep existing";
+        clearBtn.hidden = true;
+        actions.append(libraryBtn, clearBtn);
+
+        const paint = () => {
+            const binding = cloudWizardInputBindings.get(bindKey);
+            textHost.replaceChildren();
+            pickHost.replaceChildren();
+            if (binding) {
+                textHost.hidden = true;
+                pickHost.hidden = false;
+                clearBtn.hidden = false;
+                libraryBtn.textContent = "Change";
+                if (binding.thumbnail) {
+                    const img = document.createElement("img");
+                    img.alt = "";
+                    img.src = binding.thumbnail;
+                    pickHost.append(img);
+                } else {
+                    const fallback = document.createElement("div");
+                    fallback.className = "cloud-asset-picker-fallback";
+                    fallback.style.width = "40px";
+                    fallback.style.height = "40px";
+                    fallback.style.flex = "0 0 auto";
+                    fallback.textContent = binding.isVideo ? "Video" : "Image";
+                    pickHost.append(fallback);
+                }
+                const meta = document.createElement("div");
+                meta.className = "cloud-wizard-asset-pick-meta";
+                const name = document.createElement("span");
+                name.className = "cloud-wizard-asset-pick-name";
+                name.textContent = binding.fileName || ("Asset #" + binding.assetId);
+                const note = document.createElement("span");
+                note.className = "cloud-wizard-asset-pick-note";
+                note.textContent = "From library → Comfy input";
+                meta.append(name, note);
+                pickHost.append(meta);
+            } else {
+                textHost.hidden = false;
+                pickHost.hidden = true;
+                clearBtn.hidden = true;
+                libraryBtn.textContent = "Library";
+                textHost.append(buildCloudWizardScalarField(keptValue, (next) => {
+                    keptValue = next == null ? "" : String(next);
+                    assign(keptValue);
+                }, { readOnly: false }));
+            }
+        };
+
+        libraryBtn.addEventListener("click", () => {
+            openCloudAssetPicker({
+                nodeId: nodeId,
+                inputKey: inputKey,
+                classType: classType,
+                onPick: (asset) => {
+                    cloudWizardInputBindings.set(bindKey, {
+                        nodeId: nodeId,
+                        input: inputKey,
+                        assetId: Number(asset.id),
+                        fileName: asset.fileName || ("Asset #" + asset.id),
+                        thumbnail: asset.thumbnail || "",
+                        isVideo: Boolean(asset.isVideo)
+                    });
+                    // Keep Prompt widget as a readable name until server binds core/ASSET.
+                    keptValue = asset.fileName || keptValue;
+                    assign(keptValue);
+                    paint();
+                }
+            });
+        });
+
+        clearBtn.addEventListener("click", () => {
+            cloudWizardInputBindings.delete(bindKey);
+            assign(keptValue);
+            paint();
+        });
+
+        wrap.append(textHost, pickHost, actions);
+        host.append(wrap);
+        paint();
+    }
+
+    function closeCloudAssetPicker() {
+        if (!cloudAssetPicker || cloudAssetPicker.hidden) {
+            cloudAssetPickerTarget = null;
+            return;
+        }
+        cloudAssetPicker.hidden = true;
+        cloudAssetPickerTarget = null;
+        cloudAssetPickerBusy = false;
+        if (cloudAssetPickerGrid) {
+            cloudAssetPickerGrid.replaceChildren();
+        }
+        if (cloudAssetPickerSearch) {
+            cloudAssetPickerSearch.value = "";
+        }
+        cloudAssetPickerSearchValue = "";
+        if (cloudAssetPickerMore) {
+            cloudAssetPickerMore.hidden = true;
+        }
+        if (cloudAssetPickerEmpty) {
+            cloudAssetPickerEmpty.hidden = true;
+        }
+    }
+
+    function openCloudAssetPicker(target) {
+        if (!cloudAssetPicker || !target) {
+            return;
+        }
+        cloudAssetPickerTarget = target;
+        cloudAssetPickerPage = 1;
+        cloudAssetPickerSearchValue = cloudAssetPickerSearch
+            ? String(cloudAssetPickerSearch.value || "").trim()
+            : "";
+        cloudAssetPicker.hidden = false;
+        if (cloudAssetPickerSearch) {
+            cloudAssetPickerSearch.focus();
+        }
+        loadCloudAssetPickerPage(1, false);
+    }
+
+    async function loadCloudAssetPickerPage(page, append) {
+        if (!cloudAssetPickerGrid || !cloudAssetPickerTarget || cloudAssetPickerBusy) {
+            return;
+        }
+        cloudAssetPickerBusy = true;
+        const ticket = ++cloudAssetPickerTicket;
+        const mediaKind = cloudAssetPickerMediaKind(
+            cloudAssetPickerTarget.classType,
+            cloudAssetPickerTarget.inputKey
+        );
+        const params = new URLSearchParams();
+        params.set("PageNumber", String(Math.max(1, page)));
+        params.set("PageSize", "24");
+        if (cloudAssetPickerSearchValue) {
+            params.set("Search", cloudAssetPickerSearchValue);
+        }
+        if (nsfwHideInput && nsfwHideInput.checked) {
+            params.set("Filter.HideNSFW", "true");
+        }
+        if (mediaKind) {
+            params.set("Filter.MediaKind", mediaKind);
+        }
+
+        try {
+            const response = await fetch("/api/assets?" + params.toString());
+            if (!response.ok) {
+                if (ticket === cloudAssetPickerTicket) {
+                    showErrorToast(await errorMessage(response, "Could not load library assets."), {
+                        title: "Library"
+                    });
+                }
+                return;
+            }
+            const data = await response.json();
+            if (ticket !== cloudAssetPickerTicket) {
+                return;
+            }
+            const rawItems = Array.isArray(data.items)
+                ? data.items
+                : (Array.isArray(data.Items) ? data.Items : []);
+            const total = Number(data.totalCount ?? data.TotalCount ?? rawItems.length) || 0;
+            const items = rawItems.map((entry) => {
+                const short = normalizeShort(entry);
+                return {
+                    id: short.id,
+                    fileName: entry.fileName || entry.FileName || ("Asset #" + short.id),
+                    thumbnail: short.thumbnail,
+                    isVideo: short.isVideo
+                };
+            });
+
+            if (!append) {
+                cloudAssetPickerGrid.replaceChildren();
+            }
+            for (const asset of items) {
+                cloudAssetPickerGrid.append(buildCloudAssetPickerCard(asset));
+            }
+            cloudAssetPickerPage = Math.max(1, page);
+            cloudAssetPickerHasMore = cloudAssetPickerPage * 24 < total;
+            if (cloudAssetPickerMore) {
+                cloudAssetPickerMore.hidden = !cloudAssetPickerHasMore;
+            }
+            if (cloudAssetPickerEmpty) {
+                const empty = cloudAssetPickerGrid.children.length === 0;
+                cloudAssetPickerEmpty.hidden = !empty;
+                cloudAssetPickerEmpty.textContent = cloudAssetPickerSearchValue
+                    ? "No assets match."
+                    : "Library is empty.";
+            }
+        } catch (error) {
+            if (ticket === cloudAssetPickerTicket) {
+                showErrorToast("Could not load library assets.", { title: "Library" });
+            }
+        } finally {
+            if (ticket === cloudAssetPickerTicket) {
+                cloudAssetPickerBusy = false;
+            }
+        }
+    }
+
+    function buildCloudAssetPickerCard(asset) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "cloud-asset-picker-card";
+        button.title = asset.fileName || ("Asset #" + asset.id);
+        if (asset.thumbnail) {
+            const img = document.createElement("img");
+            img.alt = "";
+            img.src = asset.thumbnail;
+            button.append(img);
+        } else {
+            const fallback = document.createElement("div");
+            fallback.className = "cloud-asset-picker-fallback";
+            fallback.textContent = asset.isVideo ? "Video" : "Image";
+            button.append(fallback);
+        }
+        const label = document.createElement("span");
+        label.textContent = asset.fileName || ("#" + asset.id);
+        button.append(label);
+        button.addEventListener("click", async () => {
+            const target = cloudAssetPickerTarget;
+            let picked = asset;
+            // Short list has no fileName — enrich once on pick for the Runner binding label.
+            try {
+                const response = await fetch("/api/assets/" + asset.id);
+                if (response.ok) {
+                    const detail = normalizeDetail(await response.json());
+                    picked = {
+                        id: detail.id,
+                        fileName: detail.fileName || asset.fileName || ("Asset #" + asset.id),
+                        thumbnail: detail.thumbnail || asset.thumbnail || "",
+                        isVideo: detail.isVideo
+                    };
+                }
+            } catch (error) {
+                // Keep the short-list card payload.
+            }
+            closeCloudAssetPicker();
+            if (target && typeof target.onPick === "function") {
+                target.onPick(picked);
+            }
+        });
+        return button;
     }
 
     function appendCloudWizardValue(host, value, assign, options) {
@@ -6749,12 +7158,19 @@
                 ? null
                 : (cloudWizardComment ? String(cloudWizardComment.value || "").trim() : null) || null
         };
+        const inputs = Array.from(cloudWizardInputBindings.values()).map((binding) => ({
+            nodeId: binding.nodeId,
+            input: binding.input,
+            assetId: binding.assetId
+        }));
         const body = {
             workflow: prompt,
+            inputs: inputs,
             tags: cloudPreviewMeta.tags,
             isNsfw: cloudPreviewMeta.isNsfw,
             comment: cloudPreviewMeta.comment
         };
+        const uploadCount = inputs.length;
 
         cloudRunBusy = true;
         cloudWizardLoading = true;
@@ -6765,7 +7181,9 @@
         showBatchToast({
             kind: "cloud-run",
             title: "Running on Cloud…",
-            detail: "Submitting job",
+            detail: uploadCount
+                ? ("Uploading " + uploadCount + " library input" + (uploadCount === 1 ? "" : "s") + "…")
+                : "Submitting job",
             indeterminate: true
         });
 
