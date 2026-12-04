@@ -539,7 +539,9 @@ main {
     font: 700 1.45rem/1.2 "Segoe UI", sans-serif;
     letter-spacing: 0.01em;
     text-shadow: 0 0 18px rgba(214, 192, 122, 0.28);
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .sidebar-title.is-lora {
