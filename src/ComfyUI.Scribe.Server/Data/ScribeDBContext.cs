@@ -100,8 +100,6 @@ namespace ComfyUI.Scribe.Server
                 """;
             assets.ExecuteNonQuery();
 
-            EnsureColumn(con, TAssets, TAssets_HasPrompt, $"INTEGER NOT NULL DEFAULT 0");
-
             // full-text search for assets
             using var assetsSearch = con.CreateCommand();
 
@@ -294,39 +292,6 @@ namespace ComfyUI.Scribe.Server
                 );
                 """;
             command.ExecuteNonQuery();
-
-            // Existing Phase A DBs: wizard ingest meta + cached Cloud outputs (no auto-ingest).
-            EnsureColumn(con, TComfyCloudJobs, TComfyCloudJobs_IngestMeta, "TEXT NULL");
-            EnsureColumn(con, TComfyCloudJobs, TComfyCloudJobs_OutputsJson, "TEXT NULL");
-            // Job history Rerun: persist the submitted API-format Prompt.
-            EnsureColumn(con, TComfyCloudJobs, TComfyCloudJobs_PromptJson, "TEXT NULL");
-        }
-
-        /// <summary>
-        /// Adds a column when missing (existing DBs created before the column existed).
-        /// </summary>
-        private static void EnsureColumn(
-            SqliteConnection con,
-            string table,
-            string column,
-            string columnTypeSql)
-        {
-            using var info = con.CreateCommand();
-            info.CommandText = $"PRAGMA table_info({table})";
-            using var reader = info.ExecuteReader();
-            while (reader.Read())
-            {
-                if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
-                {
-                    return;
-                }
-            }
-
-            reader.Close();
-
-            using var alter = con.CreateCommand();
-            alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {columnTypeSql}";
-            alter.ExecuteNonQuery();
         }
     }
 }

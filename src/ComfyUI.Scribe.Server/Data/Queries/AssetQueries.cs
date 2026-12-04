@@ -298,12 +298,6 @@ namespace ComfyUI.Scribe.Server
             var nodes = await ReadNodesAsync(connection, id, cancellationToken);
             var tags = await ReadTagsAsync(connection, id, cancellationToken);
 
-            // Assets uploaded before HasPrompt existed still have parsed Prompt nodes.
-            if (!result.HasPrompt && nodes.Count > 0)
-            {
-                result.HasPrompt = true;
-            }
-
             result.ComfyUINodes = nodes;
             result.Tags = tags;
 
