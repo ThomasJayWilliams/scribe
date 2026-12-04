@@ -344,43 +344,126 @@ namespace ComfyUI.Scribe.Server
                 uploaded.Name = name;
             }
 
-            // Hash-dedup (created_new=false / HTTP 200) returns the existing record and
-            // does NOT apply request tags. Imported UI filters include_tags=input, so
-            // always ensure the tag via POST /api/assets/{id}/tags (idempotent).
-            var totalTags = await AddLibraryAssetTagsAsync(
-                baseUrl, apiKey, uploaded.Id!, ["input"], cancellationToken);
-            if (totalTags is { Count: > 0 })
+            // Fresh create with destination tag input → already Imported.
+            if (uploaded.CreatedNew == true && HasInputTag(uploaded.Tags))
             {
-                uploaded.Tags = totalTags;
-            }
-            else if (!HasInputTag(uploaded.Tags))
-            {
-                uploaded.Tags = [.. (uploaded.Tags ?? []), "input"];
+                return uploaded;
             }
 
-            return uploaded;
+            if (HasInputTag(uploaded.Tags))
+            {
+                return uploaded;
+            }
+
+            // Cloud hash-dedupe (created_new=false) returns the existing record and
+            // ignores multipart tags. Category tag "input" is reserved — cannot
+            // POST /api/assets/{id}/tags. Mint a new Imported reference via from-hash.
+            var hash = uploaded.ResolvedHash;
+            if (string.IsNullOrWhiteSpace(hash))
+            {
+                var detail = await GetLibraryAssetAsync(
+                    baseUrl, apiKey, uploaded.Id!, cancellationToken);
+                hash = detail?.ResolvedHash;
+                if (detail is not null && HasInputTag(detail.Tags))
+                {
+                    return detail;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(hash))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Comfy returned an existing asset without a hash, so an Imported (input) reference could not be created.",
+                    StatusCodes.Status502BadGateway);
+            }
+
+            _logger.LogInformation(
+                "Comfy library upload deduped without input tag; creating from-hash reference ({Hash}, name {Name}).",
+                hash,
+                name);
+
+            return await CreateLibraryAssetFromHashAsync(
+                baseUrl,
+                apiKey,
+                hash,
+                name,
+                mime,
+                cancellationToken);
         }
 
         /// <summary>
-        /// <c>POST /api/assets/{id}/tags</c> — used when hash-dedup skipped upload tags.
+        /// <c>GET /api/assets/{id}</c> — fetch hash/tags after a deduped upload.
         /// </summary>
-        public async Task<List<string>?> AddLibraryAssetTagsAsync(
+        public async Task<ComfyLibraryAssetDto?> GetLibraryAssetAsync(
             string baseUrl,
             string? apiKey,
             string assetId,
-            IReadOnlyList<string> tags,
             CancellationToken cancellationToken)
         {
-            if (string.IsNullOrWhiteSpace(assetId) || tags is null || tags.Count == 0)
+            if (string.IsNullOrWhiteSpace(assetId))
             {
                 return null;
             }
 
-            var payload = JsonSerializer.Serialize(new { tags });
-            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                Combine(baseUrl, $"api/assets/{Uri.EscapeDataString(assetId)}"));
+            ApplyLibraryAuth(request, baseUrl, apiKey);
+
+            using var response = await _http.SendAsync(request, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning(
+                    "Could not GET Comfy library asset {AssetId}: HTTP {Status}",
+                    assetId,
+                    (int)response.StatusCode);
+                return null;
+            }
+
+            return JsonSerializer.Deserialize<ComfyLibraryAssetDto>(body, JsonOptions);
+        }
+
+        /// <summary>
+        /// <c>POST /api/assets/from-hash</c> — new Media Assets reference with
+        /// category tag <c>input</c> (Imported), without re-uploading bytes.
+        /// </summary>
+        public async Task<ComfyLibraryAssetDto> CreateLibraryAssetFromHashAsync(
+            string baseUrl,
+            string? apiKey,
+            string hash,
+            string fileName,
+            string contentType,
+            CancellationToken cancellationToken)
+        {
+            var name = string.IsNullOrWhiteSpace(fileName)
+                ? "asset.bin"
+                : Path.GetFileName(fileName.Trim());
+            if (string.IsNullOrWhiteSpace(name) || name is "." or "..")
+            {
+                name = "asset.bin";
+            }
+
+            var mime = string.IsNullOrWhiteSpace(contentType)
+                ? "application/octet-stream"
+                : contentType.Trim();
+
+            var payload = new Dictionary<string, object?>
+            {
+                ["hash"] = hash.Trim(),
+                ["tags"] = new[] { "input" },
+                ["name"] = name,
+                ["mime_type"] = mime
+            };
+
+            using var content = new StringContent(
+                JsonSerializer.Serialize(payload),
+                Encoding.UTF8,
+                "application/json");
             using var request = new HttpRequestMessage(
                 HttpMethod.Post,
-                Combine(baseUrl, $"api/assets/{Uri.EscapeDataString(assetId)}/tags"))
+                Combine(baseUrl, "api/assets/from-hash"))
             {
                 Content = content
             };
@@ -389,33 +472,41 @@ namespace ComfyUI.Scribe.Server
             using var response = await _http.SendAsync(request, cancellationToken);
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
-            if (!response.IsSuccessStatusCode)
+            if (response.StatusCode != HttpStatusCode.Created &&
+                response.StatusCode != HttpStatusCode.OK &&
+                !response.IsSuccessStatusCode)
             {
                 throw MapHttpError(
                     response.StatusCode,
                     body,
-                    "Comfy API rejected adding the Imported (input) tag.");
+                    "Comfy API rejected creating an Imported asset from hash.");
             }
 
-            try
+            var created = JsonSerializer.Deserialize<ComfyLibraryAssetDto>(body, JsonOptions)
+                ?? throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Comfy API returned an empty from-hash response.",
+                    StatusCodes.Status502BadGateway);
+
+            if (string.IsNullOrWhiteSpace(created.Id))
             {
-                using var doc = JsonDocument.Parse(body);
-                if (doc.RootElement.TryGetProperty("total_tags", out var total) &&
-                    total.ValueKind == JsonValueKind.Array)
-                {
-                    return total.EnumerateArray()
-                        .Where(e => e.ValueKind == JsonValueKind.String)
-                        .Select(e => e.GetString()!)
-                        .Where(t => !string.IsNullOrWhiteSpace(t))
-                        .ToList();
-                }
-            }
-            catch (JsonException)
-            {
-                // Tag add succeeded; caller can still treat input as present.
+                throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Comfy from-hash did not return an asset id.",
+                    StatusCodes.Status502BadGateway);
             }
 
-            return null;
+            if (string.IsNullOrWhiteSpace(created.Name))
+            {
+                created.Name = name;
+            }
+
+            if (!HasInputTag(created.Tags))
+            {
+                created.Tags = [.. (created.Tags ?? []), "input"];
+            }
+
+            return created;
         }
 
         private static bool HasInputTag(IReadOnlyList<string>? tags)

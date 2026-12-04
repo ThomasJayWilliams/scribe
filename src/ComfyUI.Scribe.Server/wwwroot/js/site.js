@@ -6463,7 +6463,9 @@
                 ? data.tags
                 : (Array.isArray(data.Tags) ? data.Tags : []);
             const tagNote = tags.length ? (" · " + tags.join(", ")) : "";
-            const dedupeNote = createdNew === false ? " · already on Comfy (tagged input)" : "";
+            const dedupeNote = createdNew === false
+                ? " · linked existing bytes as Imported"
+                : "";
             settleBatchToast({
                 state: "success",
                 title: "Loaded to Comfy Imported",

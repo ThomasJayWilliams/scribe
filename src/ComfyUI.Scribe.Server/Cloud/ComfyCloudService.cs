@@ -221,9 +221,9 @@ namespace ComfyUI.Scribe.Server
                     StatusCodes.Status500InternalServerError);
             }
 
-            // Media Assets → Imported uses /api/assets + tags=["input"], not /api/v2/assets.
-            // Hash-dedup (created_new=false) reuses an existing record without applying tags;
-            // UploadLibraryAssetAsync ensures the input tag afterward.
+            // Media Assets → Imported: multipart POST /api/assets with tags=["input"].
+            // On Cloud hash-dedupe, category tag input is not applied and cannot be
+            // added via /tags — UploadLibraryAssetAsync then uses /api/assets/from-hash.
             var uploaded = await _client.UploadLibraryAssetAsync(
                 baseUrl,
                 apiKey,
