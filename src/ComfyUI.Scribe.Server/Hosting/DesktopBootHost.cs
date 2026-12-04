@@ -10,7 +10,8 @@ namespace ComfyUI.Scribe.Server
     /// </summary>
     public sealed class DesktopBootHost : IDisposable
     {
-        public const int BootPort = 5061;
+        // Chrome/Edge block 5060/5061 (SIP/SIPS) with ERR_UNSAFE_PORT — never use those.
+        public const int BootPort = 18765;
         public const string DefaultAppUrl = "http://localhost:5062";
 
         private readonly HttpListener _listener = new();
@@ -147,6 +148,12 @@ namespace ComfyUI.Scribe.Server
                     path = "/";
                 }
 
+                if (path is "/api/boot-logs")
+                {
+                    WriteBootLogs(ctx);
+                    return;
+                }
+
                 byte[] bytes = _bootBytes;
                 var contentType = "text/html; charset=utf-8";
                 if (path is "/logo.png" && _logoBytes is not null)
@@ -176,6 +183,40 @@ namespace ComfyUI.Scribe.Server
             {
                 try { ctx.Response.Abort(); } catch { /* ignore */ }
             }
+        }
+
+        private static void WriteBootLogs(HttpListenerContext ctx)
+        {
+            long after = 0;
+            var query = ctx.Request.Url?.Query;
+            if (!string.IsNullOrEmpty(query))
+            {
+                var qs = query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries);
+                foreach (var part in qs)
+                {
+                    var eq = part.IndexOf('=');
+                    if (eq <= 0)
+                    {
+                        continue;
+                    }
+
+                    var key = Uri.UnescapeDataString(part[..eq]);
+                    if (key.Equals("after", StringComparison.OrdinalIgnoreCase)
+                        && long.TryParse(Uri.UnescapeDataString(part[(eq + 1)..]), out var parsed))
+                    {
+                        after = parsed;
+                    }
+                }
+            }
+
+            var json = StartupLogBuffer.Shared.ToJson(after);
+            var bytes = Encoding.UTF8.GetBytes(json);
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "application/json; charset=utf-8";
+            ctx.Response.Headers["Cache-Control"] = "no-store";
+            ctx.Response.Headers["Access-Control-Allow-Origin"] = "*";
+            ctx.Response.OutputStream.Write(bytes, 0, bytes.Length);
+            ctx.Response.Close();
         }
 
         private static string? ResolveBootHtml(string contentRoot)

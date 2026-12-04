@@ -12,6 +12,7 @@ namespace ComfyUI.Scribe.Server
         public static void Main(string[] args)
         {
             ValidatorOptions.Global.LanguageManager.Enabled = false;
+            StartupLogBuffer.Shared.Info("Scribe", "ComfyUI Scribe starting…");
 
             var openBrowser = ShouldOpenBrowser(args);
             var appUrl = DesktopBootHost.DefaultAppUrl;
@@ -44,10 +45,19 @@ namespace ComfyUI.Scribe.Server
             DesktopBootHost? bootHost = null;
             if (openBrowser && !DesktopBootHost.IsAppAlreadyUp(appUrl))
             {
+                // Bind the boot listener BEFORE opening the browser so Chrome never lands
+                // on a refused connection / blank error page during startup.
+                StartupLogBuffer.Shared.Info("Scribe", $"Starting boot UI on http://127.0.0.1:{DesktopBootHost.BootPort}/");
                 bootHost = DesktopBootHost.TryStart(bootContentRoot, appUrl);
                 if (bootHost is not null)
                 {
+                    StartupLogBuffer.Shared.Info("Scribe", "Boot UI listening — opening browser.");
+                    Thread.Sleep(150);
                     DesktopBootHost.OpenBrowser(bootHost.BootUrl);
+                }
+                else
+                {
+                    StartupLogBuffer.Shared.Info("Scribe", "Boot UI bind failed; will open the app once Kestrel is up.");
                 }
             }
 
@@ -83,7 +93,10 @@ namespace ComfyUI.Scribe.Server
                 o.BinaryFolder = Path.Combine(builder.Environment.ContentRootPath, "ffmpeg");
             });
 
+            // Always capture Information+ lines for the boot / loading UI (no Debug/Trace).
+            builder.Logging.AddProvider(new StartupLogLoggerProvider());
             ConfigureDesktopLogging(builder);
+            StartupLogBuffer.Shared.Info("Scribe", "Building web host…");
 
             builder.WebHost.ConfigureKestrel(options =>
             {
@@ -109,7 +122,9 @@ namespace ComfyUI.Scribe.Server
                 DatabasePath = Path.Combine(builder.Environment.ContentRootPath, DataConstants.DBName)
             };
 
+            StartupLogBuffer.Shared.Info("Scribe", "Initializing SQLite…");
             new ScribeDBContext(scribeDbOptions).Initialize();
+            StartupLogBuffer.Shared.Info("Scribe", "SQLite ready.");
 
             var seaweedOptions = builder.Configuration
                 .GetSection("Seaweed")
@@ -156,6 +171,7 @@ namespace ComfyUI.Scribe.Server
             builder.Services.AddHostedService<SeeweadFSHostedService>();
             builder.Services.AddHostedService<LocalSessionWatchdog>();
 
+            StartupLogBuffer.Shared.Info("Scribe", "Starting Kestrel…");
             var app = builder.Build();
 
             if (!app.Environment.IsDevelopment())
@@ -184,6 +200,7 @@ namespace ComfyUI.Scribe.Server
             var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
             lifetime.ApplicationStarted.Register(() =>
             {
+                StartupLogBuffer.Shared.Info("Scribe", $"Kestrel is listening at {appUrl}");
                 // Keep the boot listener briefly so a slow handoff can still fetch logo/session script.
                 _ = Task.Run(async () =>
                 {
@@ -201,13 +218,15 @@ namespace ComfyUI.Scribe.Server
                     }
                 });
 
-                // If the early boot page could not start, open the app URL now that Kestrel is up.
+                // If the early boot page could not start, open the app URL now that Kestrel is up
+                // (in-app boot overlay + Info logs — never a blank refused page).
                 if (openBrowser && bootHost is null)
                 {
                     DesktopBootHost.OpenBrowser(appUrl);
                 }
             });
 
+            StartupLogBuffer.Shared.Info("Scribe", "SeaweedFS starting in the background…");
             app.Run();
         }
 

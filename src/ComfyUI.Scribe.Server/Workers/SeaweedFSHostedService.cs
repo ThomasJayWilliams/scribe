@@ -11,15 +11,18 @@ namespace ComfyUI.Scribe.Server
     {
         private readonly ILogger<SeeweadFSHostedService> _logger;
         private readonly SeaweedFSOptions _options;
+        private readonly IHostApplicationLifetime _lifetime;
         private Process? _seaweedProcess;
         private readonly HttpClient _httpClient;
 
         public SeeweadFSHostedService(
             ILogger<SeeweadFSHostedService> logger,
-            SeaweedFSOptions options)
+            SeaweedFSOptions options,
+            IHostApplicationLifetime lifetime)
         {
             _logger = logger;
             _options = options;
+            _lifetime = lifetime;
             _httpClient = new HttpClient(new SocketsHttpHandler
             {
                 AutomaticDecompression = DecompressionMethods.None,
@@ -44,31 +47,41 @@ namespace ComfyUI.Scribe.Server
             }
         }
 
-        public async Task StartAsync(CancellationToken cancellationToken)
+        public Task StartAsync(CancellationToken cancellationToken)
         {
-            if (await IsMasterRunning(cancellationToken, true))
-            {
-                AdoptOwnedProcesses();
+            // Do not block host/Kestrel startup — desktop boot UI and /api/ready need the
+            // app port accepting immediately. Seaweed readiness is polled via /api/ready.
+            _logger.LogInformation("SeaweedFS startup scheduled (non-blocking).");
+            _ = Task.Run(() => StartSeaweedCoreAsync(cancellationToken), CancellationToken.None);
+            return Task.CompletedTask;
+        }
 
-                if (await IsVolumeRunning(cancellationToken) &&
-                    await IsFilerRunning(cancellationToken) &&
-                    await IsEndToEndTestsPass(cancellationToken))
-                {
-                    _logger.LogInformation("SeaweedFS is already running on this computer.");
-
-                    return;
-                }
-
-                throw new InvalidOperationException("SeaweedFS is not running properly.");
-            }
-
-            if (!File.Exists(Path.Combine(WeedWorkingDirectory, _options.WeedExecutableName)))
-            {
-                throw new InvalidOperationException("SeaweedFS is not running properly.");
-            }
-
+        private async Task StartSeaweedCoreAsync(CancellationToken cancellationToken)
+        {
             try
             {
+                _logger.LogInformation("Checking for an existing SeaweedFS process…");
+                if (await IsMasterRunning(cancellationToken, true))
+                {
+                    AdoptOwnedProcesses();
+
+                    if (await IsVolumeRunning(cancellationToken) &&
+                        await IsFilerRunning(cancellationToken) &&
+                        await IsEndToEndTestsPass(cancellationToken))
+                    {
+                        _logger.LogInformation("SeaweedFS is already running on this computer.");
+                        return;
+                    }
+
+                    throw new InvalidOperationException("SeaweedFS is not running properly.");
+                }
+
+                if (!File.Exists(Path.Combine(WeedWorkingDirectory, _options.WeedExecutableName)))
+                {
+                    throw new InvalidOperationException("SeaweedFS is not running properly.");
+                }
+
+                _logger.LogInformation("Starting SeaweedFS weed.exe…");
                 Directory.CreateDirectory(Path.Combine(WeedWorkingDirectory, _options.DataDirName));
 
                 _seaweedProcess = StartProcess(
@@ -80,50 +93,58 @@ namespace ComfyUI.Scribe.Server
                 if (!await IsMasterRunning(cancellationToken))
                 {
                     _logger.LogWarning("SeaweedFS master did not start.");
-
                     StopOwned();
-
                     throw new InvalidOperationException("Failed to start SeaweedFS master.");
                 }
+
+                _logger.LogInformation("SeaweedFS master is up.");
 
                 if (!await IsVolumeRunning(cancellationToken))
                 {
                     _logger.LogWarning("SeaweedFS volume did not start.");
-
                     StopOwned();
-
                     throw new InvalidOperationException("Failed to start SeaweedFS volume.");
                 }
+
+                _logger.LogInformation("SeaweedFS volume is up.");
 
                 if (!await IsFilerRunning(cancellationToken))
                 {
                     _logger.LogWarning("SeaweedFS filer did not start.");
-
                     StopOwned();
-
                     throw new InvalidOperationException("Failed to start SeaweedFS filer.");
                 }
+
+                _logger.LogInformation("SeaweedFS filer is up.");
 
                 if (!await IsEndToEndTestsPass(cancellationToken))
                 {
                     _logger.LogWarning("End-to-end tests on SeaweedFS failed.");
-
                     StopOwned();
-
                     throw new InvalidOperationException("Failed to start SeaweedFS.");
                 }
 
                 File.WriteAllText(
                     Path.Combine(WeedWorkingDirectory, _options.ProcessRegistryPath),
                     "{\"seaweedId\":" + _seaweedProcess.Id.ToString(CultureInfo.InvariantCulture) + "}");
+                _logger.LogInformation("SeaweedFS is ready.");
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                StopOwned();
             }
             catch (Exception exception)
             {
-                _logger.LogWarning(exception, "SeaweedFS did not start.");
-
+                _logger.LogError(exception, "SeaweedFS did not start; stopping the host.");
                 StopOwned();
-
-                throw;
+                try
+                {
+                    _lifetime.StopApplication();
+                }
+                catch (Exception stopEx)
+                {
+                    _logger.LogError(stopEx, "Failed to stop host after SeaweedFS startup failure.");
+                }
             }
         }
 

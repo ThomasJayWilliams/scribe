@@ -4,6 +4,7 @@
   Harvests the self-contained win-x64 publish folder produced by packaging/build-msi.ps1.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
 
   <Package Name="ComfyUI Scribe"
@@ -18,6 +19,13 @@
 
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed. Remove it first, or install a newer build." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Welcome → License → Install folder chooser → Install. -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+
+    <Icon Id="ScribeAppIcon" SourceFile="..\assets\app.ico" />
+    <Property Id="ARPPRODUCTICON" Value="ScribeAppIcon" />
 
     <Feature Id="ProductFeature" Title="ComfyUI Scribe" Level="1">
       <!-- PublishDir is an absolute path ending with a trailing separator from build-msi.ps1. -->
@@ -46,7 +54,8 @@
                   Description="Start ComfyUI Scribe (opens browser to loading screen)"
                   Target="[INSTALLFOLDER]ComfyUI.Scribe.Server.exe"
                   WorkingDirectory="INSTALLFOLDER"
-                  Directory="ApplicationProgramsFolder" />
+                  Directory="ApplicationProgramsFolder"
+                  Icon="ScribeAppIcon" />
         <RemoveFolder Id="RemoveApplicationProgramsFolder"
                       Directory="ApplicationProgramsFolder"
                       On="uninstall" />

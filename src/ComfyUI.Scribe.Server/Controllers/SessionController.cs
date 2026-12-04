@@ -158,7 +158,7 @@ namespace ComfyUI.Scribe.Server
 
         private void WriteCors()
         {
-            // Boot page is served from 127.0.0.1:5061; allow that local handoff origin.
+            // Boot page is served from 127.0.0.1:18765; allow that local handoff origin.
             Response.Headers["Access-Control-Allow-Origin"] = "*";
             Response.Headers["Access-Control-Allow-Methods"] = "POST, OPTIONS";
             Response.Headers["Access-Control-Allow-Headers"] = "Content-Type";

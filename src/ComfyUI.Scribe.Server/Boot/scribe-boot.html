@@ -33,11 +33,28 @@
             padding: 2rem 1.25rem;
         }
         .boot-stack {
-            width: min(22rem, 100%);
+            width: min(36rem, 100%);
             display: grid;
-            gap: 1.75rem;
+            gap: 1.25rem;
             justify-items: center;
         }
+        .boot-log {
+            width: 100%;
+            max-height: 14rem;
+            overflow: auto;
+            margin: 0;
+            padding: 10px 12px;
+            border: 1px solid rgba(214, 192, 122, 0.28);
+            border-radius: 10px;
+            background: rgba(0, 0, 0, 0.35);
+            color: #c5cdc9;
+            font: 0.72rem/1.4 Consolas, "Cascadia Mono", monospace;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .boot-log .warn { color: #e6c07a; }
+        .boot-log .err { color: #e45460; }
+        .boot-log .meta { color: #7f8a86; }
         .brand {
             display: flex;
             align-items: center;
@@ -201,6 +218,7 @@
                     <div class="track" aria-hidden="true"><span id="fill" class="fill"></span></div>
                 </div>
             </div>
+            <pre id="boot-log" class="boot-log" aria-live="polite"></pre>
         </div>
     </div>
     <script>
@@ -212,11 +230,65 @@
             const pctEl = document.getElementById("pct");
             const fillEl = document.getElementById("fill");
             const toastEl = document.getElementById("toast");
+            const logEl = document.getElementById("boot-log");
             const started = Date.now();
             const maxWaitMs = 180000;
             let step = 0;
             let ownerId = "";
             let sessionStarted = false;
+            let logAfter = 0;
+            let logPollTimer = 0;
+
+            function appendLogLines(lines) {
+                if (!logEl || !lines || !lines.length) {
+                    return;
+                }
+                const frag = document.createDocumentFragment();
+                for (let i = 0; i < lines.length; i += 1) {
+                    const line = lines[i];
+                    const row = document.createElement("div");
+                    const level = String(line.level || "");
+                    if (level === "Warning") row.className = "warn";
+                    else if (level === "Error" || level === "Critical") row.className = "err";
+                    const meta = document.createElement("span");
+                    meta.className = "meta";
+                    meta.textContent = "[" + (line.t || "") + "] " + (line.cat || "") + " ";
+                    row.appendChild(meta);
+                    row.appendChild(document.createTextNode(String(line.msg || "")));
+                    frag.appendChild(row);
+                }
+                logEl.appendChild(frag);
+                logEl.scrollTop = logEl.scrollHeight;
+            }
+
+            async function pollLogs() {
+                // Prefer local boot listener (same origin) so logs show before Kestrel is up.
+                const urls = [
+                    "/api/boot-logs?after=" + logAfter,
+                    appBase + "/api/boot-logs?after=" + logAfter
+                ];
+                for (let u = 0; u < urls.length; u += 1) {
+                    try {
+                        const response = await fetch(urls[u], { cache: "no-store", mode: u === 0 ? "same-origin" : "cors" });
+                        if (!response.ok) {
+                            continue;
+                        }
+                        const data = await response.json();
+                        if (data && typeof data.after === "number") {
+                            logAfter = data.after;
+                        }
+                        appendLogLines(data && data.lines);
+                        return;
+                    } catch (_) {
+                        // try next source
+                    }
+                }
+            }
+
+            function startLogPolling() {
+                pollLogs();
+                logPollTimer = window.setInterval(pollLogs, 500);
+            }
 
             function setProgress(title, detail, ratio, indeterminate) {
                 titleEl.textContent = title;
@@ -303,6 +375,7 @@
             }
 
             async function loop() {
+                startLogPolling();
                 setProgress("Starting Scribe…", "Waiting for the local server…", null, true);
                 while (Date.now() - started < maxWaitMs) {
                     step += 1;
@@ -349,6 +422,11 @@
                         detailEl.textContent = "Opening the library…";
                         pctEl.textContent = "100%";
                         fillEl.style.width = "100%";
+                        await pollLogs();
+                        if (logPollTimer) {
+                            window.clearInterval(logPollTimer);
+                            logPollTimer = 0;
+                        }
 
                         // Transfer ownership — do not shutdown on this navigation.
                         const sessionApi = window.ScribeSession;
@@ -364,6 +442,9 @@
                         return;
                     }
                     await new Promise((r) => setTimeout(r, step < 8 ? 400 : 900));
+                }
+                if (logPollTimer) {
+                    window.clearInterval(logPollTimer);
                 }
                 fail("Timed out waiting for http://localhost:5062. Check %LocalAppData%\\ComfyUI Scribe\\logs\\scribe.log if the app wrote any.");
             }
