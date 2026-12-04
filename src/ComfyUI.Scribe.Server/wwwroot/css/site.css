@@ -5882,7 +5882,7 @@ button:focus-visible {
     justify-content: space-between;
     gap: 16px;
     flex: 0 0 auto;
-    padding: 18px 20px 14px;
+    padding: 18px 12px 14px;
     border-bottom: 1px solid var(--line);
     background:
         linear-gradient(180deg, rgba(214, 192, 122, 0.12), transparent 70%),
@@ -5942,7 +5942,8 @@ button:focus-visible {
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
-    padding: 20px 24px 12px;
+    /* Full-bleed content — keep side gutters tight so masonry tiles stay readable. */
+    padding: 14px 10px 12px;
 }
 
 .cloud-wizard-step[hidden] {
@@ -5950,30 +5951,18 @@ button:focus-visible {
 }
 
 .cloud-wizard-nodes {
-    /* Masonry-style tile flow: fill columns top-to-bottom (no row-gap voids). */
-    column-count: 3;
+    /* Masonry tiles: up to 3 cols, but each keeps ~22rem — drops to 2/1 when squeezed. */
+    columns: 3 22rem;
     column-gap: 12px;
     width: 100%;
-    max-width: 72rem;
-    margin: 0 auto;
+    max-width: none;
+    margin: 0;
     padding: 10px;
     border: 1px solid rgba(214, 192, 122, 0.28);
     border-radius: 12px;
     background:
         linear-gradient(165deg, rgba(214, 192, 122, 0.08), transparent 62%),
         #14181b;
-}
-
-@media (max-width: 1100px) {
-    .cloud-wizard-nodes {
-        column-count: 2;
-    }
-}
-
-@media (max-width: 700px) {
-    .cloud-wizard-nodes {
-        column-count: 1;
-    }
 }
 
 .cloud-wizard-node.comfy-node {
@@ -6219,7 +6208,7 @@ button:focus-visible {
     justify-content: space-between;
     gap: 12px;
     flex: 0 0 auto;
-    padding: 14px 20px 18px;
+    padding: 14px 12px 18px;
     border-top: 1px solid var(--line);
     background: #161a1d;
 }
