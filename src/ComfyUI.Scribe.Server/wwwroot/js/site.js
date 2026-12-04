@@ -6443,7 +6443,8 @@
         cloudRunBusy = true;
         cloudWizardLoading = true;
         stopCloudPoll();
-        setComfySidebarActions(!sidebar.hidden);
+        // Close source asset sidebar when the final Run (or Skip) submits.
+        closeSidebar();
         closeCloudWizardForced();
         showBatchToast({
             kind: "cloud-run",

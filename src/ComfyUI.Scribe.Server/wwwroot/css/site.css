@@ -5950,10 +5950,9 @@ button:focus-visible {
 }
 
 .cloud-wizard-nodes {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    align-items: start;
+    /* Masonry-style tile flow: fill columns top-to-bottom (no row-gap voids). */
+    column-count: 2;
+    column-gap: 12px;
     width: 100%;
     max-width: 72rem;
     margin: 0 auto;
@@ -5967,23 +5966,24 @@ button:focus-visible {
 
 @media (max-width: 900px) {
     .cloud-wizard-nodes {
-        grid-template-columns: minmax(0, 1fr);
+        column-count: 1;
     }
-}
-
-#cloud-wizard-nodes-empty {
-    grid-column: 1 / -1;
 }
 
 .cloud-wizard-node.comfy-node {
     display: flex;
     flex-direction: column;
     gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
     min-width: 0;
     max-width: 100%;
+    margin: 0 0 12px;
     padding: 10px;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 1px solid rgba(214, 192, 122, 0.55);
     border-radius: 10px;
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.1), transparent 58%),
