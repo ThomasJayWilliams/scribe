@@ -1,0 +1,53 @@
+(() => {
+    const root = (window.ScribeControls = window.ScribeControls || {});
+
+    const TONE_CLASS = {
+        green: "app-cta-green",
+        red: "app-cta-red",
+        gold: ""
+    };
+
+    /**
+     * M3 inner-glow CTA — green Save/Add, red Delete/Cancel/Discard, gold otherwise.
+     * @param {{
+     *   label: string,
+     *   tone?: "green"|"red"|"gold",
+     *   type?: string,
+     *   id?: string,
+     *   className?: string,
+     *   disabled?: boolean,
+     *   onClick?: Function
+     * }} options
+     * @returns {HTMLButtonElement}
+     */
+    root.createCtaButton = function createCtaButton(options) {
+        options = options || {};
+        const tone = options.tone === "green" || options.tone === "red" ? options.tone : "gold";
+        const button = document.createElement("button");
+        button.type = options.type || "button";
+        if (options.id) {
+            button.id = options.id;
+        }
+        const extras = [TONE_CLASS[tone], "app-cta", options.className || ""].filter(Boolean);
+        button.className = extras.join(" ");
+        button.textContent = options.label || "";
+        if (options.disabled) {
+            button.disabled = true;
+        }
+        if (typeof options.onClick === "function") {
+            button.addEventListener("click", options.onClick);
+        }
+        return button;
+    };
+
+    /** Apply M3 tone class to an existing button without rebuilding it. */
+    root.applyCtaTone = function applyCtaTone(button, tone) {
+        if (!button) {
+            return button;
+        }
+        button.classList.add("app-cta");
+        button.classList.toggle("app-cta-green", tone === "green");
+        button.classList.toggle("app-cta-red", tone === "red");
+        return button;
+    };
+})();

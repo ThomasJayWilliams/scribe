@@ -3261,6 +3261,17 @@ button:focus-visible {
     cursor: pointer;
 }
 
+.thumb-frame.is-thumb-missing {
+    min-height: 140px;
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.08), transparent 60%),
+        #0e1012;
+}
+
+.thumb-frame.is-thumb-missing .thumb {
+    display: none;
+}
+
 .card button.reveal,
 .card .thumb-frame .reveal {
     position: absolute;

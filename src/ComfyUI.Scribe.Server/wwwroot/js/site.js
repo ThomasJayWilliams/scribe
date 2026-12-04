@@ -247,17 +247,31 @@
     let lightboxY = 0;
     let lightboxDrag = null;
     let lightboxIgnoreClick = false;
-    let batchToastKind = "";
-    let batchToastTimer = 0;
-    let batchToastActionHandler = null;
-    let toastSeq = 1;
-    const toastTimers = new Map();
-    const BATCH_TOAST_SETTLE_MS = 2000;
-    const TOAST_INFO_MS = 4000;
-    const TOAST_ERROR_MS = 4000;
-    const TOAST_ICON_INFO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 10 V17 M12 7 V8.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>';
-    const TOAST_ICON_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13 L10 18 L19 7" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" /></svg>';
-    const TOAST_ICON_ERR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7 L17 17 M17 7 L7 17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" /></svg>';
+    const Controls = window.ScribeControls || {};
+    const toasts = typeof Controls.createToastHost === "function"
+        ? Controls.createToastHost({
+            host: toastHost,
+            stack: toastStack,
+            selectBar: selectBar,
+            batchPickBar: batchPickBar
+        })
+        : null;
+    const progressToast = typeof Controls.createProgressToast === "function"
+        ? Controls.createProgressToast({
+            host: toastHost,
+            card: batchToast,
+            title: batchToastTitle,
+            detail: batchToastDetail,
+            pct: batchToastPct,
+            fill: batchToastFill,
+            actions: batchToastActions,
+            action: batchToastAction,
+            selectBar: selectBar,
+            batchPickBar: batchPickBar
+        })
+        : null;
+    const TOAST_INFO_MS = (toasts && toasts.INFO_MS) || 4000;
+    const TOAST_ERROR_MS = (toasts && toasts.ERROR_MS) || 4000;
 
     form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -607,15 +621,6 @@
         event.preventDefault();
         submitUpload();
     });
-    if (batchToastAction) {
-        batchToastAction.addEventListener("click", () => {
-            const handler = batchToastActionHandler;
-            hideBatchToast();
-            if (typeof handler === "function") {
-                handler();
-            }
-        });
-    }
     batchToggle.addEventListener("click", () => {
         const open = batchPanel.hidden;
         batchPanel.hidden = !open;
@@ -971,6 +976,10 @@
     }
 
     function bindOverlayBackdropClose(overlay, closeFn) {
+        if (typeof Controls.bindOverlayBackdropClose === "function") {
+            Controls.bindOverlayBackdropClose(overlay, closeFn);
+            return;
+        }
         if (!overlay || typeof closeFn !== "function") {
             return;
         }
@@ -1413,7 +1422,12 @@
         if (censor && nsfwBlurInput.checked && !shown) {
             image.classList.add("is-blurred");
         }
-        image.addEventListener("error", () => frame.remove());
+        // Keep the openable frame even when the thumb 404s — removing it made cards unclickable.
+        image.addEventListener("error", () => {
+            image.removeAttribute("src");
+            image.alt = "";
+            frame.classList.add("is-thumb-missing");
+        });
         image.src = src;
         frame.append(image);
         frame.append(cardInfoLine(item));
@@ -2907,349 +2921,60 @@
         return item.status;
     }
 
-    function clearBatchToastTimer() {
-        if (batchToastTimer) {
-            window.clearTimeout(batchToastTimer);
-            batchToastTimer = 0;
-        }
-    }
-
     function syncToastHostOffset() {
-        if (!toastHost) {
+        if (toasts && typeof toasts.syncHostOffset === "function") {
+            toasts.syncHostOffset();
             return;
         }
-        const raised = Boolean(selectBar && !selectBar.hidden)
-            || Boolean(batchPickBar && !batchPickBar.hidden);
-        toastHost.classList.toggle("is-raised", raised);
+        if (progressToast && typeof progressToast.syncHostOffset === "function") {
+            progressToast.syncHostOffset();
+        }
     }
 
     function syncBatchToastOffset() {
         syncToastHostOffset();
     }
 
-    function clearToastTimer(id) {
-        const timer = toastTimers.get(id);
-        if (timer) {
-            window.clearTimeout(timer);
-            toastTimers.delete(id);
-        }
-    }
-
-    function dismissToastElement(el) {
-        if (!el) {
-            return;
-        }
-        const id = el.dataset.toastId;
-        if (id) {
-            clearToastTimer(id);
-        }
-        el.classList.remove("is-visible");
-        window.setTimeout(() => {
-            if (el.parentNode) {
-                el.remove();
-            }
-        }, 200);
-    }
-
     function showMessageToast(options) {
-        if (!toastStack) {
-            return null;
-        }
-        options = options || {};
-        const type = options.type === "error"
-            ? "error"
-            : (options.type === "success" ? "success" : "info");
-        const id = String(toastSeq++);
-        const toast = document.createElement("div");
-        toast.className = "toast is-" + type;
-        toast.dataset.toastId = id;
-        toast.setAttribute("role", type === "error" ? "alert" : "status");
-
-        const card = document.createElement("div");
-        card.className = "toast-card";
-
-        const head = document.createElement("div");
-        head.className = "toast-head";
-
-        const mark = document.createElement("span");
-        mark.className = "toast-mark";
-        mark.setAttribute("aria-hidden", "true");
-        mark.innerHTML = type === "error"
-            ? TOAST_ICON_ERR
-            : (type === "success" ? TOAST_ICON_OK : TOAST_ICON_INFO);
-        head.append(mark);
-
-        const copy = document.createElement("div");
-        copy.className = "toast-copy";
-        const titleText = options.title
-            || (type === "error" ? "Error" : (type === "success" ? "Done" : "Notice"));
-        const title = document.createElement("p");
-        title.className = "toast-title";
-        title.textContent = titleText;
-        copy.append(title);
-        const detailText = options.detail || options.message || "";
-        if (detailText && detailText !== titleText) {
-            const detail = document.createElement("p");
-            detail.className = "toast-detail";
-            detail.textContent = detailText;
-            copy.append(detail);
-        } else if (!options.title && detailText) {
-            title.textContent = detailText;
-        }
-        head.append(copy);
-        card.append(head);
-
-        const hasAction = Boolean(options.actionLabel) && typeof options.onAction === "function";
-        if (hasAction) {
-            const actions = document.createElement("div");
-            actions.className = "toast-actions";
-            const button = document.createElement("button");
-            button.type = "button";
-            button.textContent = options.actionLabel;
-            const dismissOnAction = options.dismissOnAction !== false;
-            button.addEventListener("click", () => {
-                const handler = options.onAction;
-                if (dismissOnAction) {
-                    dismissToastElement(toast);
-                } else {
-                    // Sticky toast (Details): keep visible briefly, then auto-dismiss.
-                    clearToastTimer(id);
-                    toastTimers.set(id, window.setTimeout(() => {
-                        toastTimers.delete(id);
-                        dismissToastElement(toast);
-                    }, TOAST_INFO_MS));
-                }
-                if (typeof handler === "function") {
-                    handler();
-                }
-            });
-            actions.append(button);
-            card.append(actions);
-        }
-
-        toast.append(card);
-        toastStack.append(toast);
-        syncToastHostOffset();
-        void toast.offsetWidth;
-        requestAnimationFrame(() => toast.classList.add("is-visible"));
-
-        // Treat missing/undefined autoHideMs as default — callers often pass
-        // options.autoHideMs through even when unset, which must not disable the timer.
-        const requestedHide = Number(options.autoHideMs);
-        const autoHide = Number.isFinite(requestedHide)
-            ? requestedHide
-            : (type === "error" ? TOAST_ERROR_MS : TOAST_INFO_MS);
-        if (autoHide > 0) {
-            toastTimers.set(id, window.setTimeout(() => {
-                toastTimers.delete(id);
-                dismissToastElement(toast);
-            }, autoHide));
-        }
-        return toast;
+        return toasts ? toasts.showMessage(options) : null;
     }
 
     function showErrorToast(message, options) {
-        options = options || {};
-        const detail = message || options.detail || options.message || "Something went wrong.";
-        const toastOptions = {
-            type: "error",
-            title: options.title || "Error",
-            detail: detail,
-            actionLabel: options.actionLabel,
-            onAction: options.onAction,
-            dismissOnAction: options.dismissOnAction
-        };
-        if (Number.isFinite(Number(options.autoHideMs))) {
-            toastOptions.autoHideMs = Number(options.autoHideMs);
-        }
-        return showMessageToast(toastOptions);
+        return toasts ? toasts.showError(message, options) : null;
     }
 
     function showInfoToast(message, options) {
-        options = options || {};
-        const detail = message || options.detail || options.message || "";
-        if (!detail && !options.title) {
-            return null;
-        }
-        const toastOptions = {
-            type: options.success ? "success" : "info",
-            title: options.title || (options.success ? "Done" : "Notice"),
-            detail: detail,
-            actionLabel: options.actionLabel,
-            onAction: options.onAction,
-            dismissOnAction: options.dismissOnAction
-        };
-        if (Number.isFinite(Number(options.autoHideMs))) {
-            toastOptions.autoHideMs = Number(options.autoHideMs);
-        }
-        return showMessageToast(toastOptions);
+        return toasts ? toasts.showInfo(message, options) : null;
     }
 
     function hideBatchToast() {
-        if (!batchToast) {
-            return;
+        if (progressToast) {
+            progressToast.hide();
         }
-        clearBatchToastTimer();
-        batchToastKind = "";
-        batchToastActionHandler = null;
-        batchToast.classList.remove("is-visible", "is-success", "is-error", "is-partial", "is-indeterminate");
-        batchToast.hidden = true;
-        if (batchToastFill) {
-            batchToastFill.style.width = "0%";
-        }
-        if (batchToastPct) {
-            batchToastPct.textContent = "";
-        }
-        if (batchToastDetail) {
-            batchToastDetail.textContent = "";
-        }
-        if (batchToastActions) {
-            batchToastActions.hidden = true;
-        }
-        if (batchToastAction) {
-            batchToastAction.textContent = "";
-        }
-        syncToastHostOffset();
     }
 
     function hideBatchToastIf(kind) {
-        if (batchToastKind === kind) {
-            hideBatchToast();
+        if (progressToast) {
+            progressToast.hideIf(kind);
         }
     }
 
     function showBatchToast(options) {
-        if (!batchToast) {
-            return;
+        if (progressToast) {
+            progressToast.show(options);
         }
-        options = options || {};
-        clearBatchToastTimer();
-        batchToastKind = options.kind || "";
-        batchToastActionHandler = null;
-        batchToast.hidden = false;
-        batchToast.classList.remove("is-visible", "is-success", "is-error", "is-partial");
-        batchToast.classList.toggle("is-indeterminate", Boolean(options.indeterminate));
-        if (batchToastTitle) {
-            batchToastTitle.textContent = options.title || "Working…";
-        }
-        if (batchToastDetail) {
-            batchToastDetail.textContent = options.detail || "";
-        }
-        if (batchToastActions) {
-            batchToastActions.hidden = true;
-        }
-        if (batchToastAction) {
-            batchToastAction.textContent = "";
-        }
-        updateBatchToast(options);
-        void batchToast.offsetWidth;
-        requestAnimationFrame(() => {
-            if (!batchToast.hidden) {
-                batchToast.classList.add("is-visible");
-                syncToastHostOffset();
-            }
-        });
     }
 
     function updateBatchToast(options) {
-        if (!batchToast || batchToast.hidden) {
-            return;
+        if (progressToast) {
+            progressToast.update(options);
         }
-        options = options || {};
-        if (options.title && batchToastTitle) {
-            batchToastTitle.textContent = options.title;
-        }
-        if (Object.prototype.hasOwnProperty.call(options, "detail") && batchToastDetail) {
-            batchToastDetail.textContent = options.detail || "";
-        }
-        if (Object.prototype.hasOwnProperty.call(options, "indeterminate")) {
-            batchToast.classList.toggle("is-indeterminate", Boolean(options.indeterminate));
-        }
-        let ratio = null;
-        if (typeof options.ratio === "number" && !Number.isNaN(options.ratio)) {
-            ratio = Math.max(0, Math.min(1, options.ratio));
-        } else if (typeof options.current === "number" && typeof options.total === "number" && options.total > 0) {
-            ratio = Math.max(0, Math.min(1, options.current / options.total));
-        }
-        if (ratio != null && batchToastFill && !batchToast.classList.contains("is-indeterminate")) {
-            batchToastFill.style.width = Math.round(ratio * 1000) / 10 + "%";
-        }
-        if (batchToastPct) {
-            if (options.pctText) {
-                batchToastPct.textContent = options.pctText;
-            } else if (typeof options.current === "number" && typeof options.total === "number" && options.total > 0) {
-                batchToastPct.textContent = options.current + "/" + options.total;
-            } else if (ratio != null && !batchToast.classList.contains("is-indeterminate")) {
-                batchToastPct.textContent = Math.round(ratio * 100) + "%";
-            } else if (Object.prototype.hasOwnProperty.call(options, "pctText")) {
-                batchToastPct.textContent = "";
-            }
-        }
-        syncToastHostOffset();
     }
 
     function settleBatchToast(options) {
-        if (!batchToast) {
-            return;
+        if (progressToast) {
+            progressToast.settle(options);
         }
-        options = options || {};
-        clearBatchToastTimer();
-        const state = options.state === "error"
-            ? "error"
-            : (options.state === "partial" ? "partial" : "success");
-        const detail = options.detail || "";
-        const title = options.title || (state === "success" ? "Done" : "Finished");
-        const hasAction = Boolean(options.actionLabel) && typeof options.onAction === "function";
-
-        // Finish the progress card briefly, then hand off to info/error toasts.
-        if (batchToast.hidden) {
-            batchToast.hidden = false;
-            batchToast.classList.add("is-visible");
-        }
-        batchToast.classList.remove("is-indeterminate", "is-success", "is-error", "is-partial");
-        batchToast.classList.add("is-" + state);
-        if (batchToastTitle) {
-            batchToastTitle.textContent = title;
-        }
-        if (batchToastDetail) {
-            batchToastDetail.textContent = detail;
-        }
-        if (batchToastFill) {
-            if (typeof options.ratio === "number") {
-                batchToastFill.style.width = Math.round(Math.max(0, Math.min(1, options.ratio)) * 100) + "%";
-            } else if (state === "success") {
-                batchToastFill.style.width = "100%";
-            }
-        }
-        if (batchToastPct) {
-            batchToastPct.textContent = options.pctText || (state === "success" ? "100%" : "");
-        }
-        batchToastActionHandler = null;
-        if (batchToastActions) {
-            batchToastActions.hidden = true;
-        }
-        if (batchToastAction) {
-            batchToastAction.textContent = "";
-        }
-        syncToastHostOffset();
-
-        const handoffMs = BATCH_TOAST_SETTLE_MS;
-        batchToastTimer = window.setTimeout(() => {
-            batchToastTimer = 0;
-            hideBatchToast();
-            if (state === "success") {
-                showInfoToast(detail || title, {
-                    title: title,
-                    success: true
-                });
-                return;
-            }
-            showErrorToast(detail || title, {
-                title: title,
-                actionLabel: hasAction ? options.actionLabel : undefined,
-                onAction: hasAction ? options.onAction : undefined
-            });
-        }, handoffMs);
     }
 
     function updateOverallUploadProgress(currentItem, chunkMeta) {
@@ -3282,7 +3007,7 @@
         } else if (failed && finished === total) {
             label = done + " added, " + failed + " failed";
         }
-        if (batchToastKind === "upload" && !batchToast.hidden) {
+        if (progressToast && progressToast.kind === "upload" && batchToast && !batchToast.hidden) {
             const current = Math.min(total, finished + (currentItem || chunkMeta ? 1 : 0));
             updateBatchToast({
                 detail: label,
@@ -4644,151 +4369,53 @@
         if (!host || tagEditors.has(form)) {
             return;
         }
-        const tone = host.dataset.tone || "asset";
-        // Asset sidebar edit: Browse-only; create tags in the Browse modal.
-        const browseOnly = Boolean(
-            host.dataset.browseOnly === "true"
-            || host.closest(".edit-section")
-            || host.closest("#cloud-wizard-ingest-form")
-        );
-        const section = document.createElement("section");
-        section.className = "tag-editor tone-" + tone + (browseOnly ? " is-browse-only" : "");
-        const pills = document.createElement("div");
-        pills.className = "tag-editor-pills";
-        const row = document.createElement("div");
-        row.className = "tag-editor-add";
-        let input = null;
-        let add = null;
-        if (!browseOnly) {
-            const field = document.createElement("div");
-            field.className = "tag-editor-field";
-            const nameLabel = document.createElement("label");
-            nameLabel.append(document.createTextNode("Name"));
-            input = document.createElement("input");
-            input.type = "text";
-            input.maxLength = 30;
-            input.autocomplete = "off";
-            input.spellcheck = false;
-            input.placeholder = "New tag";
-            input.setAttribute("aria-label", "New tag name");
-            nameLabel.append(input);
-            field.append(nameLabel);
-            add = document.createElement("button");
-            add.type = "button";
-            add.className = "tag-add";
-            add.textContent = "Add";
-            row.append(field, add);
+        // Shared tag Browse control — Browse-only in asset edit / Cloud Runner ingest.
+        if (typeof Controls.mountTagEditor !== "function") {
+            return;
         }
-        const browse = document.createElement("button");
-        browse.type = "button";
-        browse.className = "tag-browse";
-        browse.textContent = "Browse";
-        row.append(browse);
-        if (!browseOnly) {
-            const label = document.createElement("span");
-            label.className = "tag-editor-label";
-            label.textContent = host.dataset.label || "Tags";
-            section.append(label);
+        const mounted = Controls.mountTagEditor({
+            host: host,
+            onBrowse(editorApi) {
+                openTagPicker(editorApi);
+            },
+            onAdd(name, state, helpers) {
+                const read = readTagName(name);
+                if (read.error) {
+                    showErrorToast(read.error, { title: "Cannot add tag" });
+                    return;
+                }
+                if (state.some((entry) => entry.name.toLowerCase() === read.name.toLowerCase())) {
+                    showErrorToast("Tag already added.", { title: "Cannot add tag" });
+                    return;
+                }
+                const known = tagCatalog.find(
+                    (entry) => String(entry && entry.name || "").toLowerCase() === read.name.toLowerCase()
+                );
+                // Name field is for new tags only; existing catalog tags are selected via Browse.
+                if (known) {
+                    showErrorToast("Use Browse to select existing tags.", { title: "Cannot add tag" });
+                    return;
+                }
+                state.push({ name: read.name, color: "" });
+                if (helpers && helpers.input) {
+                    helpers.input.value = "";
+                }
+                if (helpers && typeof helpers.render === "function") {
+                    helpers.render();
+                }
+            }
+        });
+        if (!mounted) {
+            return;
         }
-        section.append(pills, row);
-        host.append(section);
-
-        const state = [];
         const editor = {
-            clear() {
-                state.length = 0;
-                if (input) {
-                    input.value = "";
-                }
-                editor.render();
-            },
-            load(tags) {
-                state.length = 0;
-                const seen = new Set();
-                for (const entry of tags || []) {
-                    const name = String(entry && entry.name || "").trim();
-                    const key = name.toLowerCase();
-                    if (!name || seen.has(key)) {
-                        continue;
-                    }
-                    seen.add(key);
-                    state.push({ name: name, color: entry.color || "" });
-                }
-                if (input) {
-                    input.value = "";
-                }
-                editor.render();
-            },
-            value() {
-                return state.map((entry) => entry.name);
-            },
-            render() {
-                pills.replaceChildren();
-                for (const entry of state) {
-                    const pill = document.createElement("button");
-                    pill.type = "button";
-                    pill.className = "tag tag-custom";
-                    if (entry.color) {
-                        pill.style.setProperty("--tag-color", entry.color);
-                    }
-                    pill.textContent = entry.name;
-                    pill.title = "Remove tag";
-                    pill.addEventListener("click", () => {
-                        const index = state.findIndex((item) => item.name.toLowerCase() === entry.name.toLowerCase());
-                        if (index >= 0) {
-                            state.splice(index, 1);
-                            editor.render();
-                        }
-                    });
-                    pills.append(pill);
-                }
-            }
+            clear: () => mounted.clear(),
+            load: (tags) => mounted.load(tags),
+            value: () => mounted.value(),
+            render: () => mounted.render(),
+            addNamed: (name) => mounted.addNamed(name)
         };
-
-        function addNamed(name) {
-            const read = readTagName(name);
-            if (read.error) {
-                showErrorToast(read.error, { title: "Cannot add tag" });
-                return;
-            }
-            if (state.some((entry) => entry.name.toLowerCase() === read.name.toLowerCase())) {
-                showErrorToast("Tag already added.", { title: "Cannot add tag" });
-                return;
-            }
-            const known = tagCatalog.find((entry) => String(entry && entry.name || "").toLowerCase() === read.name.toLowerCase());
-            // Name field is for new tags only; existing catalog tags are selected via Browse.
-            if (known) {
-                showErrorToast("Use Browse to select existing tags.", { title: "Cannot add tag" });
-                return;
-            }
-            state.push({ name: read.name, color: "" });
-            if (input) {
-                input.value = "";
-            }
-            editor.render();
-        }
-
-        function addTag() {
-            if (!input) {
-                return;
-            }
-            addNamed(input.value);
-        }
-
-        if (add) {
-            add.addEventListener("click", addTag);
-        }
-        browse.addEventListener("click", () => openTagPicker(editor));
-        if (input) {
-            input.addEventListener("keydown", (event) => {
-                if (event.key === "Enter") {
-                    event.preventDefault();
-                    addTag();
-                }
-            });
-        }
         tagEditors.set(form, editor);
-        editor.render();
     }
 
     function tagsOf(form) {
@@ -5819,7 +5446,7 @@
         if (!item) {
             return;
         }
-        if (!item.hasWorkflow) {
+        if (!hasWorkflowMeta(item)) {
             showErrorToast("This asset has no workflow.", { title: "Export WF" });
             return;
         }
@@ -6015,7 +5642,7 @@
         if (!item || !cloudWizard || cloudRunBusy || cloudWizardLoading) {
             return;
         }
-        if (!item.hasPrompt) {
+        if (!hasPromptMeta(item)) {
             showErrorToast("This asset has no Prompt metadata for Cloud run.", {
                 title: "Run on Cloud"
             });
@@ -6733,7 +6360,7 @@
         if (!previewing || !previewFile || !activeItem || previewBusy) {
             return;
         }
-        if (!activeItem.hasWorkflow) {
+        if (!hasWorkflowMeta(activeItem)) {
             showErrorToast("This asset has no workflow.", { title: "Export WF" });
             return;
         }
