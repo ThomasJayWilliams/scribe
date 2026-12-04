@@ -9,12 +9,7 @@ namespace ComfyUI.Scribe.Server
 
         public AppSettingsQueries(ScribeDBOptions options)
         {
-            _connectionString = new SqliteConnectionStringBuilder
-            {
-                DataSource = options.DatabasePath,
-                Mode = SqliteOpenMode.ReadWriteCreate,
-                ForeignKeys = true
-            }.ConnectionString;
+            _connectionString = SqliteHelper.BuildConnectionString(options.DatabasePath);
         }
 
         public async Task<string?> GetAsync(string key, CancellationToken cancellationToken)

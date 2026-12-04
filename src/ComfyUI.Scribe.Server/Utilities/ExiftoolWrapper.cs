@@ -68,33 +68,40 @@ namespace ComfyUI.Scribe.Server
 
             using var process = new Process { StartInfo = psi };
 
-            process.Start();
+            if (!process.Start())
+            {
+                throw new ServerException(ErrorCode.FailedToExtractMetadata,
+                    "ExifTool could not be started.", StatusCodes.Status400BadRequest);
+            }
 
-            using var stream = file.OpenReadStream();
-
-            var error = string.Empty;
-            var output = string.Empty;
+            // Drain stdout/stderr while writing stdin to avoid pipe deadlocks on large metadata.
+            var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
 
             try
             {
-                await stream.CopyToAsync(process.StandardInput.BaseStream, cancellationToken);
+                await using (var stream = file.OpenReadStream())
+                {
+                    await stream.CopyToAsync(process.StandardInput.BaseStream, cancellationToken);
+                }
 
                 process.StandardInput.Close();
-
-                output = await process.StandardOutput.ReadToEndAsync(cancellationToken);
-                error = await process.StandardError.ReadToEndAsync(cancellationToken);
-
                 await process.WaitForExitAsync(cancellationToken);
             }
             catch (OperationCanceledException)
             {
+                TryKill(process);
                 throw;
             }
             catch (Exception)
             {
+                TryKill(process);
                 throw new ServerException(ErrorCode.FailedToExtractMetadata,
                     "ExifTool failed while reading this asset.", StatusCodes.Status400BadRequest);
             }
+
+            var output = await stdoutTask;
+            var error = await stderrTask;
 
             if (process.ExitCode != 0)
             {
@@ -121,12 +128,7 @@ namespace ComfyUI.Scribe.Server
                 return result;
             }
 
-            var fileMetadata = JsonDocument.Parse(metadata);
-
-            if (fileMetadata is null)
-            {
-                return result;
-            }
+            using var fileMetadata = JsonDocument.Parse(metadata);
 
             var tags = fileMetadata.RootElement
                 .EnumerateArray()
@@ -258,55 +260,22 @@ namespace ComfyUI.Scribe.Server
                 return null;
             }
 
-            var psi = new ProcessStartInfo
-            {
-                FileName = _executablePath,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            psi.ArgumentList.Add("-json");
-            psi.ArgumentList.Add($"-{tagName}");
-            psi.ArgumentList.Add("-");
-
-            using var process = new Process { StartInfo = psi };
-            if (!process.Start())
-            {
-                throw new InvalidOperationException("ExifTool could not be started.");
-            }
-
-            string output;
-            string error;
-            try
-            {
-                await process.StandardInput.BaseStream.WriteAsync(content, cancellationToken);
-                process.StandardInput.Close();
-                output = await process.StandardOutput.ReadToEndAsync(cancellationToken);
-                error = await process.StandardError.ReadToEndAsync(cancellationToken);
-                await process.WaitForExitAsync(cancellationToken);
-            }
-            catch (OperationCanceledException)
-            {
-                TryKill(process);
-                throw;
-            }
-
-            if (process.ExitCode != 0)
-            {
-                throw new InvalidOperationException(
-                    string.IsNullOrWhiteSpace(error)
-                        ? $"ExifTool could not read the {tagName} tag."
-                        : error.Trim());
-            }
+            var output = await RunExiftoolStdinAsync(
+                content,
+                [
+                    "-json",
+                    $"-{tagName}",
+                    "-"
+                ],
+                cancellationToken,
+                $"ExifTool could not read the {tagName} tag.");
 
             if (string.IsNullOrWhiteSpace(output))
             {
                 return null;
             }
 
-            using var document = JsonDocument.Parse(output.Trim());
+            using var document = JsonDocument.Parse(output);
             var tags = document.RootElement.EnumerateArray().FirstOrDefault();
             if (!TryGetMetadataTag(tags, tagName, out var tagElem))
             {
@@ -387,6 +356,7 @@ namespace ComfyUI.Scribe.Server
 
         /// <summary>
         /// Probe whether Prompt / Workflow tags are present (case-insensitive ExifTool keys).
+        /// Single ExifTool process — previously spawned two.
         /// </summary>
         public async Task<(bool HasPrompt, bool HasWorkflow)> ProbeComfyTagsAsync(
             byte[] content,
@@ -397,11 +367,85 @@ namespace ComfyUI.Scribe.Server
                 return (false, false);
             }
 
-            var prompt = await ReadPromptAsync(content, cancellationToken);
-            var workflow = await ReadWorkflowAsync(content, cancellationToken);
-            return (
-                !string.IsNullOrWhiteSpace(prompt),
-                !string.IsNullOrWhiteSpace(workflow));
+            var output = await RunExiftoolStdinAsync(
+                content,
+                [
+                    "-json",
+                    $"-{PromptPropertyName}",
+                    $"-{WorkflowPropertyName}",
+                    "-"
+                ],
+                cancellationToken,
+                "ExifTool could not probe ComfyUI tags.");
+
+            if (string.IsNullOrWhiteSpace(output))
+            {
+                return (false, false);
+            }
+
+            using var document = JsonDocument.Parse(output);
+            var tags = document.RootElement.EnumerateArray().FirstOrDefault();
+            var hasPrompt = TryGetMetadataTag(tags, PromptPropertyName, out var promptElem)
+                && !string.IsNullOrWhiteSpace(MetadataTagText(promptElem));
+            var hasWorkflow = TryGetMetadataTag(tags, WorkflowPropertyName, out var workflowElem)
+                && !string.IsNullOrWhiteSpace(MetadataTagText(workflowElem));
+            return (hasPrompt, hasWorkflow);
+        }
+
+        /// <summary>
+        /// Run ExifTool with stdin bytes and concurrent stdout/stderr drain.
+        /// </summary>
+        private async Task<string> RunExiftoolStdinAsync(
+            byte[] content,
+            IEnumerable<string> arguments,
+            CancellationToken cancellationToken,
+            string failureMessage)
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = _executablePath,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            foreach (var argument in arguments)
+            {
+                psi.ArgumentList.Add(argument);
+            }
+
+            using var process = new Process { StartInfo = psi };
+            if (!process.Start())
+            {
+                throw new InvalidOperationException("ExifTool could not be started.");
+            }
+
+            var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+
+            try
+            {
+                await process.StandardInput.BaseStream.WriteAsync(content, cancellationToken);
+                process.StandardInput.Close();
+                await process.WaitForExitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                TryKill(process);
+                throw;
+            }
+
+            var output = await stdoutTask;
+            var error = await stderrTask;
+
+            if (process.ExitCode != 0)
+            {
+                throw new InvalidOperationException(
+                    string.IsNullOrWhiteSpace(error) ? failureMessage : error.Trim());
+            }
+
+            return output.Trim();
         }
 
         /// <summary>

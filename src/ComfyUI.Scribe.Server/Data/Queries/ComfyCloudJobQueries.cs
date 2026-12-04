@@ -15,12 +15,7 @@ namespace ComfyUI.Scribe.Server
 
         public ComfyCloudJobQueries(ScribeDBOptions options)
         {
-            _connectionString = new SqliteConnectionStringBuilder
-            {
-                DataSource = options.DatabasePath,
-                Mode = SqliteOpenMode.ReadWriteCreate,
-                ForeignKeys = true
-            }.ConnectionString;
+            _connectionString = SqliteHelper.BuildConnectionString(options.DatabasePath);
         }
 
         public async Task<ComfyCloudJobViewModel> GetByIdAsync(long id, CancellationToken cancellationToken)

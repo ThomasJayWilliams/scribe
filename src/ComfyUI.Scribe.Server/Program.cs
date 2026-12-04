@@ -35,7 +35,6 @@ namespace ComfyUI.Scribe.Server
                 options.Filters.Add<GlobalExceptionFilter>();
             });
 
-            var databasePath = Path.Combine(builder.Environment.ContentRootPath, DataConstants.DBName);
             var scribeDbOptions = new ScribeDBOptions
             {
                 DatabasePath = Path.Combine(builder.Environment.ContentRootPath, DataConstants.DBName)

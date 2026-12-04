@@ -51,10 +51,9 @@ namespace ComfyUI.Scribe.Server
             string? idempotencyKey,
             CancellationToken cancellationToken)
         {
-            using var doc = JsonDocument.Parse(
-                JsonSerializer.Serialize(new { workflow }));
+            // Serialize once — avoid Serialize→Parse→GetRawText round-trip.
             using var content = new StringContent(
-                doc.RootElement.GetRawText(),
+                JsonSerializer.Serialize(new { workflow }),
                 Encoding.UTF8,
                 "application/json");
 

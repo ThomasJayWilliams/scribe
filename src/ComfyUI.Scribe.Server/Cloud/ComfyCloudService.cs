@@ -559,24 +559,10 @@ namespace ComfyUI.Scribe.Server
                 || mime.StartsWith("video/", StringComparison.Ordinal);
         }
 
-        private async Task<(string FileName, string StorageKey, bool HasPrompt)> LoadAssetCloudFieldsAsync(
+        private Task<(string FileName, string StorageKey, bool HasPrompt)> LoadAssetCloudFieldsAsync(
             long assetId,
             CancellationToken cancellationToken)
-        {
-            var asset = await _assetQueries.GetAssetByIdAsync(assetId, cancellationToken);
-            if (string.IsNullOrWhiteSpace(asset.AssetStorageKey))
-            {
-                throw new ServerException(
-                    ErrorCode.AssetNotFound,
-                    "Asset is not found.",
-                    StatusCodes.Status404NotFound);
-            }
-
-            return (
-                asset.FileName ?? "asset",
-                asset.AssetStorageKey,
-                asset.HasPrompt);
-        }
+            => _assetQueries.GetCloudFieldsAsync(assetId, cancellationToken);
 
         private async Task<string> RequireApiKeyAsync(CancellationToken cancellationToken)
         {

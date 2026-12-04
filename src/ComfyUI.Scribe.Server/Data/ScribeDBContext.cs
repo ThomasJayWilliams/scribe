@@ -9,12 +9,7 @@ namespace ComfyUI.Scribe.Server
 
         public ScribeDBContext(ScribeDBOptions options)
         {
-            _connectionString = new SqliteConnectionStringBuilder
-            {
-                DataSource = options.DatabasePath,
-                Mode = SqliteOpenMode.ReadWriteCreate,
-                ForeignKeys = true
-            }.ConnectionString;
+            _connectionString = SqliteHelper.BuildConnectionString(options.DatabasePath);
         }
 
         public void Initialize()
@@ -25,6 +20,7 @@ namespace ComfyUI.Scribe.Server
 
             try
             {
+                ApplyPerformancePragmas(con);
                 InitializeAssets(con);
                 InitializeTags(con);
                 InitializeSeaweedFS(con);
@@ -32,6 +28,7 @@ namespace ComfyUI.Scribe.Server
                 InitializeAssetNodes(con);
                 InitializeAppSettings(con);
                 InitializeComfyCloudJobs(con);
+                InitializeHotPathIndexes(con);
             }
             catch
             {
@@ -42,6 +39,37 @@ namespace ComfyUI.Scribe.Server
                 con.Close();
                 con.Dispose();
             }
+        }
+
+        /// <summary>
+        /// WAL + sane sync for concurrent read/write on the assets hot path.
+        /// </summary>
+        private static void ApplyPerformancePragmas(SqliteConnection con)
+        {
+            using var pragma = con.CreateCommand();
+            pragma.CommandText = """
+                PRAGMA journal_mode=WAL;
+                PRAGMA synchronous=NORMAL;
+                PRAGMA temp_store=MEMORY;
+                PRAGMA foreign_keys=ON;
+                """;
+            pragma.ExecuteNonQuery();
+        }
+
+        private static void InitializeHotPathIndexes(SqliteConnection con)
+        {
+            using var indexes = con.CreateCommand();
+            indexes.CommandText = $"""
+                CREATE INDEX IF NOT EXISTS IX_Assets_UploadDate_Id
+                    ON {TAssets}({TAssets_UploadDate} DESC, {TAssets_Id} DESC);
+                CREATE INDEX IF NOT EXISTS IX_AssetTags_TagId
+                    ON {TAssetTags}({TAssetTags_TagId});
+                CREATE INDEX IF NOT EXISTS IX_AssetTags_AssetId
+                    ON {TAssetTags}({TAssetTags_AssetId});
+                CREATE INDEX IF NOT EXISTS IX_AssetNodes_AssetId
+                    ON {TAssetNodes}({TAssetNodes_AssetId});
+                """;
+            indexes.ExecuteNonQuery();
         }
 
         private static void InitializeAssets(SqliteConnection con)

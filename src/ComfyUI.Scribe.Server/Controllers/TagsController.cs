@@ -7,7 +7,7 @@ namespace ComfyUI.Scribe.Server;
 [Route("api/tags")]
 public sealed class TagsController : ControllerBase
 {
-    private readonly TagCommands _tagCommnads;
+    private readonly TagCommands _tagCommands;
     private readonly TagQueries _tagQueries;
 
     private readonly TagAddUpdateRequestValidator _tagAddUpdateValidator;
@@ -18,7 +18,7 @@ public sealed class TagsController : ControllerBase
         TagAddUpdateRequestValidator tagAddValidator,
         TagGetRequestValidator tagGetValidator)
     {
-        _tagCommnads = tagCommands;
+        _tagCommands = tagCommands;
         _tagQueries = tagQueries;
         _tagAddUpdateValidator = tagAddValidator;
         _tagGetValidator = tagGetValidator;
@@ -60,7 +60,7 @@ public sealed class TagsController : ControllerBase
             await _tagAddUpdateValidator.ValidateAndThrowAsync(tagName);
         }
 
-        var result = await _tagCommnads.InsertManyTagsAsync(tagNames, cancellationToken);
+        var result = await _tagCommands.InsertManyTagsAsync(tagNames, cancellationToken);
 
         return Ok(result);
     }
@@ -75,7 +75,7 @@ public sealed class TagsController : ControllerBase
 
         await _tagAddUpdateValidator.ValidateAndThrowAsync(tagName);
 
-        var result = await _tagCommnads.InsertTagAsync(tagName, cancellationToken);
+        var result = await _tagCommands.InsertTagAsync(tagName, cancellationToken);
 
         return Ok(result);
     }
@@ -96,7 +96,7 @@ public sealed class TagsController : ControllerBase
         }
 
         await _tagAddUpdateValidator.ValidateAndThrowAsync(tagName);
-        await _tagCommnads.UpdateTagAsync(id, tagName, cancellationToken);
+        await _tagCommands.UpdateTagAsync(id, tagName, cancellationToken);
 
         return Ok();
     }
@@ -110,7 +110,7 @@ public sealed class TagsController : ControllerBase
             return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Tag id is invalid."));
         }
 
-        await _tagCommnads.DeleteTagAsync(id, cancellationToken);
+        await _tagCommands.DeleteTagAsync(id, cancellationToken);
 
         return NoContent();
     }
