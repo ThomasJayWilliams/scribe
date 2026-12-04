@@ -30,6 +30,9 @@
     --cta-red-glow: inset 0 0 18px rgba(228, 84, 96, 0.28), inset 0 0 5px rgba(228, 84, 96, 0.16);
     --cta-red-glow-hover: inset 0 0 26px rgba(228, 84, 96, 0.42), inset 0 0 8px rgba(228, 84, 96, 0.24);
     --cta-red-fill-hover: rgba(228, 84, 96, 0.16);
+    /* Shared CTA type — keep family/weight/size identical app-wide (incl. Add Browse). */
+    --cta-font: 750 0.84rem/1 "Segoe UI", sans-serif;
+    --cta-letter-spacing: 0.04em;
 }
 
 /* Shared M3 inner-glow CTA — gold by default; tint with role vars/classes */
@@ -72,6 +75,7 @@
 .dialog button.upload-queue-remove,
 .toast-actions button,
 .batch-toast-actions button,
+.upload-fail-view,
 .search-go,
 .card-actions button {
     position: relative;
@@ -82,8 +86,8 @@
     border: 1px solid var(--cta-border);
     border-radius: 11px;
     box-shadow: var(--cta-glow);
-    font: 750 0.84rem/1 "Segoe UI", sans-serif;
-    letter-spacing: 0.04em;
+    font: var(--cta-font);
+    letter-spacing: var(--cta-letter-spacing);
     text-transform: uppercase;
     text-align: center;
     cursor: pointer;
@@ -133,6 +137,7 @@
 .dialog button.upload-queue-remove:hover:not(:disabled),
 .toast-actions button:hover,
 .batch-toast-actions button:hover,
+.upload-fail-view:hover:not(:disabled),
 .search-go:hover:not(:disabled),
 .card-actions button:hover:not(:disabled) {
     background: var(--cta-fill-hover);
@@ -262,6 +267,14 @@ main {
     overflow: hidden;
     background: var(--panel);
     border-right: 1px solid var(--line);
+}
+
+/* Duplicate Details → View: asset sidebar stacks above the fail/skip dialog (.overlay = 40). */
+.viewer.is-asset-over-dialog .scrim {
+    z-index: 45;
+}
+.viewer.is-asset-over-dialog .sidebar {
+    z-index: 46;
 }
 
 .sidebar.sidebar-layer {
@@ -4305,10 +4318,10 @@ button:focus-visible {
     margin-left: auto;
 }
 
+/* Layout-only for dialog buttons — do NOT reset font (that broke Add Browse CTA type). */
 .dialog button:not(.app-x) {
     padding: 8px 14px;
     border-radius: 11px;
-    font: inherit;
     cursor: pointer;
 }
 
@@ -4482,6 +4495,24 @@ button:focus-visible {
     display: grid;
     gap: 4px;
     min-width: 0;
+}
+
+.upload-fail-item-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.upload-fail-item-row .upload-fail-body {
+    flex: 1 1 auto;
+}
+
+.upload-fail-view {
+    flex: 0 0 auto;
+    align-self: center;
+    margin: 0;
+    padding: 8px 12px;
 }
 
 .upload-fail-name {
@@ -4878,7 +4909,7 @@ button:focus-visible {
 .dialog button#upload-retry-failed {
     margin: 0;
     padding: 6px 10px;
-    font-size: 0.78rem;
+    /* Keep shared --cta-font; only compact the hit box. */
 }
 
 .upload-queue-actions {

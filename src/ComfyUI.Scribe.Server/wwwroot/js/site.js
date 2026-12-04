@@ -748,10 +748,6 @@
 
     document.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
-            if (uploadFailDialog && !uploadFailDialog.hidden) {
-                closeUploadFailDialog();
-                return;
-            }
             if (!confirmDialog.hidden) {
                 closeConfirm();
                 return;
@@ -788,12 +784,17 @@
                 closeUpload();
                 return;
             }
+            // Sidebar above duplicate Details: close the elevated asset first, dialog stays.
             if (!sidebar.hidden) {
                 if (editing) {
                     exitEdit();
                     return;
                 }
                 closeSidebar();
+                return;
+            }
+            if (uploadFailDialog && !uploadFailDialog.hidden) {
+                closeUploadFailDialog();
                 return;
             }
             if (batchPickBusy) {
@@ -2561,6 +2562,12 @@
         setToolPreviewing(false);
     }
 
+    function setAssetOverDialog(on) {
+        if (viewer) {
+            viewer.classList.toggle("is-asset-over-dialog", Boolean(on));
+        }
+    }
+
     function closeSidebar() {
         if (editing) {
             exitEdit();
@@ -2579,6 +2586,7 @@
         markSearch(sidebarFind, true);
         showFindCount(sidebarFind, 0);
         setSidebarOpen(false);
+        setAssetOverDialog(false);
         for (const card of cards.querySelectorAll(".card.is-open")) {
             card.classList.remove("is-open");
         }
@@ -3182,13 +3190,16 @@
             item.phase = "skipped";
             item.progress = 1;
             item.error = "";
-            item.assetId = 0;
+            item.assetId = Number(body && body.existingAssetId) || 0;
             renderUploadQueue();
             updateOverallUploadProgress(item);
             return {
                 added: 0,
                 lastId: 0,
-                duplicates: [(item.file && item.file.name) || (body && body.fileName) || "Untitled asset"]
+                duplicates: [{
+                    name: (item.file && item.file.name) || (body && body.fileName) || "Untitled asset",
+                    assetId: item.assetId
+                }]
             };
         }
         item.status = "done";
@@ -3298,7 +3309,10 @@
         let lastId = 0;
         const duplicates = [];
         const namedDuplicates = Array.isArray(body.duplicateFileNames)
-            ? body.duplicateFileNames.map((name) => String(name || "").trim()).filter(Boolean)
+            ? body.duplicateFileNames.map((name) => ({
+                name: String(name || "").trim() || "Untitled asset",
+                assetId: 0
+            })).filter((entry) => entry.name)
             : [];
         for (let i = 0; i < active.length; i++) {
             const item = active[i];
@@ -3308,8 +3322,11 @@
                 item.phase = "skipped";
                 item.progress = 1;
                 item.error = "";
-                item.assetId = 0;
-                duplicates.push((item.file && item.file.name) || row.fileName || "Untitled asset");
+                item.assetId = Number(row.existingAssetId) || 0;
+                duplicates.push({
+                    name: (item.file && item.file.name) || row.fileName || "Untitled asset",
+                    assetId: item.assetId
+                });
             } else if (row && row.ok) {
                 item.status = "done";
                 item.phase = "done";
@@ -3946,23 +3963,29 @@
         removalKind = "library";
     }
 
-    function showDuplicateSkipToast(names) {
+    function showDuplicateSkipToast(entries) {
         const unique = [];
         const seen = new Set();
-        for (const raw of names || []) {
-            const name = String(raw || "").trim() || "Untitled asset";
-            const key = name.toLowerCase();
+        for (const raw of entries || []) {
+            const name = typeof raw === "string"
+                ? (String(raw || "").trim() || "Untitled asset")
+                : (String(raw && raw.name || "").trim() || "Untitled asset");
+            const assetId = typeof raw === "object" && raw
+                ? (Number(raw.assetId) || 0)
+                : 0;
+            const key = name.toLowerCase() + "#" + assetId;
             if (seen.has(key)) {
                 continue;
             }
             seen.add(key);
-            unique.push(name);
+            unique.push({ name: name, assetId: assetId });
         }
         if (!unique.length) {
             return;
         }
-        uploadDuplicateDetails = unique.map((name) => ({
-            name,
+        uploadDuplicateDetails = unique.map((entry) => ({
+            name: entry.name,
+            assetId: entry.assetId,
             error: "Already in the library."
         }));
         const detail = unique.length === 1
@@ -4008,6 +4031,8 @@
             const item = document.createElement("li");
             item.className = "upload-fail-item";
             item.style.setProperty("--fail-i", String(index));
+            const rowHost = document.createElement("div");
+            rowHost.className = "upload-fail-item-row";
             const body = document.createElement("div");
             body.className = "upload-fail-body";
             const name = document.createElement("p");
@@ -4020,7 +4045,21 @@
                 error.textContent = row.error;
                 body.append(error);
             }
-            item.append(body);
+            rowHost.append(body);
+            const assetId = Number(row && row.assetId) || 0;
+            if (tone === "skip" && assetId > 0) {
+                const view = document.createElement("button");
+                view.type = "button";
+                view.className = "upload-fail-view";
+                view.textContent = "View";
+                view.addEventListener("click", () => {
+                    // Keep the details dialog open underneath; elevate the asset sidebar.
+                    setAssetOverDialog(true);
+                    openAsset({ id: assetId });
+                });
+                rowHost.append(view);
+            }
+            item.append(rowHost);
             uploadFailList.append(item);
         });
         uploadFailDialog.hidden = false;
@@ -4039,6 +4078,7 @@
             return;
         }
         uploadFailDialog.hidden = true;
+        setAssetOverDialog(false);
         if (uploadFailPanel) {
             uploadFailPanel.classList.remove("is-enter", "is-skip");
             uploadFailPanel.classList.add("is-error");

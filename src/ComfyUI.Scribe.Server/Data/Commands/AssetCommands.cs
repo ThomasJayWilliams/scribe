@@ -203,6 +203,7 @@ namespace ComfyUI.Scribe.Server
             {
                 Asset = outcome.Asset,
                 SkippedDuplicate = outcome.SkippedDuplicate,
+                ExistingAssetId = outcome.ExistingAssetId,
                 FileName = fileName
             };
         }
@@ -285,7 +286,8 @@ namespace ComfyUI.Scribe.Server
                             Index = index,
                             FileName = fileName,
                             Ok = true,
-                            SkippedDuplicate = true
+                            SkippedDuplicate = true,
+                            ExistingAssetId = outcome.ExistingAssetId
                         });
                         duplicateFileNames.Add(fileName);
                         skippedDuplicates += 1;
@@ -390,6 +392,7 @@ namespace ComfyUI.Scribe.Server
             {
                 Asset = outcome.Asset,
                 SkippedDuplicate = outcome.SkippedDuplicate,
+                ExistingAssetId = outcome.ExistingAssetId,
                 FileName = safeName
             };
         }
@@ -429,7 +432,10 @@ namespace ComfyUI.Scribe.Server
                 => target.WriteAsync(_content, cancellationToken).AsTask();
         }
 
-        private sealed record InsertOneOutcome(AssetViewModel? Asset, bool SkippedDuplicate);
+        private sealed record InsertOneOutcome(
+            AssetViewModel? Asset,
+            bool SkippedDuplicate,
+            long ExistingAssetId = 0);
 
         private async Task<InsertOneOutcome> InsertOneAssetAsync(
             IFormFile file,
@@ -447,14 +453,16 @@ namespace ComfyUI.Scribe.Server
                 contentHash = BitConverter.ToString(
                     await SHA256.HashDataAsync(fileStream, cancellationToken));
 
-                if (await IsDuplicateAsync(contentHash, cancellationToken))
+                var existingId = await FindDuplicateIdAsync(contentHash, cancellationToken);
+                if (existingId > 0)
                 {
                     if (ignoreDuplicates)
                     {
                         _logger.LogInformation(
-                            "Skipping duplicate asset upload for {FileName}.",
-                            fileName);
-                        return new InsertOneOutcome(null, true);
+                            "Skipping duplicate asset upload for {FileName} (existing {ExistingAssetId}).",
+                            fileName,
+                            existingId);
+                        return new InsertOneOutcome(null, true, existingId);
                     }
 
                     throw new ServerException(ErrorCode.DuplicateAsset,
@@ -601,7 +609,10 @@ namespace ComfyUI.Scribe.Server
             }
         }
 
-        private async Task<bool> IsDuplicateAsync(string contentHash, CancellationToken cancellationToken)
+        /// <summary>
+        /// Returns the existing asset id for a content hash, or 0 when none.
+        /// </summary>
+        private async Task<long> FindDuplicateIdAsync(string contentHash, CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);
 
@@ -613,16 +624,20 @@ namespace ComfyUI.Scribe.Server
                 SELECT {TAssets_Id}
                 FROM {TAssets}
                 WHERE {TAssets_ContentHash} = $hash
+                LIMIT 1
             """;
 
             read.Parameters.AddWithValue("$hash", contentHash);
 
-            using var reader = await read.ExecuteReaderAsync(cancellationToken);
-            var isDuplicate = reader.HasRows;
-
+            var value = await read.ExecuteScalarAsync(cancellationToken);
             await connection.CloseAsync();
 
-            return isDuplicate;
+            if (value is null || value is DBNull)
+            {
+                return 0;
+            }
+
+            return Convert.ToInt64(value);
         }
 
         private async Task<long> SaveAssetToDatabaseAsync(AssetViewModel asset, CancellationToken cancellationToken)
