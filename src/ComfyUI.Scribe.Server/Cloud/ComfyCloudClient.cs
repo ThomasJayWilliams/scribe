@@ -264,10 +264,12 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
-        /// Upload into the Comfy Media Assets library (<c>POST /api/assets</c>) so the
-        /// file appears under the <b>Imported</b> tab (<c>include_tags=input</c>).
-        /// First tag must be <c>input</c> (destination role). Auth: Cloud uses
-        /// <c>X-API-Key</c>; local <c>--enable-assets</c> accepts optional Bearer.
+        /// Upload into Comfy Media Assets so the file appears under <b>Imported</b>
+        /// (<c>GET /api/assets?include_tags=input&amp;exclude_tags=missing</c>).
+        /// Flow: multipart <c>POST /api/assets</c> with <c>tags=["input"]</c>; on Cloud
+        /// hash-dedupe (no new tags), <c>from-hash</c> then <c>POST …/tags</c> until
+        /// Comfy’s response actually carries <c>input</c>. Never invent tags locally.
+        /// Auth: Cloud <c>X-API-Key</c>; local optional Bearer.
         /// </summary>
         public async Task<ComfyLibraryAssetDto> UploadLibraryAssetAsync(
             string baseUrl,
@@ -285,22 +287,15 @@ namespace ComfyUI.Scribe.Server
                     StatusCodes.Status400BadRequest);
             }
 
-            var mime = string.IsNullOrWhiteSpace(contentType)
-                ? "application/octet-stream"
-                : contentType.Trim();
-            var name = string.IsNullOrWhiteSpace(fileName)
-                ? "asset.bin"
-                : Path.GetFileName(fileName.Trim());
-            if (string.IsNullOrWhiteSpace(name) || name is "." or "..")
-            {
-                name = "asset.bin";
-            }
+            var mime = NormalizeMime(contentType);
+            var name = NormalizeFileName(fileName);
 
-            // Frontend sends tags as a JSON array string; first tag must be input|output|models.
+            // Unit tests / frontend: tags = json.dumps(["input", …]) or CSV "input".
+            // Strip part Content-Type so Cloud parsers see a plain form field.
             using var form = new MultipartFormDataContent();
-            form.Add(new StringContent(name), "name");
-            form.Add(new StringContent(mime), "mime_type");
-            form.Add(new StringContent("[\"input\"]"), "tags");
+            form.Add(CreatePlainFormField(name), "name");
+            form.Add(CreatePlainFormField(mime), "mime_type");
+            form.Add(CreatePlainFormField("[\"input\"]"), "tags");
 
             var fileContent = new ByteArrayContent(bytes);
             fileContent.Headers.ContentType = new MediaTypeHeaderValue(mime);
@@ -325,29 +320,10 @@ namespace ComfyUI.Scribe.Server
                     "Comfy API rejected the library asset upload.");
             }
 
-            var uploaded = JsonSerializer.Deserialize<ComfyLibraryAssetDto>(body, JsonOptions)
-                ?? throw new ServerException(
-                    ErrorCode.ComfyCloudRequestFailed,
-                    "Comfy API returned an empty library asset response.",
-                    StatusCodes.Status502BadGateway);
-
-            if (string.IsNullOrWhiteSpace(uploaded.Id))
-            {
-                throw new ServerException(
-                    ErrorCode.ComfyCloudRequestFailed,
-                    "Comfy API did not return a library asset id.",
-                    StatusCodes.Status502BadGateway);
-            }
-
+            var uploaded = DeserializeLibraryAsset(body, "library asset upload");
             if (string.IsNullOrWhiteSpace(uploaded.Name))
             {
                 uploaded.Name = name;
-            }
-
-            // Fresh create with destination tag input → already Imported.
-            if (uploaded.CreatedNew == true && HasInputTag(uploaded.Tags))
-            {
-                return uploaded;
             }
 
             if (HasInputTag(uploaded.Tags))
@@ -355,41 +331,90 @@ namespace ComfyUI.Scribe.Server
                 return uploaded;
             }
 
-            // Cloud hash-dedupe (created_new=false) returns the existing record and
-            // ignores multipart tags. Category tag "input" is reserved — cannot
-            // POST /api/assets/{id}/tags. Mint a new Imported reference via from-hash.
+            // Cloud dedupe (created_new=false): existing record, request tags ignored.
+            _logger.LogInformation(
+                "Comfy Media Assets upload without input tag (created_new={CreatedNew}, id={Id}); ensuring Imported via from-hash / tags.",
+                uploaded.CreatedNew,
+                uploaded.Id);
+
+            return await EnsureImportedInputTagAsync(
+                baseUrl,
+                apiKey,
+                uploaded,
+                name,
+                mime,
+                cancellationToken);
+        }
+
+        /// <summary>
+        /// After a deduped upload missing <c>input</c>: try <c>from-hash</c>, then
+        /// <c>POST /api/assets/{id}/tags</c>. Fail if Comfy still does not report <c>input</c>.
+        /// </summary>
+        private async Task<ComfyLibraryAssetDto> EnsureImportedInputTagAsync(
+            string baseUrl,
+            string? apiKey,
+            ComfyLibraryAssetDto uploaded,
+            string fileName,
+            string mimeType,
+            CancellationToken cancellationToken)
+        {
             var hash = uploaded.ResolvedHash;
             if (string.IsNullOrWhiteSpace(hash))
             {
                 var detail = await GetLibraryAssetAsync(
                     baseUrl, apiKey, uploaded.Id!, cancellationToken);
-                hash = detail?.ResolvedHash;
                 if (detail is not null && HasInputTag(detail.Tags))
                 {
                     return detail;
                 }
+
+                hash = detail?.ResolvedHash;
+                if (detail is not null && !string.IsNullOrWhiteSpace(detail.Id))
+                {
+                    uploaded = detail;
+                }
             }
 
-            if (string.IsNullOrWhiteSpace(hash))
+            if (!string.IsNullOrWhiteSpace(hash))
+            {
+                var fromHash = await CreateLibraryAssetFromHashAsync(
+                    baseUrl, apiKey, hash, fileName, mimeType, cancellationToken);
+                if (HasInputTag(fromHash.Tags))
+                {
+                    return fromHash;
+                }
+
+                uploaded = fromHash;
+            }
+
+            if (string.IsNullOrWhiteSpace(uploaded.Id))
             {
                 throw new ServerException(
                     ErrorCode.ComfyCloudRequestFailed,
-                    "Comfy returned an existing asset without a hash, so an Imported (input) reference could not be created.",
+                    "Comfy returned an asset without an id after Imported upload.",
                     StatusCodes.Status502BadGateway);
             }
 
-            _logger.LogInformation(
-                "Comfy library upload deduped without input tag; creating from-hash reference ({Hash}, name {Name}).",
-                hash,
-                name);
+            var tagged = await AddLibraryAssetTagsAsync(
+                baseUrl, apiKey, uploaded.Id!, ["input"], cancellationToken);
+            if (tagged is not null && HasInputTag(tagged))
+            {
+                uploaded.Tags = tagged;
+                return uploaded;
+            }
 
-            return await CreateLibraryAssetFromHashAsync(
-                baseUrl,
-                apiKey,
-                hash,
-                name,
-                mime,
-                cancellationToken);
+            // Re-fetch — some servers omit total_tags but persist the add.
+            var refreshed = await GetLibraryAssetAsync(
+                baseUrl, apiKey, uploaded.Id!, cancellationToken);
+            if (refreshed is not null && HasInputTag(refreshed.Tags))
+            {
+                return refreshed;
+            }
+
+            throw new ServerException(
+                ErrorCode.ComfyCloudRequestFailed,
+                "Comfy accepted the upload but the asset still has no input tag, so it will not appear under Media Assets → Imported.",
+                StatusCodes.Status502BadGateway);
         }
 
         /// <summary>
@@ -426,8 +451,9 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
-        /// <c>POST /api/assets/from-hash</c> — new Media Assets reference with
-        /// category tag <c>input</c> (Imported), without re-uploading bytes.
+        /// <c>POST /api/assets/from-hash</c> — reference existing bytes with
+        /// <c>tags:["input"]</c>. Cloud may still return an existing user+hash record
+        /// without applying tags (<c>created_new=false</c>); caller must check tags.
         /// </summary>
         public async Task<ComfyLibraryAssetDto> CreateLibraryAssetFromHashAsync(
             string baseUrl,
@@ -437,17 +463,8 @@ namespace ComfyUI.Scribe.Server
             string contentType,
             CancellationToken cancellationToken)
         {
-            var name = string.IsNullOrWhiteSpace(fileName)
-                ? "asset.bin"
-                : Path.GetFileName(fileName.Trim());
-            if (string.IsNullOrWhiteSpace(name) || name is "." or "..")
-            {
-                name = "asset.bin";
-            }
-
-            var mime = string.IsNullOrWhiteSpace(contentType)
-                ? "application/octet-stream"
-                : contentType.Trim();
+            var name = NormalizeFileName(fileName);
+            var mime = NormalizeMime(contentType);
 
             var payload = new Dictionary<string, object?>
             {
@@ -482,31 +499,92 @@ namespace ComfyUI.Scribe.Server
                     "Comfy API rejected creating an Imported asset from hash.");
             }
 
-            var created = JsonSerializer.Deserialize<ComfyLibraryAssetDto>(body, JsonOptions)
-                ?? throw new ServerException(
-                    ErrorCode.ComfyCloudRequestFailed,
-                    "Comfy API returned an empty from-hash response.",
-                    StatusCodes.Status502BadGateway);
-
-            if (string.IsNullOrWhiteSpace(created.Id))
-            {
-                throw new ServerException(
-                    ErrorCode.ComfyCloudRequestFailed,
-                    "Comfy from-hash did not return an asset id.",
-                    StatusCodes.Status502BadGateway);
-            }
-
+            var created = DeserializeLibraryAsset(body, "from-hash");
             if (string.IsNullOrWhiteSpace(created.Name))
             {
                 created.Name = name;
             }
 
-            if (!HasInputTag(created.Tags))
+            return created;
+        }
+
+        /// <summary>
+        /// <c>POST /api/assets/{id}/tags</c> — add tags (e.g. <c>input</c> for Imported).
+        /// System-forbidden tags are <c>missing</c>/<c>preview</c> only; <c>input</c> is allowed.
+        /// </summary>
+        public async Task<List<string>?> AddLibraryAssetTagsAsync(
+            string baseUrl,
+            string? apiKey,
+            string assetId,
+            IReadOnlyList<string> tags,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(assetId) || tags is null || tags.Count == 0)
             {
-                created.Tags = [.. (created.Tags ?? []), "input"];
+                return null;
             }
 
-            return created;
+            using var content = new StringContent(
+                JsonSerializer.Serialize(new { tags }),
+                Encoding.UTF8,
+                "application/json");
+            using var request = new HttpRequestMessage(
+                HttpMethod.Post,
+                Combine(baseUrl, $"api/assets/{Uri.EscapeDataString(assetId)}/tags"))
+            {
+                Content = content
+            };
+            ApplyLibraryAuth(request, baseUrl, apiKey);
+
+            using var response = await _http.SendAsync(request, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw MapHttpError(
+                    response.StatusCode,
+                    body,
+                    "Comfy API rejected adding the Imported (input) tag.");
+            }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.TryGetProperty("total_tags", out var total) &&
+                    total.ValueKind == JsonValueKind.Array)
+                {
+                    return total.EnumerateArray()
+                        .Where(e => e.ValueKind == JsonValueKind.String)
+                        .Select(e => e.GetString()!)
+                        .Where(t => !string.IsNullOrWhiteSpace(t))
+                        .ToList();
+                }
+            }
+            catch (JsonException)
+            {
+                // Tag add succeeded; caller may GET the asset to confirm.
+            }
+
+            return null;
+        }
+
+        private ComfyLibraryAssetDto DeserializeLibraryAsset(string body, string context)
+        {
+            var asset = JsonSerializer.Deserialize<ComfyLibraryAssetDto>(body, JsonOptions)
+                ?? throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    $"Comfy API returned an empty {context} response.",
+                    StatusCodes.Status502BadGateway);
+
+            if (string.IsNullOrWhiteSpace(asset.Id))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    $"Comfy {context} did not return an asset id.",
+                    StatusCodes.Status502BadGateway);
+            }
+
+            return asset;
         }
 
         private static bool HasInputTag(IReadOnlyList<string>? tags)
@@ -517,6 +595,32 @@ namespace ComfyUI.Scribe.Server
             }
 
             return tags.Any(t => string.Equals(t, "input", StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static string NormalizeMime(string? contentType)
+            => string.IsNullOrWhiteSpace(contentType)
+                ? "application/octet-stream"
+                : contentType.Trim();
+
+        private static string NormalizeFileName(string? fileName)
+        {
+            var name = string.IsNullOrWhiteSpace(fileName)
+                ? "asset.bin"
+                : Path.GetFileName(fileName.Trim());
+            return string.IsNullOrWhiteSpace(name) || name is "." or ".."
+                ? "asset.bin"
+                : name;
+        }
+
+        /// <summary>
+        /// Form field without <c>Content-Type</c> (avoids .NET default
+        /// <c>text/plain; charset=utf-8</c> confusing some multipart parsers).
+        /// </summary>
+        private static StringContent CreatePlainFormField(string value)
+        {
+            var content = new StringContent(value, Encoding.UTF8);
+            content.Headers.ContentType = null;
+            return content;
         }
 
         public async Task<(byte[] Bytes, string? ContentType)> DownloadAssetContentAsync(

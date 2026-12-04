@@ -120,12 +120,12 @@ namespace ComfyUI.Scribe.Server
         public string? ContentType { get; init; }
         public long? SizeBytes { get; init; }
         /// <summary>
-        /// False when Comfy hash-deduped to an existing asset. Category tag
-        /// <c>input</c> is reserved (cannot POST /tags); Scribe then
-        /// <c>POST /api/assets/from-hash</c> with <c>tags:["input"]</c> for Imported.
+        /// False when Comfy hash-deduped to an existing asset (multipart tags ignored).
+        /// Scribe then ensures Imported via <c>from-hash</c> and/or <c>POST …/tags</c>
+        /// until Comfy reports <c>input</c>.
         /// </summary>
         public bool? CreatedNew { get; init; }
-        /// <summary>Tags on the Imported reference (must include <c>input</c>).</summary>
+        /// <summary>Tags from Comfy (must include <c>input</c> for Imported).</summary>
         public IReadOnlyList<string> Tags { get; init; } = [];
     }
 

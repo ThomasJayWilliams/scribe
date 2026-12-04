@@ -171,8 +171,8 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
-        /// Upload one library asset into Comfy's Media Assets library (Imported tab)
-        /// via <c>POST /api/assets</c> with tag <c>input</c> — not v2 job assets.
+        /// Upload one library asset into Comfy Media Assets → Imported
+        /// (<c>POST /api/assets</c> + <c>tags=["input"]</c>). Not v2 job assets.
         /// </summary>
         public async Task<ComfyCloudUploadedAssetViewModel> UploadLibraryAssetAsync(
             long assetId,
@@ -221,9 +221,7 @@ namespace ComfyUI.Scribe.Server
                     StatusCodes.Status500InternalServerError);
             }
 
-            // Media Assets → Imported: multipart POST /api/assets with tags=["input"].
-            // On Cloud hash-dedupe, category tag input is not applied and cannot be
-            // added via /tags — UploadLibraryAssetAsync then uses /api/assets/from-hash.
+            // See docs/comfy-imported-upload.md — multipart tags, then from-hash /tags on dedupe.
             var uploaded = await _client.UploadLibraryAssetAsync(
                 baseUrl,
                 apiKey,
@@ -232,13 +230,22 @@ namespace ComfyUI.Scribe.Server
                 fileName,
                 cancellationToken);
 
+            if (uploaded.Tags is null ||
+                !uploaded.Tags.Any(t => string.Equals(t, "input", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Comfy upload finished without an input tag; the asset will not appear under Imported.",
+                    StatusCodes.Status502BadGateway);
+            }
+
             _logger.LogInformation(
                 "Load to Comfy (Imported): Scribe asset {ScribeAssetId} → Comfy {ComfyAssetId} ({FileName}, createdNew={CreatedNew}, tags=[{Tags}]).",
                 assetId,
                 uploaded.Id,
                 uploaded.Name ?? fileName,
                 uploaded.CreatedNew,
-                string.Join(',', uploaded.Tags ?? []));
+                string.Join(',', uploaded.Tags));
 
             return new ComfyCloudUploadedAssetViewModel
             {
@@ -249,7 +256,7 @@ namespace ComfyUI.Scribe.Server
                 ContentType = uploaded.MimeType ?? mimeType,
                 SizeBytes = uploaded.Size ?? bytes.LongLength,
                 CreatedNew = uploaded.CreatedNew,
-                Tags = uploaded.Tags ?? ["input"]
+                Tags = uploaded.Tags
             };
         }
 
