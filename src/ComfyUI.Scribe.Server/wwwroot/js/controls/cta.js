@@ -50,4 +50,20 @@
         button.classList.toggle("app-cta-red", tone === "red");
         return button;
     };
+
+    /**
+     * Wire a list of existing buttons onto the shared CTA control.
+     * @param {Array<[HTMLElement|null|undefined, "green"|"red"|"gold"]>} entries
+     */
+    root.wireCtaButtons = function wireCtaButtons(entries) {
+        if (!Array.isArray(entries)) {
+            return;
+        }
+        for (const entry of entries) {
+            if (!entry || !entry[0]) {
+                continue;
+            }
+            root.applyCtaTone(entry[0], entry[1] || "gold");
+        }
+    };
 })();

@@ -216,7 +216,7 @@
                 <div id="select-bar" class="select-bar" hidden>
                     <p id="select-bar-count">0 selected</p>
                     <div class="select-bar-actions">
-                        <button type="button" id="select-add-tag">Add tag</button>
+                        <button type="button" id="select-add-tag" class="app-cta app-cta-green">Add tag</button>
                         <button type="button" id="select-remove-tag">Remove tag</button>
                         <button type="button" id="select-nsfw-on">NSFW on</button>
                         <button type="button" id="select-nsfw-off">NSFW off</button>
@@ -282,8 +282,8 @@
             <div class="tag-editor-host" data-tone="asset" data-browse-only="true"></div>
         </section>
         <div class="dialog-actions">
-            <button type="submit" id="upload-submit">Add</button>
-            <button type="button" id="upload-cancel">Cancel</button>
+            <button type="submit" id="upload-submit" class="app-cta app-cta-green">Add</button>
+            <button type="button" id="upload-cancel" class="app-cta app-cta-red">Cancel</button>
         </div>
     </form>
 </div>
@@ -312,7 +312,7 @@
                     </button>
                 </span>
             </div>
-            <button type="button" id="tag-picker-create" disabled>Add</button>
+            <button type="button" id="tag-picker-create" class="app-cta app-cta-green" disabled>Add</button>
             <button type="button" id="tag-picker-close" class="app-x sidebar-x" aria-label="Close">
                 <partial name="_DismissXIcon" />
             </button>
@@ -348,7 +348,7 @@
                         </span>
                     </div>
                 </div>
-                <button type="button" id="tag-sheet-create">Add</button>
+                <button type="button" id="tag-sheet-create" class="app-cta app-cta-green">Add</button>
                 <button type="button" id="tag-sheet-close" class="app-x picker-close" aria-label="Close">
                     <partial name="_DismissXIcon" />
                 </button>
@@ -396,7 +396,7 @@
                         <p class="settings-hint">Hide nodes whose <code>class_type</code> matches a value below (case-insensitive). Ignored nodes are removed from every asset view.</p>
                         <div class="global-filter-add">
                             <input id="comfy-ignore-input" type="text" maxlength="120" placeholder="ClassType…" aria-label="ClassType to ignore" />
-                            <button type="button" id="comfy-ignore-add">Add</button>
+                            <button type="button" id="comfy-ignore-add" class="app-cta app-cta-green">Add</button>
                         </div>
                         <ul id="comfy-ignore-list" class="global-filter-list" aria-label="Ignored ClassTypes"></ul>
                         <p id="comfy-ignore-empty" class="settings-placeholder">No ClassTypes ignored.</p>

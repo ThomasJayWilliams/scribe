@@ -71,13 +71,12 @@
                 : (() => {
                     const button = document.createElement("button");
                     button.type = "button";
-                    button.className = "tag-add";
+                    button.className = "app-cta app-cta-green tag-add";
                     button.textContent = "Add";
                     return button;
                 })();
-            // createCtaButton already sets type=button; keep classic class for CSS hooks.
+            // Keep classic class for layout hooks; leave shared .app-cta hover/tone intact.
             add.classList.add("tag-add");
-            add.classList.remove("app-cta");
             row.append(field, add);
         }
 
@@ -86,12 +85,11 @@
             : (() => {
                 const button = document.createElement("button");
                 button.type = "button";
-                button.className = "tag-browse";
+                button.className = "app-cta tag-browse";
                 button.textContent = "Browse";
                 return button;
             })();
         browse.classList.add("tag-browse");
-        browse.classList.remove("app-cta");
         row.append(browse);
 
         if (!browseOnly) {

@@ -22,8 +22,9 @@
     --cta-green-border: rgba(61, 186, 111, 0.72);
     --cta-green-fill: rgba(61, 186, 111, 0.1);
     --cta-green-glow: inset 0 0 18px rgba(61, 186, 111, 0.28), inset 0 0 5px rgba(61, 186, 111, 0.16);
-    --cta-green-glow-hover: inset 0 0 26px rgba(61, 186, 111, 0.42), inset 0 0 8px rgba(61, 186, 111, 0.24);
-    --cta-green-fill-hover: rgba(61, 186, 111, 0.16);
+    /* Slightly stronger than red/gold alphas so green hover reads equally on dark UI */
+    --cta-green-glow-hover: inset 0 0 28px rgba(61, 186, 111, 0.52), inset 0 0 10px rgba(61, 186, 111, 0.3);
+    --cta-green-fill-hover: rgba(61, 186, 111, 0.22);
     --cta-red-ink: #ffb6bc;
     --cta-red-border: rgba(228, 84, 96, 0.72);
     --cta-red-fill: rgba(228, 84, 96, 0.1);
@@ -122,6 +123,7 @@
 #tag-picker-select:hover:not(:disabled),
 #upload-browse:hover:not(:disabled),
 #batch-save:hover:not(:disabled),
+#select-add-tag:hover:not(:disabled),
 .global-filter-remove:hover:not(:disabled),
 .tag-editor .tag-add:hover:not(:disabled),
 .tag-editor .tag-browse:hover:not(:disabled),
@@ -154,6 +156,52 @@
 .search-go:active:not(:disabled) {
     background: var(--cta-fill);
     box-shadow: var(--cta-glow);
+}
+
+/* Disabled CTAs (esp. gated Adds) look inactive — same treatment app-wide */
+.app-cta:disabled,
+.sidebar-tools button:not(.app-x):disabled,
+.sidebar-tools-end button:disabled,
+.select-bar button:disabled,
+.batch-pick button:disabled,
+.tag-sheet-actions button:disabled,
+#tag-sheet-create:disabled,
+#tag-picker-create:disabled,
+#comfy-ignore-add:disabled,
+#comfy-cloud-save:disabled,
+#comfy-cloud-test:disabled,
+#comfy-cloud-clear:disabled,
+#cloud-wizard-back:disabled,
+#cloud-wizard-next:disabled,
+#cloud-wizard-skip:disabled,
+#cloud-wizard-run:disabled,
+#cloud-wizard-cancel:disabled,
+#sidebar-preview-save:disabled,
+#sidebar-preview-discard:disabled,
+#filters-clear:disabled,
+#reference-clear:disabled,
+#tag-picker-select:disabled,
+#upload-browse:disabled,
+#batch-save:disabled,
+#select-add-tag:disabled,
+.global-filter-remove:disabled,
+.tag-editor .tag-add:disabled,
+.tag-editor .tag-browse:disabled,
+.dialog .dialog-actions button:not(.app-x):disabled,
+.dialog #upload-submit:disabled,
+.dialog #upload-cancel:disabled,
+.dialog #bulk-tag-apply:disabled,
+.dialog #bulk-tag-cancel:disabled,
+.dialog #confirm-delete:disabled,
+.dialog #confirm-cancel:disabled,
+.dialog #upload-retry-failed:disabled,
+.dialog button.upload-queue-retry:disabled,
+.dialog button.upload-queue-remove:disabled,
+.upload-fail-view:disabled,
+.search-go:disabled,
+.card-actions button:disabled {
+    opacity: 0.55;
+    cursor: default;
 }
 
 /* Green — Save / Add only */
@@ -5823,11 +5871,6 @@ button:focus-visible {
     min-height: 46px;
     margin: 0;
     padding: 0 20px;
-}
-
-#comfy-ignore-add:disabled {
-    opacity: 0.55;
-    cursor: default;
 }
 
 .global-filter-list {

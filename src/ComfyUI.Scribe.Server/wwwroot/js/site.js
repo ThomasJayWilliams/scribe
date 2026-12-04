@@ -248,6 +248,48 @@
     let lightboxDrag = null;
     let lightboxIgnoreClick = false;
     const Controls = window.ScribeControls || {};
+    // Shared M3 CTA classes — Add/Save green, Cancel/Delete red, rest gold.
+    if (typeof Controls.wireCtaButtons === "function") {
+        Controls.wireCtaButtons([
+            [uploadSubmit, "green"],
+            [tagPickerCreate, "green"],
+            [tagSheetCreate, "green"],
+            [comfyIgnoreAdd, "green"],
+            [selectAddTag, "green"],
+            [saveButton, "green"],
+            [previewSaveButton, "green"],
+            [bulkTagApply, "green"],
+            [comfyCloudSave, "green"],
+            [cloudWizardRun, "green"],
+            [uploadCancel, "red"],
+            [bulkTagCancel, "red"],
+            [confirmDelete, "red"],
+            [confirmCancel, "red"],
+            [deleteButton, "red"],
+            [discardButton, "red"],
+            [previewDiscardButton, "red"],
+            [selectClear, "red"],
+            [selectNsfwOn, "red"],
+            [selectNsfwOff, "red"],
+            [filtersClear, "red"],
+            [batchDelete, "red"],
+            [batchPickCancel, "red"],
+            [comfyCloudClear, "red"],
+            [cloudWizardCancel, "red"],
+            [uploadBrowse, "gold"],
+            [tagPickerSelect, "gold"],
+            [selectRemoveTag, "gold"],
+            [comfyCloudTest, "gold"],
+            [cloudWizardBack, "gold"],
+            [cloudWizardNext, "gold"],
+            [cloudWizardSkip, "gold"],
+            [editButton, "gold"],
+            [exportButton, "gold"],
+            [publishButton, "gold"],
+            [cloudRunButton, "gold"],
+            [searchGo, "gold"]
+        ]);
+    }
     const toasts = typeof Controls.createToastHost === "function"
         ? Controls.createToastHost({
             host: toastHost,
@@ -5184,16 +5226,26 @@
         const actions = document.createElement("div");
         actions.className = "tag-sheet-actions";
         if (editingRow) {
-            const save = document.createElement("button");
-            save.type = "button";
-            save.className = "tag-sheet-save";
-            save.textContent = "Save";
+            const save = typeof Controls.createCtaButton === "function"
+                ? Controls.createCtaButton({ label: "Save", tone: "green", className: "tag-sheet-save" })
+                : (() => {
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "app-cta app-cta-green tag-sheet-save";
+                    button.textContent = "Save";
+                    return button;
+                })();
             save.disabled = tagSheetBusy;
             save.addEventListener("click", () => saveTagRename(id));
-            const cancel = document.createElement("button");
-            cancel.type = "button";
-            cancel.className = "tag-sheet-cancel";
-            cancel.textContent = "Cancel";
+            const cancel = typeof Controls.createCtaButton === "function"
+                ? Controls.createCtaButton({ label: "Cancel", tone: "red", className: "tag-sheet-cancel" })
+                : (() => {
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "app-cta app-cta-red tag-sheet-cancel";
+                    button.textContent = "Cancel";
+                    return button;
+                })();
             cancel.disabled = tagSheetBusy;
             cancel.addEventListener("click", () => {
                 tagSheetEditing = 0;
@@ -5202,10 +5254,15 @@
             });
             actions.append(save, cancel);
         } else {
-            const explore = document.createElement("button");
-            explore.type = "button";
-            explore.className = "tag-sheet-action tag-sheet-explore";
-            explore.textContent = "Explore";
+            const explore = typeof Controls.createCtaButton === "function"
+                ? Controls.createCtaButton({ label: "Explore", tone: "gold", className: "tag-sheet-action tag-sheet-explore" })
+                : (() => {
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "app-cta tag-sheet-action tag-sheet-explore";
+                    button.textContent = "Explore";
+                    return button;
+                })();
             explore.addEventListener("click", () => {
                 closeTagSheet();
                 tagFilter.value = String(id);
@@ -5214,20 +5271,30 @@
                 assetPage = 1;
                 refresh();
             });
-            const edit = document.createElement("button");
-            edit.type = "button";
-            edit.className = "tag-sheet-action tag-sheet-edit";
-            edit.textContent = "Edit";
+            const edit = typeof Controls.createCtaButton === "function"
+                ? Controls.createCtaButton({ label: "Edit", tone: "gold", className: "tag-sheet-action tag-sheet-edit" })
+                : (() => {
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "app-cta tag-sheet-action tag-sheet-edit";
+                    button.textContent = "Edit";
+                    return button;
+                })();
             edit.disabled = tagSheetBusy;
             edit.addEventListener("click", () => {
                 tagSheetEditing = id;
                 tagSheetDraft = name;
                 renderTagSheet({ focusEdit: true });
             });
-            const remove = document.createElement("button");
-            remove.type = "button";
-            remove.className = "tag-sheet-action tag-sheet-delete";
-            remove.textContent = "Delete";
+            const remove = typeof Controls.createCtaButton === "function"
+                ? Controls.createCtaButton({ label: "Delete", tone: "red", className: "tag-sheet-action tag-sheet-delete" })
+                : (() => {
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "app-cta app-cta-red tag-sheet-action tag-sheet-delete";
+                    button.textContent = "Delete";
+                    return button;
+                })();
             remove.disabled = tagSheetBusy;
             remove.addEventListener("click", () => {
                 tagRemovalId = id;
