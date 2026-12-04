@@ -7,7 +7,8 @@ namespace ComfyUI.Scribe.Server
     {
         private static readonly HashSet<string> TerminalStatuses = new(StringComparer.OrdinalIgnoreCase)
         {
-            "succeeded", "failed", "canceled", "cancelled", "expired"
+            // Failed / canceled / expired / error are final — never follow Cloud retries.
+            "succeeded", "failed", "canceled", "cancelled", "expired", "error"
         };
 
         private static readonly JsonSerializerOptions JsonOptions = new()
@@ -219,6 +220,29 @@ namespace ComfyUI.Scribe.Server
             CancellationToken cancellationToken)
         {
             return _jobQueries.ListRecentAsync(limit ?? 50, cancellationToken);
+        }
+
+        public async Task<ComfyCloudJobViewModel> MarkJobIngestedAsync(
+            long localJobId,
+            ComfyCloudJobIngestedRequest? request,
+            CancellationToken cancellationToken)
+        {
+            var assetIds = (request?.AssetIds ?? [])
+                .Where(id => id > 0)
+                .Distinct()
+                .ToArray();
+            if (assetIds.Length == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.IdIsInvalid,
+                    "At least one library asset id is required.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            // Ensure the job exists before writing.
+            _ = await _jobQueries.GetByIdAsync(localJobId, cancellationToken);
+            await _jobCommands.MarkIngestedAsync(localJobId, assetIds, cancellationToken);
+            return await _jobQueries.GetByIdAsync(localJobId, cancellationToken);
         }
 
         public async Task<ComfyCloudPromptViewModel> GetJobPromptAsync(
@@ -730,7 +754,7 @@ namespace ComfyUI.Scribe.Server
 
         private static bool IsFailed(string? status)
         {
-            return status is "failed" or "canceled" or "expired";
+            return status is "failed" or "canceled" or "expired" or "error";
         }
 
         private static string? BuildProgressMessage(ComfyCloudJobDto job)

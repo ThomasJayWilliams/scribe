@@ -142,7 +142,7 @@ namespace ComfyUI.Scribe.Server
                     {TComfyCloudJobs_ProgressMessage} = $progressMessage,
                     {TComfyCloudJobs_ErrorMessage} = $errorMessage,
                     {TComfyCloudJobs_UpdatedAt} = $updatedAt,
-                    {TComfyCloudJobs_IngestedAssetIds} = $ingested,
+                    {TComfyCloudJobs_IngestedAssetIds} = COALESCE($ingested, {TComfyCloudJobs_IngestedAssetIds}),
                     {TComfyCloudJobs_OutputsJson} = COALESCE($outputs, {TComfyCloudJobs_OutputsJson})
                 WHERE {TComfyCloudJobs_Id} = $id
                 """;
@@ -162,6 +162,46 @@ namespace ComfyUI.Scribe.Server
             update.Parameters.AddWithValue(
                 "$outputs",
                 string.IsNullOrWhiteSpace(outputsJson) ? DBNull.Value : outputsJson);
+
+            var rows = await update.ExecuteNonQueryAsync(cancellationToken);
+            if (rows == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudJobNotFound,
+                    "Cloud job is not found.",
+                    StatusCodes.Status404NotFound);
+            }
+        }
+
+        public async Task MarkIngestedAsync(
+            long id,
+            IReadOnlyList<long> assetIds,
+            CancellationToken cancellationToken)
+        {
+            if (assetIds is null || assetIds.Count == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.IdIsInvalid,
+                    "At least one library asset id is required.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var ingestedJson = JsonSerializer.Serialize(assetIds.Distinct().ToArray());
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var update = connection.CreateCommand();
+            update.CommandText = $"""
+                UPDATE {TComfyCloudJobs} SET
+                    {TComfyCloudJobs_IngestedAssetIds} = $ingested,
+                    {TComfyCloudJobs_UpdatedAt} = $updatedAt
+                WHERE {TComfyCloudJobs_Id} = $id
+                """;
+            update.Parameters.AddWithValue("$id", id);
+            update.Parameters.AddWithValue("$ingested", ingestedJson);
+            update.Parameters.AddWithValue("$updatedAt", now);
 
             var rows = await update.ExecuteNonQueryAsync(cancellationToken);
             if (rows == 0)

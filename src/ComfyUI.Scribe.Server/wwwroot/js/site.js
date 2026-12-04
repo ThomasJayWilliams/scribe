@@ -187,6 +187,7 @@
     let cloudWizardStep = 1;
     let cloudWizardLoading = false;
     let cloudPreviewMeta = { tags: [], isNsfw: false, comment: null };
+    let cloudPreviewJobId = 0;
     let previewing = false;
     let previewFile = null;
     let previewObjectUrl = null;
@@ -2650,6 +2651,7 @@
         previewFile = null;
         previewing = false;
         previewBusy = false;
+        cloudPreviewJobId = 0;
         cloudPreviewMeta = { tags: [], isNsfw: false, comment: null };
         setToolPreviewing(false);
     }
@@ -4816,6 +4818,12 @@
         const outputs = Array.isArray(job && job.outputs)
             ? job.outputs
             : (Array.isArray(job && job.Outputs) ? job.Outputs : []);
+        const ingestedRaw = Array.isArray(job && job.ingestedAssetIds)
+            ? job.ingestedAssetIds
+            : (Array.isArray(job && job.IngestedAssetIds) ? job.IngestedAssetIds : []);
+        const ingestedAssetIds = ingestedRaw
+            .map((id) => Number(id))
+            .filter((id) => Number.isFinite(id) && id > 0);
         return {
             id: Number(job && job.id),
             cloudJobId: (job && (job.cloudJobId || job.CloudJobId)) || "",
@@ -4833,6 +4841,8 @@
             sourceThumbnail: filerUrl(
                 (job && (job.sourceThumbnailStorageKey || job.SourceThumbnailStorageKey)) || ""
             ),
+            ingestedAssetIds: ingestedAssetIds,
+            savedAssetId: ingestedAssetIds.length ? ingestedAssetIds[0] : 0,
             outputs: outputs.filter((o) => o && (o.id || o.Id)).map((o) => ({
                 id: o.id || o.Id,
                 name: o.name || o.Name || "",
@@ -4849,20 +4859,33 @@
         };
     }
 
+    function isCloudJobTerminalFailure(status) {
+        const value = String(status || "").toLowerCase();
+        return value === "failed"
+            || value === "canceled"
+            || value === "cancelled"
+            || value === "expired"
+            || value === "error";
+    }
+
     function isCloudJobLive(job) {
         const status = String((job && job.status) || "").toLowerCase();
+        // Failed / canceled / expired stay terminal — never keep polling or auto-retry.
         return Boolean(status)
             && status !== "succeeded"
-            && status !== "failed"
-            && status !== "canceled"
-            && status !== "cancelled"
-            && status !== "expired";
+            && !isCloudJobTerminalFailure(status);
     }
 
     function cloudJobCanPreview(job) {
         return String((job && job.status) || "").toLowerCase() === "succeeded"
+            && !cloudJobSavedAssetId(job)
             && Array.isArray(job.outputs)
             && job.outputs.some((o) => o && o.id);
+    }
+
+    function cloudJobSavedAssetId(job) {
+        const id = Number(job && (job.savedAssetId || (job.ingestedAssetIds && job.ingestedAssetIds[0])));
+        return Number.isFinite(id) && id > 0 ? id : 0;
     }
 
     async function loadJobsSheet() {
@@ -4926,6 +4949,10 @@
         const row = document.createElement("article");
         row.className = "jobs-sheet-item";
         row.dataset.jobId = String(job.id);
+        const savedAssetId = cloudJobSavedAssetId(job);
+        if (savedAssetId) {
+            row.classList.add("is-saved");
+        }
 
         if (job.sourceThumbnail) {
             const thumb = document.createElement("img");
@@ -4943,9 +4970,19 @@
 
         const main = document.createElement("div");
         main.className = "jobs-sheet-main";
+        const nameRow = document.createElement("div");
+        nameRow.className = "jobs-sheet-name-row";
         const name = document.createElement("p");
         name.className = "jobs-sheet-name";
         name.textContent = job.sourceFileName || ("Asset #" + (job.sourceAssetId || "—"));
+        nameRow.append(name);
+        if (savedAssetId) {
+            const savedMark = document.createElement("span");
+            savedMark.className = "jobs-sheet-saved-mark";
+            savedMark.title = "Saved to library";
+            savedMark.textContent = "Saved";
+            nameRow.append(savedMark);
+        }
         const meta = document.createElement("div");
         meta.className = "jobs-sheet-meta";
         const status = document.createElement("span");
@@ -4957,7 +4994,7 @@
             statusLabel = job.progressMessage;
         } else if (isCloudJobLive(job) && ratio != null) {
             statusLabel = (job.status || "running") + " · " + Math.round(ratio * 100) + "%";
-        } else if (job.status === "failed" && job.errorMessage) {
+        } else if (isCloudJobTerminalFailure(job.status) && job.errorMessage) {
             statusLabel = job.errorMessage;
         }
         status.textContent = statusLabel;
@@ -4965,12 +5002,28 @@
         time.className = "jobs-sheet-time";
         time.textContent = formatUploadDate(job.createdAt);
         meta.append(status, time);
-        main.append(name, meta);
+        main.append(nameRow, meta);
         row.append(main);
 
         const actions = document.createElement("div");
         actions.className = "jobs-sheet-actions";
-        if (cloudJobCanPreview(job)) {
+        if (savedAssetId) {
+            const viewBtn = typeof Controls.createCtaButton === "function"
+                ? Controls.createCtaButton({
+                    label: "View",
+                    tone: "gold",
+                    onClick: () => openSavedJobAsset(savedAssetId)
+                })
+                : (() => {
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "app-cta";
+                    button.textContent = "View";
+                    button.addEventListener("click", () => openSavedJobAsset(savedAssetId));
+                    return button;
+                })();
+            actions.append(viewBtn);
+        } else if (cloudJobCanPreview(job)) {
             const previewBtn = typeof Controls.createCtaButton === "function"
                 ? Controls.createCtaButton({
                     label: "Open Preview",
@@ -5006,6 +5059,15 @@
         }
         row.append(actions);
         return row;
+    }
+
+    function openSavedJobAsset(assetId) {
+        const id = Number(assetId);
+        if (!Number.isFinite(id) || id <= 0) {
+            return;
+        }
+        closeJobsSheet();
+        openAsset({ id: id });
     }
 
     function upsertJobsSheetItem(job) {
@@ -5082,8 +5144,8 @@
         jobsActionBusy = true;
         showBatchToast({
             kind: "cloud-run",
-            title: "Opening preview…",
-            detail: "Loading Cloud output",
+            title: "Loading output…",
+            detail: "Preparing Preview",
             indeterminate: true
         });
         try {
@@ -5097,6 +5159,11 @@
             }
             const job = normalizeCloudJob(await response.json());
             upsertJobsSheetItem(job);
+            if (cloudJobSavedAssetId(job)) {
+                hideBatchToastIf("cloud-run");
+                openSavedJobAsset(cloudJobSavedAssetId(job));
+                return;
+            }
             if (!cloudJobCanPreview(job)) {
                 hideBatchToastIf("cloud-run");
                 showErrorToast("This job has no previewable outputs yet.", { title: "Jobs" });
@@ -6718,6 +6785,8 @@
 
             let job = normalizeCloudJob(await startResponse.json());
             upsertJobsSheetItem(job);
+            // After Run: Jobs sheet is the home — never auto-open Preview, never auto-retry.
+            openJobsSheet();
             updateBatchToast({
                 kind: "cloud-run",
                 title: "Running on Cloud…",
@@ -6744,6 +6813,7 @@
                     const response = await fetch("/api/cloud-jobs/" + job.id);
                     if (!response.ok) {
                         hideBatchToastIf("cloud-run");
+                        openJobsSheet();
                         showErrorToast(await errorMessage(response, "Cloud job status failed."), {
                             title: "Run on Cloud"
                         });
@@ -6757,36 +6827,23 @@
                     const ratio = cloudProgressRatio(job);
 
                     if (status === "succeeded") {
-                        updateBatchToast({
-                            kind: "cloud-run",
+                        // Stay on Jobs — user opens Preview manually. Do not auto-retry or auto-preview.
+                        openJobsSheet();
+                        settleBatchToast({
+                            state: "success",
                             title: "Cloud run finished",
-                            detail: "Opening preview…",
-                            indeterminate: true,
-                            ratio: 1
+                            detail: "Ready in Jobs — Open Preview when you want it.",
+                            ratio: 1,
+                            pctText: "100%"
                         });
-                        try {
-                            await openCloudJobPreview(job);
-                            settleBatchToast({
-                                state: "success",
-                                title: "Cloud run finished",
-                                detail: "Preview ready — Save, Publish, or Discard.",
-                                ratio: 1,
-                                pctText: "100%"
-                            });
-                        } catch (error) {
-                            hideBatchToastIf("cloud-run");
-                            showErrorToast(
-                                error && error.message
-                                    ? error.message
-                                    : "Could not open Cloud output preview.",
-                                { title: "Run on Cloud" }
-                            );
-                        }
                         resolve();
                         return;
                     }
 
-                    if (status === "failed" || status === "canceled" || status === "expired") {
+                    if (isCloudJobTerminalFailure(status)) {
+                        // Terminal failure: stop polling permanently. Never resubmit / auto-retry.
+                        stopCloudPoll();
+                        openJobsSheet();
                         hideBatchToastIf("cloud-run");
                         showErrorToast(job.errorMessage || ("Cloud job " + status + "."), {
                             title: "Run on Cloud"
@@ -6804,6 +6861,7 @@
                     cloudPollTimer = window.setTimeout(tick, 2000);
                 } catch (error) {
                     hideBatchToastIf("cloud-run");
+                    openJobsSheet();
                     showErrorToast("Cloud job status failed.", { title: "Run on Cloud" });
                     resolve();
                 }
@@ -6818,6 +6876,7 @@
             throw new Error("Job succeeded with no previewable outputs.");
         }
 
+        cloudPreviewJobId = Number(job.id) || 0;
         const output = outputs[0];
         const contentResponse = await fetch(
             "/api/cloud-jobs/" + job.id + "/outputs/" + encodeURIComponent(output.id) + "/content"
@@ -6909,6 +6968,30 @@
         showInfoToast("Preview discarded.", { title: "Discarded" });
     }
 
+    async function markCloudJobIngested(jobId, assetId) {
+        const localJobId = Number(jobId);
+        const libraryId = Number(assetId);
+        if (!Number.isFinite(localJobId) || localJobId <= 0
+            || !Number.isFinite(libraryId) || libraryId <= 0) {
+            return null;
+        }
+        try {
+            const response = await fetch("/api/cloud-jobs/" + localJobId + "/ingested", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ assetIds: [libraryId] })
+            });
+            if (!response.ok) {
+                return null;
+            }
+            const job = normalizeCloudJob(await response.json());
+            upsertJobsSheetItem(job);
+            return job;
+        } catch (error) {
+            return null;
+        }
+    }
+
     async function saveCloudPreviewToLibrary() {
         if (!previewing || !previewFile || previewBusy) {
             return;
@@ -6917,6 +7000,7 @@
         if (previewSaveButton) {
             previewSaveButton.disabled = true;
         }
+        const linkedJobId = cloudPreviewJobId;
         showBatchToast({
             kind: "cloud-save",
             title: "Saving to library…",
@@ -6942,6 +7026,10 @@
             }
             const result = await response.json();
             if (result && result.skippedDuplicate) {
+                const existingId = Number(result.existingAssetId) || 0;
+                if (existingId) {
+                    await markCloudJobIngested(linkedJobId, existingId);
+                }
                 settleBatchToast({
                     state: "success",
                     title: "Already in library",
@@ -6955,6 +7043,9 @@
                 return;
             }
             const savedId = result && result.asset && result.asset.id;
+            if (savedId) {
+                await markCloudJobIngested(linkedJobId, savedId);
+            }
             settleBatchToast({
                 state: "success",
                 title: "Saved to library",

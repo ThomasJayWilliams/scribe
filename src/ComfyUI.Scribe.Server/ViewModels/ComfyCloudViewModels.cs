@@ -69,6 +69,11 @@ namespace ComfyUI.Scribe.Server
         public string? Url { get; init; }
     }
 
+    public sealed class ComfyCloudJobIngestedRequest
+    {
+        public long[]? AssetIds { get; set; }
+    }
+
     public sealed record ComfyCloudJobViewModel
     {
         public long Id { get; init; }

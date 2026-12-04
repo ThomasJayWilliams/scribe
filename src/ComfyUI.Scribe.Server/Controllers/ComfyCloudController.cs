@@ -145,6 +145,25 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
+        /// Record library asset id(s) saved from this job's Preview (Jobs sheet View mark).
+        /// </summary>
+        [HttpPost("cloud-jobs/{id:long}/ingested")]
+        [Consumes("application/json")]
+        [ProducesResponseType(typeof(ComfyCloudJobViewModel), StatusCodes.Status200OK)]
+        public async Task<IActionResult> MarkIngestedAsync(
+            [FromRoute] long id,
+            [FromBody] ComfyCloudJobIngestedRequest? request,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(id))
+            {
+                return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Job id is invalid."));
+            }
+
+            return Ok(await _service.MarkJobIngestedAsync(id, request, cancellationToken));
+        }
+
+        /// <summary>
         /// Proxy-download one Cloud job output for Preview / Save / Publish (API key stays server-side).
         /// </summary>
         [HttpGet("cloud-jobs/{id:long}/outputs/{outputId}/content")]
