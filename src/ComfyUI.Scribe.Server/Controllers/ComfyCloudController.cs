@@ -77,8 +77,9 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
-        /// Upload one library asset to Comfy <c>POST /api/v2/assets</c> (Load to Comfy).
-        /// Does not start a job. Optional body <c>fileName</c> sets Comfy <c>file_path</c>.
+        /// Upload one library asset into Comfy Media Assets (<c>POST /api/assets</c>,
+        /// tag <c>input</c>) so it appears under Imported. Not the v2 job-asset path.
+        /// Optional body <c>fileName</c> sets the Comfy display name.
         /// </summary>
         [HttpPost("assets/{id:long}/cloud-assets")]
         [Consumes("application/json")]

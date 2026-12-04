@@ -171,7 +171,8 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
-        /// Upload one library asset to Comfy v2 assets (Load to Comfy) without starting a job.
+        /// Upload one library asset into Comfy's Media Assets library (Imported tab)
+        /// via <c>POST /api/assets</c> with tag <c>input</c> — not v2 job assets.
         /// </summary>
         public async Task<ComfyCloudUploadedAssetViewModel> UploadLibraryAssetAsync(
             long assetId,
@@ -190,7 +191,7 @@ namespace ComfyUI.Scribe.Server
                 fileName = defaultName;
             }
 
-            // Cloud rejects names that start with '.' or exceed 255 bytes.
+            // Cloud / assets API reject names that start with '.' or exceed ~255–512 bytes.
             if (fileName.StartsWith('.'))
             {
                 throw new ServerException(
@@ -220,7 +221,8 @@ namespace ComfyUI.Scribe.Server
                     StatusCodes.Status500InternalServerError);
             }
 
-            var uploaded = await _client.UploadAssetAsync(
+            // Media Assets → Imported uses /api/assets + tags=["input"], not /api/v2/assets.
+            var uploaded = await _client.UploadLibraryAssetAsync(
                 baseUrl,
                 apiKey,
                 bytes,
@@ -229,19 +231,19 @@ namespace ComfyUI.Scribe.Server
                 cancellationToken);
 
             _logger.LogInformation(
-                "Load to Comfy: Scribe asset {ScribeAssetId} → Comfy {ComfyAssetId} ({FileName}).",
+                "Load to Comfy (Imported): Scribe asset {ScribeAssetId} → Comfy {ComfyAssetId} ({FileName}).",
                 assetId,
                 uploaded.Id,
-                uploaded.FilePath ?? fileName);
+                uploaded.Name ?? fileName);
 
             return new ComfyCloudUploadedAssetViewModel
             {
                 AssetId = assetId,
                 ComfyAssetId = uploaded.Id!,
-                Hash = uploaded.Hash,
-                FilePath = string.IsNullOrWhiteSpace(uploaded.FilePath) ? fileName : uploaded.FilePath!,
-                ContentType = uploaded.ContentType ?? mimeType,
-                SizeBytes = uploaded.SizeBytes ?? bytes.LongLength,
+                Hash = uploaded.AssetHash,
+                FilePath = string.IsNullOrWhiteSpace(uploaded.Name) ? fileName : uploaded.Name!,
+                ContentType = uploaded.MimeType ?? mimeType,
+                SizeBytes = uploaded.Size ?? bytes.LongLength,
                 CreatedNew = uploaded.CreatedNew
             };
         }

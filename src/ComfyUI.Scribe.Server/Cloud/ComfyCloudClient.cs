@@ -187,7 +187,9 @@ namespace ComfyUI.Scribe.Server
 
         /// <summary>
         /// Upload bytes to Comfy <c>POST /api/v2/assets</c> (multipart; <c>file</c> last).
-        /// Returns the minted asset record for <c>core/ASSET</c> binding.
+        /// Returns the minted asset record for <c>core/ASSET</c> job binding.
+        /// Does <b>not</b> populate the Media Assets “Imported” tab — use
+        /// <see cref="UploadLibraryAssetAsync"/> for that.
         /// </summary>
         public async Task<ComfyCloudUploadedAssetDto> UploadAssetAsync(
             string baseUrl,
@@ -261,6 +263,90 @@ namespace ComfyUI.Scribe.Server
             return uploaded;
         }
 
+        /// <summary>
+        /// Upload into the Comfy Media Assets library (<c>POST /api/assets</c>) so the
+        /// file appears under the <b>Imported</b> tab (<c>include_tags=input</c>).
+        /// First tag must be <c>input</c> (destination role). Auth: Cloud uses
+        /// <c>X-API-Key</c>; local <c>--enable-assets</c> accepts optional Bearer.
+        /// </summary>
+        public async Task<ComfyLibraryAssetDto> UploadLibraryAssetAsync(
+            string baseUrl,
+            string? apiKey,
+            byte[] bytes,
+            string contentType,
+            string fileName,
+            CancellationToken cancellationToken)
+        {
+            if (bytes is null || bytes.Length == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Cannot upload an empty asset to Comfy.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var mime = string.IsNullOrWhiteSpace(contentType)
+                ? "application/octet-stream"
+                : contentType.Trim();
+            var name = string.IsNullOrWhiteSpace(fileName)
+                ? "asset.bin"
+                : Path.GetFileName(fileName.Trim());
+            if (string.IsNullOrWhiteSpace(name) || name is "." or "..")
+            {
+                name = "asset.bin";
+            }
+
+            // Frontend sends tags as a JSON array string; first tag must be input|output|models.
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent(name), "name");
+            form.Add(new StringContent(mime), "mime_type");
+            form.Add(new StringContent("[\"input\"]"), "tags");
+
+            var fileContent = new ByteArrayContent(bytes);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue(mime);
+            form.Add(fileContent, "file", name);
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, Combine(baseUrl, "api/assets"))
+            {
+                Content = form
+            };
+            ApplyLibraryAuth(request, baseUrl, apiKey);
+
+            using var response = await _http.SendAsync(request, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            if (response.StatusCode != HttpStatusCode.Created &&
+                response.StatusCode != HttpStatusCode.OK &&
+                !response.IsSuccessStatusCode)
+            {
+                throw MapHttpError(
+                    response.StatusCode,
+                    body,
+                    "Comfy API rejected the library asset upload.");
+            }
+
+            var uploaded = JsonSerializer.Deserialize<ComfyLibraryAssetDto>(body, JsonOptions)
+                ?? throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Comfy API returned an empty library asset response.",
+                    StatusCodes.Status502BadGateway);
+
+            if (string.IsNullOrWhiteSpace(uploaded.Id))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Comfy API did not return a library asset id.",
+                    StatusCodes.Status502BadGateway);
+            }
+
+            if (string.IsNullOrWhiteSpace(uploaded.Name))
+            {
+                uploaded.Name = name;
+            }
+
+            return uploaded;
+        }
+
         public async Task<(byte[] Bytes, string? ContentType)> DownloadAssetContentAsync(
             string baseUrl,
             string? apiKey,
@@ -322,6 +408,28 @@ namespace ComfyUI.Scribe.Server
             {
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
             }
+        }
+
+        /// <summary>
+        /// Cloud media-library routes use <c>X-API-Key</c>; local assets API uses optional Bearer.
+        /// </summary>
+        private static void ApplyLibraryAuth(
+            HttpRequestMessage request,
+            string baseUrl,
+            string? apiKey)
+        {
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                return;
+            }
+
+            if (ComfyEndpoint.IsCloudBase(baseUrl))
+            {
+                request.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
+                return;
+            }
+
+            ApplyBearer(request, apiKey);
         }
 
         private static async Task<string> SafeReadBodyAsync(
@@ -546,5 +654,26 @@ namespace ComfyUI.Scribe.Server
 
         [System.Text.Json.Serialization.JsonPropertyName("created_new")]
         public bool? CreatedNew { get; set; }
+    }
+
+    /// <summary>
+    /// Response from media-library <c>POST /api/assets</c> (Imported tab / <c>input</c> tag).
+    /// </summary>
+    public sealed class ComfyLibraryAssetDto
+    {
+        public string? Id { get; set; }
+        public string? Name { get; set; }
+        public long? Size { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("asset_hash")]
+        public string? AssetHash { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("mime_type")]
+        public string? MimeType { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("created_new")]
+        public bool? CreatedNew { get; set; }
+
+        public List<string>? Tags { get; set; }
     }
 }
