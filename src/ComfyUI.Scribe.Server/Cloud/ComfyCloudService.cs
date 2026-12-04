@@ -156,6 +156,26 @@ namespace ComfyUI.Scribe.Server
                     BaseUrl = baseUrl
                 };
             }
+            catch (HttpRequestException ex)
+            {
+                return new ComfyCloudConnectionTestResult
+                {
+                    Ok = false,
+                    Message = string.IsNullOrWhiteSpace(ex.Message)
+                        ? $"Could not reach {baseUrl}."
+                        : $"Could not reach {baseUrl}: {ex.Message}",
+                    BaseUrl = baseUrl
+                };
+            }
+            catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return new ComfyCloudConnectionTestResult
+                {
+                    Ok = false,
+                    Message = $"Timed out reaching {baseUrl}.",
+                    BaseUrl = baseUrl
+                };
+            }
         }
 
         public async Task<ComfyCloudPromptViewModel> GetPromptAsync(

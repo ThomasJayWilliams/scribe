@@ -99,7 +99,7 @@ namespace ComfyUI.Scribe.Server
 
             while (!await reader.ReadAsync(cancellationToken))
             {
-                throw new ServerException(ErrorCode.TagNameIsOccupied, "Name is already occuopied.", StatusCodes.Status409Conflict);
+                throw new ServerException(ErrorCode.TagNameIsOccupied, "Name is already occupied.", StatusCodes.Status409Conflict);
             }
 
             return new TagViewModel
@@ -143,7 +143,7 @@ namespace ComfyUI.Scribe.Server
                 if (e.SqliteErrorCode == 19)
                 {
                     throw new ServerException(ErrorCode.TagNameIsOccupied,
-                        "Name is already occuopied.", StatusCodes.Status409Conflict);
+                        "Name is already occupied.", StatusCodes.Status409Conflict);
                 }
 
                 throw new ServerException(ErrorCode.Unknown, e.Message);
