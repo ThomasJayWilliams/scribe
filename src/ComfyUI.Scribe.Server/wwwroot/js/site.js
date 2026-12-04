@@ -996,9 +996,75 @@
 
     wireSearchClears();
     mountTagEditors();
-    loadTagCatalog();
-    loadComfyCloudConfigured();
-    refresh();
+    bootstrapApp();
+
+    async function bootstrapApp() {
+        const boot = window.ScribeBoot;
+        const setBoot = (title, detail, ratio) => {
+            if (boot && typeof boot.set === "function") {
+                boot.set(title, detail, ratio);
+            }
+        };
+
+        try {
+            setBoot("Starting Scribe…", "Checking server readiness…", 0.12);
+            try {
+                let ready = null;
+                for (let attempt = 0; attempt < 20; attempt += 1) {
+                    const readyResponse = await fetch("/api/ready", { cache: "no-store" });
+                    if (!readyResponse.ok) {
+                        break;
+                    }
+                    ready = await readyResponse.json();
+                    if (!ready || ready.filer !== false) {
+                        break;
+                    }
+                    setBoot(
+                        "Starting Scribe…",
+                        "Server up — waiting on Seaweed storage…",
+                        0.22 + Math.min(0.12, attempt * 0.01)
+                    );
+                    await new Promise((resolve) => window.setTimeout(resolve, 500));
+                }
+                setBoot(
+                    "Starting Scribe…",
+                    ready && ready.filer === false
+                        ? "Storage still starting — loading what we can…"
+                        : "Server ready — loading the library…",
+                    0.36
+                );
+            } catch (error) {
+                // Ready probe is best-effort; continue client boot.
+            }
+
+            setBoot("Loading tags…", "Fetching the tag catalog…", 0.48);
+            await loadTagCatalog();
+
+            setBoot("Loading settings…", "Reading Comfy API settings…", 0.68);
+            await loadComfyCloudConfigured();
+
+            setBoot("Loading assets…", "Fetching the library…", 0.86);
+            await refresh();
+
+            setBoot("Ready", "Opening the library…", 1);
+            if (boot && typeof boot.done === "function") {
+                boot.done();
+            }
+        } catch (error) {
+            if (boot && typeof boot.fail === "function") {
+                boot.fail("The library could not finish loading.");
+            }
+            // Still try to show whatever UI we can.
+            try {
+                await refresh();
+            } catch (refreshError) {
+                // Ignore — toast already reports failure.
+            }
+            if (boot && typeof boot.done === "function") {
+                window.setTimeout(() => boot.done(), 1600);
+            }
+        }
+    }
 
     function filerUrl(key) {
         const value = String(key || "").replace(/^\/+/, "");

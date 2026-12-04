@@ -30,6 +30,20 @@ namespace ComfyUI.Scribe.Server
             };
         }
 
+        private string WeedWorkingDirectory
+        {
+            get
+            {
+                if (Path.IsPathRooted(_options.WeedWorkingDirName))
+                {
+                    return _options.WeedWorkingDirName;
+                }
+
+                var root = _options.ContentRootPath ?? Directory.GetCurrentDirectory();
+                return Path.Combine(root, _options.WeedWorkingDirName);
+            }
+        }
+
         public async Task StartAsync(CancellationToken cancellationToken)
         {
             if (await IsMasterRunning(cancellationToken, true))
@@ -48,14 +62,14 @@ namespace ComfyUI.Scribe.Server
                 throw new InvalidOperationException("SeaweedFS is not running properly.");
             }
 
-            if (!File.Exists(Path.Combine(_options.WeedWorkingDirName, _options.WeedExecutableName)))
+            if (!File.Exists(Path.Combine(WeedWorkingDirectory, _options.WeedExecutableName)))
             {
                 throw new InvalidOperationException("SeaweedFS is not running properly.");
             }
 
             try
             {
-                Directory.CreateDirectory(Path.Combine(_options.WeedWorkingDirName, _options.DataDirName));
+                Directory.CreateDirectory(Path.Combine(WeedWorkingDirectory, _options.DataDirName));
 
                 _seaweedProcess = StartProcess(
                     "server",
@@ -100,7 +114,7 @@ namespace ComfyUI.Scribe.Server
                 }
 
                 File.WriteAllText(
-                    Path.Combine(_options.WeedWorkingDirName, _options.ProcessRegistryPath),
+                    Path.Combine(WeedWorkingDirectory, _options.ProcessRegistryPath),
                     "{\"seaweedId\":" + _seaweedProcess.Id.ToString(CultureInfo.InvariantCulture) + "}");
             }
             catch (Exception exception)
@@ -119,8 +133,8 @@ namespace ComfyUI.Scribe.Server
             {
                 StartInfo = new ProcessStartInfo
                 {
-                    FileName = Path.Combine(_options.WeedWorkingDirName, _options.WeedExecutableName),
-                    WorkingDirectory = Path.Combine(_options.WeedWorkingDirName),
+                    FileName = Path.Combine(WeedWorkingDirectory, _options.WeedExecutableName),
+                    WorkingDirectory = WeedWorkingDirectory,
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
@@ -163,7 +177,7 @@ namespace ComfyUI.Scribe.Server
 
         private void AdoptOwnedProcesses()
         {
-            var registryPath = Path.Combine(_options.WeedWorkingDirName, _options.ProcessRegistryPath);
+            var registryPath = Path.Combine(WeedWorkingDirectory, _options.ProcessRegistryPath);
 
             if (!File.Exists(registryPath))
             {
@@ -200,7 +214,7 @@ namespace ComfyUI.Scribe.Server
 
         private void StopOwned()
         {
-            var registryPath = Path.Combine(_options.WeedWorkingDirName, _options.ProcessRegistryPath);
+            var registryPath = Path.Combine(WeedWorkingDirectory, _options.ProcessRegistryPath);
 
             Stop(_seaweedProcess);
 

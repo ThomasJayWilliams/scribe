@@ -1,3 +1,4 @@
+using System.Threading;
 using FFMpegCore;
 using FluentValidation;
 using Microsoft.AspNetCore.Http.Features;
@@ -6,15 +7,83 @@ namespace ComfyUI.Scribe.Server
 {
     public class Program
     {
+        private const string SingleInstanceMutexName = @"Local\ComfyUI.Scribe.Server";
+
         public static void Main(string[] args)
         {
             ValidatorOptions.Global.LanguageManager.Enabled = false;
+
+            var openBrowser = ShouldOpenBrowser(args);
+            var appUrl = DesktopBootHost.DefaultAppUrl;
+
+            // Second Start Menu click should focus the existing app, not spawn another host.
+            using var mutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var createdNew);
+            if (!createdNew)
+            {
+                if (openBrowser || OperatingSystem.IsWindows())
+                {
+                    DesktopBootHost.OpenBrowser(
+                        DesktopBootHost.IsAppAlreadyUp(appUrl)
+                            ? appUrl
+                            : $"http://127.0.0.1:{DesktopBootHost.BootPort}/?app={Uri.EscapeDataString(appUrl)}");
+                }
+
+                return;
+            }
+
+            // Installed / published layouts: pin ContentRoot to the exe folder before boot UI.
+            // Debug `dotnet run` keeps the project directory as ContentRoot (SDK default).
+            string? contentRootOverride = null;
+            if (IsDesktopHost())
+            {
+                contentRootOverride = ResolvePublishedContentRoot();
+                Directory.SetCurrentDirectory(contentRootOverride);
+            }
+
+            var bootContentRoot = contentRootOverride ?? Directory.GetCurrentDirectory();
+            DesktopBootHost? bootHost = null;
+            if (openBrowser && !DesktopBootHost.IsAppAlreadyUp(appUrl))
+            {
+                bootHost = DesktopBootHost.TryStart(bootContentRoot, appUrl);
+                if (bootHost is not null)
+                {
+                    DesktopBootHost.OpenBrowser(bootHost.BootUrl);
+                }
+            }
+
+            try
+            {
+                RunApp(args, contentRootOverride, appUrl, openBrowser, bootHost);
+            }
+            finally
+            {
+                bootHost?.Dispose();
+            }
+        }
+
+        private static void RunApp(
+            string[] args,
+            string? contentRootOverride,
+            string appUrl,
+            bool openBrowser,
+            DesktopBootHost? bootHost)
+        {
+            var builder = contentRootOverride is null
+                ? WebApplication.CreateBuilder(args)
+                : WebApplication.CreateBuilder(new WebApplicationOptions
+                {
+                    Args = args,
+                    ContentRootPath = contentRootOverride
+                });
+
+            // MSI / Start Menu launches may not start with ContentRoot as CWD.
+            Directory.SetCurrentDirectory(builder.Environment.ContentRootPath);
             GlobalFFOptions.Configure(o =>
             {
-                o.BinaryFolder = "./ffmpeg";
+                o.BinaryFolder = Path.Combine(builder.Environment.ContentRootPath, "ffmpeg");
             });
-            
-            var builder = WebApplication.CreateBuilder(args);
+
+            ConfigureDesktopLogging(builder);
 
             builder.WebHost.ConfigureKestrel(options =>
             {
@@ -83,7 +152,9 @@ namespace ComfyUI.Scribe.Server
 
             builder.Services.AddScoped<GlobalExceptionFilter>();
 
+            builder.Services.AddSingleton<LocalSessionGate>();
             builder.Services.AddHostedService<SeeweadFSHostedService>();
+            builder.Services.AddHostedService<LocalSessionWatchdog>();
 
             var app = builder.Build();
 
@@ -92,20 +163,114 @@ namespace ComfyUI.Scribe.Server
                 app.UseExceptionHandler("/Error");
                 app.UseHsts();
             }
-
             else
-            {                
+            {
                 app.UseSwagger();
                 app.UseSwaggerUI();
             }
 
-            app.UseHttpsRedirection();
+            // Local desktop host is HTTP-only (appsettings Urls). Keep HTTPS redirect off
+            // so Start Menu / boot handoff never bounce to a missing TLS endpoint.
+            if (!IsDesktopHost())
+            {
+                app.UseHttpsRedirection();
+            }
+
             app.UseRouting();
             app.MapStaticAssets();
             app.MapRazorPages().WithStaticAssets();
             app.MapControllers();
 
+            var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
+            lifetime.ApplicationStarted.Register(() =>
+            {
+                // Keep the boot listener briefly so a slow handoff can still fetch logo/session script.
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(45), lifetime.ApplicationStopping);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        // shutting down
+                    }
+                    finally
+                    {
+                        bootHost?.Dispose();
+                    }
+                });
+
+                // If the early boot page could not start, open the app URL now that Kestrel is up.
+                if (openBrowser && bootHost is null)
+                {
+                    DesktopBootHost.OpenBrowser(appUrl);
+                }
+            });
+
             app.Run();
+        }
+
+        private static void ConfigureDesktopLogging(WebApplicationBuilder builder)
+        {
+            if (!IsDesktopHost() && !builder.Environment.IsProduction())
+            {
+                return;
+            }
+
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var logDir = string.IsNullOrWhiteSpace(localAppData)
+                ? Path.Combine(builder.Environment.ContentRootPath, "logs")
+                : Path.Combine(localAppData, "ComfyUI Scribe", "logs");
+            Directory.CreateDirectory(logDir);
+            var logPath = Path.Combine(logDir, "scribe.log");
+            builder.Logging.AddProvider(new SimpleFileLoggerProvider(logPath));
+        }
+
+        private static bool ShouldOpenBrowser(string[] args)
+        {
+            if (args.Any(a => string.Equals(a, "--no-browser", StringComparison.OrdinalIgnoreCase)))
+            {
+                return false;
+            }
+
+            if (args.Any(a =>
+                    string.Equals(a, "--open-browser", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(a, "--desktop", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+
+            // Installed WinExe / Release publish: open immediately.
+            // Debug `dotnet run` keeps the console and does not steal focus.
+            return IsDesktopHost();
+        }
+
+        private static bool IsDesktopHost()
+        {
+            // WinExe Release has no console; treat as the desktop shipping path.
+            if (!OperatingSystem.IsWindows())
+            {
+                return false;
+            }
+
+#if DEBUG
+            return false;
+#else
+            return true;
+#endif
+        }
+
+        private static string ResolvePublishedContentRoot()
+        {
+            // Prefer the directory of the running exe (Program Files install / publish folder).
+            var baseDir = AppContext.BaseDirectory;
+            if (!string.IsNullOrWhiteSpace(baseDir) && Directory.Exists(baseDir))
+            {
+                return Path.GetFullPath(baseDir);
+            }
+
+            return Directory.GetCurrentDirectory();
         }
     }
 }

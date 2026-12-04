@@ -497,3 +497,11 @@ src/ComfyUI.Scribe.Server/seaweed/
 src/ComfyUI.Scribe.Server/exiftool-linux/
 
 src/ComfyUI.Scribe.Server/ComfyUI.Scribe.Server.db-*
+
+# MSI / publish staging (binaries downloaded by packaging scripts)
+artifacts/
+packaging/.tools-cache/
+
+# Six Labors ImageSharp commercial license (do not commit)
+sixlabors.lic
+**/sixlabors.lic

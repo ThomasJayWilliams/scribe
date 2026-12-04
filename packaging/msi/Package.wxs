@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ComfyUI Scribe Windows installer (WiX Toolset v5).
+  Harvests the self-contained win-x64 publish folder produced by packaging/build-msi.ps1.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="ComfyUI Scribe"
+           Manufacturer="ComfyUI Scribe"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="A3F8C2E1-9B4D-4E7A-8F01-2C5D6E7A9B0C"
+           Scope="perMachine"
+           Compressed="yes">
+
+    <SummaryInformation Description="ComfyUI Scribe asset library server"
+                        Manufacturer="ComfyUI Scribe" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed. Remove it first, or install a newer build." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Feature Id="ProductFeature" Title="ComfyUI Scribe" Level="1">
+      <!-- PublishDir is an absolute path ending with a trailing separator from build-msi.ps1. -->
+      <Files Include="$(var.PublishDir)**" Directory="INSTALLFOLDER" />
+      <ComponentGroupRef Id="ShortcutsAndAcl" />
+    </Feature>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="ComfyUI Scribe" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="ComfyUI Scribe" />
+    </StandardDirectory>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="ShortcutsAndAcl" Directory="INSTALLFOLDER">
+      <!--
+        Non-advertised Start Menu shortcut. WorkingDirectory must be the install folder so
+        relative tool paths (ffmpeg/, seaweed/) resolve correctly.
+      -->
+      <Component Id="StartMenuShortcut" Guid="B1C2D3E4-F5A6-4789-8B0C-1D2E3F4A5B6C">
+        <Shortcut Id="ScribeStartMenu"
+                  Name="ComfyUI Scribe"
+                  Description="Start ComfyUI Scribe (opens browser to loading screen)"
+                  Target="[INSTALLFOLDER]ComfyUI.Scribe.Server.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Directory="ApplicationProgramsFolder" />
+        <RemoveFolder Id="RemoveApplicationProgramsFolder"
+                      Directory="ApplicationProgramsFolder"
+                      On="uninstall" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\ComfyUI Scribe"
+                       Name="Installed"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+
+      <!--
+        SQLite DB and SeaweedFS volume data live under the install directory.
+        Grant Users modify so a normal Start Menu launch can write without elevation.
+      -->
+      <Component Id="InstallFolderAcl" Guid="C2D3E4F5-A6B7-4890-9C1D-2E3F4A5B6C7D">
+        <CreateFolder>
+          <util:PermissionEx User="Users" GenericAll="yes" />
+        </CreateFolder>
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>
