@@ -109,7 +109,7 @@ namespace ComfyUI.Scribe.Server
     }
 
     /// <summary>
-    /// Result of uploading a Scribe asset into Comfy v2 assets (for Load to Comfy).
+    /// Result of uploading a Scribe asset into Comfy Media Assets (Imported / <c>input</c>).
     /// </summary>
     public sealed record ComfyCloudUploadedAssetViewModel
     {
@@ -119,7 +119,13 @@ namespace ComfyUI.Scribe.Server
         public string FilePath { get; init; } = string.Empty;
         public string? ContentType { get; init; }
         public long? SizeBytes { get; init; }
+        /// <summary>
+        /// False when Comfy hash-deduped to an existing asset (tags from the upload
+        /// body are ignored — Scribe then POSTs <c>/tags</c> to ensure <c>input</c>).
+        /// </summary>
         public bool? CreatedNew { get; init; }
+        /// <summary>Tags after upload / ensure-input (Imported requires <c>input</c>).</summary>
+        public IReadOnlyList<string> Tags { get; init; } = [];
     }
 
     public sealed record ComfyCloudJobViewModel

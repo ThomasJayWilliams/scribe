@@ -6458,10 +6458,16 @@
             const data = await response.json();
             const path = data.filePath || data.FilePath || fileName;
             const comfyId = data.comfyAssetId || data.ComfyAssetId || "";
+            const createdNew = data.createdNew ?? data.CreatedNew;
+            const tags = Array.isArray(data.tags)
+                ? data.tags
+                : (Array.isArray(data.Tags) ? data.Tags : []);
+            const tagNote = tags.length ? (" · " + tags.join(", ")) : "";
+            const dedupeNote = createdNew === false ? " · already on Comfy (tagged input)" : "";
             settleBatchToast({
                 state: "success",
-                title: "Loaded to Comfy",
-                detail: path + (comfyId ? (" · " + comfyId) : ""),
+                title: "Loaded to Comfy Imported",
+                detail: path + (comfyId ? (" · " + comfyId) : "") + tagNote + dedupeNote,
                 ratio: 1,
                 pctText: "100%"
             });

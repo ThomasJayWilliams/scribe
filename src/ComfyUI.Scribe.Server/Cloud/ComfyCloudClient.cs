@@ -344,7 +344,88 @@ namespace ComfyUI.Scribe.Server
                 uploaded.Name = name;
             }
 
+            // Hash-dedup (created_new=false / HTTP 200) returns the existing record and
+            // does NOT apply request tags. Imported UI filters include_tags=input, so
+            // always ensure the tag via POST /api/assets/{id}/tags (idempotent).
+            var totalTags = await AddLibraryAssetTagsAsync(
+                baseUrl, apiKey, uploaded.Id!, ["input"], cancellationToken);
+            if (totalTags is { Count: > 0 })
+            {
+                uploaded.Tags = totalTags;
+            }
+            else if (!HasInputTag(uploaded.Tags))
+            {
+                uploaded.Tags = [.. (uploaded.Tags ?? []), "input"];
+            }
+
             return uploaded;
+        }
+
+        /// <summary>
+        /// <c>POST /api/assets/{id}/tags</c> — used when hash-dedup skipped upload tags.
+        /// </summary>
+        public async Task<List<string>?> AddLibraryAssetTagsAsync(
+            string baseUrl,
+            string? apiKey,
+            string assetId,
+            IReadOnlyList<string> tags,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(assetId) || tags is null || tags.Count == 0)
+            {
+                return null;
+            }
+
+            var payload = JsonSerializer.Serialize(new { tags });
+            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var request = new HttpRequestMessage(
+                HttpMethod.Post,
+                Combine(baseUrl, $"api/assets/{Uri.EscapeDataString(assetId)}/tags"))
+            {
+                Content = content
+            };
+            ApplyLibraryAuth(request, baseUrl, apiKey);
+
+            using var response = await _http.SendAsync(request, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw MapHttpError(
+                    response.StatusCode,
+                    body,
+                    "Comfy API rejected adding the Imported (input) tag.");
+            }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.TryGetProperty("total_tags", out var total) &&
+                    total.ValueKind == JsonValueKind.Array)
+                {
+                    return total.EnumerateArray()
+                        .Where(e => e.ValueKind == JsonValueKind.String)
+                        .Select(e => e.GetString()!)
+                        .Where(t => !string.IsNullOrWhiteSpace(t))
+                        .ToList();
+                }
+            }
+            catch (JsonException)
+            {
+                // Tag add succeeded; caller can still treat input as present.
+            }
+
+            return null;
+        }
+
+        private static bool HasInputTag(IReadOnlyList<string>? tags)
+        {
+            if (tags is null || tags.Count == 0)
+            {
+                return false;
+            }
+
+            return tags.Any(t => string.Equals(t, "input", StringComparison.OrdinalIgnoreCase));
         }
 
         public async Task<(byte[] Bytes, string? ContentType)> DownloadAssetContentAsync(
@@ -658,12 +739,16 @@ namespace ComfyUI.Scribe.Server
 
     /// <summary>
     /// Response from media-library <c>POST /api/assets</c> (Imported tab / <c>input</c> tag).
+    /// Cloud/OSS may return hash as <c>asset_hash</c> and/or <c>hash</c>.
     /// </summary>
     public sealed class ComfyLibraryAssetDto
     {
         public string? Id { get; set; }
         public string? Name { get; set; }
         public long? Size { get; set; }
+
+        /// <summary>Wire field <c>hash</c> (OSS often mirrors <c>asset_hash</c>).</summary>
+        public string? Hash { get; set; }
 
         [System.Text.Json.Serialization.JsonPropertyName("asset_hash")]
         public string? AssetHash { get; set; }
@@ -675,5 +760,10 @@ namespace ComfyUI.Scribe.Server
         public bool? CreatedNew { get; set; }
 
         public List<string>? Tags { get; set; }
+
+        public string? ResolvedHash =>
+            !string.IsNullOrWhiteSpace(AssetHash) ? AssetHash
+            : !string.IsNullOrWhiteSpace(Hash) ? Hash
+            : null;
     }
 }

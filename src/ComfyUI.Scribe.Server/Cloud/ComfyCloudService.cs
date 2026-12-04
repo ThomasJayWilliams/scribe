@@ -222,6 +222,8 @@ namespace ComfyUI.Scribe.Server
             }
 
             // Media Assets → Imported uses /api/assets + tags=["input"], not /api/v2/assets.
+            // Hash-dedup (created_new=false) reuses an existing record without applying tags;
+            // UploadLibraryAssetAsync ensures the input tag afterward.
             var uploaded = await _client.UploadLibraryAssetAsync(
                 baseUrl,
                 apiKey,
@@ -231,20 +233,23 @@ namespace ComfyUI.Scribe.Server
                 cancellationToken);
 
             _logger.LogInformation(
-                "Load to Comfy (Imported): Scribe asset {ScribeAssetId} → Comfy {ComfyAssetId} ({FileName}).",
+                "Load to Comfy (Imported): Scribe asset {ScribeAssetId} → Comfy {ComfyAssetId} ({FileName}, createdNew={CreatedNew}, tags=[{Tags}]).",
                 assetId,
                 uploaded.Id,
-                uploaded.Name ?? fileName);
+                uploaded.Name ?? fileName,
+                uploaded.CreatedNew,
+                string.Join(',', uploaded.Tags ?? []));
 
             return new ComfyCloudUploadedAssetViewModel
             {
                 AssetId = assetId,
                 ComfyAssetId = uploaded.Id!,
-                Hash = uploaded.AssetHash,
+                Hash = uploaded.ResolvedHash,
                 FilePath = string.IsNullOrWhiteSpace(uploaded.Name) ? fileName : uploaded.Name!,
                 ContentType = uploaded.MimeType ?? mimeType,
                 SizeBytes = uploaded.Size ?? bytes.LongLength,
-                CreatedNew = uploaded.CreatedNew
+                CreatedNew = uploaded.CreatedNew,
+                Tags = uploaded.Tags ?? ["input"]
             };
         }
 
