@@ -24,7 +24,30 @@ namespace ComfyUI.Scribe.Server
             await connection.OpenAsync(cancellationToken);
 
             await using var read = connection.CreateCommand();
-            read.CommandText = JobSelectSql + $"""
+            // Keep the full statement in one raw string — concatenating raw strings drops the
+            // trailing newline before """ and glued "...SourceAssetIdWHERE j..." (near "j").
+            read.CommandText = $"""
+                SELECT j.{TComfyCloudJobs_Id},
+                    j.{TComfyCloudJobs_CloudJobId},
+                    j.{TComfyCloudJobs_SourceAssetId},
+                    j.{TComfyCloudJobs_Status},
+                    j.{TComfyCloudJobs_Progress},
+                    j.{TComfyCloudJobs_ProgressMessage},
+                    j.{TComfyCloudJobs_ErrorMessage},
+                    j.{TComfyCloudJobs_CreatedAt},
+                    j.{TComfyCloudJobs_UpdatedAt},
+                    j.{TComfyCloudJobs_IngestedAssetIds},
+                    j.{TComfyCloudJobs_OutputsJson},
+                    j.{TComfyCloudJobs_IngestMeta},
+                    CASE
+                        WHEN j.{TComfyCloudJobs_PromptJson} IS NOT NULL
+                            AND length(trim(j.{TComfyCloudJobs_PromptJson})) > 0
+                        THEN 1 ELSE 0
+                    END,
+                    a.{TAssets_FileName},
+                    a.{TAssets_ThumbnailStorageKey}
+                FROM {TComfyCloudJobs} AS j
+                LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
                 WHERE j.{TComfyCloudJobs_Id} = $id
                 """;
             read.Parameters.AddWithValue("$id", id);
@@ -51,7 +74,28 @@ namespace ComfyUI.Scribe.Server
             await connection.OpenAsync(cancellationToken);
 
             await using var read = connection.CreateCommand();
-            read.CommandText = JobSelectSql + $"""
+            read.CommandText = $"""
+                SELECT j.{TComfyCloudJobs_Id},
+                    j.{TComfyCloudJobs_CloudJobId},
+                    j.{TComfyCloudJobs_SourceAssetId},
+                    j.{TComfyCloudJobs_Status},
+                    j.{TComfyCloudJobs_Progress},
+                    j.{TComfyCloudJobs_ProgressMessage},
+                    j.{TComfyCloudJobs_ErrorMessage},
+                    j.{TComfyCloudJobs_CreatedAt},
+                    j.{TComfyCloudJobs_UpdatedAt},
+                    j.{TComfyCloudJobs_IngestedAssetIds},
+                    j.{TComfyCloudJobs_OutputsJson},
+                    j.{TComfyCloudJobs_IngestMeta},
+                    CASE
+                        WHEN j.{TComfyCloudJobs_PromptJson} IS NOT NULL
+                            AND length(trim(j.{TComfyCloudJobs_PromptJson})) > 0
+                        THEN 1 ELSE 0
+                    END,
+                    a.{TAssets_FileName},
+                    a.{TAssets_ThumbnailStorageKey}
+                FROM {TComfyCloudJobs} AS j
+                LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
                 ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC
                 LIMIT $limit
                 """;
@@ -66,30 +110,6 @@ namespace ComfyUI.Scribe.Server
 
             return jobs;
         }
-
-        private static readonly string JobSelectSql = $"""
-            SELECT j.{TComfyCloudJobs_Id},
-                j.{TComfyCloudJobs_CloudJobId},
-                j.{TComfyCloudJobs_SourceAssetId},
-                j.{TComfyCloudJobs_Status},
-                j.{TComfyCloudJobs_Progress},
-                j.{TComfyCloudJobs_ProgressMessage},
-                j.{TComfyCloudJobs_ErrorMessage},
-                j.{TComfyCloudJobs_CreatedAt},
-                j.{TComfyCloudJobs_UpdatedAt},
-                j.{TComfyCloudJobs_IngestedAssetIds},
-                j.{TComfyCloudJobs_OutputsJson},
-                j.{TComfyCloudJobs_IngestMeta},
-                CASE
-                    WHEN j.{TComfyCloudJobs_PromptJson} IS NOT NULL
-                        AND length(trim(j.{TComfyCloudJobs_PromptJson})) > 0
-                    THEN 1 ELSE 0
-                END,
-                a.{TAssets_FileName},
-                a.{TAssets_ThumbnailStorageKey}
-            FROM {TComfyCloudJobs} j
-            LEFT JOIN {TAssets} a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
-            """;
 
         private static ComfyCloudJobViewModel Map(SqliteDataReader reader)
         {
