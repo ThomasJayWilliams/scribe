@@ -3174,8 +3174,9 @@ button:focus-visible {
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 16px;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 12px;
@@ -3339,12 +3340,26 @@ button:focus-visible {
     line-height: 0;
 }
 
+/* Gallery cards: thumb fills the card edge-to-edge (no inset grey frame). */
+.card .thumb-frame {
+    flex: 1 1 auto;
+    width: 100%;
+    border-radius: 0;
+    background: transparent;
+}
+
 .thumb-frame.is-openable {
     cursor: pointer;
 }
 
 .thumb-frame.is-thumb-missing {
     min-height: 140px;
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.08), transparent 60%),
+        #0e1012;
+}
+
+.card .thumb-frame.is-thumb-missing {
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.08), transparent 60%),
         #0e1012;
@@ -3391,6 +3406,7 @@ button:focus-visible {
     width: 100%;
     height: 140px;
     object-fit: cover;
+    object-position: center;
 }
 
 .thumb.is-blurred {
