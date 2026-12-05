@@ -252,6 +252,9 @@ namespace Scribe.Server
     /// </summary>
     public sealed class SimpleFileLoggerProvider : ILoggerProvider
     {
+        private const long MaxBytes = 5L * 1024 * 1024;
+        private const int KeptRotated = 2;
+
         private readonly string _path;
         private readonly object _lock = new();
 
@@ -269,8 +272,49 @@ namespace Scribe.Server
         {
             lock (_lock)
             {
-                File.AppendAllText(_path, line + Environment.NewLine, Encoding.UTF8);
+                try
+                {
+                    RotateIfNeeded_NoLock();
+                    File.AppendAllText(_path, line + Environment.NewLine, Encoding.UTF8);
+                }
+                catch (IOException)
+                {
+                    // Best-effort desktop diagnostics — never throw from logging.
+                }
             }
+        }
+
+        private void RotateIfNeeded_NoLock()
+        {
+            if (!File.Exists(_path))
+            {
+                return;
+            }
+
+            var info = new FileInfo(_path);
+            if (info.Length < MaxBytes)
+            {
+                return;
+            }
+
+            // scribe.log → scribe.log.1 → scribe.log.2 (drop oldest).
+            var oldest = _path + "." + KeptRotated;
+            if (File.Exists(oldest))
+            {
+                File.Delete(oldest);
+            }
+
+            for (var i = KeptRotated - 1; i >= 1; i--)
+            {
+                var from = _path + "." + i;
+                var to = _path + "." + (i + 1);
+                if (File.Exists(from))
+                {
+                    File.Move(from, to, overwrite: true);
+                }
+            }
+
+            File.Move(_path, _path + ".1", overwrite: true);
         }
 
         private sealed class SimpleFileLogger : ILogger

@@ -13,6 +13,8 @@
         const batchPickBar = options.batchPickBar || document.querySelector("#batch-pick");
         const INFO_MS = options.infoMs || 4000;
         const ERROR_MS = options.errorMs || 4000;
+        // Cap concurrent message toasts so spam cannot grow the DOM without bound.
+        const MAX_TOASTS = Math.max(1, Number(options.maxToasts) || 8);
         const timers = new Map();
         let seq = 1;
 
@@ -128,6 +130,19 @@
             // Intentionally no dismiss X on toasts.
             toast.append(card);
             toastStack.append(toast);
+            // Cap must remove synchronously — dismiss() animates out over 200ms and
+            // would otherwise spin forever in this while-loop.
+            while (toastStack.children.length > MAX_TOASTS) {
+                const oldest = toastStack.firstElementChild;
+                if (!oldest || oldest === toast) {
+                    break;
+                }
+                const oldId = oldest.dataset.toastId;
+                if (oldId) {
+                    clearTimer(oldId);
+                }
+                oldest.remove();
+            }
             syncHostOffset();
             void toast.offsetWidth;
             requestAnimationFrame(() => toast.classList.add("is-visible"));

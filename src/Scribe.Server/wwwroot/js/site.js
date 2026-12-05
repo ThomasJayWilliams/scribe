@@ -176,6 +176,7 @@
     let serverStatusBusy = false;
     let serverStatusState = "checking";
     let serverShutdownBusy = false;
+    let serverStatusVisBound = false;
     const cloudWizard = document.querySelector("#cloud-wizard");
     const cloudWizardClose = document.querySelector("#cloud-wizard-close");
     const cloudWizardCancel = document.querySelector("#cloud-wizard-cancel");
@@ -237,11 +238,19 @@
     let jobsSheetTicket = 0;
     let jobsSheetBusy = false;
     let jobsHistoryPollTimer = 0;
+    let jobsHistoryPollPaused = false;
     let jobsActionBusy = false;
     let dashboardMode = "assets";
     // Job source / Preview sidebars stay on Jobs and have no gallery neighbors.
     let sidebarJobContext = false;
+    // Match GET /api/cloud-jobs?limit=50; keep client history from growing past that.
+    const JOBS_SHEET_MAX = 50;
+    const TOASTED_JOB_MAX = 200;
     const toastedJobCompletions = new Set();
+    let pageLifetimeVisBound = false;
+    let cloudPollPaused = false;
+    /** @type {{ tick: Function } | null} */
+    let cloudPollResume = null;
 
     const tagEditors = new Map();
     let tagCatalog = [];
@@ -1091,6 +1100,7 @@
 
             setBoot("Loading settings…", "Reading Comfy API settings…", 0.68);
             await loadComfyCloudConfigured();
+            bindPageLifetimeVisibility();
             startServerStatusPolling();
 
             setBoot("Loading assets…", "Fetching the library…", 0.86);
@@ -5308,6 +5318,7 @@
             }
             const rows = Array.isArray(payload) ? payload : [];
             jobsSheetItems = rows.map(normalizeCloudJob);
+            pruneJobsSheetItems();
             renderJobsSheet();
             scheduleJobsHistoryPoll();
         } catch (error) {
@@ -5533,6 +5544,40 @@
         openAsset({ id: id }, null, { jobContext: true });
     }
 
+    function pruneJobsSheetItems() {
+        if (jobsSheetItems.length > JOBS_SHEET_MAX) {
+            jobsSheetItems.length = JOBS_SHEET_MAX;
+        }
+        pruneToastedJobCompletions();
+    }
+
+    function pruneToastedJobCompletions() {
+        if (toastedJobCompletions.size <= TOASTED_JOB_MAX) {
+            // Drop ids that are no longer in the visible history when over half full.
+            if (toastedJobCompletions.size <= TOASTED_JOB_MAX / 2) {
+                return;
+            }
+        }
+        const keep = new Set(jobsSheetItems.map((row) => Number(row && row.id)).filter((id) => id > 0));
+        for (const id of Array.from(toastedJobCompletions)) {
+            if (!keep.has(id)) {
+                toastedJobCompletions.delete(id);
+            }
+        }
+        while (toastedJobCompletions.size > TOASTED_JOB_MAX) {
+            const first = toastedJobCompletions.values().next().value;
+            toastedJobCompletions.delete(first);
+        }
+    }
+
+    function rememberToastedJob(id) {
+        if (!Number.isFinite(id) || id <= 0) {
+            return;
+        }
+        toastedJobCompletions.add(id);
+        pruneToastedJobCompletions();
+    }
+
     function upsertJobsSheetItem(job) {
         const normalized = normalizeCloudJob(job);
         const index = jobsSheetItems.findIndex((row) => row.id === normalized.id);
@@ -5540,6 +5585,7 @@
             jobsSheetItems[index] = normalized;
         } else {
             jobsSheetItems.unshift(normalized);
+            pruneJobsSheetItems();
         }
         if (isJobsDashboardActive()) {
             renderJobsSheet();
@@ -5554,6 +5600,7 @@
             window.clearTimeout(jobsHistoryPollTimer);
             jobsHistoryPollTimer = 0;
         }
+        jobsHistoryPollPaused = false;
     }
 
     function scheduleJobsHistoryPoll() {
@@ -5563,12 +5610,20 @@
         if (!live.length) {
             return;
         }
+        if (document.hidden) {
+            jobsHistoryPollPaused = true;
+            return;
+        }
         jobsHistoryPollTimer = window.setTimeout(() => {
             pollJobsHistoryLive();
         }, 2000);
     }
 
     async function pollJobsHistoryLive() {
+        if (document.hidden) {
+            jobsHistoryPollPaused = true;
+            return;
+        }
         const live = jobsSheetItems.filter(isCloudJobLive);
         if (!live.length) {
             return;
@@ -5621,7 +5676,7 @@
             if (Number.isFinite(idDone) && idDone > 0
                 && (String(job.status || "").toLowerCase() === "canceled"
                     || String(job.status || "").toLowerCase() === "cancelled")) {
-                toastedJobCompletions.add(idDone);
+                rememberToastedJob(idDone);
             }
             upsertJobsSheetItem(job);
             if (isJobsDashboardActive()) {
@@ -5661,10 +5716,7 @@
         }
         if (status === "canceled" || status === "cancelled") {
             // Cancel path already toasts; avoid a second "Job failed" toast.
-            const id = Number(next.id);
-            if (Number.isFinite(id) && id > 0) {
-                toastedJobCompletions.add(id);
-            }
+            rememberToastedJob(Number(next.id));
             return;
         }
         if (isCloudJobTerminalFailure(status)) {
@@ -5677,7 +5729,7 @@
         if (!Number.isFinite(id) || id <= 0 || toastedJobCompletions.has(id)) {
             return;
         }
-        toastedJobCompletions.add(id);
+        rememberToastedJob(id);
         const detail = job.sourceFileName
             ? (job.sourceFileName + " finished.")
             : "Cloud run finished.";
@@ -5696,7 +5748,7 @@
         if (!Number.isFinite(id) || id <= 0 || toastedJobCompletions.has(id)) {
             return;
         }
-        toastedJobCompletions.add(id);
+        rememberToastedJob(id);
         showErrorToast(job.errorMessage || ("Cloud job " + (job.status || "failed") + "."), {
             title: "Job failed"
         });
@@ -5941,14 +5993,30 @@
         }
     }
 
-    function startServerStatusPolling() {
-        refreshServerStatus();
+    function stopServerStatusPolling() {
         if (serverStatusPollTimer) {
             window.clearInterval(serverStatusPollTimer);
+            serverStatusPollTimer = 0;
         }
+    }
+
+    function startServerStatusPolling() {
+        stopServerStatusPolling();
+        refreshServerStatus();
         serverStatusPollTimer = window.setInterval(() => {
+            if (document.hidden) {
+                return;
+            }
             refreshServerStatus();
         }, SERVER_READY_POLL_MS);
+        if (!serverStatusVisBound) {
+            serverStatusVisBound = true;
+            document.addEventListener("visibilitychange", () => {
+                if (!document.hidden) {
+                    refreshServerStatus();
+                }
+            });
+        }
     }
 
     async function runServerShutdown() {
@@ -6083,6 +6151,9 @@
             && !settingsSheet.hidden
             && settingsPanels.some((panel) => !panel.hidden && panel.dataset.settingsPanel === "comfy-cloud");
         if (!comfyCloudConfigured || (!isJobsDashboardActive() && !settingsOpenOnCloud)) {
+            return;
+        }
+        if (document.hidden) {
             return;
         }
         comfyCreditsPollTimer = window.setTimeout(() => {
@@ -7213,6 +7284,39 @@
             window.clearTimeout(cloudPollTimer);
             cloudPollTimer = 0;
         }
+        cloudPollPaused = false;
+        cloudPollResume = null;
+    }
+
+    function bindPageLifetimeVisibility() {
+        if (pageLifetimeVisBound) {
+            return;
+        }
+        pageLifetimeVisBound = true;
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) {
+                if (jobsHistoryPollTimer) {
+                    window.clearTimeout(jobsHistoryPollTimer);
+                    jobsHistoryPollTimer = 0;
+                    jobsHistoryPollPaused = true;
+                }
+                if (cloudPollTimer) {
+                    window.clearTimeout(cloudPollTimer);
+                    cloudPollTimer = 0;
+                    cloudPollPaused = true;
+                }
+                stopComfyCreditsPoll();
+                return;
+            }
+            if (jobsHistoryPollPaused || jobsSheetItems.some(isCloudJobLive)) {
+                scheduleJobsHistoryPoll();
+            }
+            if (cloudPollPaused && cloudPollResume && typeof cloudPollResume.tick === "function") {
+                cloudPollPaused = false;
+                cloudPollTimer = window.setTimeout(cloudPollResume.tick, 250);
+            }
+            scheduleComfyCreditsPoll();
+        });
     }
 
     function cloudProgressRatio(job) {
@@ -8266,9 +8370,15 @@
     function pollCloudJob(job) {
         return new Promise((resolve) => {
             const tick = async () => {
+                if (document.hidden) {
+                    cloudPollPaused = true;
+                    cloudPollResume = { tick };
+                    return;
+                }
                 try {
                     const response = await fetch("/api/cloud-jobs/" + job.id);
                     if (!response.ok) {
+                        stopCloudPoll();
                         openJobsSheet();
                         showErrorToast(await errorMessage(response, "Cloud job status failed."), {
                             title: "Run on Cloud"
@@ -8284,6 +8394,7 @@
 
                     if (status === "succeeded") {
                         // Stay on Jobs — toast offers Preview. Do not auto-retry or auto-preview.
+                        stopCloudPoll();
                         openJobsSheet();
                         maybeToastJobCompletion(previous, job);
                         resolve();
@@ -8300,13 +8411,16 @@
                     }
 
                     // Live progress stays on the Jobs dashboard item — no run-progress toast.
+                    cloudPollResume = { tick };
                     cloudPollTimer = window.setTimeout(tick, 2000);
                 } catch (error) {
+                    stopCloudPoll();
                     openJobsSheet();
                     showErrorToast("Cloud job status failed.", { title: "Run on Cloud" });
                     resolve();
                 }
             };
+            cloudPollResume = { tick };
             cloudPollTimer = window.setTimeout(tick, 1500);
         });
     }

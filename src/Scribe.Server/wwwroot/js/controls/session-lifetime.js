@@ -45,16 +45,32 @@
         }).then((response) => response.ok).catch(() => false);
     }
 
+    function beat() {
+        if (!active || handingOff) {
+            return;
+        }
+        post("/api/session/heartbeat", { keepalive: true });
+    }
+
     function startHeartbeat() {
         if (heartbeatTimer) {
             window.clearInterval(heartbeatTimer);
         }
+        // Skip network while the tab is hidden; resume immediately on visible.
         heartbeatTimer = window.setInterval(() => {
-            if (!active || handingOff) {
+            if (typeof document !== "undefined" && document.hidden) {
                 return;
             }
-            post("/api/session/heartbeat", { keepalive: true });
+            beat();
         }, 15000);
+        if (typeof document !== "undefined" && !document.__scribeSessionVisBound) {
+            document.__scribeSessionVisBound = true;
+            document.addEventListener("visibilitychange", () => {
+                if (!document.hidden && active && !handingOff) {
+                    beat();
+                }
+            });
+        }
     }
 
     api.start = function start(options) {

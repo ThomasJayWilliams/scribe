@@ -288,8 +288,25 @@ namespace Scribe.Server
         public Task StopAsync(CancellationToken cancellationToken)
         {
             StopOwned();
+            _httpClient.Dispose();
 
             return Task.CompletedTask;
+        }
+
+        private async Task<HttpResponseMessage> GetMasterAsync(
+            Uri uri,
+            CancellationToken cancellationToken,
+            bool noRetry)
+        {
+            if (noRetry)
+            {
+                return await _httpClient.GetAsync(uri, cancellationToken);
+            }
+
+            var retryPipeline = GetRetryPipepline();
+            return await retryPipeline.ExecuteAsync(
+                async token => await _httpClient.GetAsync(uri, token),
+                cancellationToken);
         }
 
         private async Task<bool> IsMasterRunning(CancellationToken cancellationToken, bool noRetry = false)
@@ -306,27 +323,9 @@ namespace Scribe.Server
 
             try
             {
-                HttpResponseMessage? healthResponse = null;
                 _logger.LogInformation("SeaweedFS Master - health");
-
-                if (noRetry)
-                {
-                    healthResponse = await _httpClient.GetAsync(uri.Uri, cancellationToken);
-                }
-
-                else
-                {
-                    var retryPipeline = GetRetryPipepline();
-
-                    healthResponse = await retryPipeline.ExecuteAsync(
-                        async token =>
-                        {
-                            return await _httpClient.GetAsync(uri.Uri, token);
-                        }, cancellationToken);
-                }
-
-                if (healthResponse is null ||
-                    healthResponse.StatusCode != HttpStatusCode.OK)
+                using var healthResponse = await GetMasterAsync(uri.Uri, cancellationToken, noRetry);
+                if (healthResponse.StatusCode != HttpStatusCode.OK)
                 {
                     return false;
                 }
@@ -340,26 +339,9 @@ namespace Scribe.Server
 
             try
             {
-                HttpResponseMessage? readinessResponse = null;
                 _logger.LogInformation("SeaweedFS Master - readiness");
-
-                if (noRetry)
-                {
-                    readinessResponse = await _httpClient.GetAsync(uri.Uri, cancellationToken);
-                }
-                else
-                {
-                    var retryPipeline = GetRetryPipepline();
-
-                    readinessResponse = await retryPipeline.ExecuteAsync(
-                        async token =>
-                        {
-                            return await _httpClient.GetAsync(uri.Uri, token);
-                        }, cancellationToken);
-                }
-
-                if (readinessResponse is null ||
-                    readinessResponse.StatusCode != HttpStatusCode.OK)
+                using var readinessResponse = await GetMasterAsync(uri.Uri, cancellationToken, noRetry);
+                if (readinessResponse.StatusCode != HttpStatusCode.OK)
                 {
                     return false;
                 }
@@ -374,27 +356,10 @@ namespace Scribe.Server
 
             try
             {
-                var retryPipeline = GetRetryPipepline();
-                HttpResponseMessage? clusterStatusResponse = null;
-
-                if (noRetry)
+                using var clusterStatusResponse = await GetMasterAsync(uri.Uri, cancellationToken, noRetry);
+                if (clusterStatusResponse.StatusCode != HttpStatusCode.OK)
                 {
-                    await _httpClient.GetAsync(uri.Uri, cancellationToken);
-                }
-
-                else
-                {
-                    clusterStatusResponse = await retryPipeline.ExecuteAsync(
-                        async token =>
-                        {
-                            return await _httpClient.GetAsync(uri.Uri, token);
-                        }, cancellationToken);
-
-                    if (clusterStatusResponse is null ||
-                        clusterStatusResponse.StatusCode != HttpStatusCode.OK)
-                    {
-                        return false;
-                    }
+                    return false;
                 }
             }
             catch
@@ -407,27 +372,10 @@ namespace Scribe.Server
 
             try
             {
-                var retryPipeline = GetRetryPipepline();
-                HttpResponseMessage? clusterHealthResponse = null;
-
-                if (noRetry)
+                using var clusterHealthResponse = await GetMasterAsync(uri.Uri, cancellationToken, noRetry);
+                if (clusterHealthResponse.StatusCode != HttpStatusCode.OK)
                 {
-                    await _httpClient.GetAsync(uri.Uri, cancellationToken);
-                }
-
-                else
-                {
-                    clusterHealthResponse = await retryPipeline.ExecuteAsync(
-                        async token =>
-                        {
-                            return await _httpClient.GetAsync(uri.Uri, token);
-                        }, cancellationToken);
-
-                    if (clusterHealthResponse is null ||
-                        clusterHealthResponse.StatusCode != HttpStatusCode.OK)
-                    {
-                        return false;
-                    }
+                    return false;
                 }
             }
             catch

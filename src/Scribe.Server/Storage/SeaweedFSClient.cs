@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Scribe.Server
 {
-    public sealed class SeaweedFSClient
+    public sealed class SeaweedFSClient : IDisposable
     {
         private readonly SeaweedFSOptions _options;
         private readonly HttpClient _http;
@@ -17,7 +17,8 @@ namespace Scribe.Server
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5)
             })
             {
-                Timeout = Timeout.InfiniteTimeSpan
+                // Large asset puts / reads; avoid forever-hung sockets on a wedged filer.
+                Timeout = TimeSpan.FromMinutes(30)
             };
             _options = options;
         }
@@ -164,12 +165,12 @@ namespace Scribe.Server
                     multipartFormContent.Add(byteContent, "file", file.Key);
                 }
 
-                var result = await _http.PostAsync(uriBuilder.Uri, multipartFormContent, cancellationToken);
+                using var result = await _http.PostAsync(uriBuilder.Uri, multipartFormContent, cancellationToken);
 
                 if (!result.IsSuccessStatusCode)
                 {
                     throw new InvalidOperationException(
-                        $"Failed to upload. {await result.Content.ReadAsStringAsync()}");
+                        $"Failed to upload. {await result.Content.ReadAsStringAsync(cancellationToken)}");
                 }
             }
             catch
@@ -230,6 +231,11 @@ namespace Scribe.Server
             }
 
             return await response.Content.ReadAsByteArrayAsync(cancellationToken);
+        }
+
+        public void Dispose()
+        {
+            _http.Dispose();
         }
     }
 }

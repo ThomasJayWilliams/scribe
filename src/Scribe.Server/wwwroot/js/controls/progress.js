@@ -38,6 +38,8 @@
 
         /** @type {Map<string, {kind:string, card:HTMLElement, title:HTMLElement|null, detail:HTMLElement|null, pct:HTMLElement|null, fill:HTMLElement|null, actions:HTMLElement|null, action:HTMLElement|null, timer:number, actionHandler:Function|null}>} */
         const entries = new Map();
+        // Concurrent progress kinds are rare; still cap so unique kinds cannot leak DOM.
+        const MAX_PROGRESS = Math.max(1, Number(options.maxProgress) || 6);
         let lastShownKind = "";
         let seq = 1;
 
@@ -120,6 +122,13 @@
             let entry = entries.get(key);
             if (entry) {
                 return entry;
+            }
+            while (entries.size >= MAX_PROGRESS) {
+                const oldest = entries.keys().next().value;
+                if (!oldest) {
+                    break;
+                }
+                destroyEntry(oldest);
             }
             const built = buildCard();
             if (!built) {
