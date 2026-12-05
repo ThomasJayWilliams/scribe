@@ -114,7 +114,7 @@ else {
         foreach ($f in $pair.Files) {
             $src = Join-Path $srcDir $f
             if (-not (Test-Path $src)) {
-                throw "Missing $src — run without -SkipToolDownload or place the binary manually."
+                throw "Missing $src run without -SkipToolDownload or place the binary manually."
             }
             Copy-Item -Force $src (Join-Path $dstDir $f)
         }
@@ -170,7 +170,7 @@ Write-Host ""
 Write-Host "MSI ready: $($msi.FullName)"
 Write-Host "Installs to: %ProgramFiles%\ComfyUI Scribe"
 Write-Host "Start Menu: ComfyUI Scribe (Working Directory = install folder)"
-Write-Host "Launch: Start Menu → ComfyUI Scribe (WinExe opens browser to loading tab on :18765, then :5062)"
+Write-Host "Launch: Start Menu ComfyUI Scribe (WinExe opens browser to loading tab on :18765, then :5062)"
 Write-Host "Installer UI lets you choose the install folder (WixUI_InstallDir)."
 Write-Host "Close the Scribe browser tab to shut the app down gracefully."
 Write-Host "Six Labors: set `$env:SixLaborsLicenseKey or place sixlabors.lic at repo root before Release publish."
