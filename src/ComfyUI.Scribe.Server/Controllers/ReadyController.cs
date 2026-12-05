@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ComfyUI.Scribe.Server
@@ -7,18 +6,19 @@ namespace ComfyUI.Scribe.Server
     [Route("api")]
     public sealed class ReadyController : ControllerBase
     {
-        private readonly SeaweedFSOptions _seaweed;
+        private readonly SeaweedReadiness _seaweedReady;
         private readonly LocalSessionGate _session;
 
-        public ReadyController(SeaweedFSOptions seaweed, LocalSessionGate session)
+        public ReadyController(SeaweedReadiness seaweedReady, LocalSessionGate session)
         {
-            _seaweed = seaweed;
+            _seaweedReady = seaweedReady;
             _session = session;
         }
 
         /// <summary>
         /// Readiness / health probe for boot UI, SPA Server Status polling, and desktop relaunch.
         /// SPA polls <c>GET /api/ready</c> (same payload as <c>/api/health</c>).
+        /// After the first successful Seaweed filer check, this is in-process cheap (no HTTP).
         /// </summary>
         [HttpGet("ready")]
         [HttpGet("health")]
@@ -35,7 +35,7 @@ namespace ComfyUI.Scribe.Server
                 return Ok();
             }
 
-            var filer = await ProbeFilerAsync(cancellationToken);
+            var filer = await _seaweedReady.EnsureFilerReadyAsync(cancellationToken);
             // server=true means Kestrel accepted the request; filer is Seaweed storage.
             var status = filer ? "ready" : "degraded";
             return Ok(new
@@ -45,23 +45,6 @@ namespace ComfyUI.Scribe.Server
                 status,
                 sessionToken = _session.SessionToken
             });
-        }
-
-        private async Task<bool> ProbeFilerAsync(CancellationToken cancellationToken)
-        {
-            try
-            {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
-                var uri = new UriBuilder("http", _seaweed.Host, _seaweed.FilerPort, "/").Uri;
-                using var response = await http.GetAsync(uri, cancellationToken);
-                return response.IsSuccessStatusCode
-                    || response.StatusCode == HttpStatusCode.NotFound
-                    || response.StatusCode == HttpStatusCode.Unauthorized;
-            }
-            catch
-            {
-                return false;
-            }
         }
     }
 }

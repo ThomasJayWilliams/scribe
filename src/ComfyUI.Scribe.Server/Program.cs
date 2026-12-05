@@ -139,6 +139,7 @@ namespace ComfyUI.Scribe.Server
 
             builder.Services.AddSingleton(seaweedOptions);
             builder.Services.AddSingleton(scribeDbOptions);
+            builder.Services.AddSingleton<SeaweedReadiness>();
             builder.Services.AddSingleton<SeaweedFSClient>();
             builder.Services.AddSingleton<ExiftoolWrapper>();
             builder.Services.AddSingleton<ThumbnailGenerator>();

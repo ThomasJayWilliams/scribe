@@ -881,7 +881,7 @@
     if (serverStatusRefresh) {
         serverStatusRefresh.addEventListener("click", () => refreshServerStatus({
             force: true,
-            toastOnError: true
+            toast: true
         }));
     }
     if (serverShutdown) {
@@ -5556,15 +5556,30 @@
             return;
         }
         serverStatusBusy = true;
-        if (options.force && serverStatusState === "offline") {
+        const wantToast = Boolean(options.toast);
+        if (wantToast) {
+            showBatchToast({
+                kind: "server-status",
+                title: "Server",
+                detail: "Checking status…",
+                indeterminate: true
+            });
+        } else if (options.force && serverStatusState === "offline") {
             applyServerStatusView("checking");
         }
         try {
             // SPA Server Status polls GET /api/ready (alias: /api/health).
+            // After first Seaweed success the server caches filer ready in-process.
             const response = await fetch("/api/ready", { cache: "no-store" });
             if (!response.ok) {
                 applyServerStatusView("offline", "Offline");
-                if (options.toastOnError) {
+                if (wantToast) {
+                    settleBatchToast({
+                        state: "error",
+                        title: "Server",
+                        detail: "Server status check failed."
+                    });
+                } else if (options.toastOnError) {
                     showErrorToast("Server status check failed.", { title: "Server" });
                 }
                 return;
@@ -5572,12 +5587,32 @@
             const data = await response.json();
             if (data && data.filer === false) {
                 applyServerStatusView("degraded", "Storage down");
+                if (wantToast) {
+                    hideBatchToastIf("server-status");
+                    showInfoToast("Scribe is up; Seaweed storage is not ready.", {
+                        title: "Server"
+                    });
+                }
             } else {
                 applyServerStatusView("ready", "Online");
+                if (wantToast) {
+                    settleBatchToast({
+                        state: "success",
+                        title: "Server",
+                        detail: "Scribe and Seaweed are up.",
+                        ratio: 1
+                    });
+                }
             }
         } catch (error) {
             applyServerStatusView("offline", "Offline");
-            if (options.toastOnError) {
+            if (wantToast) {
+                settleBatchToast({
+                    state: "error",
+                    title: "Server",
+                    detail: "Server is unreachable."
+                });
+            } else if (options.toastOnError) {
                 showErrorToast("Server is unreachable.", { title: "Server" });
             }
         } finally {

@@ -11,6 +11,7 @@ namespace ComfyUI.Scribe.Server
     {
         private readonly ILogger<SeeweadFSHostedService> _logger;
         private readonly SeaweedFSOptions _options;
+        private readonly SeaweedReadiness _readiness;
         private readonly IHostApplicationLifetime _lifetime;
         private Process? _seaweedProcess;
         private readonly HttpClient _httpClient;
@@ -18,10 +19,12 @@ namespace ComfyUI.Scribe.Server
         public SeeweadFSHostedService(
             ILogger<SeeweadFSHostedService> logger,
             SeaweedFSOptions options,
+            SeaweedReadiness readiness,
             IHostApplicationLifetime lifetime)
         {
             _logger = logger;
             _options = options;
+            _readiness = readiness;
             _lifetime = lifetime;
             _httpClient = new HttpClient(new SocketsHttpHandler
             {
@@ -65,10 +68,12 @@ namespace ComfyUI.Scribe.Server
                 {
                     AdoptOwnedProcesses();
 
+                    // Already-up Seaweed: health probes are enough. Do not re-run the
+                    // upload/download e2e (that was the redundant boot wait on relaunch).
                     if (await IsVolumeRunning(cancellationToken) &&
-                        await IsFilerRunning(cancellationToken) &&
-                        await IsEndToEndTestsPass(cancellationToken))
+                        await IsFilerRunning(cancellationToken))
                     {
+                        _readiness.MarkFilerReady();
                         _logger.LogInformation("SeaweedFS is already running on this computer.");
                         return;
                     }
@@ -116,6 +121,9 @@ namespace ComfyUI.Scribe.Server
                 }
 
                 _logger.LogInformation("SeaweedFS filer is up.");
+                // Unblock /api/ready as soon as filer healthz/readyz pass — do not make
+                // boot/SPA wait on the optional e2e round-trip.
+                _readiness.MarkFilerReady();
 
                 if (!await IsEndToEndTestsPass(cancellationToken))
                 {
@@ -290,7 +298,7 @@ namespace ComfyUI.Scribe.Server
 
             var uri = new UriBuilder
             {
-                Host = _options.Host,
+                Host = SeaweedReadiness.ResolveProbeHost(_options.Host),
                 Port = _options.MasterPort,
                 Path = SeaweedConstants.HealthRoute,
                 Scheme = "http"
@@ -339,7 +347,6 @@ namespace ComfyUI.Scribe.Server
                 {
                     readinessResponse = await _httpClient.GetAsync(uri.Uri, cancellationToken);
                 }
-
                 else
                 {
                     var retryPipeline = GetRetryPipepline();
@@ -349,12 +356,12 @@ namespace ComfyUI.Scribe.Server
                         {
                             return await _httpClient.GetAsync(uri.Uri, token);
                         }, cancellationToken);
+                }
 
-                    if (readinessResponse is null ||
-                        readinessResponse.StatusCode != HttpStatusCode.OK)
-                    {
-                        return false;
-                    }
+                if (readinessResponse is null ||
+                    readinessResponse.StatusCode != HttpStatusCode.OK)
+                {
+                    return false;
                 }
             }
             catch
@@ -439,7 +446,7 @@ namespace ComfyUI.Scribe.Server
 
             var uri = new UriBuilder
             {
-                Host = _options.Host,
+                Host = SeaweedReadiness.ResolveProbeHost(_options.Host),
                 Port = _options.VolumePort,
                 Path = SeaweedConstants.HealthRoute,
                 Scheme = "http"
@@ -477,7 +484,7 @@ namespace ComfyUI.Scribe.Server
 
             var uri = new UriBuilder
             {
-                Host = _options.Host,
+                Host = SeaweedReadiness.ResolveProbeHost(_options.Host),
                 Port = _options.FilerPort,
                 Path = SeaweedConstants.HealthRoute,
                 Scheme = "http"
@@ -538,7 +545,7 @@ namespace ComfyUI.Scribe.Server
             {
                 var uri = new UriBuilder
                 {
-                    Host = _options.Host,
+                    Host = SeaweedReadiness.ResolveProbeHost(_options.Host),
                     Port = _options.FilerPort,
                     Path = "test-dir/",
                     Scheme = "http"
