@@ -1,0 +1,248 @@
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using static Scribe.Server.DataConstants;
+
+namespace Scribe.Server
+{
+    public sealed class ComfyCloudJobCommands
+    {
+        private readonly string _connectionString;
+
+        public ComfyCloudJobCommands(ScribeDBOptions options)
+        {
+            _connectionString = SqliteHelper.BuildConnectionString(options.DatabasePath);
+        }
+
+        public async Task<long> InsertAsync(
+            string cloudJobId,
+            long sourceAssetId,
+            string status,
+            string? ingestMetaJson,
+            string? promptJson,
+            CancellationToken cancellationToken)
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var insert = connection.CreateCommand();
+            insert.CommandText = $"""
+                INSERT INTO {TComfyCloudJobs} (
+                    {TComfyCloudJobs_CloudJobId},
+                    {TComfyCloudJobs_SourceAssetId},
+                    {TComfyCloudJobs_Status},
+                    {TComfyCloudJobs_CreatedAt},
+                    {TComfyCloudJobs_UpdatedAt},
+                    {TComfyCloudJobs_IngestMeta},
+                    {TComfyCloudJobs_PromptJson}
+                ) VALUES (
+                    $cloudJobId,
+                    $sourceAssetId,
+                    $status,
+                    $createdAt,
+                    $updatedAt,
+                    $ingestMeta,
+                    $promptJson
+                )
+                RETURNING {TComfyCloudJobs_Id}
+                """;
+            insert.Parameters.AddWithValue("$cloudJobId", cloudJobId);
+            insert.Parameters.AddWithValue("$sourceAssetId", sourceAssetId);
+            insert.Parameters.AddWithValue("$status", status);
+            insert.Parameters.AddWithValue("$createdAt", now);
+            insert.Parameters.AddWithValue("$updatedAt", now);
+            insert.Parameters.AddWithValue(
+                "$ingestMeta",
+                string.IsNullOrWhiteSpace(ingestMetaJson) ? DBNull.Value : ingestMetaJson);
+            insert.Parameters.AddWithValue(
+                "$promptJson",
+                string.IsNullOrWhiteSpace(promptJson) ? DBNull.Value : promptJson);
+
+            var id = await insert.ExecuteScalarAsync(cancellationToken);
+            return Convert.ToInt64(id);
+        }
+
+        public async Task<string?> GetIngestMetaJsonAsync(long id, CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TComfyCloudJobs_IngestMeta}
+                FROM {TComfyCloudJobs}
+                WHERE {TComfyCloudJobs_Id} = $id
+                """;
+            read.Parameters.AddWithValue("$id", id);
+
+            var value = await read.ExecuteScalarAsync(cancellationToken);
+            if (value is null || value is DBNull)
+            {
+                return null;
+            }
+
+            var text = Convert.ToString(value);
+            return string.IsNullOrWhiteSpace(text) ? null : text;
+        }
+
+        public async Task<(long SourceAssetId, string? PromptJson)> GetPromptLookupAsync(
+            long id,
+            CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TComfyCloudJobs_SourceAssetId},
+                    {TComfyCloudJobs_PromptJson}
+                FROM {TComfyCloudJobs}
+                WHERE {TComfyCloudJobs_Id} = $id
+                """;
+            read.Parameters.AddWithValue("$id", id);
+
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudJobNotFound,
+                    "Cloud job is not found.",
+                    StatusCodes.Status404NotFound);
+            }
+
+            return (
+                reader.GetInt64(0),
+                reader.IsDBNull(1) ? null : reader.GetString(1));
+        }
+
+        public async Task UpdateStatusAsync(
+            long id,
+            string status,
+            double? progress,
+            string? progressMessage,
+            string? errorMessage,
+            IReadOnlyList<long>? ingestedAssetIds,
+            CancellationToken cancellationToken,
+            string? outputsJson = null)
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var ingestedJson = ingestedAssetIds is null
+                ? null
+                : JsonSerializer.Serialize(ingestedAssetIds);
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var update = connection.CreateCommand();
+            update.CommandText = $"""
+                UPDATE {TComfyCloudJobs} SET
+                    {TComfyCloudJobs_Status} = $status,
+                    {TComfyCloudJobs_Progress} = $progress,
+                    {TComfyCloudJobs_ProgressMessage} = $progressMessage,
+                    {TComfyCloudJobs_ErrorMessage} = $errorMessage,
+                    {TComfyCloudJobs_UpdatedAt} = $updatedAt,
+                    {TComfyCloudJobs_IngestedAssetIds} = COALESCE($ingested, {TComfyCloudJobs_IngestedAssetIds}),
+                    {TComfyCloudJobs_OutputsJson} = COALESCE($outputs, {TComfyCloudJobs_OutputsJson})
+                WHERE {TComfyCloudJobs_Id} = $id
+                """;
+            update.Parameters.AddWithValue("$id", id);
+            update.Parameters.AddWithValue("$status", status);
+            update.Parameters.AddWithValue("$progress", progress is null ? DBNull.Value : progress.Value);
+            update.Parameters.AddWithValue(
+                "$progressMessage",
+                string.IsNullOrWhiteSpace(progressMessage) ? DBNull.Value : progressMessage);
+            update.Parameters.AddWithValue(
+                "$errorMessage",
+                string.IsNullOrWhiteSpace(errorMessage) ? DBNull.Value : errorMessage);
+            update.Parameters.AddWithValue("$updatedAt", now);
+            update.Parameters.AddWithValue(
+                "$ingested",
+                string.IsNullOrWhiteSpace(ingestedJson) ? DBNull.Value : ingestedJson);
+            update.Parameters.AddWithValue(
+                "$outputs",
+                string.IsNullOrWhiteSpace(outputsJson) ? DBNull.Value : outputsJson);
+
+            var rows = await update.ExecuteNonQueryAsync(cancellationToken);
+            if (rows == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudJobNotFound,
+                    "Cloud job is not found.",
+                    StatusCodes.Status404NotFound);
+            }
+        }
+
+        public async Task MarkIngestedAsync(
+            long id,
+            IReadOnlyList<long> assetIds,
+            CancellationToken cancellationToken)
+        {
+            if (assetIds is null || assetIds.Count == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.IdIsInvalid,
+                    "At least one library asset id is required.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var ingestedJson = JsonSerializer.Serialize(assetIds.Distinct().ToArray());
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var update = connection.CreateCommand();
+            update.CommandText = $"""
+                UPDATE {TComfyCloudJobs} SET
+                    {TComfyCloudJobs_IngestedAssetIds} = $ingested,
+                    {TComfyCloudJobs_UpdatedAt} = $updatedAt
+                WHERE {TComfyCloudJobs_Id} = $id
+                """;
+            update.Parameters.AddWithValue("$id", id);
+            update.Parameters.AddWithValue("$ingested", ingestedJson);
+            update.Parameters.AddWithValue("$updatedAt", now);
+
+            var rows = await update.ExecuteNonQueryAsync(cancellationToken);
+            if (rows == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudJobNotFound,
+                    "Cloud job is not found.",
+                    StatusCodes.Status404NotFound);
+            }
+        }
+
+        public async Task<(string CloudJobId, long SourceAssetId, string? OutputsJson)> GetOutputLookupAsync(
+            long id,
+            CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TComfyCloudJobs_CloudJobId},
+                    {TComfyCloudJobs_SourceAssetId},
+                    {TComfyCloudJobs_OutputsJson}
+                FROM {TComfyCloudJobs}
+                WHERE {TComfyCloudJobs_Id} = $id
+                """;
+            read.Parameters.AddWithValue("$id", id);
+
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudJobNotFound,
+                    "Cloud job is not found.",
+                    StatusCodes.Status404NotFound);
+            }
+
+            return (
+                reader.GetString(0),
+                reader.GetInt64(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2));
+        }
+    }
+}

@@ -1,0 +1,655 @@
+@page
+@inject SeaweedFSOptions Seaweed
+@{
+    var filerBase = $"http://{Seaweed.Host}:{Seaweed.FilerPort}";
+}
+
+<script>
+    window.SCRIBE = Object.assign({}, window.SCRIBE, {
+        filerBase: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(filerBase)),
+        pageSize: 50
+    });
+</script>
+
+<div id="viewer" class="viewer">
+    <div id="scrim" class="scrim" hidden></div>
+    <aside id="sidebar" class="sidebar" hidden>
+        <div class="sidebar-bar" id="sidebar-view-bar">
+            <div class="sidebar-top">
+                <div class="sidebar-head" id="sidebar-head">
+                    <h2 id="sidebar-title" class="sidebar-title" hidden></h2>
+                    <div class="sidebar-head-end">
+                        <div id="sidebar-tags" class="tags sidebar-tags is-fit"></div>
+                    </div>
+                </div>
+                <button type="button" id="sidebar-close" class="app-x sidebar-x" aria-label="Close">
+                    <partial name="_DismissXIcon" />
+                </button>
+            </div>
+            <div class="sidebar-tools">
+                <div class="sidebar-tools-start">
+                    <button type="button" id="sidebar-export" class="export-wf" hidden>Export WF</button>
+                    <button type="button" id="sidebar-publish" hidden>Publish</button>
+                    <button type="button" id="sidebar-cloud-load" hidden>Load to Comfy</button>
+                    <button type="button" id="sidebar-cloud-run" hidden>Run on Cloud</button>
+                    <span class="find-line search-field">
+                        <input id="sidebar-find" class="sidebar-find" type="search" placeholder="Search..." aria-label="Search" />
+                        <span class="search-trail">
+                            <button type="button" class="app-x search-clear" aria-label="Clear search">
+                                <partial name="_DismissXIcon" />
+                            </button>
+                            <span class="find-count" hidden></span>
+                        </span>
+                    </span>
+                </div>
+                <div class="sidebar-tools-end">
+                    <button type="button" id="sidebar-edit" class="view-action">Edit</button>
+                    <button type="button" id="sidebar-delete" class="danger view-action">Delete</button>
+                    <button type="submit" id="sidebar-save" class="edit-action" form="edit-form" hidden>Save</button>
+                    <button type="button" id="sidebar-discard" class="edit-action" hidden>Discard</button>
+                    <button type="button" id="sidebar-preview-save" class="preview-action" hidden>Save to library</button>
+                    <button type="button" id="sidebar-preview-discard" class="preview-action" hidden>Discard</button>
+                </div>
+            </div>
+        </div>
+        <div class="sidebar-stage">
+            <div id="sidebar-media" class="sidebar-media"></div>
+            <button type="button" id="reveal" class="reveal" hidden aria-pressed="false" aria-label="Show this asset">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" />
+                    <circle cx="12" cy="12" r="3" fill="currentColor" />
+                    <path class="reveal-slash" d="M4 20 L20 4" fill="none" stroke="currentColor" stroke-width="2" />
+                </svg>
+            </button>
+        </div>
+        <dl id="sidebar-payload" class="sidebar-payload"></dl>
+        <form id="edit-form" hidden novalidate>
+            <section class="edit-section">
+                <h3 class="recipe-heading">Tags</h3>
+                <div class="recipe-card">
+                    <div class="tag-editor-host" data-tone="asset"></div>
+                </div>
+            </section>
+            <section class="edit-section">
+                <h3 class="recipe-heading">Comment</h3>
+                <div class="recipe-card">
+                    <label class="comment-edit">
+                        <textarea id="edit-comment" rows="4" aria-label="Comment"></textarea>
+                    </label>
+                </div>
+            </section>
+            <section class="edit-section">
+                <h3 class="recipe-heading">NSFW</h3>
+                <div class="recipe-card">
+                    <label class="blur-switch nsfw-switch">
+                        <input id="edit-nsfw" type="checkbox" aria-label="NSFW" />
+                        <span class="blur-switch-ui" aria-hidden="true"></span>
+                        <span class="blur-switch-label">NSFW</span>
+                    </label>
+                </div>
+            </section>
+        </form>
+    </aside>
+    <nav id="place" class="place" hidden aria-label="Neighbor">
+        <div class="place-stack pager">
+            <div id="place-prev-thumb" class="place-thumb" hidden></div>
+            <span id="place-label" class="page-label"></span>
+            <div id="place-next-thumb" class="place-thumb" hidden></div>
+        </div>
+    </nav>
+    <form id="filters" class="library-shell" role="search">
+        <div class="toolbar">
+            <div class="toolbar-main">
+                <h1>
+                    <img class="brand-mark" src="~/images/scribe-logo.png" asp-append-version="true" width="48" height="48" alt="" />
+                    <span class="brand-name">Scribe</span>
+                </h1>
+                <div class="search-line">
+                    <div class="search-field">
+                        <input id="search" type="search" placeholder="Search..." aria-label="Search" />
+                        <span class="search-trail">
+                            <button type="button" class="app-x search-clear" aria-label="Clear search">
+                                <partial name="_DismissXIcon" />
+                            </button>
+                            <span id="search-count" class="find-count" hidden></span>
+                        </span>
+                    </div>
+                    <button type="button" id="search-go" class="search-go" aria-label="Search">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M5 12 H19 M13 6 L19 12 L13 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                    </button>
+                </div>
+                <label class="blur-switch">
+                    <input id="nsfw-blur" type="checkbox" checked />
+                    <span class="blur-switch-ui" aria-hidden="true"></span>
+                    <span class="blur-switch-label">Blur<br>NSFW</span>
+                </label>
+                <label class="blur-switch">
+                    <input id="nsfw-hide" type="checkbox" />
+                    <span class="blur-switch-ui" aria-hidden="true"></span>
+                    <span class="blur-switch-label">Hide<br>NSFW</span>
+                </label>
+                <label class="blur-switch">
+                    <input id="global-filters" type="checkbox" checked />
+                    <span class="blur-switch-ui" aria-hidden="true"></span>
+                    <span class="blur-switch-label">Global<br>Filters</span>
+                </label>
+            </div>
+        </div>
+        <div class="library-body">
+            <nav id="library-menu" class="library-menu" aria-label="Library">
+                <button type="button" id="upload-open">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 5 V19 M5 12 H19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                    </svg>
+                    <span>Add</span>
+                </button>
+                <button type="button" id="batch-toggle" aria-expanded="false" aria-controls="batch-panel">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="7" y="7" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.75" />
+                        <path d="M5 15 V6.5 A1.5 1.5 0 0 1 6.5 5 H15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                    </svg>
+                    <span>Batch</span>
+                </button>
+                <div id="batch-panel" class="batch-panel" hidden>
+                    <button type="button" id="batch-delete" aria-pressed="false">Delete</button>
+                </div>
+                <button type="button" id="filters-toggle" aria-expanded="false" aria-controls="filter-panel">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 7 H20 M4 12 H20 M4 17 H20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                        <circle cx="9" cy="7" r="2.1" fill="currentColor" />
+                        <circle cx="15" cy="12" r="2.1" fill="currentColor" />
+                        <circle cx="8" cy="17" r="2.1" fill="currentColor" />
+                    </svg>
+                    <span>Filters</span>
+                </button>
+                <div id="filter-panel" class="filter-panel" hidden>
+                    <label>Type
+                        <select id="file-type">
+                            <option value="">All</option>
+                            <option value="image">Images</option>
+                            <option value="video">Videos</option>
+                        </select>
+                    </label>
+                    <label>Tag
+                        <select id="tag-filter">
+                            <option value="">All</option>
+                        </select>
+                    </label>
+                    <button type="button" id="filters-clear">Clear</button>
+                </div>
+                <button type="button" id="tags-toggle" aria-expanded="false" aria-controls="tags-panel">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4.5 7.5 H12.2 L19.5 14.2 L13.8 19.9 L4.5 11.2 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
+                        <circle cx="8.4" cy="10.6" r="1.15" fill="currentColor" />
+                    </svg>
+                    <span>Tags</span>
+                </button>
+                <div id="tags-panel" class="batch-panel" hidden>
+                    <button type="button" id="batch-edit-toggle" aria-pressed="false">Batch Edit</button>
+                    <button type="button" id="tags-open">Browse</button>
+                </div>
+                <button type="button" id="jobs-open">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.75" />
+                        <path d="M12 7.5 V12.2 L15.2 14.4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span>Jobs</span>
+                </button>
+                <button type="button" id="settings-open">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.75" />
+                        <path d="M12 3.5 V5.2 M12 18.8 V20.5 M3.5 12 H5.2 M18.8 12 H20.5 M5.9 5.9 L7.1 7.1 M16.9 16.9 L18.1 18.1 M18.1 5.9 L16.9 7.1 M7.1 16.9 L5.9 18.1" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                    </svg>
+                    <span>Settings</span>
+                </button>
+                <button type="button" id="server-status-open" class="server-status-chip" data-state="checking" aria-live="polite" title="Server status">
+                    <span class="server-status-dot" aria-hidden="true"></span>
+                    <span id="server-status-label">Checking…</span>
+                </button>
+            </nav>
+            <div class="library">
+                <p id="status" role="status"></p>
+                <div id="batch-pick" class="batch-pick" hidden>
+                    <p id="batch-pick-count">0 selected</p>
+                    <button type="button" id="batch-pick-all">All</button>
+                    <div class="batch-pick-actions">
+                        <button type="button" id="batch-pick-go">Delete</button>
+                        <button type="button" id="batch-pick-cancel">Cancel</button>
+                    </div>
+                </div>
+                <div id="cards" class="cards"></div>
+                <nav id="pager" class="pager" aria-label="Pages">
+                    <button type="button" id="page-prev" disabled>Previous</button>
+                    <span id="page-label" class="page-label">1 / 1</span>
+                    <button type="button" id="page-next" disabled>Next</button>
+                </nav>
+                <div id="select-bar" class="select-bar" hidden>
+                    <p id="select-bar-count">0 selected</p>
+                    <div class="select-bar-actions">
+                        <button type="button" id="select-add-tag" class="app-cta app-cta-green">Add tag</button>
+                        <button type="button" id="select-remove-tag">Remove tag</button>
+                        <button type="button" id="select-nsfw-on">NSFW on</button>
+                        <button type="button" id="select-nsfw-off">NSFW off</button>
+                        <button type="button" id="select-clear">Clear</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+<div id="lightbox" class="lightbox" hidden>
+    <button type="button" id="lightbox-close" class="app-x" aria-label="Close">
+        <partial name="_DismissXIcon" />
+    </button>
+    <img id="lightbox-image" alt="" draggable="false" />
+</div>
+
+<div id="upload-dialog" class="overlay" hidden>
+    <form id="upload-form" class="dialog add-dialog" novalidate>
+        <section class="add-section">
+            <h3 class="add-heading">Assets</h3>
+            <div id="upload-drop" class="upload-drop">
+                <input id="upload-file" type="file" accept="image/*,video/*" multiple />
+                <div class="upload-drop-copy">
+                    <button type="button" id="upload-browse">Choose assets</button>
+                    <span id="upload-drop-hint">or drop images and videos here (up to 1000)</span>
+                </div>
+            </div>
+            <ul id="upload-queue" class="upload-queue" hidden></ul>
+            <div id="upload-queue-actions" class="upload-queue-actions" hidden>
+                <button type="button" id="upload-retry-failed">Retry failed</button>
+            </div>
+            <div id="upload-preview" class="add-preview" hidden>
+                <div id="upload-preview-media" class="add-preview-media"></div>
+                <button type="button" id="upload-reveal" class="reveal" hidden aria-pressed="false" aria-label="Show this asset">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" />
+                        <circle cx="12" cy="12" r="3" fill="currentColor" />
+                        <path class="reveal-slash" d="M4 20 L20 4" fill="none" stroke="currentColor" stroke-width="2" />
+                    </svg>
+                </button>
+            </div>
+        </section>
+        <section class="add-section">
+            <h3 class="add-heading">Details</h3>
+            <label>Comment
+                <textarea id="upload-comment" rows="4" aria-label="Comment"></textarea>
+            </label>
+            <label class="blur-switch nsfw-switch">
+                <input id="upload-nsfw" type="checkbox" />
+                <span class="blur-switch-ui" aria-hidden="true"></span>
+                <span class="blur-switch-label">NSFW</span>
+            </label>
+            <label class="blur-switch nsfw-switch">
+                <input id="upload-ignore-duplicates" type="checkbox" checked />
+                <span class="blur-switch-ui" aria-hidden="true"></span>
+                <span class="blur-switch-label">Ignore<br>Duplicates</span>
+            </label>
+        </section>
+        <section class="add-section">
+            <h3 class="add-heading">Tags</h3>
+            <div class="tag-editor-host" data-tone="asset" data-browse-only="true"></div>
+        </section>
+        <div class="dialog-actions">
+            <button type="submit" id="upload-submit" class="app-cta app-cta-green">Add</button>
+            <button type="button" id="upload-cancel" class="app-cta app-cta-red">Cancel</button>
+        </div>
+    </form>
+</div>
+
+<div id="bulk-tag-dialog" class="overlay" hidden>
+    <form id="bulk-tag-form" class="dialog add-dialog" novalidate>
+        <section class="add-section">
+            <h3 id="bulk-tag-title" class="add-heading">Add tag</h3>
+            <div class="tag-editor-host" data-tone="asset" data-label="Tags"></div>
+        </section>
+        <div class="dialog-actions">
+            <button type="submit" id="bulk-tag-apply">Apply</button>
+            <button type="button" id="bulk-tag-cancel">Cancel</button>
+        </div>
+    </form>
+</div>
+
+<div id="tag-picker" class="overlay tag-picker" hidden>
+    <div class="dialog tag-picker-sheet" role="dialog" aria-modal="true" aria-label="Tags">
+        <div class="tag-picker-top">
+            <div class="search-field">
+                <input id="tag-picker-search" type="search" maxlength="30" placeholder="Search..." aria-label="Search tags" />
+                <span class="search-trail">
+                    <button type="button" class="app-x search-clear" aria-label="Clear search">
+                        <partial name="_DismissXIcon" />
+                    </button>
+                </span>
+            </div>
+            <button type="button" id="tag-picker-create" class="app-cta app-cta-green" disabled>Add</button>
+            <button type="button" id="tag-picker-close" class="app-x sidebar-x" aria-label="Close">
+                <partial name="_DismissXIcon" />
+            </button>
+        </div>
+        <div id="tag-picker-list" class="tag-picker-list"></div>
+        <p id="tag-picker-note" class="tag-picker-note" hidden></p>
+        <button type="button" id="tag-picker-select">Select</button>
+    </div>
+</div>
+
+<div id="tag-list" class="overlay tag-list" hidden>
+    <div class="dialog tag-list-sheet" role="dialog" aria-modal="true" aria-label="Tags">
+        <button type="button" id="tag-list-close" class="app-x sidebar-x" aria-label="Close">
+            <partial name="_DismissXIcon" />
+        </button>
+        <div id="tag-list-pills" class="tags tag-list-pills"></div>
+    </div>
+</div>
+
+<div id="jobs-sheet" class="overlay jobs-sheet" hidden>
+    <div class="jobs-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="jobs-sheet-title">
+        <div class="toolbar">
+            <div class="toolbar-main">
+                <h2 id="jobs-sheet-title" class="jobs-sheet-title">Jobs</h2>
+                <p class="jobs-sheet-subtitle">Recent Comfy runs started from Scribe</p>
+                <button type="button" id="jobs-sheet-close" class="app-x picker-close" aria-label="Close">
+                    <partial name="_DismissXIcon" />
+                </button>
+            </div>
+        </div>
+        <div class="jobs-sheet-body">
+            <div id="jobs-sheet-list" class="jobs-sheet-list" aria-live="polite"></div>
+            <p id="jobs-sheet-empty" class="jobs-sheet-empty" hidden>No Cloud jobs yet. Run an asset from the sidebar.</p>
+        </div>
+    </div>
+</div>
+
+<div id="tag-sheet" class="overlay tag-sheet" hidden>
+    <div class="tag-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="tag-sheet-title">
+        <div class="toolbar">
+            <div class="toolbar-main">
+                <h2 id="tag-sheet-title" class="tag-sheet-title">Tags</h2>
+                <div class="search-line">
+                    <div class="search-field">
+                        <input id="tag-sheet-search" type="search" maxlength="30" placeholder="Search..." aria-label="Search tags" />
+                        <span class="search-trail">
+                            <button type="button" class="app-x search-clear" aria-label="Clear search">
+                                <partial name="_DismissXIcon" />
+                            </button>
+                            <span id="tag-sheet-count" class="find-count" hidden></span>
+                        </span>
+                    </div>
+                </div>
+                <button type="button" id="tag-sheet-create" class="app-cta app-cta-green">Add</button>
+                <button type="button" id="tag-sheet-close" class="app-x picker-close" aria-label="Close">
+                    <partial name="_DismissXIcon" />
+                </button>
+            </div>
+        </div>
+        <div class="tag-sheet-body">
+            <div id="tag-sheet-list" class="tag-sheet-list"></div>
+        </div>
+    </div>
+</div>
+
+<div id="settings-sheet" class="overlay settings-sheet" hidden>
+    <div class="settings-sheet-panel" role="dialog" aria-modal="true" aria-label="Settings">
+        <nav id="settings-menu" class="settings-menu" aria-label="Settings">
+            <button type="button" class="settings-nav" data-settings-panel="global-filters" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 7 H20 M4 12 H20 M4 17 H20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                    <circle cx="9" cy="7" r="2.1" fill="currentColor" />
+                    <circle cx="15" cy="12" r="2.1" fill="currentColor" />
+                    <circle cx="8" cy="17" r="2.1" fill="currentColor" />
+                </svg>
+                <span>Global Filters</span>
+            </button>
+            <button type="button" class="settings-nav" data-settings-panel="comfy-cloud" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M7.5 17.5 H16.2 A4.2 4.2 0 0 0 16.5 9.2 5.4 5.4 0 0 0 6.4 10.1 3.6 3.6 0 0 0 7.5 17.5 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                </svg>
+                <span>Comfy API</span>
+            </button>
+            <button type="button" class="settings-nav" data-settings-panel="server" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="4.5" y="4.5" width="15" height="5.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <rect x="4.5" y="14" width="15" height="5.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <circle cx="8" cy="7.25" r="1" fill="currentColor" />
+                    <circle cx="8" cy="16.75" r="1" fill="currentColor" />
+                </svg>
+                <span>Server</span>
+            </button>
+            <div class="menu-foot">
+                <p class="menu-foot-version">@AppVersion.Display</p>
+            </div>
+        </nav>
+        <div class="settings-work">
+            <div class="settings-work-head">
+                <button type="button" id="settings-sheet-close" class="app-x picker-close" aria-label="Close">
+                    <partial name="_DismissXIcon" />
+                </button>
+            </div>
+            <div class="settings-work-body">
+                <section id="settings-panel-global-filters" class="settings-panel" data-settings-panel="global-filters">
+                    <h3 class="settings-panel-title">Global Filters</h3>
+                    <div class="global-filter-block">
+                        <h4 class="global-filter-heading">ComfyUI Nodes</h4>
+                        <p class="settings-hint">Hide nodes whose <code>class_type</code> matches a value below (case-insensitive). Ignored nodes are removed from every asset view.</p>
+                        <div class="global-filter-add">
+                            <input id="comfy-ignore-input" type="text" maxlength="120" placeholder="ClassType…" aria-label="ClassType to ignore" />
+                            <button type="button" id="comfy-ignore-add" class="app-cta app-cta-green">Add</button>
+                        </div>
+                        <ul id="comfy-ignore-list" class="global-filter-list" aria-label="Ignored ClassTypes"></ul>
+                        <p id="comfy-ignore-empty" class="settings-placeholder">No ClassTypes ignored.</p>
+                    </div>
+                </section>
+                <section id="settings-panel-comfy-cloud" class="settings-panel" data-settings-panel="comfy-cloud" hidden>
+                    <h3 class="settings-panel-title">Comfy API</h3>
+                    <div class="global-filter-block">
+                        <h4 class="global-filter-heading">Base URL</h4>
+                        <p class="settings-hint">Default is Comfy Cloud (<code>https://cloud.comfy.org</code>). For local ComfyUI, run <code>comfy-api-proxy</code> and set <code>http://127.0.0.1:8189</code>. Same v2 job submit/poll paths either way.</p>
+                        <div class="global-filter-add settings-cloud-key-row">
+                            <input id="comfy-cloud-base" type="url" maxlength="300" autocomplete="off" placeholder="https://cloud.comfy.org" aria-label="Comfy API base URL" />
+                            <button type="button" id="comfy-cloud-base-save">Save</button>
+                        </div>
+                    </div>
+                    <div class="global-filter-block">
+                        <h4 class="global-filter-heading">API key</h4>
+                        <p class="settings-hint">Cloud: paste a key from <code>platform.comfy.org</code> (<code>comfyui-…</code>). Local proxy: optional (only if you started it with <code>--token</code>). Stored only on the Scribe server — never in the browser.</p>
+                        <p id="comfy-cloud-status" class="settings-cloud-status" aria-live="polite">Checking…</p>
+                        <div class="global-filter-add settings-cloud-key-row">
+                            <input id="comfy-cloud-key" type="password" maxlength="200" autocomplete="off" placeholder="comfyui-… or local token" aria-label="Comfy API key" />
+                            <button type="button" id="comfy-cloud-save">Save</button>
+                        </div>
+                        <div class="settings-cloud-actions">
+                            <button type="button" id="comfy-cloud-test">Test connection</button>
+                            <button type="button" id="comfy-cloud-clear" class="danger">Clear key</button>
+                        </div>
+                    </div>
+                </section>
+                <section id="settings-panel-server" class="settings-panel" data-settings-panel="server" hidden>
+                    <h3 class="settings-panel-title">Server</h3>
+                    <div class="global-filter-block">
+                        <h4 class="global-filter-heading">Status</h4>
+                        <p class="settings-hint">Scribe runs in the background. Closing or reloading this tab does not stop the server. Use Shutdown to stop Scribe and Seaweed storage.</p>
+                        <p id="server-settings-status" class="settings-cloud-status server-settings-status" data-state="checking" aria-live="polite">Checking…</p>
+                        <div class="settings-cloud-actions">
+                            <button type="button" id="server-status-refresh">Refresh</button>
+                            <button type="button" id="server-shutdown" class="danger">Shutdown</button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="cloud-wizard" class="overlay cloud-wizard" hidden>
+    <div class="cloud-wizard-panel" role="dialog" aria-modal="true" aria-labelledby="cloud-wizard-title">
+        <header class="cloud-wizard-head">
+            <div class="cloud-wizard-head-main">
+                <h2 id="cloud-wizard-title" class="cloud-wizard-title">Run on Cloud</h2>
+                <ol class="cloud-wizard-steps" aria-label="Wizard steps">
+                    <li id="cloud-wizard-step-label-1" class="is-active" aria-current="step">Edit nodes</li>
+                    <li id="cloud-wizard-step-label-2">Ingest metadata</li>
+                </ol>
+            </div>
+            <button type="button" id="cloud-wizard-close" class="app-x picker-close" aria-label="Close">
+                <partial name="_DismissXIcon" />
+            </button>
+        </header>
+        <div class="cloud-wizard-body">
+            <section id="cloud-wizard-step-1" class="cloud-wizard-step" data-step="1">
+                <div id="cloud-wizard-nodes" class="cloud-wizard-nodes" aria-live="polite"></div>
+                <p id="cloud-wizard-nodes-empty" class="settings-placeholder" hidden>No nodes in this Prompt.</p>
+            </section>
+            <section id="cloud-wizard-step-2" class="cloud-wizard-step" data-step="2" hidden>
+                <form id="cloud-wizard-ingest-form" class="cloud-wizard-ingest" novalidate>
+                    <section class="add-section">
+                        <h3 class="add-heading">Details</h3>
+                        <label class="comment-edit">
+                            <span class="comment-edit-label">Comment</span>
+                            <textarea id="cloud-wizard-comment" rows="4" aria-label="Comment"></textarea>
+                        </label>
+                        <label class="blur-switch nsfw-switch">
+                            <input id="cloud-wizard-nsfw" type="checkbox" />
+                            <span class="blur-switch-ui" aria-hidden="true"></span>
+                            <span class="blur-switch-label">NSFW</span>
+                        </label>
+                    </section>
+                    <section class="add-section cloud-wizard-tags">
+                        <h3 class="add-heading">Tags</h3>
+                        <div class="tag-editor-host" data-tone="asset" data-browse-only="true"></div>
+                    </section>
+                </form>
+            </section>
+        </div>
+        <footer class="cloud-wizard-foot">
+            <div class="cloud-wizard-foot-start">
+                <button type="button" id="cloud-wizard-cancel">Cancel</button>
+                <label id="cloud-wizard-hide-additional-wrap" class="blur-switch cloud-wizard-hide-switch">
+                    <input id="cloud-wizard-hide-additional" type="checkbox" checked />
+                    <span class="blur-switch-ui" aria-hidden="true"></span>
+                    <span class="blur-switch-label">Hide Additional<br>Nodes &amp; Fields</span>
+                </label>
+            </div>
+            <div class="cloud-wizard-foot-end">
+                <button type="button" id="cloud-wizard-back" hidden>Back</button>
+                <button type="button" id="cloud-wizard-skip" hidden>Skip</button>
+                <button type="button" id="cloud-wizard-next">Next</button>
+                <button type="button" id="cloud-wizard-run" hidden>Run job</button>
+            </div>
+        </footer>
+    </div>
+</div>
+
+<div id="cloud-asset-picker" class="overlay cloud-asset-picker" hidden>
+    <div class="dialog cloud-asset-picker-sheet" role="dialog" aria-modal="true" aria-label="Library assets">
+        <div class="cloud-asset-picker-top">
+            <div class="search-field">
+                <input id="cloud-asset-picker-search" type="search" maxlength="120" placeholder="Search library…" aria-label="Search library assets" />
+                <span class="search-trail">
+                    <button type="button" class="app-x search-clear" aria-label="Clear search">
+                        <partial name="_DismissXIcon" />
+                    </button>
+                </span>
+            </div>
+            <button type="button" id="cloud-asset-picker-close" class="app-x sidebar-x" aria-label="Close">
+                <partial name="_DismissXIcon" />
+            </button>
+        </div>
+        <div id="cloud-asset-picker-grid" class="cloud-asset-picker-grid" aria-live="polite"></div>
+        <p id="cloud-asset-picker-empty" class="tag-picker-empty" hidden>No assets match.</p>
+        <div class="cloud-asset-picker-foot">
+            <button type="button" id="cloud-asset-picker-more" class="app-cta" hidden>Load more</button>
+        </div>
+    </div>
+</div>
+
+<div id="confirm-dialog" class="overlay" hidden>
+    <div class="dialog confirm-dialog" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+        <h2 id="confirm-title">Delete this asset?</h2>
+        <p id="confirm-text">This asset will be removed.</p>
+        <div class="dialog-actions">
+            <button type="button" id="confirm-delete" class="danger">Delete</button>
+            <button type="button" id="confirm-cancel">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<div id="cloud-load-dialog" class="overlay" hidden>
+    <form id="cloud-load-form" class="dialog cloud-load-dialog" novalidate>
+        <h2 id="cloud-load-title">Load to Comfy</h2>
+        <p class="cloud-load-hint">Upload this library asset into Comfy Media Assets (Imported).</p>
+        <label class="cloud-load-field">
+            <span class="cloud-load-label">Filename</span>
+            <input id="cloud-load-filename" type="text" maxlength="255" autocomplete="off" spellcheck="false" aria-label="Comfy filename" />
+        </label>
+        <label class="blur-switch nsfw-switch cloud-load-strip">
+            <input id="cloud-load-strip-metadata" type="checkbox" checked />
+            <span class="blur-switch-ui" aria-hidden="true"></span>
+            <span class="blur-switch-label">Strip<br>metadata</span>
+        </label>
+        <div class="dialog-actions">
+            <button type="submit" id="cloud-load-submit">Upload</button>
+            <button type="button" id="cloud-load-cancel">Cancel</button>
+        </div>
+    </form>
+</div>
+
+<div id="upload-fail-dialog" class="overlay" hidden>
+    <div class="dialog upload-fail-dialog is-error" role="dialog" aria-modal="true" aria-labelledby="upload-fail-title">
+        <button type="button" id="upload-fail-close" class="app-x upload-fail-x" aria-label="Close">
+            <partial name="_DismissXIcon" />
+        </button>
+        <div class="upload-fail-glow" aria-hidden="true"></div>
+        <header class="upload-fail-head">
+            <span id="upload-fail-mark" class="upload-fail-mark" aria-hidden="true">
+                <svg class="upload-fail-icon is-error" viewBox="0 0 24 24">
+                    <path d="M12 8v5" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" />
+                    <circle cx="12" cy="16.25" r="1.15" fill="currentColor" />
+                    <path d="M12 3.75 L20.25 18.25 H3.75 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                </svg>
+                <svg class="upload-fail-icon is-skip" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <path d="M8.5 12h7M12.75 9.25 L15.5 12 l-2.75 2.75" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </span>
+            <div class="upload-fail-copy">
+                <h2 id="upload-fail-title">Upload failures</h2>
+                <p id="upload-fail-summary" class="upload-fail-summary"></p>
+            </div>
+        </header>
+        <ul id="upload-fail-list" class="upload-fail-list"></ul>
+    </div>
+</div>
+
+<div id="toast-host" class="toast-host" aria-live="polite" aria-relevant="additions text">
+    <div id="toast-stack" class="toast-stack"></div>
+    <div id="batch-toast" class="batch-toast" hidden aria-atomic="true">
+        <div class="batch-toast-card">
+            <div class="batch-toast-glow" aria-hidden="true"></div>
+            <div class="batch-toast-head">
+                <span id="batch-toast-mark" class="batch-toast-mark" aria-hidden="true">
+                    <span class="batch-toast-spinner"></span>
+                    <svg class="batch-toast-icon is-ok" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M5 13 L10 18 L19 7" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <svg class="batch-toast-icon is-fail" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
+                        <path d="M12 8 V13.5 M12 16.2 V17.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                    </svg>
+                </span>
+                <div class="batch-toast-copy">
+                    <p id="batch-toast-title" class="batch-toast-title">Working…</p>
+                    <p id="batch-toast-detail" class="batch-toast-detail"></p>
+                </div>
+                <span id="batch-toast-pct" class="batch-toast-pct"></span>
+            </div>
+            <div class="batch-toast-track" aria-hidden="true">
+                <span id="batch-toast-fill" class="batch-toast-fill"></span>
+            </div>
+            <div id="batch-toast-actions" class="batch-toast-actions" hidden>
+                <button type="button" id="batch-toast-action"></button>
+            </div>
+        </div>
+    </div>
+</div>

@@ -4,12 +4,12 @@
   (and optionally a publish staging folder) for local runs and MSI packaging.
 
 .NOTES
-  exiftool is already committed under src/ComfyUI.Scribe.Server/exiftool/.
+  exiftool is already committed under src/Scribe.Server/exiftool/.
   ffmpeg/ and seaweed/ are gitignored — this script fills them.
 #>
 [CmdletBinding()]
 param(
-    [string]$ServerDir = (Join-Path $PSScriptRoot "..\src\ComfyUI.Scribe.Server" | Resolve-Path -ErrorAction SilentlyContinue),
+    [string]$ServerDir = (Join-Path $PSScriptRoot "..\src\Scribe.Server" | Resolve-Path -ErrorAction SilentlyContinue),
     [string]$StagingDir = "",
     [string]$SeaweedVersion = "4.56",
     [string]$FfmpegEssentialsUrl = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
@@ -19,7 +19,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 if (-not $ServerDir) {
-    $ServerDir = Join-Path $PSScriptRoot "..\src\ComfyUI.Scribe.Server"
+    $ServerDir = Join-Path $PSScriptRoot "..\src\Scribe.Server"
     $ServerDir = (Resolve-Path $ServerDir).Path
 }
 
@@ -100,4 +100,4 @@ if ($StagingDir) {
     Install-ToolsInto -Root $StagingDir
 }
 
-Write-Host "Done. exiftool remains at src/ComfyUI.Scribe.Server/exiftool/ (committed)."
+Write-Host "Done. exiftool remains at src/Scribe.Server/exiftool/ (committed)."

@@ -1,6 +1,6 @@
-# Third-party components bundled with ComfyUI Scribe
+# Third-party components bundled with Scribe
 
-ComfyUI Scribe’s Windows installer may redistribute the following native tools.
+Scribe’s Windows installer may redistribute the following native tools.
 **You (the redistributor) are responsible for complying with each license.** This
 file is a practical summary, not legal advice. Keep the upstream license texts
 that ship with each download.
@@ -29,7 +29,7 @@ that ship with each download.
 - Self-contained `win-x64` publish embeds the .NET runtime under Microsoft’s terms for redistributing the runtime with apps.
 - See: https://dotnet.microsoft.com/
 
-## Notes for ComfyUI Scribe packaging
+## Notes for Scribe packaging
 
 - The MSI build script downloads **ffmpeg essentials** and **SeaweedFS `windows_amd64.zip`**; ExifTool is taken from the repo’s committed `exiftool\` folder.
 - Do not commit downloaded ffmpeg/weed binaries to git (they are gitignored). Build machines fetch them at package time.

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Publishes ComfyUI.Scribe.Server as self-contained win-x64 and builds an MSI with WiX v5.
+  Publishes Scribe.Server as self-contained win-x64 and builds an MSI with WiX v5.
 
 .DESCRIPTION
   Run on Windows (PowerShell 5.1+ or 7+). Requires:
@@ -9,7 +9,7 @@
 
   Output:
     artifacts\publish\win-x64\     — published app + bundled tools
-    artifacts\msi\ComfyUI.Scribe.msi
+    artifacts\msi\Scribe.msi
 
 .EXAMPLE
   .\packaging\build-msi.ps1
@@ -27,10 +27,10 @@ param(
 $ErrorActionPreference = "Stop"
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$ServerProj = Join-Path $RepoRoot "src\ComfyUI.Scribe.Server\ComfyUI.Scribe.Server.csproj"
+$ServerProj = Join-Path $RepoRoot "src\Scribe.Server\Scribe.Server.csproj"
 $PublishDir = Join-Path $RepoRoot "artifacts\publish\$Runtime"
 $MsiOutDir = Join-Path $RepoRoot "artifacts\msi"
-$WixProj = Join-Path $PSScriptRoot "msi\ComfyUI.Scribe.Installer.wixproj"
+$WixProj = Join-Path $PSScriptRoot "msi\Scribe.Installer.wixproj"
 
 if (-not $ProductVersion) {
     [xml]$csproj = Get-Content $ServerProj
@@ -70,7 +70,7 @@ Place sixlabors.lic at the repo root, or:
 }
 
 if (-not $SkipToolDownload) {
-    & (Join-Path $PSScriptRoot "download-native-tools.ps1") -ServerDir (Join-Path $RepoRoot "src\ComfyUI.Scribe.Server")
+    & (Join-Path $PSScriptRoot "download-native-tools.ps1") -ServerDir (Join-Path $RepoRoot "src\Scribe.Server")
 }
 
 if (-not $SkipPublish) {
@@ -101,14 +101,14 @@ if (-not $SkipPublish) {
 # Ensure tools exist in the publish tree even if CopyToPublishDirectory skipped missing files.
 $toolScript = Join-Path $PSScriptRoot "download-native-tools.ps1"
 if (-not $SkipToolDownload) {
-    & $toolScript -ServerDir (Join-Path $RepoRoot "src\ComfyUI.Scribe.Server") -StagingDir $PublishDir
+    & $toolScript -ServerDir (Join-Path $RepoRoot "src\Scribe.Server") -StagingDir $PublishDir
 }
 else {
     foreach ($pair in @(
         @{ Src = "ffmpeg"; Files = @("ffmpeg.exe", "ffprobe.exe") },
         @{ Src = "seaweed"; Files = @("weed.exe") }
     )) {
-        $srcDir = Join-Path $RepoRoot "src\ComfyUI.Scribe.Server\$($pair.Src)"
+        $srcDir = Join-Path $RepoRoot "src\Scribe.Server\$($pair.Src)"
         $dstDir = Join-Path $PublishDir $pair.Src
         New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
         foreach ($f in $pair.Files) {
@@ -128,7 +128,7 @@ if (-not (Test-Path $exif)) {
 }
 
 foreach ($required in @(
-    (Join-Path $PublishDir "ComfyUI.Scribe.Server.exe"),
+    (Join-Path $PublishDir "Scribe.Server.exe"),
     (Join-Path $PublishDir "ffmpeg\ffmpeg.exe"),
     (Join-Path $PublishDir "ffmpeg\ffprobe.exe"),
     (Join-Path $PublishDir "seaweed\weed.exe"),
@@ -168,9 +168,9 @@ if (-not $msi) {
 
 Write-Host ""
 Write-Host "MSI ready: $($msi.FullName)"
-Write-Host "Installs to: %ProgramFiles%\ComfyUI Scribe"
-Write-Host "Start Menu: ComfyUI Scribe (Working Directory = install folder)"
-Write-Host "Launch: Start Menu ComfyUI Scribe (WinExe opens browser to loading tab on :18765, then :5062)"
+Write-Host "Installs to: %ProgramFiles%\Scribe"
+Write-Host "Start Menu: Scribe (Working Directory = install folder)"
+Write-Host "Launch: Start Menu Scribe (WinExe opens browser to loading tab on :18765, then :5062)"
 Write-Host "Installer UI lets you choose the install folder (WixUI_InstallDir)."
 Write-Host "Close the Scribe browser tab to shut the app down gracefully."
 Write-Host "Six Labors: set `$env:SixLaborsLicenseKey or place sixlabors.lic at repo root before Release publish."

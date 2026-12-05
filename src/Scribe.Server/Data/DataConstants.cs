@@ -1,0 +1,83 @@
+namespace Scribe.Server
+{
+    public static class DataConstants
+    {
+        public const string DBName = "Scribe.Server.db";
+
+        public const string TAssets = "Assets";
+        public const string TAssets_Id = "Id";
+        public const string TAssets_FileName = "FileName";
+        public const string TAssets_FileType = "FileType";
+        public const string TAssets_MIMEType = "MIMEType";
+        public const string TAssets_ContentHash = "ContentHash";
+        public const string TAssets_IsNSFW = "IsNSFW";
+        public const string TAssets_SizeBytes = "SizeBytes";
+        public const string TAssets_Comment = "Comment";
+        public const string TAssets_AssetStorageKey = "AssetStorageKey";
+        public const string TAssets_ThumbnailStorageKey = "ThumbnailStorageKey";
+        public const string TAssets_PixelWidth = "PixelWidth";
+        public const string TAssets_PixelHeight = "PixelHeight";
+        public const string TAssets_Duration = "Duration";
+        public const string TAssets_Megapixels = "Megapixels";
+        public const string TAssets_FrameRate = "FrameRate";
+        public const string TAssets_UploadDate = "UploadDate";
+        public const string TAssets_HasWorkflow = "HasWorkflow";
+        public const string TAssets_HasPrompt = "HasPrompt";
+
+        public const string TAssetNodes = "AssetNodes";
+        public const string TAssetNodes_Id = "Id";
+        public const string TAssetNodes_AssetId = "AssetId";
+        public const string TAssetNodes_ComfyUIId = "ComfyUIId";
+        public const string TAssetNodes_Title = "Title";
+        public const string TAssetNodes_ClassType = "ClassType";
+        public const string TAssetNodes_Inputs = "Inputs";
+
+        public const string TFTSAssetNodes = "AssetNodes_FTS";
+        public const string TFTSAssetNodes_RowId = "rowid";
+        public const string TFTSAssetNodes_Title = "Title";
+        public const string TFTSAssetNodes_ClassType = "ClassType";
+        public const string TFTSAssetNodes_Inputs = "Inputs";
+
+        public const string TFTSAssets = "Assets_FTS";
+        public const string TFTSAssets_RowId = "rowid";
+        public const string TFTSAssets_FileName = "FileName";
+        public const string TFTSAssets_Comment = "Comment";
+
+        public const string TTags = "Tags";
+        public const string TTags_Id = "Id";
+        public const string TTags_Name = "Name";
+        public const string TTags_Color = "Color";
+
+        public const string TAssetTags = "AssetTags";
+        public const string TAssetTags_AssetId = "AssetId";
+        public const string TAssetTags_TagId = "TagId";
+
+        public const string TSeaweedFS = "SeaweedFS";
+        public const string TSeaweedFS_Id = "Id";
+        public const string TSeaweedFS_ActiveAssetDirectory = "ActiveAssetDirectory";
+        public const string TSeaweedFS_ActiveThumbnailDirectory = "ActiveThumbnailDirectory";
+        public const string TSeaweedFS_TotalAssetsDiskUsage = "TotalAssetsDiskUsage";
+
+        public const string TAppSettings = "AppSettings";
+        public const string TAppSettings_Key = "Key";
+        public const string TAppSettings_Value = "Value";
+
+        public const string AppSetting_ComfyCloudApiKey = "ComfyCloudApiKey";
+        public const string AppSetting_ComfyCloudBaseUrl = "ComfyCloudBaseUrl";
+
+        public const string TComfyCloudJobs = "ComfyCloudJobs";
+        public const string TComfyCloudJobs_Id = "Id";
+        public const string TComfyCloudJobs_CloudJobId = "CloudJobId";
+        public const string TComfyCloudJobs_SourceAssetId = "SourceAssetId";
+        public const string TComfyCloudJobs_Status = "Status";
+        public const string TComfyCloudJobs_Progress = "Progress";
+        public const string TComfyCloudJobs_ProgressMessage = "ProgressMessage";
+        public const string TComfyCloudJobs_ErrorMessage = "ErrorMessage";
+        public const string TComfyCloudJobs_CreatedAt = "CreatedAt";
+        public const string TComfyCloudJobs_UpdatedAt = "UpdatedAt";
+        public const string TComfyCloudJobs_IngestedAssetIds = "IngestedAssetIds";
+        public const string TComfyCloudJobs_IngestMeta = "IngestMeta";
+        public const string TComfyCloudJobs_OutputsJson = "OutputsJson";
+        public const string TComfyCloudJobs_PromptJson = "PromptJson";
+    }
+}

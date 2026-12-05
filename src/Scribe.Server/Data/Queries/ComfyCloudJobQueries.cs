@@ -1,0 +1,170 @@
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using static Scribe.Server.DataConstants;
+
+namespace Scribe.Server
+{
+    public sealed class ComfyCloudJobQueries
+    {
+        private static readonly JsonSerializerOptions JsonOptions = new()
+        {
+            PropertyNameCaseInsensitive = true
+        };
+
+        private readonly string _connectionString;
+
+        public ComfyCloudJobQueries(ScribeDBOptions options)
+        {
+            _connectionString = SqliteHelper.BuildConnectionString(options.DatabasePath);
+        }
+
+        public async Task<ComfyCloudJobViewModel> GetByIdAsync(long id, CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            // Keep the full statement in one raw string — concatenating raw strings drops the
+            // trailing newline before """ and glued "...SourceAssetIdWHERE j..." (near "j").
+            read.CommandText = $"""
+                SELECT j.{TComfyCloudJobs_Id},
+                    j.{TComfyCloudJobs_CloudJobId},
+                    j.{TComfyCloudJobs_SourceAssetId},
+                    j.{TComfyCloudJobs_Status},
+                    j.{TComfyCloudJobs_Progress},
+                    j.{TComfyCloudJobs_ProgressMessage},
+                    j.{TComfyCloudJobs_ErrorMessage},
+                    j.{TComfyCloudJobs_CreatedAt},
+                    j.{TComfyCloudJobs_UpdatedAt},
+                    j.{TComfyCloudJobs_IngestedAssetIds},
+                    j.{TComfyCloudJobs_OutputsJson},
+                    j.{TComfyCloudJobs_IngestMeta},
+                    CASE
+                        WHEN j.{TComfyCloudJobs_PromptJson} IS NOT NULL
+                            AND length(trim(j.{TComfyCloudJobs_PromptJson})) > 0
+                        THEN 1 ELSE 0
+                    END,
+                    a.{TAssets_FileName},
+                    a.{TAssets_ThumbnailStorageKey},
+                    a.{TAssets_IsNSFW}
+                FROM {TComfyCloudJobs} AS j
+                LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
+                WHERE j.{TComfyCloudJobs_Id} = $id
+                """;
+            read.Parameters.AddWithValue("$id", id);
+
+            using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudJobNotFound,
+                    "Cloud job is not found.",
+                    StatusCodes.Status404NotFound);
+            }
+
+            return Map(reader);
+        }
+
+        public async Task<IReadOnlyList<ComfyCloudJobViewModel>> ListRecentAsync(
+            int limit,
+            CancellationToken cancellationToken)
+        {
+            var take = Math.Clamp(limit, 1, 200);
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT j.{TComfyCloudJobs_Id},
+                    j.{TComfyCloudJobs_CloudJobId},
+                    j.{TComfyCloudJobs_SourceAssetId},
+                    j.{TComfyCloudJobs_Status},
+                    j.{TComfyCloudJobs_Progress},
+                    j.{TComfyCloudJobs_ProgressMessage},
+                    j.{TComfyCloudJobs_ErrorMessage},
+                    j.{TComfyCloudJobs_CreatedAt},
+                    j.{TComfyCloudJobs_UpdatedAt},
+                    j.{TComfyCloudJobs_IngestedAssetIds},
+                    j.{TComfyCloudJobs_OutputsJson},
+                    j.{TComfyCloudJobs_IngestMeta},
+                    CASE
+                        WHEN j.{TComfyCloudJobs_PromptJson} IS NOT NULL
+                            AND length(trim(j.{TComfyCloudJobs_PromptJson})) > 0
+                        THEN 1 ELSE 0
+                    END,
+                    a.{TAssets_FileName},
+                    a.{TAssets_ThumbnailStorageKey},
+                    a.{TAssets_IsNSFW}
+                FROM {TComfyCloudJobs} AS j
+                LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
+                ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC
+                LIMIT $limit
+                """;
+            read.Parameters.AddWithValue("$limit", take);
+
+            var jobs = new List<ComfyCloudJobViewModel>();
+            using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                jobs.Add(Map(reader));
+            }
+
+            return jobs;
+        }
+
+        private static ComfyCloudJobViewModel Map(SqliteDataReader reader)
+        {
+            IReadOnlyList<long>? ingested = null;
+            if (!reader.IsDBNull(9))
+            {
+                var raw = reader.GetString(9);
+                if (!string.IsNullOrWhiteSpace(raw))
+                {
+                    ingested = JsonSerializer.Deserialize<List<long>>(raw) ?? [];
+                }
+            }
+
+            IReadOnlyList<ComfyCloudOutputViewModel>? outputs = null;
+            if (!reader.IsDBNull(10))
+            {
+                var raw = reader.GetString(10);
+                if (!string.IsNullOrWhiteSpace(raw))
+                {
+                    outputs = JsonSerializer.Deserialize<List<ComfyCloudOutputViewModel>>(raw, JsonOptions)
+                        ?? [];
+                }
+            }
+
+            ComfyCloudIngestMeta? ingestMeta = null;
+            if (!reader.IsDBNull(11))
+            {
+                var raw = reader.GetString(11);
+                if (!string.IsNullOrWhiteSpace(raw))
+                {
+                    ingestMeta = JsonSerializer.Deserialize<ComfyCloudIngestMeta>(raw, JsonOptions);
+                }
+            }
+
+            return new ComfyCloudJobViewModel
+            {
+                Id = reader.GetInt64(0),
+                CloudJobId = reader.GetString(1),
+                SourceAssetId = reader.GetInt64(2),
+                Status = reader.GetString(3),
+                Progress = reader.IsDBNull(4) ? null : reader.GetDouble(4),
+                ProgressMessage = reader.IsDBNull(5) ? null : reader.GetString(5),
+                ErrorMessage = reader.IsDBNull(6) ? null : reader.GetString(6),
+                CreatedAt = reader.GetInt64(7),
+                UpdatedAt = reader.GetInt64(8),
+                IngestedAssetIds = ingested,
+                Outputs = outputs,
+                IngestMeta = ingestMeta,
+                HasPrompt = reader.GetInt64(12) != 0,
+                SourceFileName = reader.IsDBNull(13) ? null : reader.GetString(13),
+                SourceThumbnailStorageKey = reader.IsDBNull(14) ? null : reader.GetString(14),
+                SourceIsNsfw = !reader.IsDBNull(15) && reader.GetInt16(15) > 0
+            };
+        }
+    }
+}
