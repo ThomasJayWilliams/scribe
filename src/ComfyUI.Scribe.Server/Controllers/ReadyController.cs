@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace ComfyUI.Scribe.Server
 {
     [ApiController]
-    [Route("api/ready")]
+    [Route("api")]
     public sealed class ReadyController : ControllerBase
     {
         private readonly SeaweedFSOptions _seaweed;
@@ -17,10 +17,13 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
-        /// Lightweight readiness probe for the Windows boot page (CORS open) and in-app startup.
+        /// Readiness / health probe for boot UI, SPA Server Status polling, and desktop relaunch.
+        /// SPA polls <c>GET /api/ready</c> (same payload as <c>/api/health</c>).
         /// </summary>
-        [HttpGet]
-        [HttpOptions]
+        [HttpGet("ready")]
+        [HttpGet("health")]
+        [HttpOptions("ready")]
+        [HttpOptions("health")]
         public async Task<IActionResult> Get(CancellationToken cancellationToken)
         {
             Response.Headers["Access-Control-Allow-Origin"] = "*";
@@ -33,10 +36,13 @@ namespace ComfyUI.Scribe.Server
             }
 
             var filer = await ProbeFilerAsync(cancellationToken);
+            // server=true means Kestrel accepted the request; filer is Seaweed storage.
+            var status = filer ? "ready" : "degraded";
             return Ok(new
             {
                 server = true,
                 filer,
+                status,
                 sessionToken = _session.SessionToken
             });
         }

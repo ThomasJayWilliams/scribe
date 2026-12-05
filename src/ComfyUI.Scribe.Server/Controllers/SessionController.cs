@@ -14,7 +14,8 @@ namespace ComfyUI.Scribe.Server
         }
 
         /// <summary>
-        /// Browser session claim / heartbeat / shutdown. Loopback only.
+        /// Browser session claim / heartbeat / explicit shutdown. Loopback only.
+        /// Tab close does not stop the host; only POST /api/shutdown does.
         /// </summary>
         [HttpPost("session/claim")]
         [HttpOptions("session/claim")]

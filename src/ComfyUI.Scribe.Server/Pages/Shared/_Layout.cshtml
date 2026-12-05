@@ -227,8 +227,8 @@
     <script src="~/js/controls/tag-browse.js" asp-append-version="true"></script>
     <script src="~/js/controls/session-lifetime.js" asp-append-version="true"></script>
     <script>
-        // Claim/resume the local shutdown session before the heavy SPA boots.
-        // Boot → app handoff passes ?session=&owner= so this does not kill the host.
+        // Claim the local session before the heavy SPA boots (needed for explicit Shutdown).
+        // Boot → app handoff passes ?session=&owner=; tab close no longer stops the host.
         (async function () {
             const sessionApi = window.ScribeSession;
             if (!sessionApi) {

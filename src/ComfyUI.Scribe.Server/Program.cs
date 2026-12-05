@@ -169,7 +169,7 @@ namespace ComfyUI.Scribe.Server
 
             builder.Services.AddSingleton<LocalSessionGate>();
             builder.Services.AddHostedService<SeeweadFSHostedService>();
-            builder.Services.AddHostedService<LocalSessionWatchdog>();
+            // Host stays up across browser tab close/reload; Shutdown is explicit only.
 
             StartupLogBuffer.Shared.Info("Scribe", "Starting Kestrel…");
             var app = builder.Build();
@@ -198,8 +198,18 @@ namespace ComfyUI.Scribe.Server
             app.MapControllers();
 
             var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
+            var contentRoot = builder.Environment.ContentRootPath;
             lifetime.ApplicationStarted.Register(() =>
             {
+                try
+                {
+                    ScribeProcessRegistry.Write(contentRoot);
+                }
+                catch (Exception ex)
+                {
+                    StartupLogBuffer.Shared.Info("Scribe", "Could not write process registry: " + ex.Message);
+                }
+
                 StartupLogBuffer.Shared.Info("Scribe", $"Kestrel is listening at {appUrl}");
                 // Keep the boot listener briefly so a slow handoff can still fetch logo/session script.
                 _ = Task.Run(async () =>
@@ -224,6 +234,11 @@ namespace ComfyUI.Scribe.Server
                 {
                     DesktopBootHost.OpenBrowser(appUrl);
                 }
+            });
+
+            lifetime.ApplicationStopping.Register(() =>
+            {
+                ScribeProcessRegistry.Clear(contentRoot);
             });
 
             StartupLogBuffer.Shared.Info("Scribe", "SeaweedFS starting in the background…");

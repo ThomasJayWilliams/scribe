@@ -3,18 +3,14 @@ using System.Net;
 namespace ComfyUI.Scribe.Server
 {
     /// <summary>
-    /// Loopback browser-session ownership for graceful shutdown when the user tab closes
-    /// (no console on the normal WinExe / hidden-launcher path).
+    /// Loopback browser-session ownership for <em>explicit</em> shutdown only.
+    /// The WinExe host stays up across tab close / reload; Shutdown is intentional.
     /// </summary>
     public sealed class LocalSessionGate
     {
-        public static readonly TimeSpan HeartbeatTimeout = TimeSpan.FromSeconds(20);
-
         private readonly IHostApplicationLifetime _lifetime;
         private readonly object _lock = new();
         private string? _ownerId;
-        private long _lastHeartbeatUtcTicks;
-        private bool _armed;
         private bool _stopping;
 
         public LocalSessionGate(IHostApplicationLifetime lifetime)
@@ -56,8 +52,6 @@ namespace ComfyUI.Scribe.Server
                 }
 
                 _ownerId = ownerId;
-                _lastHeartbeatUtcTicks = DateTime.UtcNow.Ticks;
-                _armed = true;
             }
 
             return true;
@@ -81,9 +75,6 @@ namespace ComfyUI.Scribe.Server
                 {
                     return false;
                 }
-
-                _lastHeartbeatUtcTicks = DateTime.UtcNow.Ticks;
-                _armed = true;
             }
 
             return true;
@@ -113,30 +104,6 @@ namespace ComfyUI.Scribe.Server
 
             _lifetime.StopApplication();
             return true;
-        }
-
-        public void CheckHeartbeatTimeout()
-        {
-            bool shouldStop;
-            lock (_lock)
-            {
-                if (_stopping || !_armed || _ownerId is null)
-                {
-                    return;
-                }
-
-                var last = new DateTime(_lastHeartbeatUtcTicks, DateTimeKind.Utc);
-                shouldStop = DateTime.UtcNow - last > HeartbeatTimeout;
-                if (shouldStop)
-                {
-                    _stopping = true;
-                }
-            }
-
-            if (shouldStop)
-            {
-                _lifetime.StopApplication();
-            }
         }
 
         private bool TokensMatch(string sessionToken, string ownerId)

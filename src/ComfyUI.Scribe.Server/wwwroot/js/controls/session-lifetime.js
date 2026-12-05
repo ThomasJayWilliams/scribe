@@ -1,7 +1,8 @@
 (() => {
     /**
-     * Browser-tab session ownership for local shutdown-on-close.
+     * Browser-tab session ownership for explicit Shutdown (not tab-close).
      * Boot page and SPA share the same session+owner across the handoff URL.
+     * The WinExe host stays running when the tab reloads or closes.
      */
     const api = (window.ScribeSession = window.ScribeSession || {});
 
@@ -11,7 +12,6 @@
     let heartbeatTimer = 0;
     let handingOff = false;
     let active = false;
-    let unloadBound = false;
 
     function endpoint(path) {
         return appBase.replace(/\/$/, "") + path;
@@ -45,39 +45,6 @@
         }).then((response) => response.ok).catch(() => false);
     }
 
-    function onPageHide(event) {
-        if (!active || handingOff || !session || !owner) {
-            return;
-        }
-        // persisted = bfcache; still treat as leaving the session owner role for safety on local app.
-        if (event && event.persisted) {
-            return;
-        }
-        post("/api/shutdown", { beacon: true, keepalive: true });
-    }
-
-    function bindUnload() {
-        if (unloadBound) {
-            return;
-        }
-        unloadBound = true;
-        window.addEventListener("pagehide", onPageHide);
-        window.addEventListener("beforeunload", () => {
-            if (!active || handingOff || !session || !owner) {
-                return;
-            }
-            post("/api/shutdown", { beacon: true, keepalive: true });
-        });
-        document.addEventListener("visibilitychange", () => {
-            if (!active || handingOff) {
-                return;
-            }
-            if (document.visibilityState === "visible") {
-                post("/api/session/heartbeat", { keepalive: true });
-            }
-        });
-    }
-
     function startHeartbeat() {
         if (heartbeatTimer) {
             window.clearInterval(heartbeatTimer);
@@ -87,7 +54,7 @@
                 return;
             }
             post("/api/session/heartbeat", { keepalive: true });
-        }, 5000);
+        }, 15000);
     }
 
     api.start = function start(options) {
@@ -100,7 +67,6 @@
         }
         active = true;
         handingOff = false;
-        bindUnload();
         return post("/api/session/claim", { keepalive: true }).then((ok) => {
             if (ok) {
                 startHeartbeat();
@@ -120,6 +86,14 @@
             window.clearInterval(heartbeatTimer);
             heartbeatTimer = 0;
         }
+    };
+
+    /** Explicit Shutdown from Settings — stops the background host (+ Seaweed). */
+    api.requestShutdown = function requestShutdown() {
+        if (!session || !owner || !appBase) {
+            return Promise.resolve(false);
+        }
+        return post("/api/shutdown", { keepalive: true });
     };
 
     api.getSession = function getSession() {

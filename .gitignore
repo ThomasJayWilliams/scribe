@@ -6,6 +6,8 @@
 src/ComfyUI.Scribe.Server/ffmpeg
 src/ComfyUI.Scribe.Server/seaweed
 src/ComfyUI.Scribe.Server/ComfyUI.Scribe.Server.db
+src/ComfyUI.Scribe.Server/scribe-process-registry.json
+src/ComfyUI.Scribe.Server/process-registry.json
 
 # dotenv files
 .env

@@ -204,6 +204,10 @@
                     </svg>
                     <span>Settings</span>
                 </button>
+                <button type="button" id="server-status-open" class="server-status-chip" data-state="checking" aria-live="polite" title="Server status">
+                    <span class="server-status-dot" aria-hidden="true"></span>
+                    <span id="server-status-label">Checking…</span>
+                </button>
             </nav>
             <div class="library">
                 <p id="status" role="status"></p>
@@ -404,6 +408,15 @@
                 </svg>
                 <span>Comfy API</span>
             </button>
+            <button type="button" class="settings-nav" data-settings-panel="server" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="4.5" y="4.5" width="15" height="5.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <rect x="4.5" y="14" width="15" height="5.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <circle cx="8" cy="7.25" r="1" fill="currentColor" />
+                    <circle cx="8" cy="16.75" r="1" fill="currentColor" />
+                </svg>
+                <span>Server</span>
+            </button>
             <div class="menu-foot">
                 <p class="menu-foot-version">@AppVersion.Display</p>
             </div>
@@ -449,6 +462,18 @@
                         <div class="settings-cloud-actions">
                             <button type="button" id="comfy-cloud-test">Test connection</button>
                             <button type="button" id="comfy-cloud-clear" class="danger">Clear key</button>
+                        </div>
+                    </div>
+                </section>
+                <section id="settings-panel-server" class="settings-panel" data-settings-panel="server" hidden>
+                    <h3 class="settings-panel-title">Server</h3>
+                    <div class="global-filter-block">
+                        <h4 class="global-filter-heading">Status</h4>
+                        <p class="settings-hint">Scribe runs in the background. Closing or reloading this tab does not stop the server. Use Shutdown to stop Scribe and Seaweed storage.</p>
+                        <p id="server-settings-status" class="settings-cloud-status server-settings-status" data-state="checking" aria-live="polite">Checking…</p>
+                        <div class="settings-cloud-actions">
+                            <button type="button" id="server-status-refresh">Refresh</button>
+                            <button type="button" id="server-shutdown" class="danger">Shutdown</button>
                         </div>
                     </div>
                 </section>

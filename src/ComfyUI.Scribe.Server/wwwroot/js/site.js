@@ -162,7 +162,17 @@
     const comfyCloudSave = document.querySelector("#comfy-cloud-save");
     const comfyCloudTest = document.querySelector("#comfy-cloud-test");
     const comfyCloudClear = document.querySelector("#comfy-cloud-clear");
+    const serverStatusOpen = document.querySelector("#server-status-open");
+    const serverStatusLabel = document.querySelector("#server-status-label");
+    const serverSettingsStatus = document.querySelector("#server-settings-status");
+    const serverStatusRefresh = document.querySelector("#server-status-refresh");
+    const serverShutdown = document.querySelector("#server-shutdown");
     const COMFY_DEFAULT_BASE_URL = "https://cloud.comfy.org";
+    const SERVER_READY_POLL_MS = 5000;
+    let serverStatusPollTimer = 0;
+    let serverStatusBusy = false;
+    let serverStatusState = "checking";
+    let serverShutdownBusy = false;
     const cloudWizard = document.querySelector("#cloud-wizard");
     const cloudWizardClose = document.querySelector("#cloud-wizard-close");
     const cloudWizardCancel = document.querySelector("#cloud-wizard-cancel");
@@ -313,10 +323,12 @@
             [batchPickCancel, "red"],
             [comfyCloudClear, "red"],
             [cloudWizardCancel, "red"],
+            [serverShutdown, "red"],
             [uploadBrowse, "gold"],
             [tagPickerSelect, "gold"],
             [selectRemoveTag, "gold"],
             [comfyCloudTest, "gold"],
+            [serverStatusRefresh, "gold"],
             [cloudWizardBack, "gold"],
             [cloudWizardNext, "gold"],
             [cloudWizardSkip, "gold"],
@@ -863,6 +875,25 @@
     }
     settingsOpen.addEventListener("click", () => openSettingsSheet());
     settingsSheetClose.addEventListener("click", () => closeSettingsSheet());
+    if (serverStatusOpen) {
+        serverStatusOpen.addEventListener("click", () => openSettingsSheet("server"));
+    }
+    if (serverStatusRefresh) {
+        serverStatusRefresh.addEventListener("click", () => refreshServerStatus({
+            force: true,
+            toastOnError: true
+        }));
+    }
+    if (serverShutdown) {
+        serverShutdown.addEventListener("click", () => {
+            showConfirm(
+                "shutdown",
+                "Shut down Scribe?",
+                "This stops the background server and Seaweed storage. Relaunch from the Start Menu shortcut when you want to use Scribe again.",
+                "Shutdown"
+            );
+        });
+    }
     if (settingsMenu) {
         settingsMenu.addEventListener("click", (event) => {
             const button = event.target.closest(".settings-nav");
@@ -1045,6 +1076,7 @@
 
             setBoot("Loading settings…", "Reading Comfy API settings…", 0.68);
             await loadComfyCloudConfigured();
+            startServerStatusPolling();
 
             setBoot("Loading assets…", "Fetching the library…", 0.86);
             await refresh();
@@ -4351,6 +4383,10 @@
     }
 
     async function confirmRemoval() {
+        if (removalKind === "shutdown") {
+            await runServerShutdown();
+            return;
+        }
         if (removalKind === "batch-pick") {
             closeConfirm();
             await runBatchDeletes();
@@ -4929,14 +4965,29 @@
         syncTagSheetCreate();
     }
 
-    function openSettingsSheet() {
+    function openSettingsSheet(panelId) {
         leaveBatchPick();
         leaveSelectMode();
-        selectSettingsPanel("global-filters");
+        const selected = panelId || "global-filters";
+        selectSettingsPanel(selected);
         renderComfyIgnoreList();
         syncComfyIgnoreAdd();
         settingsSheet.hidden = false;
-        if (comfyIgnoreInput) {
+        if (selected === "server") {
+            if (serverShutdown) {
+                serverShutdown.focus();
+            } else {
+                settingsSheetClose.focus();
+            }
+        } else if (selected === "comfy-cloud") {
+            if (comfyCloudBaseInput) {
+                comfyCloudBaseInput.focus();
+            } else if (comfyCloudKeyInput) {
+                comfyCloudKeyInput.focus();
+            } else {
+                settingsSheetClose.focus();
+            }
+        } else if (comfyIgnoreInput) {
             comfyIgnoreInput.focus();
         } else {
             settingsSheetClose.focus();
@@ -5459,6 +5510,133 @@
                 comfyCloudBaseInput.focus();
             } else if (comfyCloudKeyInput) {
                 comfyCloudKeyInput.focus();
+            }
+        } else if (selected === "server") {
+            refreshServerStatus({ force: true });
+            if (serverShutdown) {
+                serverShutdown.focus();
+            }
+        }
+    }
+
+    function applyServerStatusView(state, detail) {
+        serverStatusState = state || "checking";
+        const label = detail || (
+            serverStatusState === "ready" ? "Online"
+                : serverStatusState === "degraded" ? "Storage down"
+                    : serverStatusState === "offline" ? "Offline"
+                        : "Checking…"
+        );
+        if (serverStatusLabel) {
+            serverStatusLabel.textContent = label;
+        }
+        if (serverStatusOpen) {
+            serverStatusOpen.dataset.state = serverStatusState;
+            serverStatusOpen.title = "Server status: " + label;
+        }
+        if (serverSettingsStatus) {
+            serverSettingsStatus.dataset.state = serverStatusState;
+            serverSettingsStatus.textContent = label
+                + (serverStatusState === "ready"
+                    ? " — Scribe and Seaweed are up."
+                    : serverStatusState === "degraded"
+                        ? " — Scribe is up; Seaweed storage is not ready."
+                        : serverStatusState === "offline"
+                            ? " — Cannot reach the Scribe host."
+                            : "");
+        }
+        if (serverShutdown) {
+            serverShutdown.disabled = serverShutdownBusy || serverStatusState === "offline";
+        }
+    }
+
+    async function refreshServerStatus(options) {
+        options = options || {};
+        if (serverStatusBusy && !options.force) {
+            return;
+        }
+        serverStatusBusy = true;
+        if (options.force && serverStatusState === "offline") {
+            applyServerStatusView("checking");
+        }
+        try {
+            // SPA Server Status polls GET /api/ready (alias: /api/health).
+            const response = await fetch("/api/ready", { cache: "no-store" });
+            if (!response.ok) {
+                applyServerStatusView("offline", "Offline");
+                if (options.toastOnError) {
+                    showErrorToast("Server status check failed.", { title: "Server" });
+                }
+                return;
+            }
+            const data = await response.json();
+            if (data && data.filer === false) {
+                applyServerStatusView("degraded", "Storage down");
+            } else {
+                applyServerStatusView("ready", "Online");
+            }
+        } catch (error) {
+            applyServerStatusView("offline", "Offline");
+            if (options.toastOnError) {
+                showErrorToast("Server is unreachable.", { title: "Server" });
+            }
+        } finally {
+            serverStatusBusy = false;
+        }
+    }
+
+    function startServerStatusPolling() {
+        refreshServerStatus();
+        if (serverStatusPollTimer) {
+            window.clearInterval(serverStatusPollTimer);
+        }
+        serverStatusPollTimer = window.setInterval(() => {
+            refreshServerStatus();
+        }, SERVER_READY_POLL_MS);
+    }
+
+    async function runServerShutdown() {
+        if (serverShutdownBusy) {
+            return;
+        }
+        serverShutdownBusy = true;
+        confirmDelete.disabled = true;
+        try {
+            const sessionApi = window.ScribeSession;
+            const ok = sessionApi && typeof sessionApi.requestShutdown === "function"
+                ? await sessionApi.requestShutdown()
+                : false;
+            if (!ok) {
+                showErrorToast("Shutdown was refused. Try Refresh, then Shutdown again.", {
+                    title: "Shutdown failed"
+                });
+                return;
+            }
+            closeConfirm();
+            applyServerStatusView("offline", "Shutting down…");
+            showInfoToast("Scribe is shutting down. Relaunch from the Start Menu when you need it again.", {
+                title: "Shutdown"
+            });
+            // Poll until the host is gone so the chip settles on Offline.
+            for (let attempt = 0; attempt < 20; attempt += 1) {
+                await new Promise((resolve) => window.setTimeout(resolve, 400));
+                try {
+                    const response = await fetch("/api/ready", { cache: "no-store" });
+                    if (!response.ok) {
+                        break;
+                    }
+                } catch (error) {
+                    break;
+                }
+            }
+            applyServerStatusView("offline", "Offline");
+        } catch (error) {
+            showErrorToast("Could not shut down the server.", { title: "Shutdown failed" });
+        } finally {
+            serverShutdownBusy = false;
+            confirmDelete.disabled = false;
+            if (serverShutdown) {
+                serverShutdown.disabled = serverStatusState === "offline";
             }
         }
     }
