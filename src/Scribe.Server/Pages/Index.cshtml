@@ -244,6 +244,11 @@
                     </div>
                 </div>
                 <div id="jobs-dashboard" class="jobs-dashboard" hidden>
+                    <div id="jobs-credits-bar" class="jobs-credits-bar" hidden>
+                        <span class="jobs-credits-label">Comfy credits</span>
+                        <span id="jobs-credits-value" class="jobs-credits-value" aria-live="polite">—</span>
+                        <button type="button" id="jobs-credits-refresh" class="app-cta" hidden>Refresh</button>
+                    </div>
                     <div id="jobs-sheet-list" class="jobs-sheet-list" aria-live="polite"></div>
                     <p id="jobs-sheet-empty" class="jobs-sheet-empty" hidden>No Cloud jobs yet. Run an asset from the sidebar.</p>
                 </div>
@@ -456,6 +461,14 @@
                         <div class="settings-cloud-actions">
                             <button type="button" id="comfy-cloud-test">Test connection</button>
                             <button type="button" id="comfy-cloud-clear" class="danger">Clear key</button>
+                        </div>
+                    </div>
+                    <div class="global-filter-block">
+                        <h4 class="global-filter-heading">Credits</h4>
+                        <p class="settings-hint">Cloud balance from Comfy billing. Refreshes with connection test and while Jobs is open.</p>
+                        <p id="comfy-cloud-credits" class="settings-cloud-status settings-cloud-credits" aria-live="polite">—</p>
+                        <div class="settings-cloud-actions">
+                            <button type="button" id="comfy-cloud-credits-refresh">Refresh credits</button>
                         </div>
                     </div>
                 </section>

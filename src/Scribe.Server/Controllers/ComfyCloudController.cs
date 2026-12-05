@@ -51,12 +51,24 @@ namespace Scribe.Server
         /// <summary>
         /// Connection probe against the configured base
         /// (Cloud: <c>GET /api/user</c>; local proxy: <c>GET /api/v2/health</c>).
+        /// On Cloud success, includes credits remaining when billing balance is readable.
         /// </summary>
         [HttpPost("settings/comfy-cloud/test")]
         [ProducesResponseType(typeof(ComfyCloudConnectionTestResult), StatusCodes.Status200OK)]
         public async Task<IActionResult> TestConnectionAsync(CancellationToken cancellationToken)
         {
             return Ok(await _service.TestConnectionAsync(cancellationToken));
+        }
+
+        /// <summary>
+        /// Current Comfy Cloud credits balance (<c>GET /api/billing/balance</c> proxy).
+        /// Local proxy returns <c>available: false</c>.
+        /// </summary>
+        [HttpGet("settings/comfy-cloud/credits")]
+        [ProducesResponseType(typeof(ComfyCloudCreditsBalance), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetCreditsAsync(CancellationToken cancellationToken)
+        {
+            return Ok(await _service.GetCreditsBalanceAsync(cancellationToken));
         }
 
         /// <summary>

@@ -124,7 +124,8 @@ namespace Scribe.Server
             string? errorMessage,
             IReadOnlyList<long>? ingestedAssetIds,
             CancellationToken cancellationToken,
-            string? outputsJson = null)
+            string? outputsJson = null,
+            double? creditsUsed = null)
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             var ingestedJson = ingestedAssetIds is null
@@ -143,7 +144,8 @@ namespace Scribe.Server
                     {TComfyCloudJobs_ErrorMessage} = $errorMessage,
                     {TComfyCloudJobs_UpdatedAt} = $updatedAt,
                     {TComfyCloudJobs_IngestedAssetIds} = COALESCE($ingested, {TComfyCloudJobs_IngestedAssetIds}),
-                    {TComfyCloudJobs_OutputsJson} = COALESCE($outputs, {TComfyCloudJobs_OutputsJson})
+                    {TComfyCloudJobs_OutputsJson} = COALESCE($outputs, {TComfyCloudJobs_OutputsJson}),
+                    {TComfyCloudJobs_CreditsUsed} = COALESCE($creditsUsed, {TComfyCloudJobs_CreditsUsed})
                 WHERE {TComfyCloudJobs_Id} = $id
                 """;
             update.Parameters.AddWithValue("$id", id);
@@ -162,6 +164,40 @@ namespace Scribe.Server
             update.Parameters.AddWithValue(
                 "$outputs",
                 string.IsNullOrWhiteSpace(outputsJson) ? DBNull.Value : outputsJson);
+            update.Parameters.AddWithValue(
+                "$creditsUsed",
+                creditsUsed is null ? DBNull.Value : creditsUsed.Value);
+
+            var rows = await update.ExecuteNonQueryAsync(cancellationToken);
+            if (rows == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudJobNotFound,
+                    "Cloud job is not found.",
+                    StatusCodes.Status404NotFound);
+            }
+        }
+
+        public async Task SetCreditsUsedAsync(
+            long id,
+            double creditsUsed,
+            CancellationToken cancellationToken)
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var update = connection.CreateCommand();
+            update.CommandText = $"""
+                UPDATE {TComfyCloudJobs} SET
+                    {TComfyCloudJobs_CreditsUsed} = $creditsUsed,
+                    {TComfyCloudJobs_UpdatedAt} = $updatedAt
+                WHERE {TComfyCloudJobs_Id} = $id
+                """;
+            update.Parameters.AddWithValue("$id", id);
+            update.Parameters.AddWithValue("$creditsUsed", creditsUsed);
+            update.Parameters.AddWithValue("$updatedAt", now);
 
             var rows = await update.ExecuteNonQueryAsync(cancellationToken);
             if (rows == 0)

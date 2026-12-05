@@ -137,14 +137,34 @@ namespace Scribe.Server
             try
             {
                 await _client.TestConnectionAsync(baseUrl, apiKey, cancellationToken);
+                double? credits = null;
                 var label = ComfyEndpoint.IsCloudBase(baseUrl)
                     ? "Connected to Comfy Cloud."
                     : $"Connected to {baseUrl}.";
+                if (ComfyEndpoint.IsCloudBase(baseUrl))
+                {
+                    try
+                    {
+                        var balance = await _client.GetCreditsBalanceAsync(
+                            baseUrl, apiKey, cancellationToken);
+                        if (balance is not null)
+                        {
+                            credits = balance.CreditsRemaining;
+                            label = $"Connected to Comfy Cloud · {FormatCredits(credits.Value)} credits";
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogDebug(ex, "Connection ok but credits balance unavailable.");
+                    }
+                }
+
                 return new ComfyCloudConnectionTestResult
                 {
                     Ok = true,
                     Message = label,
-                    BaseUrl = baseUrl
+                    BaseUrl = baseUrl,
+                    CreditsRemaining = credits
                 };
             }
             catch (ServerException ex)
@@ -172,6 +192,87 @@ namespace Scribe.Server
                 return new ComfyCloudConnectionTestResult
                 {
                     Ok = false,
+                    Message = $"Timed out reaching {baseUrl}.",
+                    BaseUrl = baseUrl
+                };
+            }
+        }
+
+        /// <summary>
+        /// Current Comfy Cloud credit balance. Local proxy returns <c>Available=false</c>.
+        /// </summary>
+        public async Task<ComfyCloudCreditsBalance> GetCreditsBalanceAsync(
+            CancellationToken cancellationToken)
+        {
+            var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: false, cancellationToken);
+            if (!ComfyEndpoint.IsCloudBase(baseUrl))
+            {
+                return new ComfyCloudCreditsBalance
+                {
+                    Available = false,
+                    Message = "Credits apply to Comfy Cloud only (local proxy has none).",
+                    BaseUrl = baseUrl
+                };
+            }
+
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                return new ComfyCloudCreditsBalance
+                {
+                    Available = false,
+                    Message = "Add a Comfy Cloud API key in Settings first.",
+                    BaseUrl = baseUrl
+                };
+            }
+
+            try
+            {
+                var balance = await _client.GetCreditsBalanceAsync(baseUrl, apiKey, cancellationToken);
+                if (balance is null)
+                {
+                    return new ComfyCloudCreditsBalance
+                    {
+                        Available = false,
+                        Message = "Comfy Cloud did not return a credit balance.",
+                        BaseUrl = baseUrl
+                    };
+                }
+
+                return new ComfyCloudCreditsBalance
+                {
+                    Available = true,
+                    CreditsRemaining = balance.CreditsRemaining,
+                    PrepaidCredits = balance.PrepaidCredits,
+                    SubscriptionCredits = balance.SubscriptionCredits,
+                    Currency = balance.Currency,
+                    BaseUrl = baseUrl
+                };
+            }
+            catch (ServerException ex)
+            {
+                return new ComfyCloudCreditsBalance
+                {
+                    Available = false,
+                    Message = ex.Message,
+                    BaseUrl = baseUrl
+                };
+            }
+            catch (HttpRequestException ex)
+            {
+                return new ComfyCloudCreditsBalance
+                {
+                    Available = false,
+                    Message = string.IsNullOrWhiteSpace(ex.Message)
+                        ? $"Could not reach {baseUrl}."
+                        : ex.Message,
+                    BaseUrl = baseUrl
+                };
+            }
+            catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return new ComfyCloudCreditsBalance
+                {
+                    Available = false,
                     Message = $"Timed out reaching {baseUrl}.",
                     BaseUrl = baseUrl
                 };
@@ -350,11 +451,13 @@ namespace Scribe.Server
             return await _jobQueries.GetByIdAsync(localId, cancellationToken);
         }
 
-        public Task<IReadOnlyList<ComfyCloudJobViewModel>> ListRecentJobsAsync(
+        public async Task<IReadOnlyList<ComfyCloudJobViewModel>> ListRecentJobsAsync(
             int? limit,
             CancellationToken cancellationToken)
         {
-            return _jobQueries.ListRecentAsync(limit ?? 50, cancellationToken);
+            var take = limit ?? 50;
+            var jobs = await _jobQueries.ListRecentAsync(take, cancellationToken);
+            return await EnrichJobCreditsAsync(jobs, take, cancellationToken);
         }
 
         public async Task<ComfyCloudJobViewModel> MarkJobIngestedAsync(
@@ -426,6 +529,13 @@ namespace Scribe.Server
 
             if (IsTerminal(local.Status))
             {
+                if (local.CreditsUsed is null
+                    && string.Equals(local.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+                {
+                    await TryAttachJobCreditsAsync(local, cancellationToken);
+                    return await _jobQueries.GetByIdAsync(localJobId, cancellationToken);
+                }
+
                 return local;
             }
 
@@ -468,6 +578,8 @@ namespace Scribe.Server
             {
                 var outputs = MapOutputs(remote);
                 var outputsJson = JsonSerializer.Serialize(outputs, JsonOptions);
+                var creditsUsed = local.CreditsUsed
+                    ?? await TryLookupJobCreditsAsync(local.CloudJobId, cancellationToken);
 
                 await _jobCommands.UpdateStatusAsync(
                     local.Id,
@@ -477,7 +589,8 @@ namespace Scribe.Server
                     errorMessage: null,
                     ingestedAssetIds: null,
                     cancellationToken,
-                    outputsJson);
+                    outputsJson,
+                    creditsUsed);
 
                 return await _jobQueries.GetByIdAsync(local.Id, cancellationToken);
             }
@@ -799,6 +912,93 @@ namespace Scribe.Server
                 Comment = comment
             };
         }
+
+        private async Task<IReadOnlyList<ComfyCloudJobViewModel>> EnrichJobCreditsAsync(
+            IReadOnlyList<ComfyCloudJobViewModel> jobs,
+            int limit,
+            CancellationToken cancellationToken)
+        {
+            var needing = jobs
+                .Where(j => j.CreditsUsed is null
+                    && string.Equals(j.Status, "succeeded", StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(j.CloudJobId))
+                .ToList();
+            if (needing.Count == 0)
+            {
+                return jobs;
+            }
+
+            string baseUrl;
+            string? apiKey;
+            try
+            {
+                (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: false, cancellationToken);
+            }
+            catch (ServerException)
+            {
+                return jobs;
+            }
+
+            if (!ComfyEndpoint.IsCloudBase(baseUrl) || string.IsNullOrWhiteSpace(apiKey))
+            {
+                return jobs;
+            }
+
+            var map = await _client.TryGetJobCreditsMapAsync(baseUrl, apiKey, cancellationToken);
+            if (map.Count == 0)
+            {
+                return jobs;
+            }
+
+            var changed = false;
+            foreach (var job in needing)
+            {
+                if (!map.TryGetValue(job.CloudJobId, out var credits))
+                {
+                    continue;
+                }
+
+                await _jobCommands.SetCreditsUsedAsync(job.Id, credits, cancellationToken);
+                changed = true;
+            }
+
+            return changed
+                ? await _jobQueries.ListRecentAsync(limit, cancellationToken)
+                : jobs;
+        }
+
+        private async Task TryAttachJobCreditsAsync(
+            ComfyCloudJobViewModel local,
+            CancellationToken cancellationToken)
+        {
+            var credits = await TryLookupJobCreditsAsync(local.CloudJobId, cancellationToken);
+            if (credits is null)
+            {
+                return;
+            }
+
+            await _jobCommands.SetCreditsUsedAsync(local.Id, credits.Value, cancellationToken);
+        }
+
+        private async Task<double?> TryLookupJobCreditsAsync(
+            string cloudJobId,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: false, cancellationToken);
+                return await _client.TryGetJobCreditsUsedAsync(
+                    baseUrl, apiKey, cloudJobId, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Credits lookup skipped for job {CloudJobId}.", cloudJobId);
+                return null;
+            }
+        }
+
+        private static string FormatCredits(double credits)
+            => credits.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
 
         private static List<ComfyCloudOutputViewModel> MapOutputs(ComfyCloudJobDto remote)
         {

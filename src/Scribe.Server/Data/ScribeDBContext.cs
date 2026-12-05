@@ -288,7 +288,8 @@ namespace Scribe.Server
                     {TComfyCloudJobs_IngestedAssetIds} TEXT NULL,
                     {TComfyCloudJobs_IngestMeta} TEXT NULL,
                     {TComfyCloudJobs_OutputsJson} TEXT NULL,
-                    {TComfyCloudJobs_PromptJson} TEXT NULL
+                    {TComfyCloudJobs_PromptJson} TEXT NULL,
+                    {TComfyCloudJobs_CreditsUsed} REAL NULL
                 );
                 """;
             command.ExecuteNonQuery();

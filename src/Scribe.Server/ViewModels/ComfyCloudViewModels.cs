@@ -26,6 +26,22 @@ namespace Scribe.Server
         public bool Ok { get; init; }
         public string? Message { get; init; }
         public string? BaseUrl { get; init; }
+        /// <summary>Cloud credits remaining when the balance endpoint answered.</summary>
+        public double? CreditsRemaining { get; init; }
+    }
+
+    /// <summary>
+    /// Comfy Cloud credit balance (Cloud only; local proxy has no credits).
+    /// </summary>
+    public sealed record ComfyCloudCreditsBalance
+    {
+        public bool Available { get; init; }
+        public double? CreditsRemaining { get; init; }
+        public double? PrepaidCredits { get; init; }
+        public double? SubscriptionCredits { get; init; }
+        public string? Currency { get; init; }
+        public string? Message { get; init; }
+        public string? BaseUrl { get; init; }
     }
 
     /// <summary>
@@ -161,5 +177,9 @@ namespace Scribe.Server
         public string? SourceThumbnailStorageKey { get; init; }
         /// <summary>True when the source library asset is marked NSFW (for Jobs blur).</summary>
         public bool SourceIsNsfw { get; init; }
+        /// <summary>
+        /// Credits charged for this Cloud job when billing events expose them; null otherwise.
+        /// </summary>
+        public double? CreditsUsed { get; init; }
     }
 }

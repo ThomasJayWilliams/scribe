@@ -76,6 +76,140 @@ namespace Scribe.Server
                 "Comfy API connection test failed.");
         }
 
+        /// <summary>
+        /// Cloud credit balance via <c>GET /api/billing/balance</c> (X-API-Key).
+        /// Local proxy has no credits — returns null. Falls back to usage timeseries
+        /// <c>summary.balance</c> when the dedicated balance route is missing.
+        /// </summary>
+        public async Task<ComfyCloudBillingBalanceDto?> GetCreditsBalanceAsync(
+            string baseUrl,
+            string? apiKey,
+            CancellationToken cancellationToken)
+        {
+            if (!ComfyEndpoint.IsCloudBase(baseUrl))
+            {
+                return null;
+            }
+
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudApiKeyMissing,
+                    "Add a Comfy Cloud API key in Settings first.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var direct = await TryReadBillingBalanceAsync(
+                Combine(baseUrl, "api/billing/balance"),
+                apiKey,
+                cancellationToken);
+            if (direct is not null)
+            {
+                return direct;
+            }
+
+            // Documented balance surface on usage reports (invoice-backed; may lag).
+            using var usageRequest = new HttpRequestMessage(
+                HttpMethod.Get,
+                Combine(baseUrl, "api/billing/usage/timeseries?months=1&granularity=month"));
+            usageRequest.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
+
+            using var usageResponse = await _http.SendAsync(usageRequest, cancellationToken);
+            if (!usageResponse.IsSuccessStatusCode)
+            {
+                var failBody = await SafeReadBodyAsync(usageResponse, cancellationToken);
+                throw MapHttpError(
+                    usageResponse.StatusCode,
+                    failBody,
+                    "Could not read Comfy Cloud credits.");
+            }
+
+            var usageBody = await usageResponse.Content.ReadAsStringAsync(cancellationToken);
+            return ParseBalanceFromUsage(usageBody)
+                ?? throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Comfy Cloud did not return a credit balance.",
+                    StatusCodes.Status502BadGateway);
+        }
+
+        /// <summary>
+        /// Best-effort credits charged for one Cloud job from billing events
+        /// (<c>GET /api/billing/events</c>). Returns null when the feed has no match
+        /// or only GPU-seconds without a credits amount.
+        /// </summary>
+        public async Task<double?> TryGetJobCreditsUsedAsync(
+            string baseUrl,
+            string? apiKey,
+            string cloudJobId,
+            CancellationToken cancellationToken)
+        {
+            if (!ComfyEndpoint.IsCloudBase(baseUrl)
+                || string.IsNullOrWhiteSpace(apiKey)
+                || string.IsNullOrWhiteSpace(cloudJobId))
+            {
+                return null;
+            }
+
+            try
+            {
+                using var request = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    Combine(baseUrl, "api/billing/events?limit=100&page=1"));
+                request.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
+
+                using var response = await _http.SendAsync(request, cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return null;
+                }
+
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                return SumCreditsForJob(body, cloudJobId);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
+            {
+                _logger.LogDebug(ex, "Could not resolve credits for Comfy job {CloudJobId}.", cloudJobId);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Map cloudJobId → credits for a batch of jobs from one billing-events fetch.
+        /// </summary>
+        public async Task<IReadOnlyDictionary<string, double>> TryGetJobCreditsMapAsync(
+            string baseUrl,
+            string? apiKey,
+            CancellationToken cancellationToken)
+        {
+            var empty = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            if (!ComfyEndpoint.IsCloudBase(baseUrl) || string.IsNullOrWhiteSpace(apiKey))
+            {
+                return empty;
+            }
+
+            try
+            {
+                using var request = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    Combine(baseUrl, "api/billing/events?limit=100&page=1"));
+                request.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
+
+                using var response = await _http.SendAsync(request, cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return empty;
+                }
+
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                return BuildJobCreditsMap(body);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
+            {
+                _logger.LogDebug(ex, "Could not load Comfy billing events for job credits.");
+                return empty;
+            }
+        }
+
         public async Task<ComfyCloudJobDto> SubmitJobAsync(
             string baseUrl,
             string? apiKey,
@@ -775,6 +909,299 @@ namespace Scribe.Server
             }
         }
 
+        private async Task<ComfyCloudBillingBalanceDto?> TryReadBillingBalanceAsync(
+            Uri url,
+            string apiKey,
+            CancellationToken cancellationToken)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
+
+            using var response = await _http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            return ParseBillingBalance(body);
+        }
+
+        /// <summary>
+        /// Comfy Cloud UI treats balance <c>*_micros</c> fields as <b>cents</b> and
+        /// converts with 211 credits per USD (2.11 per cent). Some schemas also
+        /// expose <c>credits_remaining</c> directly.
+        /// </summary>
+        private static ComfyCloudBillingBalanceDto? ParseBillingBalance(string body)
+        {
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            return ParseBalanceElement(root);
+        }
+
+        private static ComfyCloudBillingBalanceDto? ParseBalanceFromUsage(string body)
+        {
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("summary", out var summary)
+                || summary.ValueKind != JsonValueKind.Object
+                || !summary.TryGetProperty("balance", out var balance)
+                || balance.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            return ParseBalanceElement(balance);
+        }
+
+        private static ComfyCloudBillingBalanceDto? ParseBalanceElement(JsonElement root)
+        {
+            if (TryReadNumber(root, "credits_remaining", out var remainingDirect)
+                || TryReadNumber(root, "creditsRemaining", out remainingDirect))
+            {
+                TryReadNumber(root, "credits_used", out var used);
+                TryReadNumber(root, "credits_total", out var total);
+                return new ComfyCloudBillingBalanceDto
+                {
+                    CreditsRemaining = remainingDirect,
+                    CreditsUsed = used,
+                    CreditsTotal = total,
+                    Currency = ReadString(root, "currency") ?? "USD"
+                };
+            }
+
+            // Prefer effective balance when present (total minus pending charges).
+            double? cents = null;
+            if (TryReadNumber(root, "effective_balance_micros", out var effective)
+                || TryReadNumber(root, "effectiveBalanceMicros", out effective))
+            {
+                cents = effective;
+            }
+            else if (TryReadNumber(root, "amount_micros", out var amount)
+                || TryReadNumber(root, "amountMicros", out amount)
+                || TryReadNumber(root, "amount_cents", out amount)
+                || TryReadNumber(root, "amountCents", out amount))
+            {
+                cents = amount;
+            }
+
+            if (cents is null)
+            {
+                return null;
+            }
+
+            double? prepaid = null;
+            _ = TryReadNumber(root, "prepaid_balance_micros", out prepaid)
+                || TryReadNumber(root, "prepaidBalanceMicros", out prepaid)
+                || TryReadNumber(root, "prepaid_balance_cents", out prepaid);
+
+            double? subscription = null;
+            _ = TryReadNumber(root, "cloud_credit_balance_micros", out subscription)
+                || TryReadNumber(root, "cloudCreditBalanceMicros", out subscription)
+                || TryReadNumber(root, "cloud_credit_balance_cents", out subscription);
+
+            return new ComfyCloudBillingBalanceDto
+            {
+                CreditsRemaining = CentsToCredits(cents.Value),
+                PrepaidCredits = prepaid is null ? null : CentsToCredits(prepaid.Value),
+                SubscriptionCredits = subscription is null ? null : CentsToCredits(subscription.Value),
+                Currency = ReadString(root, "currency") ?? "USD"
+            };
+        }
+
+        private static double? SumCreditsForJob(string body, string cloudJobId)
+        {
+            var map = BuildJobCreditsMap(body);
+            return map.TryGetValue(cloudJobId, out var credits) ? credits : null;
+        }
+
+        private static Dictionary<string, double> BuildJobCreditsMap(string body)
+        {
+            var map = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                return map;
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            if (!TryGetEventsArray(doc.RootElement, out var events))
+            {
+                return map;
+            }
+
+            foreach (var entry in events.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                if (!IsUsageBillingEvent(entry))
+                {
+                    continue;
+                }
+
+                var jobId = ReadJobIdFromEvent(entry);
+                if (string.IsNullOrWhiteSpace(jobId))
+                {
+                    continue;
+                }
+
+                var credits = ReadCreditsFromEvent(entry);
+                if (credits is null || credits.Value < 0)
+                {
+                    continue;
+                }
+
+                if (map.TryGetValue(jobId, out var existing))
+                {
+                    map[jobId] = existing + credits.Value;
+                }
+                else
+                {
+                    map[jobId] = credits.Value;
+                }
+            }
+
+            return map;
+        }
+
+        private static bool IsUsageBillingEvent(JsonElement entry)
+        {
+            var type = (ReadString(entry, "type")
+                ?? ReadString(entry, "event_type")
+                ?? ReadString(entry, "eventType")
+                ?? string.Empty).Trim().ToLowerInvariant();
+
+            if (string.IsNullOrEmpty(type))
+            {
+                // Untyped event with a job_id — treat as usage if credits are present.
+                return true;
+            }
+
+            return type is "charge"
+                or "api_node_usage"
+                or "api_usage_completed"
+                or "api_usage"
+                or "gpu_usage"
+                or "usage";
+        }
+
+        private static bool TryGetEventsArray(JsonElement root, out JsonElement events)
+        {
+            if (root.TryGetProperty("events", out events) && events.ValueKind == JsonValueKind.Array)
+            {
+                return true;
+            }
+
+            events = default;
+            return false;
+        }
+
+        private static string? ReadJobIdFromEvent(JsonElement entry)
+        {
+            var direct = ReadString(entry, "job_id")
+                ?? ReadString(entry, "jobId")
+                ?? ReadString(entry, "prompt_id")
+                ?? ReadString(entry, "promptId");
+            if (!string.IsNullOrWhiteSpace(direct))
+            {
+                return direct;
+            }
+
+            if (entry.TryGetProperty("params", out var parameters)
+                && parameters.ValueKind == JsonValueKind.Object)
+            {
+                return ReadString(parameters, "job_id")
+                    ?? ReadString(parameters, "jobId")
+                    ?? ReadString(parameters, "prompt_id")
+                    ?? ReadString(parameters, "promptId");
+            }
+
+            return null;
+        }
+
+        private static double? ReadCreditsFromEvent(JsonElement entry)
+        {
+            // Prefer explicit credit fields over raw GPU seconds.
+            if (TryReadNumber(entry, "credits_used", out var credits)
+                || TryReadNumber(entry, "creditsUsed", out credits)
+                || TryReadNumber(entry, "credits", out credits)
+                || TryReadNumber(entry, "amount", out credits))
+            {
+                // OpenAPI BillingEvent.amount is already in credits.
+                return credits;
+            }
+
+            if (entry.TryGetProperty("params", out var parameters)
+                && parameters.ValueKind == JsonValueKind.Object)
+            {
+                if (TryReadNumber(parameters, "credits_used", out credits)
+                    || TryReadNumber(parameters, "creditsUsed", out credits)
+                    || TryReadNumber(parameters, "credits", out credits)
+                    || TryReadNumber(parameters, "amount", out credits))
+                {
+                    return credits;
+                }
+
+                if (TryReadNumber(parameters, "amount_cents", out var amountCents)
+                    || TryReadNumber(parameters, "charge_cents", out amountCents))
+                {
+                    return amountCents is null ? null : CentsToCredits(amountCents.Value);
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>211 Comfy credits per USD → 2.11 credits per cent.</summary>
+        private static double CentsToCredits(double cents)
+            => Math.Round(cents * 2.11, MidpointRounding.AwayFromZero);
+
+        private static bool TryReadNumber(JsonElement root, string name, out double? value)
+        {
+            value = null;
+            if (!root.TryGetProperty(name, out var prop))
+            {
+                return false;
+            }
+
+            if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out var number))
+            {
+                value = number;
+                return true;
+            }
+
+            if (prop.ValueKind == JsonValueKind.String
+                && double.TryParse(prop.GetString(), out var parsed))
+            {
+                value = parsed;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static string? ReadString(JsonElement root, string name)
+        {
+            if (!root.TryGetProperty(name, out var prop) || prop.ValueKind != JsonValueKind.String)
+            {
+                return null;
+            }
+
+            var text = prop.GetString();
+            return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        }
+
         private ServerException MapHttpError(HttpStatusCode status, string body, string fallback)
         {
             var detail = ExtractErrorMessage(body) ?? fallback;
@@ -922,6 +1349,17 @@ namespace Scribe.Server
 
             return trimmed;
         }
+    }
+
+    /// <summary>Normalized Cloud billing balance (credits, not cents).</summary>
+    public sealed class ComfyCloudBillingBalanceDto
+    {
+        public double CreditsRemaining { get; set; }
+        public double? CreditsUsed { get; set; }
+        public double? CreditsTotal { get; set; }
+        public double? PrepaidCredits { get; set; }
+        public double? SubscriptionCredits { get; set; }
+        public string? Currency { get; set; }
     }
 
     public sealed class ComfyCloudJobDto

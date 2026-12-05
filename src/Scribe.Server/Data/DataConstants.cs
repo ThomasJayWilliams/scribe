@@ -79,5 +79,6 @@ namespace Scribe.Server
         public const string TComfyCloudJobs_IngestMeta = "IngestMeta";
         public const string TComfyCloudJobs_OutputsJson = "OutputsJson";
         public const string TComfyCloudJobs_PromptJson = "PromptJson";
+        public const string TComfyCloudJobs_CreditsUsed = "CreditsUsed";
     }
 }

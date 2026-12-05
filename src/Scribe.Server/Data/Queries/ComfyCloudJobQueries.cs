@@ -46,7 +46,8 @@ namespace Scribe.Server
                     END,
                     a.{TAssets_FileName},
                     a.{TAssets_ThumbnailStorageKey},
-                    a.{TAssets_IsNSFW}
+                    a.{TAssets_IsNSFW},
+                    j.{TComfyCloudJobs_CreditsUsed}
                 FROM {TComfyCloudJobs} AS j
                 LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
                 WHERE j.{TComfyCloudJobs_Id} = $id
@@ -95,7 +96,8 @@ namespace Scribe.Server
                     END,
                     a.{TAssets_FileName},
                     a.{TAssets_ThumbnailStorageKey},
-                    a.{TAssets_IsNSFW}
+                    a.{TAssets_IsNSFW},
+                    j.{TComfyCloudJobs_CreditsUsed}
                 FROM {TComfyCloudJobs} AS j
                 LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
                 ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC
@@ -163,7 +165,8 @@ namespace Scribe.Server
                 HasPrompt = reader.GetInt64(12) != 0,
                 SourceFileName = reader.IsDBNull(13) ? null : reader.GetString(13),
                 SourceThumbnailStorageKey = reader.IsDBNull(14) ? null : reader.GetString(14),
-                SourceIsNsfw = !reader.IsDBNull(15) && reader.GetInt16(15) > 0
+                SourceIsNsfw = !reader.IsDBNull(15) && reader.GetInt16(15) > 0,
+                CreditsUsed = reader.IsDBNull(16) ? null : reader.GetDouble(16)
             };
         }
     }

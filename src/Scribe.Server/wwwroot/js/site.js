@@ -153,6 +153,9 @@
     const jobsDashboard = document.querySelector("#jobs-dashboard");
     const jobsSheetList = document.querySelector("#jobs-sheet-list");
     const jobsSheetEmpty = document.querySelector("#jobs-sheet-empty");
+    const jobsCreditsBar = document.querySelector("#jobs-credits-bar");
+    const jobsCreditsValue = document.querySelector("#jobs-credits-value");
+    const jobsCreditsRefresh = document.querySelector("#jobs-credits-refresh");
     const searchLine = document.querySelector(".toolbar-main > .search-line");
     const settingsOpen = document.querySelector("#settings-open");
     const settingsSheet = document.querySelector("#settings-sheet");
@@ -161,6 +164,8 @@
     const settingsPanels = Array.from(document.querySelectorAll(".settings-panel"));
     const settingsNavButtons = Array.from(document.querySelectorAll(".settings-nav"));
     const comfyCloudStatus = document.querySelector("#comfy-cloud-status");
+    const comfyCloudCredits = document.querySelector("#comfy-cloud-credits");
+    const comfyCloudCreditsRefresh = document.querySelector("#comfy-cloud-credits-refresh");
     const comfyCloudBaseInput = document.querySelector("#comfy-cloud-base");
     const comfyCloudBaseSave = document.querySelector("#comfy-cloud-base-save");
     const comfyCloudKeyInput = document.querySelector("#comfy-cloud-key");
@@ -208,6 +213,12 @@
     let globalFiltersEnabled = globalFiltersState.enabled;
     let comfyIgnoreClassTypes = globalFiltersState.comfyIgnore.slice();
     let comfyCloudConfigured = false;
+    let comfyCreditsRemaining = null;
+    let comfyCreditsAvailable = false;
+    let comfyCreditsMessage = "";
+    let comfyCreditsPollTimer = 0;
+    let comfyCreditsBusy = false;
+    const COMFY_CREDITS_POLL_MS = 45000;
     let cloudRunBusy = false;
     let cloudLoadBusy = false;
     let cloudPollTimer = 0;
@@ -337,6 +348,8 @@
             [tagPickerSelect, "gold"],
             [selectRemoveTag, "gold"],
             [comfyCloudTest, "gold"],
+            [comfyCloudCreditsRefresh, "gold"],
+            [jobsCreditsRefresh, "gold"],
             [serverStatusRefresh, "gold"],
             [cloudWizardBack, "gold"],
             [cloudWizardNext, "gold"],
@@ -422,6 +435,12 @@
     }
     if (comfyCloudTest) {
         comfyCloudTest.addEventListener("click", () => testComfyCloudConnection());
+    }
+    if (comfyCloudCreditsRefresh) {
+        comfyCloudCreditsRefresh.addEventListener("click", () => refreshComfyCredits({ force: true }));
+    }
+    if (jobsCreditsRefresh) {
+        jobsCreditsRefresh.addEventListener("click", () => refreshComfyCredits({ force: true }));
     }
     if (comfyCloudBaseInput) {
         comfyCloudBaseInput.addEventListener("keydown", (event) => {
@@ -5018,6 +5037,9 @@
         if (comfyCloudKeyInput) {
             comfyCloudKeyInput.value = "";
         }
+        if (!isJobsDashboardActive()) {
+            stopComfyCreditsPoll();
+        }
     }
 
     function isJobsDashboardActive() {
@@ -5093,9 +5115,12 @@
             }
             loadJobsSheet();
             scheduleJobsHistoryPoll();
+            refreshComfyCredits();
+            scheduleComfyCreditsPoll();
             return;
         }
 
+        stopComfyCreditsPoll();
         // Keep polling while jobs are still in flight (progress + completion toasts).
         if (!jobsSheetItems.some(isCloudJobLive)) {
             stopJobsHistoryPoll();
@@ -5216,7 +5241,12 @@
                 tags: Array.isArray(ingest && ingest.tags) ? ingest.tags.slice() : [],
                 isNsfw: Boolean(ingest && (ingest.isNsfw ?? ingest.IsNsfw)),
                 comment: (ingest && (ingest.comment || ingest.Comment)) || null
-            }
+            },
+            creditsUsed: (() => {
+                const raw = job && (job.creditsUsed ?? job.CreditsUsed);
+                const value = typeof raw === "number" ? raw : Number(raw);
+                return Number.isFinite(value) ? value : null;
+            })()
         };
     }
 
@@ -5393,6 +5423,12 @@
         time.className = "jobs-sheet-time";
         time.textContent = formatUploadDate(job.createdAt);
         meta.append(status, time);
+        if (job.creditsUsed != null && Number.isFinite(job.creditsUsed)) {
+            const credits = document.createElement("span");
+            credits.className = "jobs-sheet-credits";
+            credits.textContent = formatComfyCredits(job.creditsUsed) + " credits";
+            meta.append(credits);
+        }
         main.append(nameRow, meta);
         if (isCloudJobLive(job)) {
             const progress = document.createElement("div");
@@ -5621,6 +5657,7 @@
         }
         if (status === "succeeded") {
             toastJobCompleted(next);
+            refreshComfyCredits();
             return;
         }
         if (status === "canceled" || status === "cancelled") {
@@ -5780,15 +5817,22 @@
         }
         if (selected === "comfy-cloud") {
             refreshComfyCloudSettings();
+            refreshComfyCredits();
+            scheduleComfyCreditsPoll();
             if (comfyCloudBaseInput) {
                 comfyCloudBaseInput.focus();
             } else if (comfyCloudKeyInput) {
                 comfyCloudKeyInput.focus();
             }
-        } else if (selected === "server") {
-            refreshServerStatus({ force: true });
-            if (serverShutdown) {
-                serverShutdown.focus();
+        } else {
+            if (!isJobsDashboardActive()) {
+                stopComfyCreditsPoll();
+            }
+            if (selected === "server") {
+                refreshServerStatus({ force: true });
+                if (serverShutdown) {
+                    serverShutdown.focus();
+                }
             }
         }
     }
@@ -5974,6 +6018,124 @@
         }
         setComfyCloudStatusText(parts.join(" · "));
         setComfySidebarActions(!sidebar.hidden);
+        refreshComfyCredits();
+    }
+
+    function formatComfyCredits(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) {
+            return "—";
+        }
+        return new Intl.NumberFormat(undefined, {
+            maximumFractionDigits: number % 1 === 0 ? 0 : 1
+        }).format(number);
+    }
+
+    function setComfyCreditsText(text) {
+        if (comfyCloudCredits) {
+            comfyCloudCredits.textContent = text || "—";
+        }
+    }
+
+    function renderComfyCreditsUi() {
+        let label = "—";
+        if (comfyCreditsAvailable && comfyCreditsRemaining != null) {
+            label = formatComfyCredits(comfyCreditsRemaining) + " remaining";
+        } else if (comfyCreditsMessage) {
+            label = comfyCreditsMessage;
+        } else if (!comfyCloudConfigured) {
+            label = "Save a Cloud API key to read credits.";
+        }
+
+        setComfyCreditsText(label);
+
+        if (jobsCreditsValue) {
+            jobsCreditsValue.textContent = comfyCreditsAvailable && comfyCreditsRemaining != null
+                ? formatComfyCredits(comfyCreditsRemaining)
+                : (comfyCreditsMessage || "—");
+        }
+        if (jobsCreditsBar) {
+            const showBar = Boolean(comfyCloudConfigured);
+            jobsCreditsBar.hidden = !showBar;
+        }
+        if (jobsCreditsRefresh) {
+            jobsCreditsRefresh.hidden = !comfyCloudConfigured;
+            jobsCreditsRefresh.disabled = comfyCreditsBusy;
+        }
+        if (comfyCloudCreditsRefresh) {
+            comfyCloudCreditsRefresh.disabled = comfyCreditsBusy || !comfyCloudConfigured;
+        }
+    }
+
+    function stopComfyCreditsPoll() {
+        if (comfyCreditsPollTimer) {
+            window.clearTimeout(comfyCreditsPollTimer);
+            comfyCreditsPollTimer = 0;
+        }
+    }
+
+    function scheduleComfyCreditsPoll() {
+        stopComfyCreditsPoll();
+        const settingsOpenOnCloud = settingsSheet
+            && !settingsSheet.hidden
+            && settingsPanels.some((panel) => !panel.hidden && panel.dataset.settingsPanel === "comfy-cloud");
+        if (!comfyCloudConfigured || (!isJobsDashboardActive() && !settingsOpenOnCloud)) {
+            return;
+        }
+        comfyCreditsPollTimer = window.setTimeout(() => {
+            refreshComfyCredits().finally(() => scheduleComfyCreditsPoll());
+        }, COMFY_CREDITS_POLL_MS);
+    }
+
+    async function refreshComfyCredits(options) {
+        const force = Boolean(options && options.force);
+        if (comfyCreditsBusy && !force) {
+            return;
+        }
+        if (!comfyCloudConfigured) {
+            comfyCreditsAvailable = false;
+            comfyCreditsRemaining = null;
+            comfyCreditsMessage = "Save a Cloud API key to read credits.";
+            renderComfyCreditsUi();
+            return;
+        }
+
+        comfyCreditsBusy = true;
+        renderComfyCreditsUi();
+        if (force) {
+            setComfyCreditsText("Checking credits…");
+            if (jobsCreditsValue) {
+                jobsCreditsValue.textContent = "…";
+            }
+        }
+
+        try {
+            const response = await fetch("/api/settings/comfy-cloud/credits");
+            if (!response.ok) {
+                comfyCreditsAvailable = false;
+                comfyCreditsRemaining = null;
+                comfyCreditsMessage = await errorMessage(response, "Could not load credits.");
+                renderComfyCreditsUi();
+                return;
+            }
+            const data = await response.json();
+            comfyCreditsAvailable = Boolean(data && data.available);
+            const remaining = data && (data.creditsRemaining ?? data.CreditsRemaining);
+            const value = typeof remaining === "number" ? remaining : Number(remaining);
+            comfyCreditsRemaining = comfyCreditsAvailable && Number.isFinite(value) ? value : null;
+            comfyCreditsMessage = (data && (data.message || data.Message)) || (
+                comfyCreditsAvailable ? "" : "Credits unavailable."
+            );
+            renderComfyCreditsUi();
+        } catch (error) {
+            comfyCreditsAvailable = false;
+            comfyCreditsRemaining = null;
+            comfyCreditsMessage = "Could not load credits.";
+            renderComfyCreditsUi();
+        } finally {
+            comfyCreditsBusy = false;
+            renderComfyCreditsUi();
+        }
     }
 
     function isLocalComfyBase(baseUrl) {
@@ -6135,6 +6297,15 @@
             }
             const data = await response.json();
             if (data && data.ok) {
+                const credits = data.creditsRemaining ?? data.CreditsRemaining;
+                if (typeof credits === "number" && Number.isFinite(credits)) {
+                    comfyCreditsAvailable = true;
+                    comfyCreditsRemaining = credits;
+                    comfyCreditsMessage = "";
+                    renderComfyCreditsUi();
+                } else {
+                    refreshComfyCredits();
+                }
                 showInfoToast(data.message || "Connected.", {
                     title: "Comfy API",
                     success: true
@@ -7277,7 +7448,20 @@
                 return;
             }
 
-            cloudWizardAsset = item;
+            // Rerun seeds a thin item — refresh tags/NSFW from the source library asset when needed.
+            let ingestSource = item;
+            if (item.id && (!Array.isArray(item.tags) || item.nsfw == null)) {
+                try {
+                    const assetResponse = await fetch("/api/assets/" + item.id);
+                    if (assetResponse.ok) {
+                        ingestSource = Object.assign({}, item, normalizeDetail(await assetResponse.json()));
+                    }
+                } catch (error) {
+                    // Prefill is best-effort; keep the seeded item.
+                }
+            }
+
+            cloudWizardAsset = ingestSource;
             cloudWizardPrompt = prompt;
             cloudWizardInputBindings = new Map();
             if (cloudWizardNodes) {
@@ -7287,12 +7471,14 @@
                 cloudWizardNodesEmpty.hidden = true;
             }
             if (cloudWizardComment) {
+                // Leave comment blank — ingest comment is for the new output, not the source.
                 cloudWizardComment.value = "";
             }
             if (cloudWizardNsfw) {
-                cloudWizardNsfw.checked = false;
+                cloudWizardNsfw.checked = Boolean(ingestSource.nsfw);
             }
-            clearEditorTags(cloudWizardIngestForm);
+            // Prefill tags from the source library asset; still editable on step 2.
+            loadEditorTags(cloudWizardIngestForm, ingestSource);
             renderCloudWizardNodes();
             setCloudWizardStep(1);
             hideBatchToastIf("cloud-prompt");
