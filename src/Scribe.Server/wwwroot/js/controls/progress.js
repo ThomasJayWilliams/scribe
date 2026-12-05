@@ -2,91 +2,167 @@
     const root = (window.ScribeControls = window.ScribeControls || {});
 
     /**
-     * Batch / job progress toast controller (sticky progress card → handoff to info/error toasts).
-     * Toasts themselves have no dismiss X — progress uses this dedicated card.
+     * Batch / job progress toast controller (sticky progress cards → handoff to info/error).
+     * Multiple kinds stack concurrently — a new progress toast does not replace an ongoing one.
+     * Toasts themselves have no dismiss X — progress uses these dedicated cards.
      */
     root.createProgressToast = function createProgressToast(options) {
         options = options || {};
-        const els = {
-            host: options.host || document.querySelector("#toast-host"),
-            card: options.card || document.querySelector("#batch-toast"),
-            title: options.title || document.querySelector("#batch-toast-title"),
-            detail: options.detail || document.querySelector("#batch-toast-detail"),
-            pct: options.pct || document.querySelector("#batch-toast-pct"),
-            fill: options.fill || document.querySelector("#batch-toast-fill"),
-            actions: options.actions || document.querySelector("#batch-toast-actions"),
-            action: options.action || document.querySelector("#batch-toast-action"),
-            selectBar: options.selectBar || document.querySelector("#select-bar"),
-            batchPickBar: options.batchPickBar || document.querySelector("#batch-pick")
-        };
-
+        const host = options.host || document.querySelector("#toast-host");
+        const selectBar = options.selectBar || document.querySelector("#select-bar");
+        const batchPickBar = options.batchPickBar || document.querySelector("#batch-pick");
         const SETTLE_MS = options.settleMs || 2000;
-        let kind = "";
-        let timer = 0;
-        let actionHandler = null;
 
-        function clearTimer() {
-            if (timer) {
-                window.clearTimeout(timer);
-                timer = 0;
+        let stack = options.stack || document.querySelector("#progress-stack");
+        if (!stack && host) {
+            stack = document.createElement("div");
+            stack.id = "progress-stack";
+            stack.className = "progress-stack";
+            host.append(stack);
+        }
+
+        let template = options.template || document.querySelector("#batch-toast-template");
+        const legacyCard = options.card || document.querySelector("#batch-toast");
+        if (!template && legacyCard) {
+            // Promote the static markup into a reusable template once.
+            template = document.createElement("template");
+            template.id = "batch-toast-template";
+            const clone = legacyCard.cloneNode(true);
+            clone.removeAttribute("id");
+            clone.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+            template.content.append(clone);
+            if (legacyCard.parentNode) {
+                legacyCard.replaceWith(template);
             }
         }
+
+        /** @type {Map<string, {kind:string, card:HTMLElement, title:HTMLElement|null, detail:HTMLElement|null, pct:HTMLElement|null, fill:HTMLElement|null, actions:HTMLElement|null, action:HTMLElement|null, timer:number, actionHandler:Function|null}>} */
+        const entries = new Map();
+        let lastShownKind = "";
+        let seq = 1;
 
         function syncHostOffset() {
-            if (!els.host) {
+            if (!host) {
                 return;
             }
-            const raised = Boolean(els.selectBar && !els.selectBar.hidden)
-                || Boolean(els.batchPickBar && !els.batchPickBar.hidden);
-            els.host.classList.toggle("is-raised", raised);
+            const raised = Boolean(selectBar && !selectBar.hidden)
+                || Boolean(batchPickBar && !batchPickBar.hidden);
+            host.classList.toggle("is-raised", raised);
         }
 
-        function hide() {
-            if (!els.card) {
+        function clearTimer(entry) {
+            if (entry && entry.timer) {
+                window.clearTimeout(entry.timer);
+                entry.timer = 0;
+            }
+        }
+
+        function buildCard() {
+            if (!template || !stack) {
+                return null;
+            }
+            const node = template.content.firstElementChild
+                ? template.content.firstElementChild.cloneNode(true)
+                : null;
+            if (!node) {
+                return null;
+            }
+            node.removeAttribute("id");
+            node.hidden = true;
+            node.classList.remove("is-visible", "is-success", "is-error", "is-partial", "is-indeterminate");
+            stack.append(node);
+            return {
+                card: node,
+                title: node.querySelector(".batch-toast-title"),
+                detail: node.querySelector(".batch-toast-detail"),
+                pct: node.querySelector(".batch-toast-pct"),
+                fill: node.querySelector(".batch-toast-fill"),
+                actions: node.querySelector(".batch-toast-actions"),
+                action: node.querySelector(".batch-toast-actions button")
+            };
+        }
+
+        function destroyEntry(kind) {
+            const entry = entries.get(kind);
+            if (!entry) {
                 return;
             }
-            clearTimer();
-            kind = "";
-            actionHandler = null;
-            els.card.classList.remove("is-visible", "is-success", "is-error", "is-partial", "is-indeterminate");
-            els.card.hidden = true;
-            if (els.fill) {
-                els.fill.style.width = "0%";
+            clearTimer(entry);
+            entries.delete(kind);
+            if (entry.card && entry.card.parentNode) {
+                entry.card.remove();
             }
-            if (els.pct) {
-                els.pct.textContent = "";
-            }
-            if (els.detail) {
-                els.detail.textContent = "";
-            }
-            if (els.actions) {
-                els.actions.hidden = true;
-            }
-            if (els.action) {
-                els.action.textContent = "";
+            if (lastShownKind === kind) {
+                lastShownKind = "";
+                for (const key of entries.keys()) {
+                    lastShownKind = key;
+                }
             }
             syncHostOffset();
         }
 
-        function hideIf(matchKind) {
-            if (kind === matchKind) {
-                hide();
+        function resolveKind(opts) {
+            opts = opts || {};
+            if (opts.kind) {
+                return String(opts.kind);
             }
+            if (entries.size === 1) {
+                return entries.keys().next().value;
+            }
+            if (lastShownKind && entries.has(lastShownKind)) {
+                return lastShownKind;
+            }
+            return "";
         }
 
-        function update(opts) {
-            if (!els.card || els.card.hidden) {
+        function ensureEntry(kind) {
+            const key = kind || ("progress-" + (seq++));
+            let entry = entries.get(key);
+            if (entry) {
+                return entry;
+            }
+            const built = buildCard();
+            if (!built) {
+                return null;
+            }
+            entry = {
+                kind: key,
+                card: built.card,
+                title: built.title,
+                detail: built.detail,
+                pct: built.pct,
+                fill: built.fill,
+                actions: built.actions,
+                action: built.action,
+                timer: 0,
+                actionHandler: null
+            };
+            if (entry.action) {
+                entry.action.addEventListener("click", () => {
+                    const handler = entry.actionHandler;
+                    destroyEntry(entry.kind);
+                    if (typeof handler === "function") {
+                        handler();
+                    }
+                });
+            }
+            entries.set(key, entry);
+            return entry;
+        }
+
+        function applyUpdate(entry, opts) {
+            if (!entry || !entry.card) {
                 return;
             }
             opts = opts || {};
-            if (opts.title && els.title) {
-                els.title.textContent = opts.title;
+            if (opts.title && entry.title) {
+                entry.title.textContent = opts.title;
             }
-            if (Object.prototype.hasOwnProperty.call(opts, "detail") && els.detail) {
-                els.detail.textContent = opts.detail || "";
+            if (Object.prototype.hasOwnProperty.call(opts, "detail") && entry.detail) {
+                entry.detail.textContent = opts.detail || "";
             }
             if (Object.prototype.hasOwnProperty.call(opts, "indeterminate")) {
-                els.card.classList.toggle("is-indeterminate", Boolean(opts.indeterminate));
+                entry.card.classList.toggle("is-indeterminate", Boolean(opts.indeterminate));
             }
             let ratio = null;
             if (typeof opts.ratio === "number" && !Number.isNaN(opts.ratio)) {
@@ -94,104 +170,149 @@
             } else if (typeof opts.current === "number" && typeof opts.total === "number" && opts.total > 0) {
                 ratio = Math.max(0, Math.min(1, opts.current / opts.total));
             }
-            if (ratio != null && els.fill && !els.card.classList.contains("is-indeterminate")) {
-                els.fill.style.width = Math.round(ratio * 1000) / 10 + "%";
+            if (ratio != null && entry.fill && !entry.card.classList.contains("is-indeterminate")) {
+                entry.fill.style.width = Math.round(ratio * 1000) / 10 + "%";
             }
-            if (els.pct) {
+            if (entry.pct) {
                 if (opts.pctText) {
-                    els.pct.textContent = opts.pctText;
+                    entry.pct.textContent = opts.pctText;
                 } else if (typeof opts.current === "number" && typeof opts.total === "number" && opts.total > 0) {
-                    els.pct.textContent = opts.current + "/" + opts.total;
-                } else if (ratio != null && !els.card.classList.contains("is-indeterminate")) {
-                    els.pct.textContent = Math.round(ratio * 100) + "%";
+                    entry.pct.textContent = opts.current + "/" + opts.total;
+                } else if (ratio != null && !entry.card.classList.contains("is-indeterminate")) {
+                    entry.pct.textContent = Math.round(ratio * 100) + "%";
                 } else if (Object.prototype.hasOwnProperty.call(opts, "pctText")) {
-                    els.pct.textContent = "";
+                    entry.pct.textContent = "";
                 }
             }
             syncHostOffset();
         }
 
-        function show(opts) {
-            if (!els.card) {
+        function hide() {
+            const kinds = Array.from(entries.keys());
+            for (const kind of kinds) {
+                destroyEntry(kind);
+            }
+            lastShownKind = "";
+            syncHostOffset();
+        }
+
+        function hideIf(matchKind) {
+            if (matchKind && entries.has(matchKind)) {
+                destroyEntry(matchKind);
+            }
+        }
+
+        function update(opts) {
+            opts = opts || {};
+            const kind = resolveKind(opts);
+            const entry = kind ? entries.get(kind) : null;
+            if (!entry || entry.card.hidden) {
                 return;
             }
+            applyUpdate(entry, opts);
+        }
+
+        function show(opts) {
             opts = opts || {};
-            clearTimer();
-            kind = opts.kind || "";
-            actionHandler = null;
-            els.card.hidden = false;
-            els.card.classList.remove("is-visible", "is-success", "is-error", "is-partial");
-            els.card.classList.toggle("is-indeterminate", Boolean(opts.indeterminate));
-            if (els.title) {
-                els.title.textContent = opts.title || "Working…";
+            const kind = opts.kind ? String(opts.kind) : ("progress-" + (seq++));
+            const entry = ensureEntry(kind);
+            if (!entry) {
+                return;
             }
-            if (els.detail) {
-                els.detail.textContent = opts.detail || "";
+            clearTimer(entry);
+            entry.actionHandler = null;
+            lastShownKind = kind;
+            entry.card.hidden = false;
+            entry.card.classList.remove("is-visible", "is-success", "is-error", "is-partial");
+            entry.card.classList.toggle("is-indeterminate", Boolean(opts.indeterminate));
+            if (entry.title) {
+                entry.title.textContent = opts.title || "Working…";
             }
-            if (els.actions) {
-                els.actions.hidden = true;
+            if (entry.detail) {
+                entry.detail.textContent = opts.detail || "";
             }
-            if (els.action) {
-                els.action.textContent = "";
+            if (entry.actions) {
+                entry.actions.hidden = true;
             }
-            update(opts);
-            void els.card.offsetWidth;
+            if (entry.action) {
+                entry.action.textContent = "";
+            }
+            if (entry.fill) {
+                entry.fill.style.width = "0%";
+            }
+            if (entry.pct) {
+                entry.pct.textContent = "";
+            }
+            // Re-append so the newest progress card stacks above older ones
+            // (progress-stack uses column-reverse, matching toast-stack).
+            if (stack && entry.card.parentNode === stack) {
+                stack.append(entry.card);
+            }
+            applyUpdate(entry, opts);
+            void entry.card.offsetWidth;
             requestAnimationFrame(() => {
-                if (!els.card.hidden) {
-                    els.card.classList.add("is-visible");
+                if (!entry.card.hidden) {
+                    entry.card.classList.add("is-visible");
                     syncHostOffset();
                 }
             });
         }
 
         function settle(opts) {
-            if (!els.card) {
+            opts = opts || {};
+            const kind = resolveKind(opts);
+            let entry = kind ? entries.get(kind) : null;
+            if (!entry) {
+                // Allow settle to open a fresh card when nothing matching is active.
+                entry = ensureEntry(kind || ("progress-" + (seq++)));
+            }
+            if (!entry) {
                 return;
             }
-            opts = opts || {};
-            clearTimer();
+            clearTimer(entry);
             const state = opts.state === "error"
                 ? "error"
                 : (opts.state === "partial" ? "partial" : "success");
             const detail = opts.detail || "";
             const title = opts.title || (state === "success" ? "Done" : "Finished");
             const hasAction = Boolean(opts.actionLabel) && typeof opts.onAction === "function";
+            const settleKind = entry.kind;
 
-            if (els.card.hidden) {
-                els.card.hidden = false;
-                els.card.classList.add("is-visible");
+            if (entry.card.hidden) {
+                entry.card.hidden = false;
+                entry.card.classList.add("is-visible");
             }
-            els.card.classList.remove("is-indeterminate", "is-success", "is-error", "is-partial");
-            els.card.classList.add("is-" + state);
-            if (els.title) {
-                els.title.textContent = title;
+            entry.card.classList.remove("is-indeterminate", "is-success", "is-error", "is-partial");
+            entry.card.classList.add("is-" + state);
+            if (entry.title) {
+                entry.title.textContent = title;
             }
-            if (els.detail) {
-                els.detail.textContent = detail;
+            if (entry.detail) {
+                entry.detail.textContent = detail;
             }
-            if (els.fill) {
+            if (entry.fill) {
                 if (typeof opts.ratio === "number") {
-                    els.fill.style.width = Math.round(Math.max(0, Math.min(1, opts.ratio)) * 100) + "%";
+                    entry.fill.style.width = Math.round(Math.max(0, Math.min(1, opts.ratio)) * 100) + "%";
                 } else if (state === "success") {
-                    els.fill.style.width = "100%";
+                    entry.fill.style.width = "100%";
                 }
             }
-            if (els.pct) {
-                els.pct.textContent = opts.pctText || (state === "success" ? "100%" : "");
+            if (entry.pct) {
+                entry.pct.textContent = opts.pctText || (state === "success" ? "100%" : "");
             }
-            actionHandler = null;
-            if (els.actions) {
-                els.actions.hidden = true;
+            entry.actionHandler = null;
+            if (entry.actions) {
+                entry.actions.hidden = true;
             }
-            if (els.action) {
-                els.action.textContent = "";
+            if (entry.action) {
+                entry.action.textContent = "";
             }
             syncHostOffset();
 
             const toasts = root.toasts;
-            timer = window.setTimeout(() => {
-                timer = 0;
-                hide();
+            entry.timer = window.setTimeout(() => {
+                entry.timer = 0;
+                destroyEntry(settleKind);
                 if (state === "success") {
                     if (toasts && typeof toasts.showInfo === "function") {
                         toasts.showInfo(detail || title, { title: title, success: true });
@@ -208,16 +329,6 @@
             }, SETTLE_MS);
         }
 
-        if (els.action) {
-            els.action.addEventListener("click", () => {
-                const handler = actionHandler;
-                hide();
-                if (typeof handler === "function") {
-                    handler();
-                }
-            });
-        }
-
         return {
             show,
             update,
@@ -225,11 +336,24 @@
             hide,
             hideIf,
             syncHostOffset,
+            isActive(kind) {
+                const entry = entries.get(kind);
+                return Boolean(entry && entry.card && !entry.card.hidden);
+            },
             get kind() {
-                return kind;
+                if (lastShownKind && entries.has(lastShownKind)) {
+                    return lastShownKind;
+                }
+                if (entries.size === 1) {
+                    return entries.keys().next().value;
+                }
+                return "";
             },
             setActionHandler(fn) {
-                actionHandler = fn;
+                const entry = lastShownKind ? entries.get(lastShownKind) : null;
+                if (entry) {
+                    entry.actionHandler = fn;
+                }
             }
         };
     };

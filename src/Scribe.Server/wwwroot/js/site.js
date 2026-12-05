@@ -118,13 +118,6 @@
     const uploadFailClose = document.querySelector("#upload-fail-close");
     const toastHost = document.querySelector("#toast-host");
     const toastStack = document.querySelector("#toast-stack");
-    const batchToast = document.querySelector("#batch-toast");
-    const batchToastTitle = document.querySelector("#batch-toast-title");
-    const batchToastDetail = document.querySelector("#batch-toast-detail");
-    const batchToastPct = document.querySelector("#batch-toast-pct");
-    const batchToastFill = document.querySelector("#batch-toast-fill");
-    const batchToastActions = document.querySelector("#batch-toast-actions");
-    const batchToastAction = document.querySelector("#batch-toast-action");
     const tagPicker = document.querySelector("#tag-picker");
     const tagPickerSearch = document.querySelector("#tag-picker-search");
     const tagPickerList = document.querySelector("#tag-picker-list");
@@ -375,13 +368,8 @@
     const progressToast = typeof Controls.createProgressToast === "function"
         ? Controls.createProgressToast({
             host: toastHost,
-            card: batchToast,
-            title: batchToastTitle,
-            detail: batchToastDetail,
-            pct: batchToastPct,
-            fill: batchToastFill,
-            actions: batchToastActions,
-            action: batchToastAction,
+            stack: document.querySelector("#progress-stack"),
+            template: document.querySelector("#batch-toast-template"),
             selectBar: selectBar,
             batchPickBar: batchPickBar
         })
@@ -2959,6 +2947,7 @@
             await loadTagCatalog();
             await refresh({ keepId: id });
             settleBatchToast({
+                kind: "save",
                 state: "success",
                 title: "Saved",
                 detail: "Asset details saved.",
@@ -3346,9 +3335,10 @@
         } else if (failed && finished === total) {
             label = done + " added, " + failed + " failed";
         }
-        if (progressToast && progressToast.kind === "upload" && batchToast && !batchToast.hidden) {
+        if (progressToast && typeof progressToast.isActive === "function" && progressToast.isActive("upload")) {
             const current = Math.min(total, finished + (currentItem || chunkMeta ? 1 : 0));
             updateBatchToast({
+                kind: "upload",
                 detail: label,
                 ratio,
                 current: Math.max(done, Math.min(total, current)),
@@ -3796,7 +3786,7 @@
             }
             if (failedLeft.length === 0 && finishedOk) {
                 uploadBusy = false;
-                hideBatchToast();
+                hideBatchToastIf("upload");
                 if (addedCount > 0) {
                     const successText = addedCount === 1
                         ? "1 asset uploaded."
@@ -3815,7 +3805,7 @@
                     name: (item.file && item.file.name) || "Untitled asset",
                     error: String(item.error || "").trim() || "The asset could not be added."
                 }));
-                hideBatchToast();
+                hideBatchToastIf("upload");
                 if (doneCount > 0) {
                     const successText = doneCount === 1
                         ? "1 asset uploaded."
@@ -4169,6 +4159,7 @@
                 }
                 completed += 1;
                 updateBatchToast({
+                    kind: "bulk-tag",
                     detail: "Updating " + completed + " of " + ids.length + "…",
                     current: completed,
                     total: ids.length,
@@ -4182,6 +4173,7 @@
                     ? (lastError || "The selected assets could not be updated.")
                     : failed + " of " + ids.length + " assets could not be updated.";
                 settleBatchToast({
+                    kind: "bulk-tag",
                     state: failed === ids.length ? "error" : "partial",
                     title: failed === ids.length ? "Tag update failed" : "Tag update partial",
                     detail: failText,
@@ -4193,6 +4185,7 @@
                     ? (ids.length === 1 ? "Tag removed from 1 asset." : "Tag removed from " + ids.length + " assets.")
                     : (ids.length === 1 ? "Tag added to 1 asset." : "Tag added to " + ids.length + " assets.");
                 settleBatchToast({
+                    kind: "bulk-tag",
                     state: "success",
                     title: mode === "remove" ? "Tags removed" : "Tags added",
                     detail: okText,
@@ -4241,6 +4234,7 @@
                 }
                 completed += 1;
                 updateBatchToast({
+                    kind: "bulk-nsfw",
                     detail: "Updating " + completed + " of " + ids.length + "…",
                     current: completed,
                     total: ids.length,
@@ -4253,6 +4247,7 @@
                     ? (lastError || "The selected assets could not be updated.")
                     : failed + " of " + ids.length + " assets could not be updated.";
                 settleBatchToast({
+                    kind: "bulk-nsfw",
                     state: failed === ids.length ? "error" : "partial",
                     title: "NSFW update incomplete",
                     detail: failText,
@@ -4264,6 +4259,7 @@
                     ? (ids.length === 1 ? "Marked 1 asset NSFW." : "Marked " + ids.length + " assets NSFW.")
                     : (ids.length === 1 ? "Cleared NSFW on 1 asset." : "Cleared NSFW on " + ids.length + " assets.");
                 settleBatchToast({
+                    kind: "bulk-nsfw",
                     state: "success",
                     title: value ? "NSFW marked" : "NSFW cleared",
                     detail: okText,
@@ -4517,6 +4513,7 @@
             if (!response.ok) {
                 const message = await errorMessage(response, "The assets could not be deleted.");
                 settleBatchToast({
+                    kind: "batch-delete",
                     state: "error",
                     title: "Delete failed",
                     detail: message,
@@ -4533,6 +4530,7 @@
                 ? "1 asset deleted."
                 : ids.length + " assets deleted.";
             settleBatchToast({
+                kind: "batch-delete",
                 state: "success",
                 title: "Deleted",
                 detail: okText,
@@ -4542,6 +4540,7 @@
             refresh();
         } catch (error) {
             settleBatchToast({
+                kind: "batch-delete",
                 state: "error",
                 title: "Delete failed",
                 detail: "The assets could not be deleted.",
@@ -5743,6 +5742,7 @@
             // Stay on Jobs; Preview sidebar has no neighbors.
             await openCloudJobPreview(job);
             settleBatchToast({
+                kind: "cloud-run",
                 state: "success",
                 title: "Preview ready",
                 detail: "Save, Publish, or Discard.",
@@ -5893,6 +5893,7 @@
                 applyServerStatusView("offline", "Offline");
                 if (wantToast) {
                     settleBatchToast({
+                        kind: "server-status",
                         state: "error",
                         title: "Server",
                         detail: "Server status check failed."
@@ -5915,6 +5916,7 @@
                 applyServerStatusView("ready", "Online");
                 if (wantToast) {
                     settleBatchToast({
+                        kind: "server-status",
                         state: "success",
                         title: "Server",
                         detail: "Scribe and Seaweed are up.",
@@ -5926,6 +5928,7 @@
             applyServerStatusView("offline", "Offline");
             if (wantToast) {
                 settleBatchToast({
+                    kind: "server-status",
                     state: "error",
                     title: "Server",
                     detail: "Server is unreachable."
@@ -7109,6 +7112,7 @@
             await writable.write(new Blob([text], { type: "application/json" }));
             await writable.close();
             settleBatchToast({
+                kind: "export",
                 state: "success",
                 title: "Exported",
                 detail: "Workflow exported.",
@@ -7177,6 +7181,7 @@
             await writable.write(blob);
             await writable.close();
             settleBatchToast({
+                kind: "publish",
                 state: "success",
                 title: "Published",
                 detail: "Asset published.",
@@ -7327,6 +7332,7 @@
                 ? " · linked existing bytes as Imported"
                 : "";
             settleBatchToast({
+                kind: "cloud-load",
                 state: "success",
                 title: "Loaded to Comfy Imported",
                 detail: path + (comfyId ? (" · " + comfyId) : "") + tagNote + dedupeNote,
@@ -8468,6 +8474,7 @@
                     await markCloudJobIngested(linkedJobId, existingId);
                 }
                 settleBatchToast({
+                    kind: "cloud-save",
                     state: "success",
                     title: "Already in library",
                     detail: "Duplicate skipped.",
@@ -8485,6 +8492,7 @@
                 await markCloudJobIngested(linkedJobId, savedId);
             }
             settleBatchToast({
+                kind: "cloud-save",
                 state: "success",
                 title: "Saved to library",
                 detail: "Asset added.",
@@ -8578,6 +8586,7 @@
             await writable.write(new Blob([text], { type: "application/json" }));
             await writable.close();
             settleBatchToast({
+                kind: "export",
                 state: "success",
                 title: "Exported",
                 detail: "Workflow exported.",
@@ -8653,6 +8662,7 @@
             await writable.write(blob);
             await writable.close();
             settleBatchToast({
+                kind: "publish",
                 state: "success",
                 title: "Published",
                 detail: "Asset published.",

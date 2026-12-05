@@ -631,32 +631,35 @@
 
 <div id="toast-host" class="toast-host" aria-live="polite" aria-relevant="additions text">
     <div id="toast-stack" class="toast-stack"></div>
-    <div id="batch-toast" class="batch-toast" hidden aria-atomic="true">
-        <div class="batch-toast-card">
-            <div class="batch-toast-glow" aria-hidden="true"></div>
-            <div class="batch-toast-head">
-                <span id="batch-toast-mark" class="batch-toast-mark" aria-hidden="true">
-                    <span class="batch-toast-spinner"></span>
-                    <svg class="batch-toast-icon is-ok" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M5 13 L10 18 L19 7" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                    <svg class="batch-toast-icon is-fail" viewBox="0 0 24 24" aria-hidden="true">
-                        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
-                        <path d="M12 8 V13.5 M12 16.2 V17.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
-                    </svg>
-                </span>
-                <div class="batch-toast-copy">
-                    <p id="batch-toast-title" class="batch-toast-title">Working…</p>
-                    <p id="batch-toast-detail" class="batch-toast-detail"></p>
+    <div id="progress-stack" class="progress-stack"></div>
+    <template id="batch-toast-template">
+        <div class="batch-toast" hidden aria-atomic="true">
+            <div class="batch-toast-card">
+                <div class="batch-toast-glow" aria-hidden="true"></div>
+                <div class="batch-toast-head">
+                    <span class="batch-toast-mark" aria-hidden="true">
+                        <span class="batch-toast-spinner"></span>
+                        <svg class="batch-toast-icon is-ok" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M5 13 L10 18 L19 7" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                        <svg class="batch-toast-icon is-fail" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
+                            <path d="M12 8 V13.5 M12 16.2 V17.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                        </svg>
+                    </span>
+                    <div class="batch-toast-copy">
+                        <p class="batch-toast-title">Working…</p>
+                        <p class="batch-toast-detail"></p>
+                    </div>
+                    <span class="batch-toast-pct"></span>
                 </div>
-                <span id="batch-toast-pct" class="batch-toast-pct"></span>
-            </div>
-            <div class="batch-toast-track" aria-hidden="true">
-                <span id="batch-toast-fill" class="batch-toast-fill"></span>
-            </div>
-            <div id="batch-toast-actions" class="batch-toast-actions" hidden>
-                <button type="button" id="batch-toast-action"></button>
+                <div class="batch-toast-track" aria-hidden="true">
+                    <span class="batch-toast-fill"></span>
+                </div>
+                <div class="batch-toast-actions" hidden>
+                    <button type="button"></button>
+                </div>
             </div>
         </div>
-    </div>
+    </template>
 </div>

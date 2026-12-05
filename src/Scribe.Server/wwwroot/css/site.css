@@ -7057,7 +7057,8 @@ button:focus-visible {
     bottom: 5.75rem;
 }
 
-.toast-stack {
+.toast-stack,
+.progress-stack {
     display: flex;
     flex-direction: column-reverse;
     gap: 10px;
