@@ -5485,12 +5485,8 @@
     }
 
     function openSavedJobAsset(assetId) {
-        const id = Number(assetId);
-        if (!Number.isFinite(id) || id <= 0) {
-            return;
-        }
-        setDashboardMode("assets");
-        openAsset({ id: id });
+        // Same as source: keep Jobs selected; sidebar has no next/previous.
+        openJobSourceAsset(assetId);
     }
 
     function openJobSourceAsset(assetId) {
