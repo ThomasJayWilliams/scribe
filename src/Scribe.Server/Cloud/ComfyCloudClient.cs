@@ -965,14 +965,15 @@ namespace Scribe.Server
 
         private static ComfyCloudBillingBalanceDto? ParseBalanceElement(JsonElement root)
         {
-            if (TryReadNumber(root, "credits_remaining", out var remainingDirect)
+            if ((TryReadNumber(root, "credits_remaining", out var remainingDirect)
                 || TryReadNumber(root, "creditsRemaining", out remainingDirect))
+                && remainingDirect is double remaining)
             {
                 TryReadNumber(root, "credits_used", out var used);
                 TryReadNumber(root, "credits_total", out var total);
                 return new ComfyCloudBillingBalanceDto
                 {
-                    CreditsRemaining = remainingDirect,
+                    CreditsRemaining = remaining,
                     CreditsUsed = used,
                     CreditsTotal = total,
                     Currency = ReadString(root, "currency") ?? "USD"
