@@ -134,8 +134,14 @@ namespace Scribe.Server
 
         /// <summary>
         /// Best-effort credits charged for one Cloud job from billing events
-        /// (<c>GET /api/billing/events</c>). Returns null when the feed has no match
-        /// or only GPU-seconds without a credits amount.
+        /// (<c>GET /api/billing/events</c>).
+        /// <para>
+        /// Cloud GPU / v2 workflow runs usually emit <c>cloud_workflow_executed</c> with
+        /// <c>job_id</c> + <c>gpu_seconds</c> only — no per-job credit figure — so this
+        /// returns null for those jobs even after a match. Partner / API-node usage may
+        /// expose <c>credits_used</c> or <c>charge_micro_usd</c>; those populate when present.
+        /// Events can lag job completion; callers should retry via list/refresh.
+        /// </para>
         /// </summary>
         public async Task<double?> TryGetJobCreditsUsedAsync(
             string baseUrl,
@@ -152,19 +158,35 @@ namespace Scribe.Server
 
             try
             {
-                using var request = new HttpRequestMessage(
-                    HttpMethod.Get,
-                    Combine(baseUrl, "api/billing/events?limit=100&page=1"));
-                request.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
-
-                using var response = await _http.SendAsync(request, cancellationToken);
-                if (!response.IsSuccessStatusCode)
+                // Page a few times: page 1 is newest, but credit_added noise can bury a match,
+                // and the usage event may land shortly after job success.
+                for (var page = 1; page <= 3; page++)
                 {
-                    return null;
+                    using var request = new HttpRequestMessage(
+                        HttpMethod.Get,
+                        Combine(baseUrl, $"api/billing/events?limit=100&page={page}"));
+                    request.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
+
+                    using var response = await _http.SendAsync(request, cancellationToken);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        return null;
+                    }
+
+                    var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                    var credits = SumCreditsForJob(body, cloudJobId);
+                    if (credits is not null)
+                    {
+                        return credits;
+                    }
+
+                    if (!BillingEventsHasMorePages(body, page))
+                    {
+                        break;
+                    }
                 }
 
-                var body = await response.Content.ReadAsStringAsync(cancellationToken);
-                return SumCreditsForJob(body, cloudJobId);
+                return null;
             }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
             {
@@ -175,6 +197,8 @@ namespace Scribe.Server
 
         /// <summary>
         /// Map cloudJobId → credits for a batch of jobs from one billing-events fetch.
+        /// Only jobs with an explicit credit / charge amount are included; GPU-second-only
+        /// <c>cloud_workflow_executed</c> rows are omitted (Cloud does not expose credits).
         /// </summary>
         public async Task<IReadOnlyDictionary<string, double>> TryGetJobCreditsMapAsync(
             string baseUrl,
@@ -189,19 +213,29 @@ namespace Scribe.Server
 
             try
             {
-                using var request = new HttpRequestMessage(
-                    HttpMethod.Get,
-                    Combine(baseUrl, "api/billing/events?limit=100&page=1"));
-                request.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
-
-                using var response = await _http.SendAsync(request, cancellationToken);
-                if (!response.IsSuccessStatusCode)
+                var map = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+                for (var page = 1; page <= 3; page++)
                 {
-                    return empty;
+                    using var request = new HttpRequestMessage(
+                        HttpMethod.Get,
+                        Combine(baseUrl, $"api/billing/events?limit=100&page={page}"));
+                    request.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
+
+                    using var response = await _http.SendAsync(request, cancellationToken);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        return map.Count == 0 ? empty : map;
+                    }
+
+                    var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                    MergeJobCreditsMap(map, body);
+                    if (!BillingEventsHasMorePages(body, page))
+                    {
+                        break;
+                    }
                 }
 
-                var body = await response.Content.ReadAsStringAsync(cancellationToken);
-                return BuildJobCreditsMap(body);
+                return map;
             }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
             {
@@ -1021,22 +1055,29 @@ namespace Scribe.Server
 
         private static double? SumCreditsForJob(string body, string cloudJobId)
         {
-            var map = BuildJobCreditsMap(body);
+            var map = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            MergeJobCreditsMap(map, body);
             return map.TryGetValue(cloudJobId, out var credits) ? credits : null;
         }
 
         private static Dictionary<string, double> BuildJobCreditsMap(string body)
         {
             var map = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            MergeJobCreditsMap(map, body);
+            return map;
+        }
+
+        private static void MergeJobCreditsMap(Dictionary<string, double> map, string body)
+        {
             if (string.IsNullOrWhiteSpace(body))
             {
-                return map;
+                return;
             }
 
             using var doc = JsonDocument.Parse(body);
             if (!TryGetEventsArray(doc.RootElement, out var events))
             {
-                return map;
+                return;
             }
 
             foreach (var entry in events.EnumerateArray())
@@ -1060,6 +1101,8 @@ namespace Scribe.Server
                 var credits = ReadCreditsFromEvent(entry);
                 if (credits is null || credits.Value < 0)
                 {
+                    // Matched job with only gpu_seconds (typical cloud_workflow_executed) —
+                    // Cloud does not expose a credit amount; leave the map entry absent.
                     continue;
                 }
 
@@ -1072,8 +1115,45 @@ namespace Scribe.Server
                     map[jobId] = credits.Value;
                 }
             }
+        }
 
-            return map;
+        private static bool BillingEventsHasMorePages(string body, int currentPage)
+        {
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                return false;
+            }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+                if (root.TryGetProperty("has_more", out var hasMore)
+                    && (hasMore.ValueKind == JsonValueKind.True
+                        || hasMore.ValueKind == JsonValueKind.False))
+                {
+                    return hasMore.GetBoolean();
+                }
+
+                if (TryReadNumber(root, "totalPages", out var totalPages)
+                    || TryReadNumber(root, "total_pages", out totalPages))
+                {
+                    return totalPages is double pages && currentPage < pages;
+                }
+
+                if (!TryGetEventsArray(root, out var events))
+                {
+                    return false;
+                }
+
+                // Unknown pagination shape — stop if this page was empty or short.
+                var count = events.GetArrayLength();
+                return count >= 100;
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
         }
 
         private static bool IsUsageBillingEvent(JsonElement entry)
@@ -1089,11 +1169,16 @@ namespace Scribe.Server
                 return true;
             }
 
+            // Workspace history types (Comfy Cloud UI) + OpenAPI draft charge type.
             return type is "charge"
                 or "api_node_usage"
                 or "api_usage_completed"
                 or "api_usage"
+                or "api_usage_started"
                 or "gpu_usage"
+                or "cloud_workflow_executed"
+                or "agent_usage"
+                or "router_usage"
                 or "usage";
         }
 
@@ -1122,24 +1207,64 @@ namespace Scribe.Server
             if (entry.TryGetProperty("params", out var parameters)
                 && parameters.ValueKind == JsonValueKind.Object)
             {
-                return ReadString(parameters, "job_id")
+                var nested = ReadString(parameters, "job_id")
                     ?? ReadString(parameters, "jobId")
                     ?? ReadString(parameters, "prompt_id")
                     ?? ReadString(parameters, "promptId");
+                if (!string.IsNullOrWhiteSpace(nested))
+                {
+                    return nested;
+                }
             }
 
-            return null;
+            // event_id often embeds the job UUID, e.g. cloud_workflow_{uuid}.
+            var eventId = ReadString(entry, "event_id")
+                ?? ReadString(entry, "eventId")
+                ?? ReadString(entry, "id");
+            return TryParseJobIdFromEventId(eventId);
+        }
+
+        private static string? TryParseJobIdFromEventId(string? eventId)
+        {
+            if (string.IsNullOrWhiteSpace(eventId))
+            {
+                return null;
+            }
+
+            // Prefer an explicit UUID suffix after the last underscore.
+            var lastUnderscore = eventId.LastIndexOf('_');
+            if (lastUnderscore >= 0 && lastUnderscore + 1 < eventId.Length)
+            {
+                var suffix = eventId[(lastUnderscore + 1)..];
+                if (Guid.TryParse(suffix, out _))
+                {
+                    return suffix;
+                }
+            }
+
+            return Guid.TryParse(eventId, out _) ? eventId : null;
         }
 
         private static double? ReadCreditsFromEvent(JsonElement entry)
         {
-            // Prefer explicit credit fields over raw GPU seconds.
+            // Prefer explicit credit counts (API-node / partner usage).
             if (TryReadNumber(entry, "credits_used", out var credits)
                 || TryReadNumber(entry, "creditsUsed", out credits)
-                || TryReadNumber(entry, "credits", out credits)
-                || TryReadNumber(entry, "amount", out credits))
+                || TryReadNumber(entry, "credits", out credits))
             {
-                // OpenAPI BillingEvent.amount is already in credits.
+                return credits;
+            }
+
+            // Workspace billing fixtures: charge_micro_usd → credits (211 / USD).
+            if (TryReadNumber(entry, "charge_micro_usd", out var microUsd)
+                || TryReadNumber(entry, "chargeMicroUsd", out microUsd))
+            {
+                return microUsd is null ? null : MicroUsdToCredits(microUsd.Value);
+            }
+
+            // OpenAPI draft BillingEvent.amount is already in credits (top-level).
+            if (TryReadNumber(entry, "amount", out credits))
+            {
                 return credits;
             }
 
@@ -1148,10 +1273,15 @@ namespace Scribe.Server
             {
                 if (TryReadNumber(parameters, "credits_used", out credits)
                     || TryReadNumber(parameters, "creditsUsed", out credits)
-                    || TryReadNumber(parameters, "credits", out credits)
-                    || TryReadNumber(parameters, "amount", out credits))
+                    || TryReadNumber(parameters, "credits", out credits))
                 {
                     return credits;
+                }
+
+                if (TryReadNumber(parameters, "charge_micro_usd", out microUsd)
+                    || TryReadNumber(parameters, "chargeMicroUsd", out microUsd))
+                {
+                    return microUsd is null ? null : MicroUsdToCredits(microUsd.Value);
                 }
 
                 if (TryReadNumber(parameters, "amount_cents", out var amountCents)
@@ -1159,14 +1289,25 @@ namespace Scribe.Server
                 {
                     return amountCents is null ? null : CentsToCredits(amountCents.Value);
                 }
+
+                // params.amount on customer/workspace usage events is USD cents, not credits.
+                if (TryReadNumber(parameters, "amount", out var amount))
+                {
+                    return amount is null ? null : CentsToCredits(amount.Value);
+                }
             }
 
+            // gpu_seconds alone is not a credit amount — Cloud rates GPU runs at invoice level.
             return null;
         }
 
         /// <summary>211 Comfy credits per USD → 2.11 credits per cent.</summary>
         private static double CentsToCredits(double cents)
             => Math.Round(cents * 2.11, MidpointRounding.AwayFromZero);
+
+        /// <summary>1 micro-USD = 1/1_000_000 USD; 211 credits per USD.</summary>
+        private static double MicroUsdToCredits(double microUsd)
+            => Math.Round(microUsd / 1_000_000d * 211d, MidpointRounding.AwayFromZero);
 
         private static bool TryReadNumber(JsonElement root, string name, out double? value)
         {

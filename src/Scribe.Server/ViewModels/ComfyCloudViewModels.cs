@@ -178,7 +178,11 @@ namespace Scribe.Server
         /// <summary>True when the source library asset is marked NSFW (for Jobs blur).</summary>
         public bool SourceIsNsfw { get; init; }
         /// <summary>
-        /// Credits charged for this Cloud job when billing events expose them; null otherwise.
+        /// Credits charged for this Cloud job when billing events expose them.
+        /// Null is normal for Cloud GPU / v2 workflow runs: those events carry
+        /// <c>gpu_seconds</c> only, not a per-job credit amount. Populated when
+        /// Partner/API-node (or similar) events include <c>credits_used</c> or
+        /// <c>charge_micro_usd</c>. May stay null briefly while billing events lag.
         /// </summary>
         public double? CreditsUsed { get; init; }
     }

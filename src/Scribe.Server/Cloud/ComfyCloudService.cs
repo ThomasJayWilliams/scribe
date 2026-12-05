@@ -913,6 +913,11 @@ namespace Scribe.Server
             };
         }
 
+        /// <summary>
+        /// Backfill <see cref="ComfyCloudJobViewModel.CreditsUsed"/> from billing events.
+        /// Retries on each Jobs list because events often lag job success; stays null when
+        /// Cloud only reported <c>gpu_seconds</c> for the job (no credit amount).
+        /// </summary>
         private async Task<IReadOnlyList<ComfyCloudJobViewModel>> EnrichJobCreditsAsync(
             IReadOnlyList<ComfyCloudJobViewModel> jobs,
             int limit,
