@@ -675,6 +675,9 @@
         if (!lightbox.hidden) {
             layoutLightbox(lightboxZoomed && lightboxExceedsScreen());
         }
+        if (sidebar && !sidebar.hidden) {
+            layoutTagRows(sidebar);
+        }
     });
     uploadOpen.addEventListener("click", () => openUpload());
     uploadCancel.addEventListener("click", () => closeUpload());
@@ -1835,20 +1838,32 @@
     }
 
     function showSidebarTags(item) {
-        const entries = assetTagEntries(item);
-        sidebarTags.replaceChildren();
-        for (const entry of entries.slice(0, 8)) {
-            sidebarTags.append(createTag(entry, true));
-        }
-        if (entries.length > 8) {
-            const more = document.createElement("button");
-            more.type = "button";
-            more.className = "tag tag-more";
-            more.textContent = "+" + (entries.length - 8);
-            more.addEventListener("click", () => openTagList(entries));
-            sidebarTags.append(more);
-        }
+        fillTagRow(sidebarTags, assetTagEntries(item));
         requestAnimationFrame(() => layoutTagRows(sidebar));
+    }
+
+    function fillTagRow(row, entries) {
+        if (!row) {
+            return;
+        }
+        row.classList.add("tags", "is-fit");
+        row._entries = (entries || []).slice();
+        row.replaceChildren();
+        for (const entry of row._entries) {
+            row.append(createTag(entry, true));
+        }
+        const more = document.createElement("button");
+        more.type = "button";
+        more.className = "tag tag-more";
+        more.textContent = "More";
+        more.hidden = true;
+        more.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            openTagList(row._entries || []);
+        });
+        row.append(more);
+        layoutTagRow(row);
     }
 
     function assetTagEntries(item) {
@@ -4488,6 +4503,12 @@
                 eye.setAttribute("aria-label", shown ? "Blur this asset" : "Show this asset");
             }
         }
+        if (jobsSheetList) {
+            for (const thumb of jobsSheetList.querySelectorAll(".jobs-sheet-thumb")) {
+                const censor = thumb.dataset.nsfw === "true";
+                thumb.classList.toggle("is-blurred", censor && blurOn);
+            }
+        }
         if (activeItem && sidebarMedia.querySelector("img, video")) {
             const censor = Boolean(activeItem.nsfw);
             // Blur class belongs on the media frame; CSS targets .sidebar-media.is-blurred.
@@ -4991,6 +5012,7 @@
             sourceThumbnail: filerUrl(
                 (job && (job.sourceThumbnailStorageKey || job.SourceThumbnailStorageKey)) || ""
             ),
+            sourceIsNsfw: Boolean(job && (job.sourceIsNsfw ?? job.SourceIsNsfw)),
             ingestedAssetIds: ingestedAssetIds,
             savedAssetId: ingestedAssetIds.length ? ingestedAssetIds[0] : 0,
             outputs: outputs.filter((o) => o && (o.id || o.Id)).map((o) => ({
@@ -5104,19 +5126,42 @@
             row.classList.add("is-saved");
         }
 
+        // Hide NSFW filters the gallery only — Jobs always lists every recent run.
+        const sourceId = Number(job.sourceAssetId) || 0;
+        const sourceNsfw = Boolean(job.sourceIsNsfw);
+        const thumbHost = sourceId > 0
+            ? (() => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "jobs-sheet-thumb-frame is-openable";
+                button.setAttribute("aria-label", "Open source asset");
+                button.addEventListener("click", () => openJobSourceAsset(sourceId));
+                return button;
+            })()
+            : (() => {
+                const frame = document.createElement("div");
+                frame.className = "jobs-sheet-thumb-frame";
+                return frame;
+            })();
         if (job.sourceThumbnail) {
             const thumb = document.createElement("img");
             thumb.className = "jobs-sheet-thumb";
             thumb.alt = "";
             thumb.loading = "lazy";
+            thumb.dataset.nsfw = sourceNsfw ? "true" : "false";
+            if (sourceNsfw && nsfwBlurInput && nsfwBlurInput.checked) {
+                thumb.classList.add("is-blurred");
+            }
             thumb.src = job.sourceThumbnail;
-            row.append(thumb);
+            thumbHost.append(thumb);
         } else {
             const thumb = document.createElement("div");
             thumb.className = "jobs-sheet-thumb is-placeholder";
+            thumb.dataset.nsfw = sourceNsfw ? "true" : "false";
             thumb.textContent = "Job";
-            row.append(thumb);
+            thumbHost.append(thumb);
         }
+        row.append(thumbHost);
 
         const main = document.createElement("div");
         main.className = "jobs-sheet-main";
@@ -5212,6 +5257,15 @@
     }
 
     function openSavedJobAsset(assetId) {
+        const id = Number(assetId);
+        if (!Number.isFinite(id) || id <= 0) {
+            return;
+        }
+        closeJobsSheet();
+        openAsset({ id: id });
+    }
+
+    function openJobSourceAsset(assetId) {
         const id = Number(assetId);
         if (!Number.isFinite(id) || id <= 0) {
             return;
@@ -6160,8 +6214,73 @@
         return option ? option.textContent : "";
     }
 
-    function layoutTagRows() {
-        // Kept for parity with previous fit helpers; CSS handles wrapping.
+    function layoutTagRows(root) {
+        if (!root) {
+            return;
+        }
+        for (const row of root.querySelectorAll(".tags.is-fit")) {
+            layoutTagRow(row);
+        }
+    }
+
+    function layoutTagRow(row, retry) {
+        if (!row || !row._entries) {
+            return;
+        }
+        const more = row.querySelector(".tag-more");
+        const pills = [...row.querySelectorAll(".tag:not(.tag-more)")];
+        if (!more) {
+            return;
+        }
+        for (const pill of pills) {
+            pill.hidden = false;
+        }
+        more.hidden = true;
+        if (row.clientWidth === 0) {
+            if (!retry) {
+                requestAnimationFrame(() => layoutTagRow(row, true));
+            }
+            return;
+        }
+        if (tagRowWidth(row) > row.clientWidth + 1) {
+            more.hidden = false;
+            for (let index = pills.length - 1; index >= 0; index -= 1) {
+                if (tagRowWidth(row) <= row.clientWidth + 1) {
+                    break;
+                }
+                pills[index].hidden = true;
+            }
+        }
+    }
+
+    function tagPieceWidth(node) {
+        const probe = node.cloneNode(true);
+        probe.hidden = false;
+        probe.style.position = "absolute";
+        probe.style.left = "0";
+        probe.style.top = "0";
+        probe.style.visibility = "hidden";
+        probe.style.maxWidth = "none";
+        probe.style.width = "max-content";
+        probe.style.flex = "none";
+        document.body.append(probe);
+        const width = probe.getBoundingClientRect().width;
+        probe.remove();
+        return width;
+    }
+
+    function tagRowWidth(row) {
+        const children = [...row.children].filter((child) => !child.hidden);
+        if (children.length === 0) {
+            return 0;
+        }
+        const gap = parseFloat(getComputedStyle(row).columnGap);
+        const spacing = Number.isFinite(gap) ? gap : 0;
+        let total = spacing * (children.length - 1);
+        for (const child of children) {
+            total += tagPieceWidth(child);
+        }
+        return total;
     }
 
     function readComment(value) {

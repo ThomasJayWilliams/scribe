@@ -411,19 +411,21 @@ main {
 
 .sidebar-head-end {
     display: flex;
-    flex: 1 1 12rem;
+    flex: 0 1 auto;
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
     box-sizing: border-box;
     width: auto;
     min-width: 0;
+    max-width: min(62%, 36rem);
 }
 
 .sidebar-tags {
     flex: 1 1 auto;
     min-width: 0;
     justify-content: flex-end;
+    overflow: hidden;
 }
 
 .sidebar-tags .tag {
@@ -585,8 +587,9 @@ main {
 }
 
 .sidebar-title {
-    flex: 0 1 auto;
+    flex: 1 1 0;
     min-width: 0;
+    max-width: 100%;
     margin: 0;
     padding: 0;
     border: 0;
@@ -1314,8 +1317,10 @@ main {
 }
 
 .prompt-text {
+    display: block;
     min-width: 0;
     max-width: 100%;
+    overflow: hidden;
     overflow-wrap: anywhere;
     word-break: break-word;
     white-space: pre-wrap;
@@ -4446,11 +4451,39 @@ button:focus-visible {
     margin-left: auto;
 }
 
-/* Layout-only for dialog buttons — do NOT reset font (that broke Add Browse CTA type). */
-.dialog button:not(.app-x) {
+/* Layout-only for dialog buttons — do NOT reset font (that broke Add Browse CTA type).
+   Exclude chip tags / picker rows so Add selected pills keep pill styling. */
+.dialog button:not(.app-x):not(.tag):not(.tag-picker-option):not(.tag-more):not(.tag-remove) {
     padding: 8px 14px;
     border-radius: 11px;
     cursor: pointer;
+}
+
+/* Reassert chip tags after dialog button layout rules (Add modal selected pills). */
+.dialog button.tag,
+.tag-editor-pills button.tag,
+.tag-list button.tag {
+    align-self: center;
+    flex: none;
+    width: auto;
+    margin: 0;
+    padding: 2px 10px;
+    border-width: 2px;
+    border-style: solid;
+    border-radius: 999px;
+    box-shadow: none;
+    font: 400 0.75rem/1.7 inherit;
+    text-transform: none;
+    letter-spacing: 0;
+    cursor: pointer;
+}
+
+.dialog button.tag.tag-custom,
+.tag-editor-pills button.tag.tag-custom,
+.tag-list button.tag.tag-custom {
+    border-color: var(--tag-color, #8d8d8d);
+    color: color-mix(in srgb, var(--tag-color, #8d8d8d) 78%, white);
+    background: color-mix(in srgb, var(--tag-color, #8d8d8d) 16%, #161a1d);
 }
 
 .dialog-actions {
@@ -5522,13 +5555,46 @@ button:focus-visible {
     border-radius: 12px;
 }
 
+.jobs-sheet-thumb-frame {
+    display: block;
+    width: 64px;
+    height: 64px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    overflow: hidden;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    appearance: none;
+}
+
+.jobs-sheet-thumb-frame.is-openable {
+    cursor: pointer;
+}
+
+.jobs-sheet-thumb-frame.is-openable:hover .jobs-sheet-thumb {
+    filter: brightness(1.08);
+}
+
+.jobs-sheet-thumb-frame.is-openable:hover .jobs-sheet-thumb.is-blurred {
+    filter: blur(12px) brightness(1.08);
+}
+
 .jobs-sheet-thumb {
+    display: block;
     width: 64px;
     height: 64px;
     object-fit: cover;
     border-radius: 8px;
     background: #0f1214;
     border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.jobs-sheet-thumb.is-blurred {
+    filter: blur(12px);
 }
 
 .jobs-sheet-thumb.is-placeholder {
@@ -5630,6 +5696,7 @@ button:focus-visible {
         grid-template-columns: 52px minmax(0, 1fr);
     }
 
+    .jobs-sheet-thumb-frame,
     .jobs-sheet-thumb {
         width: 52px;
         height: 52px;

@@ -45,7 +45,8 @@ namespace ComfyUI.Scribe.Server
                         THEN 1 ELSE 0
                     END,
                     a.{TAssets_FileName},
-                    a.{TAssets_ThumbnailStorageKey}
+                    a.{TAssets_ThumbnailStorageKey},
+                    a.{TAssets_IsNSFW}
                 FROM {TComfyCloudJobs} AS j
                 LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
                 WHERE j.{TComfyCloudJobs_Id} = $id
@@ -93,7 +94,8 @@ namespace ComfyUI.Scribe.Server
                         THEN 1 ELSE 0
                     END,
                     a.{TAssets_FileName},
-                    a.{TAssets_ThumbnailStorageKey}
+                    a.{TAssets_ThumbnailStorageKey},
+                    a.{TAssets_IsNSFW}
                 FROM {TComfyCloudJobs} AS j
                 LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
                 ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC
@@ -160,7 +162,8 @@ namespace ComfyUI.Scribe.Server
                 IngestMeta = ingestMeta,
                 HasPrompt = reader.GetInt64(12) != 0,
                 SourceFileName = reader.IsDBNull(13) ? null : reader.GetString(13),
-                SourceThumbnailStorageKey = reader.IsDBNull(14) ? null : reader.GetString(14)
+                SourceThumbnailStorageKey = reader.IsDBNull(14) ? null : reader.GetString(14),
+                SourceIsNsfw = !reader.IsDBNull(15) && reader.GetInt16(15) > 0
             };
         }
     }

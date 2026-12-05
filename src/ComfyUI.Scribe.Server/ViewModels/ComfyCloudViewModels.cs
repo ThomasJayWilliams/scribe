@@ -159,5 +159,7 @@ namespace ComfyUI.Scribe.Server
         public string? SourceFileName { get; init; }
         /// <summary>Source asset thumbnail Seaweed key when still in the library.</summary>
         public string? SourceThumbnailStorageKey { get; init; }
+        /// <summary>True when the source library asset is marked NSFW (for Jobs blur).</summary>
+        public bool SourceIsNsfw { get; init; }
     }
 }
