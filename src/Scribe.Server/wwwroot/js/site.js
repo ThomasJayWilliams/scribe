@@ -235,6 +235,8 @@
     let jobsHistoryPollTimer = 0;
     let jobsActionBusy = false;
     let dashboardMode = "assets";
+    // Job source / Preview sidebars stay on Jobs and have no gallery neighbors.
+    let sidebarJobContext = false;
     const toastedJobCompletions = new Set();
 
     const tagEditors = new Map();
@@ -1744,7 +1746,9 @@
         return line;
     }
 
-    async function openAsset(item, card) {
+    async function openAsset(item, card, options) {
+        const jobContext = Boolean(options && options.jobContext);
+        sidebarJobContext = jobContext;
         const ticket = ++loadTicket;
         exitEdit();
         if (previewing) {
@@ -1753,7 +1757,7 @@
         activeItem = null;
         renderPlace(null);
         setSidebarOpen(true);
-        markOpenCard(item.id);
+        markOpenCard(jobContext ? null : item.id);
         try {
             const response = await fetch("/api/assets/" + item.id);
             if (ticket !== loadTicket) {
@@ -1773,7 +1777,15 @@
             fillPayload(detail);
             applyBlur();
             setSidebarOpen(true);
-            await loadPlace();
+            if (jobContext) {
+                // Job source: no next/previous neighbors.
+                renderPlace(null);
+                if (place) {
+                    place.hidden = true;
+                }
+            } else {
+                await loadPlace();
+            }
         } catch (error) {
             if (ticket !== loadTicket) {
                 return;
@@ -2753,7 +2765,7 @@
         scrim.hidden = !open;
         libraryMenu.hidden = open;
         if (place) {
-            place.hidden = !open || previewing;
+            place.hidden = !open || previewing || sidebarJobContext;
         }
         setComfySidebarActions(open);
         if (!open) {
@@ -2820,7 +2832,7 @@
         }
         setComfySidebarActions(!sidebar.hidden);
         if (place) {
-            place.hidden = sidebar.hidden || on;
+            place.hidden = sidebar.hidden || on || sidebarJobContext;
         }
     }
 
@@ -2875,6 +2887,7 @@
         loadTicket += 1;
         activeItem = null;
         revealed = false;
+        sidebarJobContext = false;
         sidebarMedia.classList.remove("is-blurred");
         sidebarMedia.replaceChildren();
         sidebarPayload.replaceChildren();
@@ -5021,6 +5034,7 @@
             return;
         }
 
+        const modeChanged = mode !== dashboardMode;
         dashboardMode = mode;
         const jobs = mode === "jobs";
         viewer.classList.toggle("is-jobs", jobs);
@@ -5052,6 +5066,10 @@
 
         syncTopSearchEnabled(!jobs);
 
+        if (modeChanged) {
+            clearDashboardSearchAndFilters();
+        }
+
         if (jobs) {
             leaveBatchPick();
             leaveSelectMode();
@@ -5074,12 +5092,56 @@
                 tagsToggle.setAttribute("aria-expanded", "false");
             }
             loadJobsSheet();
+            scheduleJobsHistoryPoll();
             return;
         }
 
-        stopJobsHistoryPoll();
-        if (manual) {
+        // Keep polling while jobs are still in flight (progress + completion toasts).
+        if (!jobsSheetItems.some(isCloudJobLive)) {
+            stopJobsHistoryPoll();
+        } else {
+            scheduleJobsHistoryPoll();
+        }
+        if (manual || modeChanged) {
             refresh();
+        }
+    }
+
+    function clearDashboardSearchAndFilters() {
+        appliedSearch = "";
+        assetPage = 1;
+        if (searchInput) {
+            searchInput.value = "";
+            searchInput.classList.remove("is-empty");
+            searchInput.removeAttribute("title");
+        }
+        const badge = document.querySelector("#search-count");
+        if (badge) {
+            badge.hidden = true;
+        }
+        if (typeInput) {
+            typeInput.value = "";
+        }
+        if (tagFilter) {
+            tagFilter.value = "";
+        }
+        if (nsfwHideInput) {
+            nsfwHideInput.checked = false;
+        }
+        if (sidebarFind) {
+            sidebarFind.value = "";
+            markSearch(sidebarFind, true);
+            showFindCount(sidebarFind, 0);
+            if (!sidebar.hidden && sidebarPayload) {
+                clearSidebarSearchHighlights(sidebarPayload);
+                applyPromptSearch(sidebarPayload, "", sidebarFind);
+            }
+        }
+        if (filterPanel) {
+            filterPanel.hidden = true;
+        }
+        if (filtersToggle) {
+            filtersToggle.setAttribute("aria-expanded", "false");
         }
     }
 
@@ -5185,6 +5247,13 @@
     function cloudJobSavedAssetId(job) {
         const id = Number(job && (job.savedAssetId || (job.ingestedAssetIds && job.ingestedAssetIds[0])));
         return Number.isFinite(id) && id > 0 ? id : 0;
+    }
+
+    function cloudJobCanCancel(job) {
+        const status = String((job && job.status) || "").toLowerCase();
+        return status === "queued"
+            || status === "pending"
+            || status === "running";
     }
 
     async function loadJobsSheet() {
@@ -5377,6 +5446,23 @@
                 })();
             actions.append(previewBtn);
         }
+        if (cloudJobCanCancel(job)) {
+            const cancelBtn = typeof Controls.createCtaButton === "function"
+                ? Controls.createCtaButton({
+                    label: "Cancel",
+                    tone: "red",
+                    onClick: () => cancelCloudJobFromHistory(job.id)
+                })
+                : (() => {
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "app-cta app-cta-red";
+                    button.textContent = "Cancel";
+                    button.addEventListener("click", () => cancelCloudJobFromHistory(job.id));
+                    return button;
+                })();
+            actions.append(cancelBtn);
+        }
         if (job.hasPrompt) {
             const rerunBtn = typeof Controls.createCtaButton === "function"
                 ? Controls.createCtaButton({
@@ -5412,8 +5498,8 @@
         if (!Number.isFinite(id) || id <= 0) {
             return;
         }
-        setDashboardMode("assets");
-        openAsset({ id: id });
+        // Stay on Jobs; sidebar opens without gallery neighbors.
+        openAsset({ id: id }, null, { jobContext: true });
     }
 
     function upsertJobsSheetItem(job) {
@@ -5427,6 +5513,9 @@
         if (isJobsDashboardActive()) {
             renderJobsSheet();
         }
+        if (isCloudJobLive(normalized)) {
+            scheduleJobsHistoryPoll();
+        }
     }
 
     function stopJobsHistoryPoll() {
@@ -5438,9 +5527,7 @@
 
     function scheduleJobsHistoryPoll() {
         stopJobsHistoryPoll();
-        if (!isJobsDashboardActive()) {
-            return;
-        }
+        // Drive progress bars whenever any job is still in-flight (Jobs tab or not).
         const live = jobsSheetItems.filter(isCloudJobLive);
         if (!live.length) {
             return;
@@ -5451,9 +5538,6 @@
     }
 
     async function pollJobsHistoryLive() {
-        if (!isJobsDashboardActive()) {
-            return;
-        }
         const live = jobsSheetItems.filter(isCloudJobLive);
         if (!live.length) {
             return;
@@ -5485,6 +5569,51 @@
         scheduleJobsHistoryPoll();
     }
 
+    async function cancelCloudJobFromHistory(jobId) {
+        const id = Number(jobId);
+        if (!Number.isFinite(id) || id <= 0 || jobsActionBusy) {
+            return;
+        }
+        jobsActionBusy = true;
+        try {
+            const response = await fetch("/api/cloud-jobs/" + id + "/cancel", {
+                method: "POST"
+            });
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not cancel the job."), {
+                    title: "Cancel job"
+                });
+                return;
+            }
+            const job = normalizeCloudJob(await response.json());
+            const idDone = Number(job.id);
+            if (Number.isFinite(idDone) && idDone > 0
+                && (String(job.status || "").toLowerCase() === "canceled"
+                    || String(job.status || "").toLowerCase() === "cancelled")) {
+                toastedJobCompletions.add(idDone);
+            }
+            upsertJobsSheetItem(job);
+            if (isJobsDashboardActive()) {
+                renderJobsSheet();
+            }
+            const status = String(job.status || "").toLowerCase();
+            const detail = status === "canceled" || status === "cancelled"
+                ? "Job canceled."
+                : (status === "canceling"
+                    ? "Cancel requested — waiting for Comfy to stop."
+                    : ("Job is now " + (job.status || "updated") + "."));
+            showInfoToast(detail, {
+                title: "Cancel job",
+                success: true
+            });
+            scheduleJobsHistoryPoll();
+        } catch (error) {
+            showErrorToast("Could not cancel the job.", { title: "Cancel job" });
+        } finally {
+            jobsActionBusy = false;
+        }
+    }
+
     function maybeToastJobCompletion(previous, next) {
         if (!next || !next.id) {
             return;
@@ -5496,6 +5625,14 @@
         }
         if (status === "succeeded") {
             toastJobCompleted(next);
+            return;
+        }
+        if (status === "canceled" || status === "cancelled") {
+            // Cancel path already toasts; avoid a second "Job failed" toast.
+            const id = Number(next.id);
+            if (Number.isFinite(id) && id > 0) {
+                toastedJobCompletions.add(id);
+            }
             return;
         }
         if (isCloudJobTerminalFailure(status)) {
@@ -5570,7 +5707,7 @@
                 isNsfw: Boolean(job.ingestMeta && job.ingestMeta.isNsfw),
                 comment: (job.ingestMeta && job.ingestMeta.comment) || null
             };
-            setDashboardMode("assets");
+            // Stay on Jobs; Preview sidebar has no neighbors.
             await openCloudJobPreview(job);
             settleBatchToast({
                 state: "success",
@@ -7992,6 +8129,7 @@
             throw new Error("Job succeeded with no previewable outputs.");
         }
 
+        sidebarJobContext = true;
         cloudPreviewJobId = Number(job.id) || 0;
         const output = outputs[0];
         const contentResponse = await fetch(
@@ -8076,6 +8214,7 @@
         clearCloudPreviewState();
         activeItem = null;
         revealed = false;
+        sidebarJobContext = false;
         sidebarMedia.classList.remove("is-blurred");
         sidebarMedia.replaceChildren();
         sidebarPayload.replaceChildren();
@@ -8154,6 +8293,7 @@
                     pctText: "100%"
                 });
                 clearCloudPreviewState();
+                sidebarJobContext = false;
                 setSidebarOpen(false);
                 refresh({ keepPick: true });
                 return;
@@ -8170,8 +8310,11 @@
                 pctText: "100%"
             });
             clearCloudPreviewState();
+            sidebarJobContext = false;
             await refresh({ keepPick: true });
             if (savedId) {
+                // Library asset → Assets tab with normal neighbors.
+                setDashboardMode("assets");
                 openAsset({ id: savedId });
             } else {
                 setSidebarOpen(false);

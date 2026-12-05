@@ -152,6 +152,23 @@ namespace Scribe.Server
         }
 
         /// <summary>
+        /// Cancel a Scribe-tracked Cloud job via Comfy <c>POST /api/v2/jobs/{id}/cancel</c>.
+        /// </summary>
+        [HttpPost("cloud-jobs/{id:long}/cancel")]
+        [ProducesResponseType(typeof(ComfyCloudJobViewModel), StatusCodes.Status200OK)]
+        public async Task<IActionResult> CancelJobAsync(
+            [FromRoute] long id,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(id))
+            {
+                return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Job id is invalid."));
+            }
+
+            return Ok(await _service.CancelJobAsync(id, cancellationToken));
+        }
+
+        /// <summary>
         /// Stored API-format Prompt for a Scribe Cloud job (Rerun / Runner seed).
         /// </summary>
         [HttpGet("cloud-jobs/{id:long}/prompt")]

@@ -153,6 +153,38 @@ namespace Scribe.Server
         }
 
         /// <summary>
+        /// Request cancellation via Comfy <c>POST /api/v2/jobs/{id}/cancel</c>.
+        /// Idempotent: already-terminal jobs return their current state.
+        /// </summary>
+        public async Task<ComfyCloudJobDto> CancelJobAsync(
+            string baseUrl,
+            string? apiKey,
+            string cloudJobId,
+            CancellationToken cancellationToken)
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Post,
+                Combine(baseUrl, $"api/v2/jobs/{Uri.EscapeDataString(cloudJobId)}/cancel"));
+            ApplyBearer(request, apiKey);
+
+            using var response = await _http.SendAsync(request, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw MapHttpError(response.StatusCode, body, "Could not cancel Comfy job.");
+            }
+
+            var job = JsonSerializer.Deserialize<ComfyCloudJobDto>(body, JsonOptions)
+                ?? throw new ServerException(
+                    ErrorCode.ComfyCloudRequestFailed,
+                    "Comfy API returned an empty cancel response.",
+                    StatusCodes.Status502BadGateway);
+
+            return job;
+        }
+
+        /// <summary>
         /// Recover the workflow behind a job.
         /// API-submitted jobs return <c>format: api</c> (Prompt graph).
         /// Editor-pinned jobs may return <c>format: save</c> (UI Workflow).

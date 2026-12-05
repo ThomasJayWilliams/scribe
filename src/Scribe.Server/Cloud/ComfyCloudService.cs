@@ -431,6 +431,35 @@ namespace Scribe.Server
 
             var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: true, cancellationToken);
             var remote = await _client.GetJobAsync(baseUrl, apiKey, local.CloudJobId, cancellationToken);
+            return await PersistRemoteJobAsync(local, remote, cancellationToken);
+        }
+
+        /// <summary>
+        /// Proxy Comfy <c>POST /api/v2/jobs/{id}/cancel</c> and persist the returned status.
+        /// Already-terminal local jobs are a no-op.
+        /// </summary>
+        public async Task<ComfyCloudJobViewModel> CancelJobAsync(
+            long localJobId,
+            CancellationToken cancellationToken)
+        {
+            var local = await _jobQueries.GetByIdAsync(localJobId, cancellationToken);
+
+            if (IsTerminal(local.Status))
+            {
+                return local;
+            }
+
+            var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: true, cancellationToken);
+            var remote = await _client.CancelJobAsync(
+                baseUrl, apiKey, local.CloudJobId, cancellationToken);
+            return await PersistRemoteJobAsync(local, remote, cancellationToken);
+        }
+
+        private async Task<ComfyCloudJobViewModel> PersistRemoteJobAsync(
+            ComfyCloudJobViewModel local,
+            ComfyCloudJobDto remote,
+            CancellationToken cancellationToken)
+        {
             var status = NormalizeStatus(remote.Status) ?? local.Status;
             var progress = remote.Progress?.Value;
             var progressMessage = BuildProgressMessage(remote);

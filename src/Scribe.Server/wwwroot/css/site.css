@@ -5743,13 +5743,15 @@ button:focus-visible {
 
 .jobs-sheet-status[data-status="failed"],
 .jobs-sheet-status[data-status="canceled"],
+.jobs-sheet-status[data-status="cancelled"],
 .jobs-sheet-status[data-status="expired"] {
     color: #f0a0a0;
 }
 
 .jobs-sheet-status[data-status="queued"],
 .jobs-sheet-status[data-status="pending"],
-.jobs-sheet-status[data-status="running"] {
+.jobs-sheet-status[data-status="running"],
+.jobs-sheet-status[data-status="canceling"] {
     color: var(--accent);
 }
 
