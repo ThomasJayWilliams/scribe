@@ -144,11 +144,16 @@
     const tagSheetClose = document.querySelector("#tag-sheet-close");
     const tagSheetCreate = document.querySelector("#tag-sheet-create");
     const tagSheetList = document.querySelector("#tag-sheet-list");
-    const jobsOpen = document.querySelector("#jobs-open");
-    const jobsSheet = document.querySelector("#jobs-sheet");
-    const jobsSheetClose = document.querySelector("#jobs-sheet-close");
+    const modeSwitch = document.querySelector(".mode-switch");
+    const modeAssets = document.querySelector("#mode-assets");
+    const modeJobs = document.querySelector("#mode-jobs");
+    const modeAssetsTab = modeAssets ? modeAssets.closest(".mode-tab") : null;
+    const modeJobsTab = modeJobs ? modeJobs.closest(".mode-tab") : null;
+    const assetsDashboard = document.querySelector("#assets-dashboard");
+    const jobsDashboard = document.querySelector("#jobs-dashboard");
     const jobsSheetList = document.querySelector("#jobs-sheet-list");
     const jobsSheetEmpty = document.querySelector("#jobs-sheet-empty");
+    const searchLine = document.querySelector(".toolbar-main > .search-line");
     const settingsOpen = document.querySelector("#settings-open");
     const settingsSheet = document.querySelector("#settings-sheet");
     const settingsSheetClose = document.querySelector("#settings-sheet-close");
@@ -229,6 +234,8 @@
     let jobsSheetBusy = false;
     let jobsHistoryPollTimer = 0;
     let jobsActionBusy = false;
+    let dashboardMode = "assets";
+    const toastedJobCompletions = new Set();
 
     const tagEditors = new Map();
     let tagCatalog = [];
@@ -846,7 +853,6 @@
     bindOverlayBackdropClose(tagPicker, closeTagPicker);
     bindOverlayBackdropClose(tagList, closeTagList);
     bindOverlayBackdropClose(tagSheet, closeTagSheet);
-    bindOverlayBackdropClose(jobsSheet, closeJobsSheet);
     bindOverlayBackdropClose(settingsSheet, closeSettingsSheet);
     bindOverlayBackdropClose(cloudWizard, closeCloudWizard);
     bindOverlayBackdropClose(cloudAssetPicker, closeCloudAssetPicker);
@@ -867,11 +873,11 @@
             renderTagSheet();
         }
     });
-    if (jobsOpen) {
-        jobsOpen.addEventListener("click", () => openJobsSheet());
+    if (modeAssets) {
+        modeAssets.addEventListener("click", () => setDashboardMode("assets", { manual: true }));
     }
-    if (jobsSheetClose) {
-        jobsSheetClose.addEventListener("click", () => closeJobsSheet());
+    if (modeJobs) {
+        modeJobs.addEventListener("click", () => setDashboardMode("jobs", { manual: true }));
     }
     settingsOpen.addEventListener("click", () => openSettingsSheet());
     settingsSheetClose.addEventListener("click", () => closeSettingsSheet());
@@ -995,7 +1001,7 @@
         }
 
         if (event.key === "/") {
-            if (isTypingTarget(event.target)) {
+            if (isTypingTarget(event.target) || dashboardMode === "jobs") {
                 return;
             }
             event.preventDefault();
@@ -1455,7 +1461,7 @@
     }
 
     function commitSearch() {
-        if (searchLock) {
+        if (searchLock || dashboardMode === "jobs") {
             return;
         }
         const next = searchInput.value.trim();
@@ -5001,38 +5007,108 @@
         }
     }
 
-    function openJobsSheet() {
-        leaveBatchPick();
-        leaveSelectMode();
-        if (!jobsSheet) {
+    function isJobsDashboardActive() {
+        return dashboardMode === "jobs";
+    }
+
+    function setDashboardMode(next, options) {
+        const manual = Boolean(options && options.manual);
+        const mode = next === "jobs" ? "jobs" : "assets";
+        if (mode === dashboardMode && !manual) {
+            if (mode === "jobs") {
+                loadJobsSheet();
+            }
             return;
         }
-        jobsSheet.hidden = false;
-        if (jobsSheetClose) {
-            jobsSheetClose.focus();
+
+        dashboardMode = mode;
+        const jobs = mode === "jobs";
+        viewer.classList.toggle("is-jobs", jobs);
+
+        if (modeAssets) {
+            modeAssets.classList.toggle("is-selected", !jobs);
+            modeAssets.setAttribute("aria-selected", jobs ? "false" : "true");
         }
-        loadJobsSheet();
+        if (modeJobs) {
+            modeJobs.classList.toggle("is-selected", jobs);
+            modeJobs.setAttribute("aria-selected", jobs ? "true" : "false");
+        }
+        if (modeAssetsTab) {
+            modeAssetsTab.classList.toggle("is-selected", !jobs);
+        }
+        if (modeJobsTab) {
+            modeJobsTab.classList.toggle("is-selected", jobs);
+        }
+        if (modeSwitch) {
+            modeSwitch.dataset.index = jobs ? "1" : "0";
+        }
+
+        if (assetsDashboard) {
+            assetsDashboard.hidden = jobs;
+        }
+        if (jobsDashboard) {
+            jobsDashboard.hidden = !jobs;
+        }
+
+        syncTopSearchEnabled(!jobs);
+
+        if (jobs) {
+            leaveBatchPick();
+            leaveSelectMode();
+            if (filterPanel) {
+                filterPanel.hidden = true;
+            }
+            if (filtersToggle) {
+                filtersToggle.setAttribute("aria-expanded", "false");
+            }
+            if (batchPanel) {
+                batchPanel.hidden = true;
+            }
+            if (batchToggle) {
+                batchToggle.setAttribute("aria-expanded", "false");
+            }
+            if (tagsPanel) {
+                tagsPanel.hidden = true;
+            }
+            if (tagsToggle) {
+                tagsToggle.setAttribute("aria-expanded", "false");
+            }
+            loadJobsSheet();
+            return;
+        }
+
+        stopJobsHistoryPoll();
+        if (manual) {
+            refresh();
+        }
+    }
+
+    function syncTopSearchEnabled(enabled) {
+        if (searchInput) {
+            searchInput.disabled = !enabled;
+            if (!enabled) {
+                searchInput.blur();
+            }
+        }
+        if (searchGo) {
+            searchGo.disabled = !enabled;
+        }
+        if (searchLine) {
+            searchLine.classList.toggle("is-disabled", !enabled);
+            searchLine.setAttribute("aria-disabled", enabled ? "false" : "true");
+        }
+        const clearBtn = searchLine && searchLine.querySelector(".search-clear");
+        if (clearBtn) {
+            clearBtn.disabled = !enabled;
+        }
+    }
+
+    function openJobsSheet() {
+        setDashboardMode("jobs", { manual: true });
     }
 
     function closeJobsSheet() {
-        if (!jobsSheet) {
-            return;
-        }
-        jobsSheet.hidden = true;
-        jobsSheetTicket += 1;
-        jobsSheetBusy = false;
-        stopJobsHistoryPoll();
-        jobsSheetItems = [];
-        if (jobsSheetList) {
-            jobsSheetList.replaceChildren();
-        }
-        if (jobsSheetEmpty) {
-            jobsSheetEmpty.hidden = true;
-        }
-    }
-
-    function isJobsSheetOpen() {
-        return Boolean(jobsSheet && !jobsSheet.hidden);
+        setDashboardMode("assets");
     }
 
     function normalizeCloudJob(job) {
@@ -5249,6 +5325,21 @@
         time.textContent = formatUploadDate(job.createdAt);
         meta.append(status, time);
         main.append(nameRow, meta);
+        if (isCloudJobLive(job)) {
+            const progress = document.createElement("div");
+            progress.className = "jobs-sheet-progress";
+            if (ratio == null) {
+                progress.classList.add("is-indeterminate");
+            }
+            const track = document.createElement("div");
+            track.className = "jobs-sheet-progress-track";
+            const fill = document.createElement("div");
+            fill.className = "jobs-sheet-progress-fill";
+            fill.style.width = ratio == null ? "36%" : (Math.round(ratio * 100) + "%");
+            track.append(fill);
+            progress.append(track);
+            main.append(progress);
+        }
         row.append(main);
 
         const actions = document.createElement("div");
@@ -5312,7 +5403,7 @@
         if (!Number.isFinite(id) || id <= 0) {
             return;
         }
-        closeJobsSheet();
+        setDashboardMode("assets");
         openAsset({ id: id });
     }
 
@@ -5321,7 +5412,7 @@
         if (!Number.isFinite(id) || id <= 0) {
             return;
         }
-        closeJobsSheet();
+        setDashboardMode("assets");
         openAsset({ id: id });
     }
 
@@ -5333,7 +5424,7 @@
         } else {
             jobsSheetItems.unshift(normalized);
         }
-        if (isJobsSheetOpen()) {
+        if (isJobsDashboardActive()) {
             renderJobsSheet();
         }
     }
@@ -5347,7 +5438,7 @@
 
     function scheduleJobsHistoryPoll() {
         stopJobsHistoryPoll();
-        if (!isJobsSheetOpen()) {
+        if (!isJobsDashboardActive()) {
             return;
         }
         const live = jobsSheetItems.filter(isCloudJobLive);
@@ -5360,7 +5451,7 @@
     }
 
     async function pollJobsHistoryLive() {
-        if (!isJobsSheetOpen()) {
+        if (!isJobsDashboardActive()) {
             return;
         }
         const live = jobsSheetItems.filter(isCloudJobLive);
@@ -5375,21 +5466,71 @@
                 if (!response.ok) {
                     continue;
                 }
+                const previous = jobsSheetItems.find((row) => row.id === job.id) || job;
                 const next = normalizeCloudJob(await response.json());
                 const index = jobsSheetItems.findIndex((row) => row.id === next.id);
                 if (index >= 0) {
                     jobsSheetItems[index] = next;
                     changed = true;
                 }
+                maybeToastJobCompletion(previous, next);
             } catch (error) {
                 // Keep polling other live jobs.
             }
         }
 
-        if (changed && isJobsSheetOpen()) {
+        if (changed && isJobsDashboardActive()) {
             renderJobsSheet();
         }
         scheduleJobsHistoryPoll();
+    }
+
+    function maybeToastJobCompletion(previous, next) {
+        if (!next || !next.id) {
+            return;
+        }
+        const prevLive = isCloudJobLive(previous);
+        const status = String((next && next.status) || "").toLowerCase();
+        if (!prevLive) {
+            return;
+        }
+        if (status === "succeeded") {
+            toastJobCompleted(next);
+            return;
+        }
+        if (isCloudJobTerminalFailure(status)) {
+            toastJobFailed(next);
+        }
+    }
+
+    function toastJobCompleted(job) {
+        const id = Number(job && job.id);
+        if (!Number.isFinite(id) || id <= 0 || toastedJobCompletions.has(id)) {
+            return;
+        }
+        toastedJobCompletions.add(id);
+        const detail = job.sourceFileName
+            ? (job.sourceFileName + " finished.")
+            : "Cloud run finished.";
+        showInfoToast(detail, {
+            title: "Job complete",
+            success: true,
+            actionLabel: cloudJobCanPreview(job) ? "Preview" : null,
+            onAction: cloudJobCanPreview(job)
+                ? () => openJobPreviewFromHistory(id)
+                : null
+        });
+    }
+
+    function toastJobFailed(job) {
+        const id = Number(job && job.id);
+        if (!Number.isFinite(id) || id <= 0 || toastedJobCompletions.has(id)) {
+            return;
+        }
+        toastedJobCompletions.add(id);
+        showErrorToast(job.errorMessage || ("Cloud job " + (job.status || "failed") + "."), {
+            title: "Job failed"
+        });
     }
 
     async function openJobPreviewFromHistory(jobId) {
@@ -5429,7 +5570,7 @@
                 isNsfw: Boolean(job.ingestMeta && job.ingestMeta.isNsfw),
                 comment: (job.ingestMeta && job.ingestMeta.comment) || null
             };
-            closeJobsSheet();
+            setDashboardMode("assets");
             await openCloudJobPreview(job);
             settleBatchToast({
                 state: "success",
@@ -5485,7 +5626,7 @@
                 fileName: (existing && existing.sourceFileName) || ("Asset #" + assetId),
                 hasPrompt: true
             };
-            closeJobsSheet();
+            setDashboardMode("assets");
             hideBatchToastIf("cloud-prompt");
             await openCloudWizard(item, { prompt: prompt });
         } catch (error) {
@@ -7762,14 +7903,6 @@
         // Close source asset sidebar when the final Run (or Skip) submits.
         closeSidebar();
         closeCloudWizardForced();
-        showBatchToast({
-            kind: "cloud-run",
-            title: "Running on Cloud…",
-            detail: uploadCount
-                ? ("Uploading " + uploadCount + " library input" + (uploadCount === 1 ? "" : "s") + "…")
-                : "Submitting job",
-            indeterminate: true
-        });
 
         try {
             const startResponse = await fetch("/api/assets/" + item.id + "/cloud-jobs", {
@@ -7778,8 +7911,7 @@
                 body: JSON.stringify(body)
             });
             if (!startResponse.ok) {
-                hideBatchToastIf("cloud-run");
-                showErrorToast(await errorMessage(startResponse, "Could not start the Cloud job."), {
+                showErrorToast(await errorMessage(startResponse, "Could not queue the Cloud job."), {
                     title: "Run on Cloud"
                 });
                 return;
@@ -7787,20 +7919,18 @@
 
             let job = normalizeCloudJob(await startResponse.json());
             upsertJobsSheetItem(job);
-            // After Run: Jobs sheet is the home — never auto-open Preview, never auto-retry.
+            // After Run: Jobs dashboard is the home — never auto-open Preview, never auto-retry.
             openJobsSheet();
-            updateBatchToast({
-                kind: "cloud-run",
-                title: "Running on Cloud…",
-                detail: job.progressMessage || job.status || "Queued",
-                indeterminate: cloudProgressRatio(job) == null,
-                ratio: cloudProgressRatio(job)
-            });
+            showInfoToast(
+                uploadCount
+                    ? ("Queued with " + uploadCount + " library input" + (uploadCount === 1 ? "" : "s") + ".")
+                    : "Job queued.",
+                { title: "Run on Cloud", success: true }
+            );
 
             await pollCloudJob(job);
         } catch (error) {
-            hideBatchToastIf("cloud-run");
-            showErrorToast("Could not start the Cloud job.", { title: "Run on Cloud" });
+            showErrorToast("Could not queue the Cloud job.", { title: "Run on Cloud" });
         } finally {
             cloudRunBusy = false;
             cloudWizardLoading = false;
@@ -7814,7 +7944,6 @@
                 try {
                     const response = await fetch("/api/cloud-jobs/" + job.id);
                     if (!response.ok) {
-                        hideBatchToastIf("cloud-run");
                         openJobsSheet();
                         showErrorToast(await errorMessage(response, "Cloud job status failed."), {
                             title: "Run on Cloud"
@@ -7823,21 +7952,15 @@
                         return;
                     }
 
+                    const previous = job;
                     job = normalizeCloudJob(await response.json());
                     upsertJobsSheetItem(job);
                     const status = String(job.status || "").toLowerCase();
-                    const ratio = cloudProgressRatio(job);
 
                     if (status === "succeeded") {
-                        // Stay on Jobs — user opens Preview manually. Do not auto-retry or auto-preview.
+                        // Stay on Jobs — toast offers Preview. Do not auto-retry or auto-preview.
                         openJobsSheet();
-                        settleBatchToast({
-                            state: "success",
-                            title: "Cloud run finished",
-                            detail: "Ready in Jobs — Open Preview when you want it.",
-                            ratio: 1,
-                            pctText: "100%"
-                        });
+                        maybeToastJobCompletion(previous, job);
                         resolve();
                         return;
                     }
@@ -7846,23 +7969,14 @@
                         // Terminal failure: stop polling permanently. Never resubmit / auto-retry.
                         stopCloudPoll();
                         openJobsSheet();
-                        hideBatchToastIf("cloud-run");
-                        showErrorToast(job.errorMessage || ("Cloud job " + status + "."), {
-                            title: "Run on Cloud"
-                        });
+                        maybeToastJobCompletion(previous, job);
                         resolve();
                         return;
                     }
 
-                    updateBatchToast({
-                        title: "Running on Cloud…",
-                        detail: job.progressMessage || status || "Working…",
-                        indeterminate: ratio == null,
-                        ratio: ratio
-                    });
+                    // Live progress stays on the Jobs dashboard item — no run-progress toast.
                     cloudPollTimer = window.setTimeout(tick, 2000);
                 } catch (error) {
-                    hideBatchToastIf("cloud-run");
                     openJobsSheet();
                     showErrorToast("Cloud job status failed.", { title: "Run on Cloud" });
                     resolve();

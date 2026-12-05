@@ -291,6 +291,8 @@ main {
 }
 
 .library {
+    display: flex;
+    flex-direction: column;
     flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
@@ -1871,10 +1873,10 @@ main {
     }
 
     .mode-switch {
-        flex: 1 1 19.5rem;
+        flex: 0 1 14.5rem;
         width: auto;
-        min-width: 0;
-        max-width: 100%;
+        min-width: 11.5rem;
+        max-width: 16rem;
     }
 
     .search-line {
@@ -1882,6 +1884,36 @@ main {
         width: auto;
         min-width: 0;
     }
+}
+
+.viewer.is-jobs .search-line {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+.viewer.is-jobs .search-line #search,
+.viewer.is-jobs .search-line #search-go,
+.viewer.is-jobs .search-line .search-clear {
+    cursor: not-allowed;
+}
+
+.assets-dashboard,
+.jobs-dashboard {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.assets-dashboard[hidden],
+.jobs-dashboard[hidden] {
+    display: none !important;
+}
+
+.jobs-dashboard {
+    gap: 10px;
+    padding: 4px 0 20px;
+    overflow: auto;
 }
 
 .filter-panel[hidden] {
@@ -1976,7 +2008,6 @@ main {
 .library-menu #filters-toggle,
 .library-menu #batch-toggle,
 .library-menu #tags-toggle,
-.library-menu #jobs-open,
 .library-menu #settings-open,
 .library-menu #civitai-open {
     display: flex;
@@ -1998,7 +2029,7 @@ main {
     cursor: pointer;
 }
 
-.library-menu #jobs-open {
+.library-menu #settings-open {
     margin-top: auto;
 }
 
@@ -2070,7 +2101,6 @@ main {
 .library-menu #filters-toggle svg,
 .library-menu #batch-toggle svg,
 .library-menu #tags-toggle svg,
-.library-menu #jobs-open svg,
 .library-menu #settings-open svg,
 .library-menu #civitai-open svg {
     display: block;
@@ -2083,7 +2113,6 @@ main {
 .library-menu #filters-toggle:hover,
 .library-menu #batch-toggle:hover,
 .library-menu #tags-toggle:hover,
-.library-menu #jobs-open:hover,
 .library-menu #settings-open:hover,
 .library-menu #civitai-open:hover {
     color: var(--accent);
@@ -2092,7 +2121,6 @@ main {
 
 .viewer.is-loras .library-menu #upload-open:hover,
 .viewer.is-loras .library-menu #tags-toggle:hover,
-.viewer.is-loras .library-menu #jobs-open:hover,
 .viewer.is-loras .library-menu #settings-open:hover,
 .viewer.is-loras .library-menu #civitai-open:hover,
 .viewer.is-loras .library-menu #filters-toggle:hover,
@@ -2110,7 +2138,6 @@ main {
 
 .viewer.is-models .library-menu #upload-open:hover,
 .viewer.is-models .library-menu #tags-toggle:hover,
-.viewer.is-models .library-menu #jobs-open:hover,
 .viewer.is-models .library-menu #settings-open:hover,
 .viewer.is-models .library-menu #civitai-open:hover,
 .viewer.is-models .library-menu #filters-toggle:hover,
@@ -2430,11 +2457,11 @@ main {
 .mode-switch {
     position: relative;
     display: grid;
-    flex: 0 1 26.625rem;
-    width: 26.625rem;
-    min-width: 19.5rem;
-    max-width: 26.625rem;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex: 0 1 14.5rem;
+    width: 14.5rem;
+    min-width: 11.5rem;
+    max-width: 16rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-self: center;
     box-sizing: border-box;
     height: 46px;
@@ -2451,7 +2478,7 @@ main {
     top: 4px;
     bottom: 4px;
     left: 4px;
-    width: calc((100% - 16px) / 3);
+    width: calc((100% - 12px) / 2);
     border-radius: 10px;
     background: var(--accent);
     box-shadow:
@@ -2468,16 +2495,8 @@ main {
     transform: translateX(calc(100% + 4px));
 }
 
-.mode-switch[data-index="2"] .mode-slider {
-    transform: translateX(calc(200% + 8px));
-}
-
-.viewer.is-loras .mode-slider {
-    background: var(--lora);
-}
-
-.viewer.is-models .mode-slider {
-    background: var(--model);
+.viewer.is-jobs .mode-slider {
+    background: var(--accent);
 }
 
 .mode-switch:has(.mode-main.is-selected:hover) .mode-slider {
@@ -5532,64 +5551,6 @@ button:focus-visible {
     height: 16px;
 }
 
-.jobs-sheet {
-    z-index: 40;
-    align-items: stretch;
-    justify-content: stretch;
-    padding: 0;
-}
-
-.jobs-sheet-panel {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    height: 100%;
-    min-height: 0;
-    overflow: hidden;
-    background: var(--bg);
-}
-
-.jobs-sheet-panel::before {
-    content: "";
-    position: absolute;
-    z-index: 6;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 3px;
-    background: var(--accent);
-    pointer-events: none;
-}
-
-.jobs-sheet .toolbar {
-    position: static;
-    flex: 0 0 auto;
-}
-
-.jobs-sheet-title {
-    flex: 0 0 auto;
-    margin: 0 8px 0 0;
-    font-size: 1.35rem;
-    font-weight: 700;
-    line-height: 1;
-}
-
-.jobs-sheet-subtitle {
-    flex: 1 1 auto;
-    margin: 0;
-    min-width: 0;
-    color: var(--muted, #9aa3ad);
-    font: 400 0.95rem/1.2 "Segoe UI", sans-serif;
-}
-
-.jobs-sheet-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: auto;
-    padding: 12px 20px 28px;
-}
-
 .jobs-sheet-list {
     display: flex;
     flex-direction: column;
@@ -5711,6 +5672,60 @@ button:focus-visible {
     align-items: baseline;
     color: var(--muted, #9aa3ad);
     font: 400 0.9rem/1.3 "Segoe UI", sans-serif;
+}
+
+.jobs-sheet-progress {
+    margin-top: 6px;
+    width: 100%;
+}
+
+.jobs-sheet-progress[hidden] {
+    display: none !important;
+}
+
+.jobs-sheet-progress-track {
+    position: relative;
+    width: 100%;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(214, 192, 122, 0.22);
+}
+
+.jobs-sheet-progress-fill {
+    height: 100%;
+    width: 0;
+    border-radius: inherit;
+    background: linear-gradient(90deg, rgba(214, 192, 122, 0.55), var(--accent));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    transition: width 280ms ease;
+}
+
+.jobs-sheet-progress.is-indeterminate .jobs-sheet-progress-fill {
+    width: 36% !important;
+    animation: jobs-progress-indeterminate 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .jobs-sheet-progress-fill {
+        transition: none;
+    }
+
+    .jobs-sheet-progress.is-indeterminate .jobs-sheet-progress-fill {
+        animation: none;
+        width: 48% !important;
+    }
+}
+
+@keyframes jobs-progress-indeterminate {
+    0% {
+        transform: translateX(-120%);
+    }
+
+    100% {
+        transform: translateX(320%);
+    }
 }
 
 .jobs-sheet-status {
