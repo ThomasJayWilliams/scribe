@@ -5906,10 +5906,85 @@
         return detail;
     }
 
-    function renderJobInfoPanel(job) {
+    const jobInfoAssetNameCache = new Map();
+
+    function cloudJobPrimaryOutputName(job) {
+        const outputs = Array.isArray(job && job.outputs) ? job.outputs : [];
+        for (const output of outputs) {
+            const name = output && String(output.name || "").trim();
+            if (name) {
+                return name;
+            }
+        }
+        return "";
+    }
+
+    async function resolveLibraryAssetName(assetId) {
+        const id = Number(assetId) || 0;
+        if (id <= 0) {
+            return "";
+        }
+        if (jobInfoAssetNameCache.has(id)) {
+            return jobInfoAssetNameCache.get(id) || "";
+        }
+        try {
+            const response = await fetch("/api/assets/" + id, {
+                signal: jobModalSignal()
+            });
+            if (!response.ok) {
+                jobInfoAssetNameCache.set(id, "");
+                return "";
+            }
+            const detail = await response.json();
+            const name = String(
+                (detail && (detail.fileName || detail.FileName)) || ""
+            ).trim();
+            jobInfoAssetNameCache.set(id, name);
+            return name;
+        } catch (error) {
+            if (error && error.name === "AbortError") {
+                throw error;
+            }
+            jobInfoAssetNameCache.set(id, "");
+            return "";
+        }
+    }
+
+    async function renderJobInfoPanel(job) {
         if (!jobInfoFields) {
             return;
         }
+        const ticket = openJobModalTicket;
+        const outputName = cloudJobPrimaryOutputName(job);
+        const savedId = cloudJobSavedAssetId(job);
+        const ingestedIds = Array.isArray(job.ingestedAssetIds)
+            ? job.ingestedAssetIds
+                .map((id) => Number(id))
+                .filter((id) => Number.isFinite(id) && id > 0)
+            : [];
+        const nameIds = [];
+        if (savedId > 0) {
+            nameIds.push(savedId);
+        }
+        for (const id of ingestedIds) {
+            if (!nameIds.includes(id)) {
+                nameIds.push(id);
+            }
+        }
+        const resolvedNames = {};
+        try {
+            await Promise.all(nameIds.map(async (id) => {
+                resolvedNames[id] = await resolveLibraryAssetName(id);
+            }));
+        } catch (error) {
+            if (error && error.name === "AbortError") {
+                return;
+            }
+        }
+        if (ticket !== openJobModalTicket || !jobInfoFields) {
+            return;
+        }
+
         jobInfoFields.replaceChildren();
 
         appendInfoSection(jobInfoFields, "Job", "recipe-job", (grid) => {
@@ -5922,17 +5997,14 @@
                 appendInfoFieldRow(
                     grid,
                     "Source workflow",
-                    job.sourceWorkflowName
-                        ? (job.sourceWorkflowName + " (#" + job.sourceWorkflowId + ")")
-                        : ("#" + job.sourceWorkflowId)
+                    String(job.sourceWorkflowName || "").trim() || "—"
                 );
             } else {
+                const sourceName = String(job.sourceFileName || "").trim();
                 appendInfoFieldRow(
                     grid,
                     "Source asset",
-                    job.sourceFileName
-                        ? (job.sourceFileName + " (#" + job.sourceAssetId + ")")
-                        : (job.sourceAssetId > 0 ? ("#" + job.sourceAssetId) : "—")
+                    sourceName || "—"
                 );
             }
             appendInfoFieldRow(grid, "Created", formatUploadDate(job.createdAt) || "—");
@@ -5945,13 +6017,21 @@
                     : "—"
             );
             appendInfoFieldRow(grid, "Has stored Prompt", job.hasPrompt ? "Yes" : "No");
-            const savedId = cloudJobSavedAssetId(job);
-            appendInfoFieldRow(grid, "Saved asset", savedId ? ("#" + savedId) : "—");
-            if (Array.isArray(job.ingestedAssetIds) && job.ingestedAssetIds.length) {
+            const savedLabel = (savedId > 0 && resolvedNames[savedId])
+                || outputName
+                || "—";
+            appendInfoFieldRow(grid, "Saved asset", savedLabel);
+            if (ingestedIds.length) {
                 appendInfoFieldRow(
                     grid,
                     "Ingested assets",
-                    job.ingestedAssetIds.map((id) => "#" + id).join(", ")
+                    ingestedIds.map((id) => {
+                        const libName = resolvedNames[id];
+                        if (libName) {
+                            return libName;
+                        }
+                        return outputName || "—";
+                    }).join(", ")
                 );
             }
             if (Array.isArray(job.outputs) && job.outputs.length) {
