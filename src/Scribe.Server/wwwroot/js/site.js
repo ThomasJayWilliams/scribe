@@ -5737,7 +5737,7 @@
         } else if (jobInfoFields) {
             jobInfoFields.replaceChildren();
             const loading = document.createElement("p");
-            loading.className = "job-info-value";
+            loading.className = "settings-hint";
             loading.textContent = "Loading…";
             jobInfoFields.append(loading);
         }
@@ -5793,84 +5793,192 @@
         }
     }
 
-    function renderJobInfoField(host, label, value, options) {
-        const term = document.createElement("p");
-        term.className = "job-info-label";
-        term.textContent = label;
-        const detail = document.createElement("p");
-        detail.className = "job-info-value";
-        if (options && options.status) {
-            detail.dataset.status = options.status;
-        }
-        detail.textContent = value == null || value === "" ? "—" : String(value);
-        host.append(term, detail);
+    function infoFieldText(value) {
+        return value == null || value === "" ? "—" : String(value);
     }
 
-    function renderJobInfoPanel(job) {
+    function appendInfoFieldRow(grid, label, value, options) {
+        const text = infoFieldText(value);
+        const row = buildNodeInputRow(label, text);
+        if (options && options.status) {
+            const chip = row.querySelector(".recipe-value");
+            if (chip) {
+                chip.dataset.status = options.status;
+            }
+        }
+        grid.append(row);
+        return row;
+    }
+
+    function appendInfoTagsRow(grid, label, tagNames) {
+        const item = document.createElement("li");
+        item.classList.add("is-multiline");
+        const key = document.createElement("span");
+        key.className = "recipe-key";
+        key.textContent = label;
+        const host = document.createElement("div");
+        host.className = "recipe-value-host";
+        const names = (tagNames || [])
+            .map((raw) => String(raw || "").trim())
+            .filter(Boolean);
+        if (!names.length) {
+            const chip = document.createElement("span");
+            chip.className = "recipe-value";
+            chip.textContent = "—";
+            host.append(chip);
+        } else {
+            const tags = document.createElement("div");
+            tags.className = "tags job-info-tags";
+            for (const name of names) {
+                const known = tagCatalog.find(
+                    (entry) => String(entry && entry.name || "").toLowerCase() === name.toLowerCase()
+                );
+                tags.append(createTag({
+                    text: known && known.name ? String(known.name) : name,
+                    kind: "custom",
+                    color: (known && known.color) || "",
+                    id: known && known.id
+                }, false));
+            }
+            host.append(tags);
+        }
+        item.append(key, host);
+        grid.append(item);
+        return item;
+    }
+
+    function appendInfoSection(host, title, tone, buildRows) {
+        const term = document.createElement("dt");
+        term.className = "recipe-heading " + tone;
+        term.textContent = title;
+        const detail = document.createElement("dd");
+        detail.className = "recipe-card " + tone;
+        const grid = document.createElement("ul");
+        grid.className = "recipe-grid";
+        const extra = typeof buildRows === "function" ? buildRows(grid) : null;
+        if (!grid.children.length && !extra) {
+            return null;
+        }
+        if (grid.children.length) {
+            detail.append(grid);
+        }
+        if (extra) {
+            detail.append(extra);
+        }
+        host.append(term, detail);
+        return detail;
+    }
+
+    function renderJobInfoFields(job) {
         if (!jobInfoFields) {
             return;
         }
         jobInfoFields.replaceChildren();
-        renderJobInfoField(jobInfoFields, "Status", job.status || "unknown", {
-            status: job.status || "unknown"
+
+        appendInfoSection(jobInfoFields, "Job", "recipe-job", (grid) => {
+            appendInfoFieldRow(grid, "Status", job.status || "unknown", {
+                status: job.status || "unknown"
+            });
+            appendInfoFieldRow(grid, "Local id", job.id || "—");
+            appendInfoFieldRow(grid, "Cloud job id", job.cloudJobId || "—");
+            if (isWorkflowSourcedJob(job)) {
+                appendInfoFieldRow(
+                    grid,
+                    "Source workflow",
+                    job.sourceWorkflowName
+                        ? (job.sourceWorkflowName + " (#" + job.sourceWorkflowId + ")")
+                        : ("#" + job.sourceWorkflowId)
+                );
+            } else {
+                appendInfoFieldRow(
+                    grid,
+                    "Source asset",
+                    job.sourceFileName
+                        ? (job.sourceFileName + " (#" + job.sourceAssetId + ")")
+                        : (job.sourceAssetId > 0 ? ("#" + job.sourceAssetId) : "—")
+                );
+            }
+            appendInfoFieldRow(grid, "Created", formatUploadDate(job.createdAt) || "—");
+            appendInfoFieldRow(grid, "Updated", formatUploadDate(job.updatedAt) || "—");
+            appendInfoFieldRow(
+                grid,
+                "Credits used",
+                job.creditsUsed != null && Number.isFinite(job.creditsUsed)
+                    ? formatComfyCredits(job.creditsUsed)
+                    : "—"
+            );
+            appendInfoFieldRow(grid, "Has stored Prompt", job.hasPrompt ? "Yes" : "No");
+            const savedId = cloudJobSavedAssetId(job);
+            appendInfoFieldRow(grid, "Saved asset", savedId ? ("#" + savedId) : "—");
+            if (Array.isArray(job.ingestedAssetIds) && job.ingestedAssetIds.length) {
+                appendInfoFieldRow(
+                    grid,
+                    "Ingested assets",
+                    job.ingestedAssetIds.map((id) => "#" + id).join(", ")
+                );
+            }
+            if (Array.isArray(job.outputs) && job.outputs.length) {
+                appendInfoFieldRow(
+                    grid,
+                    "Outputs",
+                    job.outputs.map((o) => {
+                        const bits = [o.name || o.id || "output"];
+                        if (o.type) {
+                            bits.push(o.type);
+                        }
+                        if (o.contentType) {
+                            bits.push(o.contentType);
+                        }
+                        if (o.sizeBytes != null) {
+                            bits.push(formatSize(o.sizeBytes));
+                        }
+                        return bits.join(" · ");
+                    }).join("; ")
+                );
+            }
         });
-        renderJobInfoField(jobInfoFields, "Local id", job.id || "—");
-        renderJobInfoField(jobInfoFields, "Cloud job id", job.cloudJobId || "—");
-        if (isWorkflowSourcedJob(job)) {
-            renderJobInfoField(
-                jobInfoFields,
-                "Source workflow",
-                job.sourceWorkflowName
-                    ? (job.sourceWorkflowName + " (#" + job.sourceWorkflowId + ")")
-                    : ("#" + job.sourceWorkflowId)
-            );
-        } else {
-            renderJobInfoField(
-                jobInfoFields,
-                "Source asset",
-                job.sourceFileName
-                    ? (job.sourceFileName + " (#" + job.sourceAssetId + ")")
-                    : (job.sourceAssetId > 0 ? ("#" + job.sourceAssetId) : "—")
-            );
-        }
+
         const overall = cloudProgressRatio(job);
-        renderJobInfoField(
-            jobInfoFields,
-            "Overall progress",
-            overall == null ? (job.progressMessage || "—") : (Math.round(overall * 100) + "%")
-        );
-        if (job.progressMessage) {
-            renderJobInfoField(jobInfoFields, "Progress message", job.progressMessage);
-        }
-        if (job.progressStep != null || job.progressSteps != null) {
-            renderJobInfoField(
-                jobInfoFields,
-                "Current step",
-                (job.progressStep != null ? job.progressStep : "—")
-                    + " / "
-                    + (job.progressSteps != null ? job.progressSteps : "—")
+        appendInfoSection(jobInfoFields, "Progress", "recipe-file", (grid) => {
+            appendInfoFieldRow(
+                grid,
+                "Overall progress",
+                overall == null ? (job.progressMessage || "—") : (Math.round(overall * 100) + "%")
             );
-        }
-        if (job.progressNodesDone != null || job.progressNodesTotal != null) {
-            renderJobInfoField(
-                jobInfoFields,
-                "Nodes",
-                (job.progressNodesDone != null ? job.progressNodesDone : "—")
-                    + " / "
-                    + (job.progressNodesTotal != null ? job.progressNodesTotal : "—")
-            );
-        }
-        if (job.progressCurrentNodeClass || job.progressCurrentNode) {
-            renderJobInfoField(
-                jobInfoFields,
-                "Current node",
-                job.progressCurrentNodeClass
-                    ? (job.progressCurrentNodeClass
-                        + (job.progressCurrentNode ? (" (" + job.progressCurrentNode + ")") : ""))
-                    : job.progressCurrentNode
-            );
-        }
-        if (isCloudJobLive(job)) {
+            if (job.progressMessage) {
+                appendInfoFieldRow(grid, "Progress message", job.progressMessage);
+            }
+            if (job.progressStep != null || job.progressSteps != null) {
+                appendInfoFieldRow(
+                    grid,
+                    "Current step",
+                    (job.progressStep != null ? job.progressStep : "—")
+                        + " / "
+                        + (job.progressSteps != null ? job.progressSteps : "—")
+                );
+            }
+            if (job.progressNodesDone != null || job.progressNodesTotal != null) {
+                appendInfoFieldRow(
+                    grid,
+                    "Nodes",
+                    (job.progressNodesDone != null ? job.progressNodesDone : "—")
+                        + " / "
+                        + (job.progressNodesTotal != null ? job.progressNodesTotal : "—")
+                );
+            }
+            if (job.progressCurrentNodeClass || job.progressCurrentNode) {
+                appendInfoFieldRow(
+                    grid,
+                    "Current node",
+                    job.progressCurrentNodeClass
+                        ? (job.progressCurrentNodeClass
+                            + (job.progressCurrentNode ? (" (" + job.progressCurrentNode + ")") : ""))
+                        : job.progressCurrentNode
+                );
+            }
+            if (!isCloudJobLive(job)) {
+                return null;
+            }
             const progressHost = document.createElement("div");
             progressHost.className = "job-info-progress";
             const overallRatio = cloudProgressRatio(job);
@@ -5895,92 +6003,28 @@
                     ratio: stepRatio == null ? 0 : stepRatio
                 });
             }
-            jobInfoFields.append(progressHost);
-        }
-        renderJobInfoField(jobInfoFields, "Created", formatUploadDate(job.createdAt) || "—");
-        renderJobInfoField(jobInfoFields, "Updated", formatUploadDate(job.updatedAt) || "—");
-        renderJobInfoField(
-            jobInfoFields,
-            "Credits used",
-            job.creditsUsed != null && Number.isFinite(job.creditsUsed)
-                ? formatComfyCredits(job.creditsUsed)
-                : "—"
-        );
-        renderJobInfoField(
-            jobInfoFields,
-            "Has stored Prompt",
-            job.hasPrompt ? "Yes" : "No"
-        );
-        const savedId = cloudJobSavedAssetId(job);
-        renderJobInfoField(
-            jobInfoFields,
-            "Saved asset",
-            savedId ? ("#" + savedId) : "—"
-        );
-        if (Array.isArray(job.ingestedAssetIds) && job.ingestedAssetIds.length) {
-            renderJobInfoField(
-                jobInfoFields,
-                "Ingested assets",
-                job.ingestedAssetIds.map((id) => "#" + id).join(", ")
-            );
-        }
-        if (Array.isArray(job.outputs) && job.outputs.length) {
-            renderJobInfoField(
-                jobInfoFields,
-                "Outputs",
-                job.outputs.map((o) => {
-                    const bits = [o.name || o.id || "output"];
-                    if (o.type) {
-                        bits.push(o.type);
-                    }
-                    if (o.contentType) {
-                        bits.push(o.contentType);
-                    }
-                    if (o.sizeBytes != null) {
-                        bits.push(formatSize(o.sizeBytes));
-                    }
-                    return bits.join(" · ");
-                }).join("; ")
-            );
-        }
+            return progressHost;
+        });
+
         if (job.ingestMeta) {
-            const tags = Array.isArray(job.ingestMeta.tags) ? job.ingestMeta.tags : [];
-            const tagLabel = document.createElement("p");
-            tagLabel.className = "job-info-label";
-            tagLabel.textContent = "Ingest tags";
-            const tagValue = document.createElement("div");
-            tagValue.className = "job-info-value";
-            const tagNames = tags
-                .map((raw) => String(raw || "").trim())
-                .filter(Boolean);
-            if (!tagNames.length) {
-                tagValue.textContent = "—";
-            } else {
-                tagValue.classList.add("tags");
-                for (const name of tagNames) {
-                    const known = tagCatalog.find(
-                        (entry) => String(entry && entry.name || "").toLowerCase() === name.toLowerCase()
-                    );
-                    tagValue.append(createTag({
-                        text: known && known.name ? String(known.name) : name,
-                        kind: "custom",
-                        color: (known && known.color) || "",
-                        id: known && known.id
-                    }, false));
+            appendInfoSection(jobInfoFields, "Ingest", "recipe-job", (grid) => {
+                const tags = Array.isArray(job.ingestMeta.tags) ? job.ingestMeta.tags : [];
+                appendInfoTagsRow(grid, "Ingest tags", tags);
+                appendInfoFieldRow(
+                    grid,
+                    "Ingest NSFW",
+                    job.ingestMeta.isNsfw ? "Yes" : "No"
+                );
+                if (job.ingestMeta.comment) {
+                    appendInfoFieldRow(grid, "Ingest comment", job.ingestMeta.comment);
                 }
-            }
-            jobInfoFields.append(tagLabel, tagValue);
-            renderJobInfoField(
-                jobInfoFields,
-                "Ingest NSFW",
-                job.ingestMeta.isNsfw ? "Yes" : "No"
-            );
-            if (job.ingestMeta.comment) {
-                renderJobInfoField(jobInfoFields, "Ingest comment", job.ingestMeta.comment);
-            }
+            });
         }
+
         if (job.errorMessage) {
-            renderJobInfoField(jobInfoFields, "Error", job.errorMessage);
+            appendInfoSection(jobInfoFields, "Error", "recipe-job", (grid) => {
+                appendInfoFieldRow(grid, "Message", job.errorMessage);
+            });
         }
     }
 
@@ -7556,12 +7600,6 @@
 
         const main = document.createElement("div");
         main.className = "jobs-sheet-main";
-        const nameRow = document.createElement("div");
-        nameRow.className = "jobs-sheet-name-row";
-        const name = document.createElement("p");
-        name.className = "jobs-sheet-name";
-        name.textContent = workflow.name || ("Workflow #" + workflow.id);
-        nameRow.append(name);
         const tagEntries = (workflow.tags || [])
             .map((tag) => {
                 const text = String(tag && (tag.name || tag.Name) || "").trim();
@@ -7582,8 +7620,14 @@
             for (const entry of tagEntries) {
                 tags.append(createTag(entry, false));
             }
-            nameRow.append(tags);
+            main.append(tags);
         }
+        const nameRow = document.createElement("div");
+        nameRow.className = "jobs-sheet-name-row";
+        const name = document.createElement("p");
+        name.className = "jobs-sheet-name";
+        name.textContent = workflow.name || ("Workflow #" + workflow.id);
+        nameRow.append(name);
         const meta = document.createElement("div");
         meta.className = "jobs-sheet-meta";
         const flags = document.createElement("span");
@@ -8012,24 +8056,18 @@
             return;
         }
         workflowInfoFields.replaceChildren();
-        renderJobInfoField(workflowInfoFields, "Id", detail.id || "—");
-        renderJobInfoField(
-            workflowInfoFields,
-            "Prompt",
-            detail.hasPrompt ? "Yes" : "No"
-        );
-        renderJobInfoField(
-            workflowInfoFields,
-            "UI Workflow",
-            detail.hasWorkflow ? "Yes" : "No"
-        );
-        if (detail.updatedAt || detail.createdAt) {
-            renderJobInfoField(
-                workflowInfoFields,
-                "Updated",
-                formatUploadDate(detail.updatedAt || detail.createdAt)
-            );
-        }
+        appendInfoSection(workflowInfoFields, "Workflow", "recipe-file", (grid) => {
+            appendInfoFieldRow(grid, "Id", detail.id || "—");
+            appendInfoFieldRow(grid, "Prompt", detail.hasPrompt ? "Yes" : "No");
+            appendInfoFieldRow(grid, "UI Workflow", detail.hasWorkflow ? "Yes" : "No");
+            if (detail.updatedAt || detail.createdAt) {
+                appendInfoFieldRow(
+                    grid,
+                    "Updated",
+                    formatUploadDate(detail.updatedAt || detail.createdAt)
+                );
+            }
+        });
         // Save-from-asset is fire-and-forget: no asset backlink on the workflow row.
     }
 

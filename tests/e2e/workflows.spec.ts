@@ -31,7 +31,8 @@ test.describe("Workflows library", () => {
     const row = page.locator(`.jobs-sheet-item.is-workflow[data-workflow-id="${id}"]`);
     await expect(row).toBeVisible({ timeout: 30_000 });
     await expect(row.locator(".jobs-sheet-name")).toContainText(name);
-    await expect(row.locator(".jobs-sheet-name-row .jobs-sheet-tags")).toContainText(tagName);
+    await expect(row.locator(".jobs-sheet-main > .jobs-sheet-tags")).toContainText(tagName);
+    await expect(row.locator(".jobs-sheet-name-row .jobs-sheet-tags")).toHaveCount(0);
     await expect(row.locator(".jobs-sheet-meta .jobs-sheet-tags")).toHaveCount(0);
     await expect(row.locator(".jobs-sheet-thumb")).toHaveCount(0);
 

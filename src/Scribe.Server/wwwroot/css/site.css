@@ -2774,8 +2774,11 @@ main {
     flex-wrap: wrap;
     gap: 6px;
     align-items: center;
+    justify-content: flex-start;
+    flex: 0 1 auto;
     min-width: 0;
     margin: 0 0 8px;
+    overflow: visible;
 }
 
 .workflow-info-view #workflow-view-tags[hidden] {
@@ -5982,7 +5985,8 @@ button:focus-visible {
     flex-wrap: wrap;
     gap: 6px;
     align-items: center;
-    flex: 1 1 auto;
+    justify-content: flex-start;
+    flex: 0 1 auto;
     min-width: 0;
 }
 
@@ -6264,44 +6268,40 @@ button:focus-visible {
     letter-spacing: 0.04em;
 }
 
-.job-info-fields {
-    display: grid;
-    grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
-    gap: 10px 16px;
+.job-info-fields.sidebar-payload {
+    flex: 0 1 auto;
+    overflow: visible;
     margin: 0 0 20px;
-    align-items: baseline;
+    gap: 2px;
 }
 
-.job-info-label {
-    margin: 0;
-    color: var(--muted, #9aa3ad);
-    font: 600 0.92rem/1.35 "Segoe UI", sans-serif;
-}
-
-.job-info-value {
-    margin: 0;
-    min-width: 0;
-    overflow-wrap: anywhere;
-    color: var(--ink);
-    font: 500 0.98rem/1.4 "Segoe UI", sans-serif;
-}
-
-.job-info-value[data-status="succeeded"] {
+.job-info-fields .recipe-value[data-status="succeeded"] {
     color: #8fdb9a;
+    border-color: rgba(143, 219, 154, 0.45);
 }
 
-.job-info-value[data-status="failed"],
-.job-info-value[data-status="canceled"],
-.job-info-value[data-status="cancelled"],
-.job-info-value[data-status="expired"] {
+.job-info-fields .recipe-value[data-status="failed"],
+.job-info-fields .recipe-value[data-status="canceled"],
+.job-info-fields .recipe-value[data-status="cancelled"],
+.job-info-fields .recipe-value[data-status="expired"] {
     color: #f0a0a0;
+    border-color: rgba(240, 160, 160, 0.45);
 }
 
-.job-info-value[data-status="queued"],
-.job-info-value[data-status="pending"],
-.job-info-value[data-status="running"],
-.job-info-value[data-status="canceling"] {
+.job-info-fields .recipe-value[data-status="queued"],
+.job-info-fields .recipe-value[data-status="pending"],
+.job-info-fields .recipe-value[data-status="running"],
+.job-info-fields .recipe-value[data-status="canceling"] {
     color: var(--accent);
+    border-color: rgba(214, 192, 122, 0.45);
+}
+
+.job-info-fields .job-info-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
 }
 
 .job-info-actions {
@@ -6321,11 +6321,10 @@ button:focus-visible {
 }
 
 .job-info-progress {
-    grid-column: 1 / -1;
     display: flex;
     flex-direction: column;
     gap: 6px;
-    margin-top: 4px;
+    margin-top: 8px;
 }
 
 .job-assets-compare {
