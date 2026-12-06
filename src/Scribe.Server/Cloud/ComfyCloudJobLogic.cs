@@ -65,23 +65,110 @@ internal static class ComfyCloudJobLogic
         return nowMs - updatedAtMs < EmptyOutputsRecoveryWindowMs;
     }
 
-    public static long[] MergeIngestedIds(
-        IEnumerable<long>? existing,
-        IEnumerable<long> incoming)
+    /// <summary>
+    /// Merge ingest rows by Cloud output id (last write wins for that output).
+    /// Asset ids stay unique across rows; a later output remapping the same asset
+    /// replaces the earlier row.
+    /// </summary>
+    public static ComfyCloudIngestedOutput[] MergeIngestedOutputs(
+        IEnumerable<ComfyCloudIngestedOutput>? existing,
+        IEnumerable<ComfyCloudIngestedOutput> incoming)
     {
-        var merged = new List<long>();
-        var seen = new HashSet<long>();
-        foreach (var id in (existing ?? []).Concat(incoming ?? []))
+        var byOutput = new Dictionary<string, ComfyCloudIngestedOutput>(StringComparer.OrdinalIgnoreCase);
+        var order = new List<string>();
+
+        void Upsert(ComfyCloudIngestedOutput? row)
         {
-            if (id <= 0 || !seen.Add(id))
+            if (row is null
+                || string.IsNullOrWhiteSpace(row.OutputId)
+                || row.AssetId <= 0)
+            {
+                return;
+            }
+
+            var key = row.OutputId.Trim();
+            var normalized = new ComfyCloudIngestedOutput
+            {
+                OutputId = key,
+                AssetId = row.AssetId
+            };
+            if (!byOutput.ContainsKey(key))
+            {
+                order.Add(key);
+            }
+
+            byOutput[key] = normalized;
+        }
+
+        foreach (var row in existing ?? [])
+        {
+            Upsert(row);
+        }
+
+        foreach (var row in incoming ?? [])
+        {
+            Upsert(row);
+        }
+
+        // Drop earlier rows that now share an asset id with a later output mapping.
+        var seenAssets = new HashSet<long>();
+        var result = new List<ComfyCloudIngestedOutput>();
+        for (var i = order.Count - 1; i >= 0; i--)
+        {
+            var row = byOutput[order[i]];
+            if (!seenAssets.Add(row.AssetId))
             {
                 continue;
             }
 
-            merged.Add(id);
+            result.Add(row);
         }
 
-        return merged.ToArray();
+        result.Reverse();
+        return result.ToArray();
+    }
+
+    public static IReadOnlyList<ComfyCloudOutputViewModel>? AttachSavedAssetIds(
+        IReadOnlyList<ComfyCloudOutputViewModel>? outputs,
+        IReadOnlyList<ComfyCloudIngestedOutput>? ingested)
+    {
+        if (outputs is null || outputs.Count == 0)
+        {
+            return outputs;
+        }
+
+        var map = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in ingested ?? [])
+        {
+            if (row is null
+                || string.IsNullOrWhiteSpace(row.OutputId)
+                || row.AssetId <= 0)
+            {
+                continue;
+            }
+
+            map[row.OutputId.Trim()] = row.AssetId;
+        }
+
+        if (map.Count == 0)
+        {
+            return outputs;
+        }
+
+        return outputs
+            .Where(o => o is not null)
+            .Select(o =>
+            {
+                if (string.IsNullOrWhiteSpace(o.Id))
+                {
+                    return o;
+                }
+
+                return map.TryGetValue(o.Id, out var assetId)
+                    ? o with { SavedAssetId = assetId }
+                    : o;
+            })
+            .ToList();
     }
 
     public static bool TryFindStoredOutput(

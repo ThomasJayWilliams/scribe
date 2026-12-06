@@ -6410,6 +6410,7 @@ button:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px;
     min-height: min(70vh, 640px);
+    align-items: stretch;
 }
 
 .job-asset-pane {
@@ -6418,6 +6419,38 @@ button:focus-visible {
     gap: 10px;
     min-width: 0;
     min-height: 0;
+}
+
+/* Asset-sourced: source stays put; outputs scroll so each can be compared. */
+.job-assets-compare:not(.is-output-only) .job-asset-pane.is-output {
+    overflow: hidden;
+}
+
+.job-asset-outputs {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 18px;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.job-asset-output-item {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.job-assets-compare.is-output-only .job-asset-outputs {
+    overflow: visible;
+}
+
+.job-assets-compare.is-output-only .job-asset-output-item .job-asset-media {
+    min-height: 240px;
 }
 
 .job-asset-pane-head {
@@ -6609,27 +6642,6 @@ button:focus-visible {
     .load-mark-ring::before {
         animation: none;
     }
-}
-
-.job-work-head .job-asset-output-actions {
-    display: flex;
-    flex: 0 0 auto;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-}
-
-.job-work-head .job-asset-output-actions[hidden] {
-    display: none !important;
-}
-
-/* Match Blur NSFW switch + close X (46px picker-close). */
-.job-work-head .job-asset-output-actions .app-cta {
-    height: 46px;
-    min-height: 46px;
-    box-sizing: border-box;
-    padding: 0 14px;
-    align-self: center;
 }
 
 .job-compare-switch-host {

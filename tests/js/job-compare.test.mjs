@@ -159,14 +159,14 @@ test("jobCompareSignature changes when outputs appear", () => {
         status: "succeeded",
         updatedAt: 1,
         outputs: [],
-        ingestedAssetIds: []
+        ingestedOutputs: []
     });
     const after = JobCompare.jobCompareSignature({
         id: 7,
         status: "succeeded",
         updatedAt: 1,
         outputs: [{ id: "out" }],
-        ingestedAssetIds: []
+        ingestedOutputs: []
     });
     assert.notEqual(before, after);
 });

@@ -56,10 +56,46 @@ public class ComfyCloudJobLogicTests
     }
 
     [Fact]
-    public void MergeIngestedIds_UniquesAndPreservesOrder()
+    public void MergeIngestedOutputs_UpsertsByOutputId_PreservesOrder()
     {
-        var merged = ComfyCloudJobLogic.MergeIngestedIds([10, 20], [20, 30, 0, -1, 10]);
-        Assert.Equal(new long[] { 10, 20, 30 }, merged);
+        var merged = ComfyCloudJobLogic.MergeIngestedOutputs(
+            [
+                new ComfyCloudIngestedOutput { OutputId = "a", AssetId = 10 },
+                new ComfyCloudIngestedOutput { OutputId = "b", AssetId = 20 }
+            ],
+            [
+                new ComfyCloudIngestedOutput { OutputId = "b", AssetId = 22 },
+                new ComfyCloudIngestedOutput { OutputId = "c", AssetId = 30 },
+                new ComfyCloudIngestedOutput { OutputId = "", AssetId = 99 },
+                new ComfyCloudIngestedOutput { OutputId = "d", AssetId = 0 }
+            ]);
+
+        Assert.Equal(3, merged.Length);
+        Assert.Equal("a", merged[0].OutputId);
+        Assert.Equal(10, merged[0].AssetId);
+        Assert.Equal("b", merged[1].OutputId);
+        Assert.Equal(22, merged[1].AssetId);
+        Assert.Equal("c", merged[2].OutputId);
+        Assert.Equal(30, merged[2].AssetId);
+    }
+
+    [Fact]
+    public void AttachSavedAssetIds_JoinsIngestMapOntoOutputs()
+    {
+        var outputs = new List<ComfyCloudOutputViewModel>
+        {
+            new() { Id = "out-1", Name = "a.png", Type = "image" },
+            new() { Id = "out-2", Name = "b.png", Type = "image" }
+        };
+        var ingested = new List<ComfyCloudIngestedOutput>
+        {
+            new() { OutputId = "out-2", AssetId = 55 }
+        };
+
+        var attached = ComfyCloudJobLogic.AttachSavedAssetIds(outputs, ingested)!;
+        Assert.Null(attached[0].SavedAssetId);
+        Assert.Equal(55, attached[1].SavedAssetId);
+        Assert.Equal("b.png", attached[1].Name);
     }
 
     [Fact]

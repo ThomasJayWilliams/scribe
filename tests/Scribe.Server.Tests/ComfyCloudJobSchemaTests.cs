@@ -84,13 +84,15 @@ public class ComfyCloudJobSchemaTests : IDisposable
             update.CommandText = $"""
                 UPDATE {TComfyCloudJobs} SET
                     {TComfyCloudJobs_OutputsJson} = $outputs,
-                    {TComfyCloudJobs_IngestedAssetIds} = $ingested
+                    {TComfyCloudJobs_IngestedOutputs} = $ingested
                 WHERE {TComfyCloudJobs_Id} = $id
                 """;
             update.Parameters.AddWithValue(
                 "$outputs",
-                """[{"id":"out-1","name":"a.png","type":"image","contentType":"image/png"}]""");
-            update.Parameters.AddWithValue("$ingested", "[42]");
+                """[{"id":"out-1","name":"a.png","type":"image","contentType":"image/png"},{"id":"out-2","name":"b.png","type":"image","contentType":"image/png"}]""");
+            update.Parameters.AddWithValue(
+                "$ingested",
+                """[{"outputId":"out-1","assetId":42}]""");
             update.Parameters.AddWithValue("$id", jobId);
             Assert.Equal(1, await update.ExecuteNonQueryAsync());
         }
@@ -102,16 +104,67 @@ public class ComfyCloudJobSchemaTests : IDisposable
         Assert.Equal(assetId, listed.SourceAssetId);
         Assert.Null(listed.Outputs);
         Assert.Null(listed.IngestMeta);
-        Assert.NotNull(listed.IngestedAssetIds);
-        Assert.Equal(42, Assert.Single(listed.IngestedAssetIds!));
+        Assert.NotNull(listed.IngestedOutputs);
+        var listedIngest = Assert.Single(listed.IngestedOutputs!);
+        Assert.Equal("out-1", listedIngest.OutputId);
+        Assert.Equal(42, listedIngest.AssetId);
         Assert.True(listed.HasPrompt);
 
         var detail = await queries.GetByIdAsync(jobId, CancellationToken.None);
         Assert.NotNull(detail.Outputs);
-        Assert.Equal("out-1", Assert.Single(detail.Outputs!).Id);
+        Assert.Equal(2, detail.Outputs!.Count);
+        Assert.Equal("out-1", detail.Outputs[0].Id);
+        Assert.Equal("a.png", detail.Outputs[0].Name);
+        Assert.Equal(42, detail.Outputs[0].SavedAssetId);
+        Assert.Equal("out-2", detail.Outputs[1].Id);
+        Assert.Equal("b.png", detail.Outputs[1].Name);
+        Assert.Null(detail.Outputs[1].SavedAssetId);
         Assert.NotNull(detail.IngestMeta);
         Assert.True(detail.IngestMeta!.IsNsfw);
         Assert.Equal("alpha", Assert.Single(detail.IngestMeta.Tags));
+    }
+
+    [Fact]
+    public async Task MarkIngested_MapsOutputIdToAsset_AndFindLatestResolves()
+    {
+        var sourceId = await InsertMinimalAssetAsync("mark-src.png", "hash-mark-src");
+        var savedId = await InsertMinimalAssetAsync("mark-out.png", "hash-mark-out");
+        var commands = new ComfyCloudJobCommands(_options);
+        var jobId = await commands.InsertAsync(
+            cloudJobId: "cloud-mark-1",
+            sourceAssetId: sourceId,
+            status: "succeeded",
+            ingestMetaJson: null,
+            promptJson: null,
+            cancellationToken: CancellationToken.None);
+
+        await using (var connection = Open())
+        {
+            await using var update = connection.CreateCommand();
+            update.CommandText = $"""
+                UPDATE {TComfyCloudJobs} SET
+                    {TComfyCloudJobs_OutputsJson} = $outputs
+                WHERE {TComfyCloudJobs_Id} = $id
+                """;
+            update.Parameters.AddWithValue(
+                "$outputs",
+                """[{"id":"multi-a","name":"alpha.png","type":"image"},{"id":"multi-b","name":"beta.png","type":"image"}]""");
+            update.Parameters.AddWithValue("$id", jobId);
+            Assert.Equal(1, await update.ExecuteNonQueryAsync());
+        }
+
+        await commands.MarkIngestedAsync(jobId, "multi-b", savedId, CancellationToken.None);
+
+        var queries = new ComfyCloudJobQueries(_options);
+        var detail = await queries.GetByIdAsync(jobId, CancellationToken.None);
+        Assert.Equal(2, detail.Outputs!.Count);
+        Assert.Null(detail.Outputs[0].SavedAssetId);
+        Assert.Equal(savedId, detail.Outputs[1].SavedAssetId);
+        Assert.Equal("beta.png", detail.Outputs[1].Name);
+
+        var found = await queries.FindLatestForAssetAsync(savedId, CancellationToken.None);
+        Assert.NotNull(found);
+        Assert.Equal(jobId, found!.Id);
     }
 
     [Fact]

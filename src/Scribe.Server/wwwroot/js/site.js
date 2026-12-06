@@ -203,10 +203,8 @@
     const jobInfoFields = document.querySelector("#job-info-fields");
     const jobInfoActions = document.querySelector("#job-info-actions");
     const jobAssetSource = document.querySelector("#job-asset-source");
-    const jobAssetOutput = document.querySelector("#job-asset-output");
+    const jobAssetOutputs = document.querySelector("#job-asset-outputs");
     const jobAssetSourceActions = document.querySelector("#job-asset-source-actions");
-    const jobAssetOutputOpenActions = document.querySelector("#job-asset-output-open-actions");
-    const jobAssetOutputActions = document.querySelector("#job-asset-output-actions");
     const jobAssetsBlurSwitchHost = document.querySelector("#job-assets-blur-switch-host");
     const jobCompareSwitchHost = document.querySelector("#job-compare-switch-host");
     const jobCompareStack = document.querySelector("#job-compare-stack");
@@ -300,6 +298,7 @@
     let cloudAssetPickerHasMore = false;
     let cloudPreviewMeta = { tags: [], isNsfw: false, comment: null };
     let cloudPreviewJobId = 0;
+    let cloudPreviewOutputId = "";
     let previewing = false;
     let previewFile = null;
     let previewObjectUrl = null;
@@ -3348,6 +3347,7 @@
         previewing = false;
         previewBusy = false;
         cloudPreviewJobId = 0;
+        cloudPreviewOutputId = "";
         cloudPreviewMeta = { tags: [], isNsfw: false, comment: null };
         setToolPreviewing(false);
     }
@@ -5217,7 +5217,7 @@
             revealButton.hidden = true;
         }
         syncJobAssetBlur(jobAssetSource);
-        syncJobAssetBlur(jobAssetOutput);
+        syncAllJobAssetOutputBlur();
     }
 
     function revealKey(id) {
@@ -5691,7 +5691,6 @@
             if (previous === "assets") {
                 jobAssetsMediaGen += 1;
             }
-            clearJobAssetOutputActions();
             clearJobAssetPaneOpenActions();
             hideBatchToastIf("job-assets-output");
         }
@@ -5723,8 +5722,7 @@
             jobInfoActions.replaceChildren();
         }
         clearJobAssetMedia(jobAssetSource);
-        clearJobAssetMedia(jobAssetOutput);
-        clearJobAssetOutputActions();
+        clearJobAssetOutputs();
         clearJobAssetPaneOpenActions();
         hideBatchToastIf("job-assets-output");
         if (jobCompareStack) {
@@ -5756,8 +5754,7 @@
         jobComparePairsCache = null;
         jobCompareCacheKey = "";
         clearJobAssetMedia(jobAssetSource);
-        clearJobAssetMedia(jobAssetOutput);
-        clearJobAssetOutputActions();
+        clearJobAssetOutputs();
         hideBatchToastIf("job-assets-output");
         if (jobCompareStack) {
             jobCompareStack.replaceChildren();
@@ -5945,14 +5942,18 @@
                     : "—"
             );
             appendInfoFieldRow(grid, "Has stored Prompt", job.hasPrompt ? "Yes" : "No");
-            const savedId = cloudJobSavedAssetId(job);
-            appendInfoFieldRow(grid, "Saved asset", savedId ? ("#" + savedId) : "—");
-            if (Array.isArray(job.ingestedAssetIds) && job.ingestedAssetIds.length) {
+            if (Array.isArray(job.ingestedOutputs) && job.ingestedOutputs.length) {
                 appendInfoFieldRow(
                     grid,
-                    "Ingested assets",
-                    job.ingestedAssetIds.map((id) => "#" + id).join(", ")
+                    "Saved outputs",
+                    job.ingestedOutputs.map((row) => {
+                        const outId = (row && row.outputId) || "?";
+                        const assetId = Number(row && row.assetId) || 0;
+                        return outId + (assetId ? (" → #" + assetId) : "");
+                    }).join("; ")
                 );
+            } else {
+                appendInfoFieldRow(grid, "Saved outputs", "—");
             }
             if (Array.isArray(job.outputs) && job.outputs.length) {
                 appendInfoFieldRow(
@@ -6341,12 +6342,11 @@
         });
     }
 
-    function clearJobAssetOutputActions() {
-        if (!jobAssetOutputActions) {
+    function clearJobAssetOutputs() {
+        if (!jobAssetOutputs) {
             return;
         }
-        jobAssetOutputActions.replaceChildren();
-        jobAssetOutputActions.hidden = true;
+        jobAssetOutputs.replaceChildren();
     }
 
     function clearJobAssetPaneOpenActions() {
@@ -6354,22 +6354,21 @@
             jobAssetSourceActions.replaceChildren();
             jobAssetSourceActions.hidden = true;
         }
-        if (jobAssetOutputOpenActions) {
-            jobAssetOutputOpenActions.replaceChildren();
-            jobAssetOutputOpenActions.hidden = true;
-        }
     }
 
-    function appendJobAssetPaneAction(host, label, onClick) {
+    function appendJobAssetPaneAction(host, label, tone, onClick) {
         if (!host) {
             return;
         }
+        const resolvedTone = tone || "gold";
         const button = typeof Controls.createCtaButton === "function"
-            ? Controls.createCtaButton({ label: label, tone: "gold", onClick: onClick })
+            ? Controls.createCtaButton({ label: label, tone: resolvedTone, onClick: onClick })
             : (() => {
                 const el = document.createElement("button");
                 el.type = "button";
-                el.className = "app-cta";
+                el.className = resolvedTone === "green"
+                    ? "app-cta app-cta-green"
+                    : (resolvedTone === "red" ? "app-cta app-cta-red" : "app-cta");
                 el.textContent = label;
                 el.addEventListener("click", onClick);
                 return el;
@@ -6378,66 +6377,145 @@
         host.hidden = false;
     }
 
-    function renderJobAssetPaneOpenActions(job) {
+    function renderJobAssetSourceActions(job) {
         clearJobAssetPaneOpenActions();
         if (openJobModalPanel !== "assets" || !job) {
             return;
         }
-        // Source pane: Open Source only when a library source asset is present.
         if (!isWorkflowSourcedJob(job) && job.sourceAssetId > 0) {
-            appendJobAssetPaneAction(jobAssetSourceActions, "Open Source", () => {
+            appendJobAssetPaneAction(jobAssetSourceActions, "Open Source", "gold", () => {
                 openJobSourceAsset(job.sourceAssetId);
             });
         }
-        // Output pane: Open Saved Asset, else Open Preview when Cloud output is available.
-        const savedId = cloudJobSavedAssetId(job);
-        if (savedId) {
-            appendJobAssetPaneAction(jobAssetOutputOpenActions, "Open Saved Asset", () => {
-                openSavedJobAsset(savedId);
-            });
-        } else if (cloudJobCanPreview(job)) {
-            appendJobAssetPaneAction(jobAssetOutputOpenActions, "Open Preview", () => {
-                closeJobSheet();
-                openJobPreviewFromHistory(job.id);
-            });
+    }
+
+    function jobOutputDisplayName(output, index) {
+        const name = output && String(output.name || "").trim();
+        if (name) {
+            return name;
+        }
+        const id = output && String(output.id || "").trim();
+        if (id) {
+            return id;
+        }
+        return "Output " + ((Number(index) || 0) + 1);
+    }
+
+    function syncAllJobAssetOutputBlur() {
+        if (!jobAssetOutputs) {
+            return;
+        }
+        for (const host of jobAssetOutputs.querySelectorAll(".job-asset-media")) {
+            syncJobAssetBlur(host);
         }
     }
 
-    function renderJobAssetOutputActions(job) {
-        clearJobAssetOutputActions();
-        if (!jobAssetOutputActions
-            || openJobModalPanel !== "assets"
-            || !cloudJobCanPreview(job)) {
-            return;
+    function buildJobAssetOutputItem(job, output, index, ticket, mediaGen) {
+        const item = document.createElement("article");
+        item.className = "job-asset-output-item";
+        item.dataset.outputId = String(output.id || "");
+
+        const head = document.createElement("div");
+        head.className = "job-asset-pane-head";
+        const actions = document.createElement("div");
+        actions.className = "job-asset-pane-actions";
+        const label = document.createElement("p");
+        label.className = "job-asset-label";
+        label.textContent = jobOutputDisplayName(output, index);
+        head.append(actions, label);
+
+        const media = document.createElement("div");
+        media.className = "job-asset-media";
+        item.append(head, media);
+
+        const savedId = Number(output.savedAssetId) || 0;
+        if (savedId > 0) {
+            appendJobAssetPaneAction(actions, "Open Saved Asset", "gold", () => {
+                openSavedJobAsset(savedId);
+            });
+            setJobAssetLoading(media, "Loading output…");
+            fetch("/api/assets/" + savedId, { signal: jobModalSignal() })
+                .then(async (response) => {
+                    if (ticket !== openJobModalTicket || mediaGen !== jobAssetsMediaGen) {
+                        return;
+                    }
+                    if (!response.ok) {
+                        setJobAssetEmpty(media, "Output unavailable");
+                        endJobAssetsOutputLoadToast(ticket, mediaGen, false);
+                        return;
+                    }
+                    const detail = normalizeDetail(await response.json());
+                    presentJobMedia(media, {
+                        url: detail.assetUrl || detail.thumbnail,
+                        mimeType: detail.mimeType,
+                        fileType: detail.fileType || detail.type,
+                        isVideo: detail.type === "video" || detail.isVideo,
+                        alt: detail.fileName || jobOutputDisplayName(output, index),
+                        nsfw: Boolean(detail.nsfw),
+                        assetId: detail.id || savedId,
+                        showLoader: true,
+                        loaderLabel: "Loading output…",
+                        empty: "Output unavailable",
+                        mediaGen: mediaGen,
+                        onSettled: (result) => endJobAssetsOutputLoadToast(
+                            ticket,
+                            mediaGen,
+                            Boolean(result && result.ok)
+                        )
+                    });
+                })
+                .catch((error) => {
+                    if (ticket !== openJobModalTicket
+                        || mediaGen !== jobAssetsMediaGen
+                        || (error && error.name === "AbortError")) {
+                        return;
+                    }
+                    setJobAssetEmpty(media, "Output unavailable");
+                    endJobAssetsOutputLoadToast(ticket, mediaGen, false);
+                });
+            return item;
         }
-        const saveBtn = typeof Controls.createCtaButton === "function"
-            ? Controls.createCtaButton({
-                label: "Save Output To Library",
-                tone: "green",
-                onClick: () => saveJobOutputFromAssets(job.id)
-            })
-            : (() => {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.className = "app-cta app-cta-green";
-                button.textContent = "Save Output To Library";
-                button.addEventListener("click", () => saveJobOutputFromAssets(job.id));
-                return button;
-            })();
-        jobAssetOutputActions.append(saveBtn);
-        jobAssetOutputActions.hidden = false;
+
+        appendJobAssetPaneAction(actions, "Open Preview", "gold", () => {
+            closeJobSheet();
+            openJobPreviewFromHistory(job.id, output.id);
+        });
+        appendJobAssetPaneAction(actions, "Save Output To Library", "green", () => {
+            saveJobOutputFromAssets(job.id, output.id);
+        });
+
+        const outputNsfw = Boolean(job.ingestMeta && job.ingestMeta.isNsfw);
+        presentJobMedia(media, {
+            url: "/api/cloud-jobs/" + job.id + "/outputs/"
+                + encodeURIComponent(output.id) + "/content",
+            mimeType: output.contentType,
+            fileType: output.type,
+            alt: jobOutputDisplayName(output, index),
+            nsfw: outputNsfw,
+            revealId: "job-output:" + job.id + ":" + output.id,
+            showLoader: true,
+            loaderLabel: "Loading output…",
+            empty: "Output unavailable",
+            mediaGen: mediaGen,
+            onSettled: (result) => endJobAssetsOutputLoadToast(
+                ticket,
+                mediaGen,
+                Boolean(result && result.ok)
+            )
+        });
+        return item;
     }
 
     async function renderJobAssetsPanel(job) {
-        if (!jobAssetSource || !jobAssetOutput) {
+        if (!jobAssetSource || !jobAssetOutputs) {
             return;
         }
         const ticket = openJobModalTicket;
         const mediaGen = ++jobAssetsMediaGen;
-        clearJobAssetOutputActions();
-        renderJobAssetPaneOpenActions(job);
+        clearJobAssetOutputs();
+        renderJobAssetSourceActions(job);
         // Workflow-sourced jobs never couple to a library source asset (even when the
-        // workflow was Save-from-asset). Assets pane is output-only.
+        // workflow was Save-from-asset). Assets pane is output-only (stacked column).
         const workflowSourced = isWorkflowSourcedJob(job);
         if (jobAssetsCompare) {
             jobAssetsCompare.classList.toggle("is-output-only", workflowSourced);
@@ -6493,87 +6571,49 @@
             }
         }
 
-        const savedId = cloudJobSavedAssetId(job);
-        if (savedId) {
-            setJobAssetLoading(jobAssetOutput, "Loading output…");
-            beginJobAssetsOutputLoadToast("Library asset #" + savedId);
-            try {
-                const response = await fetch("/api/assets/" + savedId, {
-                    signal: jobModalSignal()
-                });
-                if (ticket !== openJobModalTicket || mediaGen !== jobAssetsMediaGen) {
-                    return;
-                }
-                if (response.ok) {
-                    const detail = normalizeDetail(await response.json());
-                    presentJobMedia(jobAssetOutput, {
-                        url: detail.assetUrl || detail.thumbnail,
-                        mimeType: detail.mimeType,
-                        fileType: detail.fileType || detail.type,
-                        isVideo: detail.type === "video" || detail.isVideo,
-                        alt: detail.fileName || "Output",
-                        nsfw: Boolean(detail.nsfw),
-                        assetId: detail.id || savedId,
-                        showLoader: true,
-                        loaderLabel: "Loading output…",
-                        empty: "Output unavailable",
-                        mediaGen: mediaGen,
-                        onSettled: (result) => endJobAssetsOutputLoadToast(
-                            ticket,
-                            mediaGen,
-                            Boolean(result && result.ok)
-                        )
-                    });
-                } else {
-                    setJobAssetEmpty(jobAssetOutput, "Output unavailable");
-                    endJobAssetsOutputLoadToast(ticket, mediaGen, false);
-                }
-            } catch (error) {
-                if (ticket !== openJobModalTicket
-                    || mediaGen !== jobAssetsMediaGen
-                    || (error && error.name === "AbortError")) {
-                    return;
-                }
-                setJobAssetEmpty(jobAssetOutput, "Output unavailable");
-                endJobAssetsOutputLoadToast(ticket, mediaGen, false);
-            }
+        let outputs = cloudJobOutputs(job);
+        // Detail jobs always carry OutputsJson; if only ingest rows exist (tests/seeds),
+        // synthesize output items so Saved assets still render with names.
+        if (!outputs.length && Array.isArray(job.ingestedOutputs) && job.ingestedOutputs.length) {
+            outputs = job.ingestedOutputs.map((row, index) => ({
+                id: row.outputId,
+                name: row.outputId || ("Output " + (index + 1)),
+                type: "image",
+                contentType: "image/png",
+                sizeBytes: null,
+                url: "",
+                savedAssetId: Number(row.assetId) || 0
+            }));
+        }
+        if (!outputs.length) {
+            hideBatchToastIf("job-assets-output");
+            const emptyItem = document.createElement("article");
+            emptyItem.className = "job-asset-output-item";
+            const head = document.createElement("div");
+            head.className = "job-asset-pane-head";
+            const label = document.createElement("p");
+            label.className = "job-asset-label";
+            label.textContent = "Output";
+            head.append(label);
+            const media = document.createElement("div");
+            media.className = "job-asset-media";
+            setJobAssetEmpty(
+                media,
+                isCloudJobLive(job) ? "Output pending…" : "No output yet"
+            );
+            emptyItem.append(head, media);
+            jobAssetOutputs.append(emptyItem);
             return;
         }
 
-        const output = Array.isArray(job.outputs)
-            ? job.outputs.find((o) => o && o.id)
-            : null;
-        if (!output) {
-            hideBatchToastIf("job-assets-output");
-            setJobAssetEmpty(
-                jobAssetOutput,
-                isCloudJobLive(job) ? "Output pending…" : "No output yet"
-            );
-            return;
-        }
-        const outputNsfw = Boolean(job.ingestMeta && job.ingestMeta.isNsfw);
-        beginJobAssetsOutputLoadToast(output.name || ("Output " + output.id));
-        presentJobMedia(jobAssetOutput, {
-            url: "/api/cloud-jobs/" + job.id + "/outputs/"
-                + encodeURIComponent(output.id) + "/content",
-            mimeType: output.contentType,
-            fileType: output.type,
-            alt: output.name || "Output",
-            nsfw: outputNsfw,
-            revealId: "job-output:" + job.id + ":" + output.id,
-            showLoader: true,
-            loaderLabel: "Loading output…",
-            empty: "Output unavailable",
-            mediaGen: mediaGen,
-            onSettled: (result) => endJobAssetsOutputLoadToast(
-                ticket,
-                mediaGen,
-                Boolean(result && result.ok)
-            )
+        beginJobAssetsOutputLoadToast(
+            outputs.length === 1
+                ? jobOutputDisplayName(outputs[0], 0)
+                : (outputs.length + " outputs")
+        );
+        outputs.forEach((output, index) => {
+            jobAssetOutputs.append(buildJobAssetOutputItem(job, output, index, ticket, mediaGen));
         });
-        if (ticket === openJobModalTicket && mediaGen === jobAssetsMediaGen) {
-            renderJobAssetOutputActions(job);
-        }
     }
 
     function ensureJobAssetsBlurSwitch() {
@@ -6594,7 +6634,11 @@
                 jobAssetsNsfwBlur = Boolean(checked);
                 if (!checked) {
                     // Clearing pane blur also drops per-asset reveals for these hosts.
-                    for (const host of [jobAssetSource, jobAssetOutput]) {
+                    const hosts = [jobAssetSource];
+                    if (jobAssetOutputs) {
+                        hosts.push(...jobAssetOutputs.querySelectorAll(".job-asset-media"));
+                    }
+                    for (const host of hosts) {
                         const revealId = host && host.dataset.revealId;
                         if (revealId) {
                             revealedIds.delete(revealId);
@@ -6602,7 +6646,7 @@
                     }
                 }
                 syncJobAssetBlur(jobAssetSource);
-                syncJobAssetBlur(jobAssetOutput);
+                syncAllJobAssetOutputBlur();
             }
         });
         jobAssetsBlurSwitchHost.append(switchEl);
@@ -7123,11 +7167,11 @@
         if (!job || !Number.isFinite(id) || id <= 0) {
             return false;
         }
-        if (Array.isArray(job.ingestedAssetIds)
-            && job.ingestedAssetIds.some((ingested) => Number(ingested) === id)) {
+        if (Array.isArray(job.ingestedOutputs)
+            && job.ingestedOutputs.some((row) => Number(row && row.assetId) === id)) {
             return true;
         }
-        return Number(job.savedAssetId) === id;
+        return cloudJobOutputList(job).some((o) => Number(o.savedAssetId) === id);
     }
 
     function removeSidebarJobSection() {
@@ -8561,12 +8605,25 @@
         const outputs = Array.isArray(job && job.outputs)
             ? job.outputs
             : (Array.isArray(job && job.Outputs) ? job.Outputs : []);
-        const ingestedRaw = Array.isArray(job && job.ingestedAssetIds)
-            ? job.ingestedAssetIds
-            : (Array.isArray(job && job.IngestedAssetIds) ? job.IngestedAssetIds : []);
-        const ingestedAssetIds = ingestedRaw
-            .map((id) => Number(id))
-            .filter((id) => Number.isFinite(id) && id > 0);
+        const ingestedRaw = Array.isArray(job && job.ingestedOutputs)
+            ? job.ingestedOutputs
+            : (Array.isArray(job && job.IngestedOutputs) ? job.IngestedOutputs : []);
+        const ingestedOutputs = ingestedRaw
+            .map((row) => {
+                if (!row || typeof row !== "object") {
+                    return null;
+                }
+                const outputId = String(row.outputId || row.OutputId || "").trim();
+                const assetId = Number(row.assetId ?? row.AssetId) || 0;
+                if (!outputId || assetId <= 0) {
+                    return null;
+                }
+                return { outputId: outputId, assetId: assetId };
+            })
+            .filter(Boolean);
+        const savedByOutput = new Map(
+            ingestedOutputs.map((row) => [row.outputId.toLowerCase(), row.assetId])
+        );
         const readInt = (camel, pascal) => {
             const raw = job && (job[camel] ?? job[pascal]);
             if (raw == null || raw === "") {
@@ -8631,16 +8688,22 @@
             sourceIsNsfw: workflowSourced
                 ? false
                 : Boolean(job && (job.sourceIsNsfw ?? job.SourceIsNsfw)),
-            ingestedAssetIds: ingestedAssetIds,
-            savedAssetId: ingestedAssetIds.length ? ingestedAssetIds[0] : 0,
-            outputs: outputs.filter((o) => o && (o.id || o.Id)).map((o) => ({
-                id: o.id || o.Id,
-                name: o.name || o.Name || "",
-                type: o.type || o.Type || "",
-                contentType: o.contentType || o.ContentType || "",
-                sizeBytes: o.sizeBytes || o.SizeBytes || null,
-                url: o.url || o.Url || ""
-            })),
+            ingestedOutputs: ingestedOutputs,
+            savedAssetId: ingestedOutputs.length ? ingestedOutputs[0].assetId : 0,
+            outputs: outputs.filter((o) => o && (o.id || o.Id)).map((o) => {
+                const id = String(o.id || o.Id || "");
+                const fromRow = Number(o.savedAssetId ?? o.SavedAssetId) || 0;
+                const fromMap = id ? (savedByOutput.get(id.toLowerCase()) || 0) : 0;
+                return {
+                    id: id,
+                    name: o.name || o.Name || "",
+                    type: o.type || o.Type || "",
+                    contentType: o.contentType || o.ContentType || "",
+                    sizeBytes: o.sizeBytes || o.SizeBytes || null,
+                    url: o.url || o.Url || "",
+                    savedAssetId: fromRow || fromMap || 0
+                };
+            }),
             ingestMeta: {
                 tags: Array.isArray(ingest && ingest.tags) ? ingest.tags.slice() : [],
                 isNsfw: Boolean(ingest && (ingest.isNsfw ?? ingest.IsNsfw)),
@@ -8671,16 +8734,56 @@
             && !isCloudJobTerminalFailure(status);
     }
 
-    function cloudJobCanPreview(job) {
-        return String((job && job.status) || "").toLowerCase() === "succeeded"
-            && !cloudJobSavedAssetId(job)
-            && Array.isArray(job.outputs)
-            && job.outputs.some((o) => o && o.id);
+    function cloudJobOutputList(job) {
+        return Array.isArray(job && job.outputs)
+            ? job.outputs.filter((o) => o && o.id)
+            : [];
     }
 
+    function cloudJobOutputs(job) {
+        return cloudJobOutputList(job);
+    }
+
+    function cloudJobUnsavedOutputs(job) {
+        return cloudJobOutputList(job).filter((o) => !(Number(o.savedAssetId) > 0));
+    }
+
+    function cloudJobCanPreview(job) {
+        return String((job && job.status) || "").toLowerCase() === "succeeded"
+            && cloudJobUnsavedOutputs(job).length > 0;
+    }
+
+    function cloudJobHasSavedOutput(job) {
+        if (Array.isArray(job && job.ingestedOutputs) && job.ingestedOutputs.length) {
+            return true;
+        }
+        return cloudJobOutputList(job).some((o) => Number(o.savedAssetId) > 0);
+    }
+
+    /** First saved library asset for Compare / legacy single-output callers. */
     function cloudJobSavedAssetId(job) {
-        const id = Number(job && (job.savedAssetId || (job.ingestedAssetIds && job.ingestedAssetIds[0])));
-        return Number.isFinite(id) && id > 0 ? id : 0;
+        if (Array.isArray(job && job.ingestedOutputs) && job.ingestedOutputs.length) {
+            const id = Number(job.ingestedOutputs[0].assetId) || 0;
+            if (id > 0) {
+                return id;
+            }
+        }
+        const fromOutput = cloudJobOutputList(job).find((o) => Number(o.savedAssetId) > 0);
+        if (fromOutput) {
+            return Number(fromOutput.savedAssetId) || 0;
+        }
+        const id = Number(job && job.savedAssetId) || 0;
+        return id > 0 ? id : 0;
+    }
+
+    function cloudJobFindOutput(job, outputId) {
+        const want = String(outputId || "").trim().toLowerCase();
+        if (!want) {
+            return null;
+        }
+        return cloudJobOutputList(job).find(
+            (o) => String(o.id || "").trim().toLowerCase() === want
+        ) || null;
     }
 
     function cloudJobCanCancel(job) {
@@ -8769,7 +8872,7 @@
             const wasLive = row.querySelector(".jobs-sheet-progress") != null;
             const isLive = isCloudJobLive(job);
             const wasSaved = row.classList.contains("is-saved");
-            const isSaved = Boolean(cloudJobSavedAssetId(job));
+            const isSaved = cloudJobHasSavedOutput(job);
             if (wasLive !== isLive || wasSaved !== isSaved) {
                 return false;
             }
@@ -8844,8 +8947,7 @@
         const row = document.createElement("article");
         row.className = "jobs-sheet-item";
         row.dataset.jobId = String(job.id);
-        const savedAssetId = cloudJobSavedAssetId(job);
-        if (savedAssetId) {
+        if (cloudJobHasSavedOutput(job)) {
             row.classList.add("is-saved");
         }
 
@@ -8860,7 +8962,7 @@
         name.textContent = job.cloudJobId
             || (job.id ? ("#" + job.id) : "Job");
         nameRow.append(name);
-        if (savedAssetId) {
+        if (cloudJobHasSavedOutput(job)) {
             const savedMark = document.createElement("span");
             savedMark.className = "jobs-sheet-saved-mark";
             savedMark.title = "Saved to library";
@@ -9106,7 +9208,7 @@
                     jobsSheetItems[index] = next;
                     changed = true;
                     if (wasLive !== isLive
-                        || Boolean(cloudJobSavedAssetId(previous)) !== Boolean(cloudJobSavedAssetId(next))) {
+                        || cloudJobHasSavedOutput(previous) !== cloudJobHasSavedOutput(next)) {
                         membershipChanged = true;
                     }
                 }
@@ -9236,7 +9338,7 @@
         });
     }
 
-    async function openJobPreviewFromHistory(jobId) {
+    async function openJobPreviewFromHistory(jobId, outputId) {
         if (jobsActionBusy || cloudRunBusy || previewBusy) {
             return;
         }
@@ -9258,12 +9360,22 @@
             }
             const job = normalizeCloudJob(await response.json());
             upsertJobsSheetItem(job);
-            if (cloudJobSavedAssetId(job)) {
+            const preferred = cloudJobFindOutput(job, outputId);
+            if (preferred && Number(preferred.savedAssetId) > 0) {
                 hideBatchToastIf("cloud-run");
-                openSavedJobAsset(cloudJobSavedAssetId(job));
+                openSavedJobAsset(preferred.savedAssetId);
                 return;
             }
-            if (!cloudJobCanPreview(job)) {
+            const target = preferred && !(Number(preferred.savedAssetId) > 0)
+                ? preferred
+                : (cloudJobUnsavedOutputs(job)[0] || null);
+            if (!target) {
+                const savedId = cloudJobSavedAssetId(job);
+                if (savedId) {
+                    hideBatchToastIf("cloud-run");
+                    openSavedJobAsset(savedId);
+                    return;
+                }
                 hideBatchToastIf("cloud-run");
                 showErrorToast("This job has no previewable outputs yet.", { title: "Jobs" });
                 return;
@@ -9274,7 +9386,7 @@
                 comment: (job.ingestMeta && job.ingestMeta.comment) || null
             };
             // Stay on Jobs; Preview sidebar has no neighbors.
-            await openCloudJobPreview(job);
+            await openCloudJobPreview(job, target.id);
             settleBatchToast({
                 kind: "cloud-run",
                 state: "success",
@@ -11888,15 +12000,23 @@
         });
     }
 
-    async function openCloudJobPreview(job) {
-        const outputs = Array.isArray(job.outputs) ? job.outputs.filter((o) => o && o.id) : [];
+    async function openCloudJobPreview(job, outputId) {
+        const outputs = cloudJobOutputList(job);
         if (!outputs.length) {
+            throw new Error("Job succeeded with no previewable outputs.");
+        }
+        const preferred = cloudJobFindOutput(job, outputId);
+        const output = (preferred && !(Number(preferred.savedAssetId) > 0))
+            ? preferred
+            : (cloudJobUnsavedOutputs(job)[0] || null);
+        if (!output) {
             throw new Error("Job succeeded with no previewable outputs.");
         }
 
         sidebarJobContext = true;
         cloudPreviewJobId = Number(job.id) || 0;
-        const file = await downloadCloudJobOutputFile(job);
+        cloudPreviewOutputId = String(output.id || "");
+        const file = await downloadCloudJobOutputFile(job, output.id);
 
         const form = new FormData();
         form.append("asset", file);
@@ -11936,13 +12056,6 @@
         setSidebarOpen(true);
         setToolPreviewing(true);
         syncPlaceLock();
-
-        if (outputs.length > 1) {
-            showInfoToast(
-                "Showing 1 of " + outputs.length + " outputs. Save or Discard, then re-run for others.",
-                { title: "Cloud preview" }
-            );
-        }
     }
 
     function contentDispositionFileName(response) {
@@ -11978,18 +12091,20 @@
         showInfoToast("Preview discarded.", { title: "Discarded" });
     }
 
-    async function markCloudJobIngested(jobId, assetId) {
+    async function markCloudJobIngested(jobId, assetId, outputId) {
         const localJobId = Number(jobId);
         const libraryId = Number(assetId);
+        const outId = String(outputId || cloudPreviewOutputId || "").trim();
         if (!Number.isFinite(localJobId) || localJobId <= 0
-            || !Number.isFinite(libraryId) || libraryId <= 0) {
+            || !Number.isFinite(libraryId) || libraryId <= 0
+            || !outId) {
             return null;
         }
         try {
             const response = await fetch("/api/cloud-jobs/" + localJobId + "/ingested", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ assetIds: [libraryId] })
+                body: JSON.stringify({ outputId: outId, assetId: libraryId })
             });
             if (!response.ok) {
                 return null;
@@ -12002,14 +12117,15 @@
         }
     }
 
-    async function downloadCloudJobOutputFile(job) {
-        const outputs = Array.isArray(job && job.outputs)
-            ? job.outputs.filter((o) => o && o.id)
-            : [];
-        if (!outputs.length) {
+    async function downloadCloudJobOutputFile(job, outputId) {
+        const preferred = cloudJobFindOutput(job, outputId);
+        const output = preferred
+            || cloudJobUnsavedOutputs(job)[0]
+            || cloudJobOutputList(job)[0]
+            || null;
+        if (!output) {
             throw new Error("Job succeeded with no previewable outputs.");
         }
-        const output = outputs[0];
         const contentResponse = await fetch(
             "/api/cloud-jobs/" + job.id + "/outputs/"
                 + encodeURIComponent(output.id) + "/content"
@@ -12025,13 +12141,12 @@
         return new File([blob], fileName, { type: mime });
     }
 
-    async function saveJobOutputFromAssets(jobId) {
+    async function saveJobOutputFromAssets(jobId, outputId) {
         if (previewBusy || jobsActionBusy || cloudRunBusy || previewing) {
             return;
         }
         const id = Number(jobId);
         jobsActionBusy = true;
-        clearJobAssetOutputActions();
         showBatchToast({
             kind: "cloud-save",
             title: "Saving to library…",
@@ -12054,10 +12169,14 @@
                 job = normalizeCloudJob(await response.json());
                 upsertJobsSheetItem(job);
             }
-            if (!cloudJobCanPreview(job)) {
+            const preferred = cloudJobFindOutput(job, outputId);
+            const target = preferred && !(Number(preferred.savedAssetId) > 0)
+                ? preferred
+                : (cloudJobUnsavedOutputs(job)[0] || null);
+            if (!target) {
                 hideBatchToastIf("cloud-save");
                 showInfoToast(
-                    cloudJobSavedAssetId(job)
+                    preferred && Number(preferred.savedAssetId) > 0
                         ? "This output is already in the library."
                         : "This job has no saveable output yet.",
                     { title: "Save Output To Library" }
@@ -12069,9 +12188,10 @@
                 isNsfw: Boolean(job.ingestMeta && job.ingestMeta.isNsfw),
                 comment: (job.ingestMeta && job.ingestMeta.comment) || null
             };
-            const file = await downloadCloudJobOutputFile(job);
+            const file = await downloadCloudJobOutputFile(job, target.id);
             cloudPreviewMeta = ingestSnapshot;
             cloudPreviewJobId = Number(job.id) || 0;
+            cloudPreviewOutputId = String(target.id || "");
             previewFile = file;
             previewing = true;
             await saveCloudPreviewToLibrary({ keepJobSheet: true });
@@ -12083,7 +12203,7 @@
             );
             clearCloudPreviewState();
             if (openJobModalJob && openJobModalPanel === "assets") {
-                renderJobAssetOutputActions(openJobModalJob);
+                renderJobAssetsPanel(openJobModalJob);
             }
         } finally {
             jobsActionBusy = false;
@@ -12127,7 +12247,7 @@
             if (result && result.skippedDuplicate) {
                 const existingId = Number(result.existingAssetId) || 0;
                 if (existingId) {
-                    await markCloudJobIngested(linkedJobId, existingId);
+                    await markCloudJobIngested(linkedJobId, existingId, cloudPreviewOutputId);
                 }
                 settleBatchToast({
                     kind: "cloud-save",
@@ -12155,7 +12275,7 @@
             }
             const savedId = result && result.asset && result.asset.id;
             if (savedId) {
-                await markCloudJobIngested(linkedJobId, savedId);
+                await markCloudJobIngested(linkedJobId, savedId, cloudPreviewOutputId);
             }
             settleBatchToast({
                 kind: "cloud-save",
