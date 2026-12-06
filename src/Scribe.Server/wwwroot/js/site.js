@@ -2180,7 +2180,8 @@
         sidebarActiveTab = selected;
         const index = selected === "workflow" ? 1 : selected === "links" ? 2 : 0;
         if (sidebarPayloadTabs) {
-            sidebarPayloadTabs.hidden = false;
+            // Tab chrome stays hidden in Edit / Preview; only update selection index.
+            sidebarPayloadTabs.hidden = editing || previewing || sidebar.hidden;
             sidebarPayloadTabs.dataset.index = String(index);
         }
         if (sidebarPayload) {
@@ -3216,7 +3217,8 @@
                 || editingNow;
         }
         if (sidebarPayloadTabs) {
-            sidebarPayloadTabs.hidden = !(open && !previewing);
+            // Hide Metadata|Workflow|Links while editing (or preview / closed).
+            sidebarPayloadTabs.hidden = !(open && !previewing && !editingNow);
         }
     }
 
