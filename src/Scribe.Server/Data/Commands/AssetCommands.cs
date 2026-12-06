@@ -742,7 +742,9 @@ namespace Scribe.Server
                         insertNodes.Parameters.AddWithValue($"$title_{counter}", node.Title ?? string.Empty);
                         insertNodes.Parameters.AddWithValue(
                             $"$inputs_{counter}",
-                            (object?)node.Inputs?.RootElement.GetRawText() ?? DBNull.Value);
+                            node.Inputs is { } inputs
+                                ? inputs.GetRawText()
+                                : DBNull.Value);
                     }
 
                     insertNodes.CommandText = nodeSql.ToString();

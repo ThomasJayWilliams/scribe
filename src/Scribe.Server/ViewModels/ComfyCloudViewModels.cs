@@ -158,7 +158,10 @@ namespace Scribe.Server
     {
         public long Id { get; init; }
         public string CloudJobId { get; init; } = string.Empty;
-        public long SourceAssetId { get; init; }
+        /// <summary>
+        /// Library source asset id. Null when the source was deleted or the job has no source.
+        /// </summary>
+        public long? SourceAssetId { get; init; }
         public string Status { get; init; } = string.Empty;
         /// <summary>Overall Cloud progress fraction 0–1 (<c>progress.value</c>).</summary>
         public double? Progress { get; init; }

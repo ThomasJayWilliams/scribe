@@ -316,6 +316,29 @@
         ].join("|");
     }
 
+    /** Display label when Jobs list/modal has a nullable / deleted source. */
+    function jobSourceDisplayName(job) {
+        const fileName = job && (job.sourceFileName || job.SourceFileName);
+        if (fileName) {
+            return String(fileName);
+        }
+        const id = Number(job && (job.sourceAssetId || job.SourceAssetId)) || 0;
+        return id > 0 ? ("Asset #" + id) : "No source";
+    }
+
+    function nodesFromNodesEndpointPayload(payload) {
+        if (Array.isArray(payload)) {
+            return payload;
+        }
+        if (payload && Array.isArray(payload.nodes)) {
+            return payload.nodes;
+        }
+        if (payload && Array.isArray(payload.comfyUINodes)) {
+            return payload.comfyUINodes;
+        }
+        return [];
+    }
+
     const api = {
         normalizeClassTypeKey: normalizeClassTypeKey,
         normalizeCompareNode: normalizeCompareNode,
@@ -326,7 +349,9 @@
         pairHasChanges: pairHasChanges,
         tokenizeCompareString: tokenizeCompareString,
         diffCompareTokens: diffCompareTokens,
-        jobCompareSignature: jobCompareSignature
+        jobCompareSignature: jobCompareSignature,
+        jobSourceDisplayName: jobSourceDisplayName,
+        nodesFromNodesEndpointPayload: nodesFromNodesEndpointPayload
     };
 
     global.ScribeJobCompare = api;

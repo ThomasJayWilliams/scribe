@@ -69,3 +69,19 @@ test("jobCompareSignature changes when outputs appear", () => {
     });
     assert.notEqual(before, after);
 });
+
+test("jobSourceDisplayName handles null / missing source", () => {
+    assert.equal(JobCompare.jobSourceDisplayName({ sourceFileName: "a.png", sourceAssetId: 3 }), "a.png");
+    assert.equal(JobCompare.jobSourceDisplayName({ sourceAssetId: 9 }), "Asset #9");
+    assert.equal(JobCompare.jobSourceDisplayName({ sourceAssetId: 0 }), "No source");
+    assert.equal(JobCompare.jobSourceDisplayName({ sourceAssetId: null }), "No source");
+    assert.equal(JobCompare.jobSourceDisplayName({}), "No source");
+});
+
+test("nodesFromNodesEndpointPayload accepts array or wrapped shapes", () => {
+    const nodes = [{ comfyUIId: "1", classType: "X" }];
+    assert.deepEqual(JobCompare.nodesFromNodesEndpointPayload(nodes), nodes);
+    assert.deepEqual(JobCompare.nodesFromNodesEndpointPayload({ nodes }), nodes);
+    assert.deepEqual(JobCompare.nodesFromNodesEndpointPayload({ comfyUINodes: nodes }), nodes);
+    assert.deepEqual(JobCompare.nodesFromNodesEndpointPayload(null), []);
+});

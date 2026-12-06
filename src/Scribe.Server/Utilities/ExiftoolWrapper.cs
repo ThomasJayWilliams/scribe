@@ -326,11 +326,12 @@ namespace Scribe.Server
                     title = titleElem.GetString();
                 }
 
-                JsonDocument? inputs = null;
+                JsonElement? inputs = null;
                 if (property.Value.TryGetProperty("inputs", out var inputsElem) &&
                     inputsElem.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
                 {
-                    inputs = JsonDocument.Parse(inputsElem.GetRawText());
+                    // Clone so the node outlives the parent JsonDocument dispose.
+                    inputs = inputsElem.Clone();
                 }
 
                 if (string.IsNullOrWhiteSpace(classType) &&

@@ -27,7 +27,7 @@ namespace Scribe.Server
             // Keep the full statement in one raw string — concatenating raw strings drops the
             // trailing newline before """ and glued "...SourceAssetIdWHERE j..." (near "j").
             read.CommandText = $"""
-                SELECT {JobSelectColumns}
+                SELECT {JobDetailSelectColumns}
                 FROM {TComfyCloudJobs} AS j
                 LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
                 WHERE j.{TComfyCloudJobs_Id} = $id
@@ -43,7 +43,7 @@ namespace Scribe.Server
                     StatusCodes.Status404NotFound);
             }
 
-            return Map(reader);
+            return MapDetail(reader);
         }
 
         public async Task<IReadOnlyList<ComfyCloudJobViewModel>> ListRecentAsync(
@@ -56,8 +56,9 @@ namespace Scribe.Server
             await connection.OpenAsync(cancellationToken);
 
             await using var read = connection.CreateCommand();
+            // Slim list: skip OutputsJson / IngestMeta (open job fetches full detail).
             read.CommandText = $"""
-                SELECT {JobSelectColumns}
+                SELECT {JobListSelectColumns}
                 FROM {TComfyCloudJobs} AS j
                 LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
                 ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC
@@ -69,7 +70,7 @@ namespace Scribe.Server
             using var reader = await read.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
-                jobs.Add(Map(reader));
+                jobs.Add(MapList(reader));
             }
 
             return jobs;
@@ -92,7 +93,7 @@ namespace Scribe.Server
 
             await using var read = connection.CreateCommand();
             read.CommandText = $"""
-                SELECT {JobSelectColumns}
+                SELECT {JobDetailSelectColumns}
                 FROM {TComfyCloudJobs} AS j
                 LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
                 WHERE j.{TComfyCloudJobs_SourceAssetId} = $assetId
@@ -115,10 +116,41 @@ namespace Scribe.Server
                 return null;
             }
 
-            return Map(reader);
+            return MapDetail(reader);
         }
 
-        private static readonly string JobSelectColumns = $"""
+        /// <summary>
+        /// List columns — no OutputsJson / IngestMeta (large JSON).
+        /// </summary>
+        private static readonly string JobListSelectColumns = $"""
+            j.{TComfyCloudJobs_Id},
+            j.{TComfyCloudJobs_CloudJobId},
+            j.{TComfyCloudJobs_SourceAssetId},
+            j.{TComfyCloudJobs_Status},
+            j.{TComfyCloudJobs_Progress},
+            j.{TComfyCloudJobs_ProgressMessage},
+            j.{TComfyCloudJobs_ErrorMessage},
+            j.{TComfyCloudJobs_CreatedAt},
+            j.{TComfyCloudJobs_UpdatedAt},
+            j.{TComfyCloudJobs_IngestedAssetIds},
+            CASE
+                WHEN j.{TComfyCloudJobs_PromptJson} IS NOT NULL
+                    AND length(trim(j.{TComfyCloudJobs_PromptJson})) > 0
+                THEN 1 ELSE 0
+            END,
+            a.{TAssets_FileName},
+            a.{TAssets_ThumbnailStorageKey},
+            a.{TAssets_IsNSFW},
+            j.{TComfyCloudJobs_CreditsUsed},
+            a.{TAssets_AssetStorageKey},
+            a.{TAssets_MIMEType},
+            a.{TAssets_FileType}
+            """;
+
+        /// <summary>
+        /// Full detail columns including OutputsJson + IngestMeta.
+        /// </summary>
+        private static readonly string JobDetailSelectColumns = $"""
             j.{TComfyCloudJobs_Id},
             j.{TComfyCloudJobs_CloudJobId},
             j.{TComfyCloudJobs_SourceAssetId},
@@ -145,7 +177,44 @@ namespace Scribe.Server
             a.{TAssets_FileType}
             """;
 
-        private static ComfyCloudJobViewModel Map(SqliteDataReader reader)
+        private static ComfyCloudJobViewModel MapList(SqliteDataReader reader)
+        {
+            IReadOnlyList<long>? ingested = null;
+            if (!reader.IsDBNull(9))
+            {
+                var raw = reader.GetString(9);
+                if (!string.IsNullOrWhiteSpace(raw))
+                {
+                    ingested = JsonSerializer.Deserialize<List<long>>(raw) ?? [];
+                }
+            }
+
+            return new ComfyCloudJobViewModel
+            {
+                Id = reader.GetInt64(0),
+                CloudJobId = reader.GetString(1),
+                SourceAssetId = reader.IsDBNull(2) ? null : reader.GetInt64(2),
+                Status = reader.GetString(3),
+                Progress = reader.IsDBNull(4) ? null : reader.GetDouble(4),
+                ProgressMessage = reader.IsDBNull(5) ? null : reader.GetString(5),
+                ErrorMessage = reader.IsDBNull(6) ? null : reader.GetString(6),
+                CreatedAt = reader.GetInt64(7),
+                UpdatedAt = reader.GetInt64(8),
+                IngestedAssetIds = ingested,
+                Outputs = null,
+                IngestMeta = null,
+                HasPrompt = reader.GetInt64(10) != 0,
+                SourceFileName = reader.IsDBNull(11) ? null : reader.GetString(11),
+                SourceThumbnailStorageKey = reader.IsDBNull(12) ? null : reader.GetString(12),
+                SourceIsNsfw = !reader.IsDBNull(13) && reader.GetInt16(13) > 0,
+                CreditsUsed = reader.IsDBNull(14) ? null : reader.GetDouble(14),
+                SourceAssetStorageKey = reader.IsDBNull(15) ? null : reader.GetString(15),
+                SourceMimeType = reader.IsDBNull(16) ? null : reader.GetString(16),
+                SourceFileType = reader.IsDBNull(17) ? null : reader.GetString(17)
+            };
+        }
+
+        private static ComfyCloudJobViewModel MapDetail(SqliteDataReader reader)
         {
             IReadOnlyList<long>? ingested = null;
             if (!reader.IsDBNull(9))
@@ -182,7 +251,7 @@ namespace Scribe.Server
             {
                 Id = reader.GetInt64(0),
                 CloudJobId = reader.GetString(1),
-                SourceAssetId = reader.GetInt64(2),
+                SourceAssetId = reader.IsDBNull(2) ? null : reader.GetInt64(2),
                 Status = reader.GetString(3),
                 Progress = reader.IsDBNull(4) ? null : reader.GetDouble(4),
                 ProgressMessage = reader.IsDBNull(5) ? null : reader.GetString(5),

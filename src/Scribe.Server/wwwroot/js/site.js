@@ -5299,7 +5299,7 @@
             "Source asset",
             job.sourceFileName
                 ? (job.sourceFileName + " (#" + job.sourceAssetId + ")")
-                : (job.sourceAssetId ? ("#" + job.sourceAssetId) : "—")
+                : (job.sourceAssetId > 0 ? ("#" + job.sourceAssetId) : "—")
         );
         const overall = cloudProgressRatio(job);
         renderJobInfoField(
@@ -6274,15 +6274,20 @@
         }
     }
 
-    // Clean load path (last-good 14df48d): AssetNodes for source; saved AssetNodes
-    // then job Prompt for output. No Prompt/Workflow thrash on the client.
+    function nodesFromNodesEndpointPayload(payload) {
+        return JobCompare.nodesFromNodesEndpointPayload
+            ? JobCompare.nodesFromNodesEndpointPayload(payload)
+            : (Array.isArray(payload) ? payload : []);
+    }
+
+    // Nodes-only endpoint for Compare; null/missing source → empty side.
     async function loadJobCompareSourceNodes(job, ticket) {
         const sourceId = Number(job && job.sourceAssetId) || 0;
         if (sourceId <= 0) {
             return [];
         }
         try {
-            const response = await fetch("/api/assets/" + sourceId, {
+            const response = await fetch("/api/assets/" + sourceId + "/nodes", {
                 signal: jobModalSignal()
             });
             if (ticket !== openJobModalTicket) {
@@ -6291,8 +6296,7 @@
             if (!response.ok) {
                 return [];
             }
-            const detail = normalizeDetail(await response.json());
-            return Array.isArray(detail.nodes) ? detail.nodes : [];
+            return nodesFromNodesEndpointPayload(await response.json());
         } catch (error) {
             if (ticket !== openJobModalTicket || (error && error.name === "AbortError")) {
                 return null;
@@ -6306,15 +6310,14 @@
         const savedId = cloudJobSavedAssetId(job);
         if (savedId) {
             try {
-                const response = await fetch("/api/assets/" + savedId, {
+                const response = await fetch("/api/assets/" + savedId + "/nodes", {
                     signal: jobModalSignal()
                 });
                 if (ticket !== openJobModalTicket) {
                     return null;
                 }
                 if (response.ok) {
-                    const detail = normalizeDetail(await response.json());
-                    const nodes = Array.isArray(detail.nodes) ? detail.nodes : [];
+                    const nodes = nodesFromNodesEndpointPayload(await response.json());
                     if (nodes.length) {
                         return nodes;
                     }
@@ -7073,7 +7076,10 @@
         nameRow.className = "jobs-sheet-name-row";
         const name = document.createElement("p");
         name.className = "jobs-sheet-name";
-        name.textContent = job.sourceFileName || ("Asset #" + (job.sourceAssetId || "—"));
+        name.textContent = JobCompare.jobSourceDisplayName
+            ? JobCompare.jobSourceDisplayName(job)
+            : (job.sourceFileName
+                || (job.sourceAssetId > 0 ? ("Asset #" + job.sourceAssetId) : "No source"));
         nameRow.append(name);
         if (savedAssetId) {
             const savedMark = document.createElement("span");

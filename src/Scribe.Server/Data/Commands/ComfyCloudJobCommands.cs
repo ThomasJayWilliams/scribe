@@ -15,7 +15,7 @@ namespace Scribe.Server
 
         public async Task<long> InsertAsync(
             string cloudJobId,
-            long sourceAssetId,
+            long? sourceAssetId,
             string status,
             string? ingestMetaJson,
             string? promptJson,
@@ -48,7 +48,9 @@ namespace Scribe.Server
                 RETURNING {TComfyCloudJobs_Id}
                 """;
             insert.Parameters.AddWithValue("$cloudJobId", cloudJobId);
-            insert.Parameters.AddWithValue("$sourceAssetId", sourceAssetId);
+            insert.Parameters.AddWithValue(
+                "$sourceAssetId",
+                sourceAssetId is > 0 ? sourceAssetId.Value : DBNull.Value);
             insert.Parameters.AddWithValue("$status", status);
             insert.Parameters.AddWithValue("$createdAt", now);
             insert.Parameters.AddWithValue("$updatedAt", now);
@@ -63,7 +65,7 @@ namespace Scribe.Server
             return Convert.ToInt64(id);
         }
 
-        public async Task<(string CloudJobId, long SourceAssetId, string? PromptJson)> GetPromptLookupAsync(
+        public async Task<(string CloudJobId, long? SourceAssetId, string? PromptJson)> GetPromptLookupAsync(
             long id,
             CancellationToken cancellationToken)
         {
@@ -91,7 +93,7 @@ namespace Scribe.Server
 
             return (
                 reader.GetString(0),
-                reader.GetInt64(1),
+                reader.IsDBNull(1) ? null : reader.GetInt64(1),
                 reader.IsDBNull(2) ? null : reader.GetString(2));
         }
 
@@ -289,7 +291,7 @@ namespace Scribe.Server
             await tx.CommitAsync(cancellationToken);
         }
 
-        public async Task<(string CloudJobId, long SourceAssetId, string? OutputsJson)> GetOutputLookupAsync(
+        public async Task<(string CloudJobId, long? SourceAssetId, string? OutputsJson)> GetOutputLookupAsync(
             long id,
             CancellationToken cancellationToken)
         {
@@ -317,7 +319,7 @@ namespace Scribe.Server
 
             return (
                 reader.GetString(0),
-                reader.GetInt64(1),
+                reader.IsDBNull(1) ? null : reader.GetInt64(1),
                 reader.IsDBNull(2) ? null : reader.GetString(2));
         }
     }

@@ -8,6 +8,9 @@ namespace Scribe.Server
         public string? ComfyUIId { get; set; }
         public string? Title { get; set; }
         public string? ClassType { get; set; }
-        public JsonDocument? Inputs { get; set; }
+        /// <summary>
+        /// Cloned JsonElement (not a living JsonDocument) so readers can dispose parse buffers.
+        /// </summary>
+        public JsonElement? Inputs { get; set; }
     }
 }

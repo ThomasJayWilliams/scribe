@@ -305,6 +305,31 @@ namespace Scribe.Server
         }
 
         /// <summary>
+        /// Nodes-only payload for Compare (skips tags and asset metadata).
+        /// </summary>
+        public async Task<IReadOnlyList<AssetNodeModel>> GetAssetNodesAsync(
+            long id,
+            CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var exists = connection.CreateCommand();
+            exists.CommandText = $"""
+                SELECT 1 FROM {TAssets} WHERE {TAssets_Id} = $id
+                """;
+            exists.Parameters.AddWithValue("$id", id);
+            var found = await exists.ExecuteScalarAsync(cancellationToken);
+            if (found is null || found is DBNull)
+            {
+                throw new ServerException(ErrorCode.AssetNotFound,
+                    "Asset is not found.", StatusCodes.Status404NotFound);
+            }
+
+            return await ReadNodesAsync(connection, id, cancellationToken);
+        }
+
+        /// <summary>
         /// Lightweight fields for Cloud run / output tagging / input upload — skips nodes and tags.
         /// </summary>
         public async Task<(string FileName, string StorageKey, string MimeType, bool HasPrompt)> GetCloudFieldsAsync(
@@ -370,13 +395,15 @@ namespace Scribe.Server
             await using var reader = await read.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
-                JsonDocument? inputs = null;
+                JsonElement? inputs = null;
                 if (!reader.IsDBNull(3))
                 {
                     var inputsJson = reader.GetString(3);
                     if (!string.IsNullOrWhiteSpace(inputsJson))
                     {
-                        inputs = JsonDocument.Parse(inputsJson);
+                        // Parse + clone + dispose so Compare/sidebar loads do not retain JsonDocuments.
+                        using var document = JsonDocument.Parse(inputsJson);
+                        inputs = document.RootElement.Clone();
                     }
                 }
 

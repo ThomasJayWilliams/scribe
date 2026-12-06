@@ -132,6 +132,24 @@ namespace Scribe.Server
         }
 
         /// <summary>
+        /// ComfyUI AssetNodes only (Compare / lightweight clients). Skips tags and file metadata.
+        /// </summary>
+        [HttpGet("{id:long}/nodes")]
+        [ProducesResponseType(typeof(IReadOnlyList<AssetNodeModel>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(JsonError[]), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetNodesAsync(
+            [FromRoute] long id,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(id))
+            {
+                return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Asset id is invalid."));
+            }
+
+            return Ok(await _queries.GetAssetNodesAsync(id, cancellationToken));
+        }
+
+        /// <summary>
         /// Export ComfyUI workflow JSON from the ExifTool Workflow tag on the stored asset bytes.
         /// </summary>
         [HttpGet("{id:long}/workflow")]

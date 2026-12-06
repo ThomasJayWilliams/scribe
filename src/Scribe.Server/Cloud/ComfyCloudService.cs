@@ -565,7 +565,7 @@ namespace Scribe.Server
 
             return new ComfyCloudPromptViewModel
             {
-                AssetId = sourceAssetId,
+                AssetId = sourceAssetId ?? 0,
                 Prompt = prompt
             };
         }
@@ -840,7 +840,7 @@ namespace Scribe.Server
             string baseUrl,
             string? apiKey,
             string cloudJobId,
-            long sourceAssetId,
+            long? sourceAssetId,
             byte[] bytes,
             string contentType,
             CancellationToken cancellationToken)
@@ -904,12 +904,12 @@ namespace Scribe.Server
                 }
             }
 
-            if (!hasWorkflow && string.IsNullOrWhiteSpace(workflowJson) && sourceAssetId > 0)
+            if (!hasWorkflow && string.IsNullOrWhiteSpace(workflowJson) && sourceAssetId is > 0)
             {
                 try
                 {
                     var (_, storageKey, _, _) = await LoadAssetCloudFieldsAsync(
-                        sourceAssetId, cancellationToken);
+                        sourceAssetId.Value, cancellationToken);
                     var sourceBytes = await _seaweed.ReadAsync(storageKey, cancellationToken);
                     workflowJson = await _exiftool.ReadWorkflowAsync(sourceBytes, cancellationToken);
                 }

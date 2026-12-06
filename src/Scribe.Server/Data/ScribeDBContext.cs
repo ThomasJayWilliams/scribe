@@ -282,7 +282,7 @@ namespace Scribe.Server
                 CREATE TABLE IF NOT EXISTS {TComfyCloudJobs} (
                     {TComfyCloudJobs_Id} INTEGER PRIMARY KEY,
                     {TComfyCloudJobs_CloudJobId} TEXT NOT NULL UNIQUE,
-                    {TComfyCloudJobs_SourceAssetId} INTEGER NOT NULL REFERENCES {TAssets}({TAssets_Id}) ON DELETE CASCADE,
+                    {TComfyCloudJobs_SourceAssetId} INTEGER NULL REFERENCES {TAssets}({TAssets_Id}) ON DELETE SET NULL,
                     {TComfyCloudJobs_Status} TEXT NOT NULL,
                     {TComfyCloudJobs_Progress} REAL NULL,
                     {TComfyCloudJobs_ProgressMessage} TEXT NULL,
