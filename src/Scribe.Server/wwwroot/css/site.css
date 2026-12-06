@@ -7662,14 +7662,30 @@ button:focus-visible {
 .cloud-wizard-node-title {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     gap: 8px;
     margin: 0;
     color: var(--accent);
     font-size: 0.8rem;
     font-weight: 700;
     letter-spacing: 0.04em;
-    text-transform: uppercase;
+    text-transform: none;
+}
+
+.cloud-wizard-node .comfy-node-title-text {
+    color: var(--accent);
+    font-size: 0.92rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.25;
+}
+
+.cloud-wizard-node-class {
+    color: var(--muted);
+    font: 500 0.72rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    opacity: 0.9;
 }
 
 .cloud-wizard-node-id {
@@ -7677,6 +7693,7 @@ button:focus-visible {
     font: 600 0.72rem/1 "Segoe UI", monospace;
     letter-spacing: 0.03em;
     text-transform: none;
+    opacity: 0.85;
 }
 
 .cloud-wizard-grid.recipe-grid {

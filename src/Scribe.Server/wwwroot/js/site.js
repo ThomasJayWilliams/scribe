@@ -11093,12 +11093,13 @@
             const classType = String(node.class_type || node.classType || "").trim();
             const titleText = document.createElement("span");
             titleText.className = "comfy-node-title-text";
-            // Prefer the graph title (_meta.title) as the main header; classType is fallback.
+            // Title primary; classType falls back only when no graph title.
             titleText.textContent = metaTitle || classType || "Node";
             heading.append(titleText);
-            if (metaTitle && classType && metaTitle !== classType) {
+            // ClassType stays visible as muted secondary under a graph title.
+            if (metaTitle && classType) {
                 const typeLabel = document.createElement("span");
-                typeLabel.className = "cloud-wizard-node-id";
+                typeLabel.className = "cloud-wizard-node-class";
                 typeLabel.textContent = classType;
                 heading.append(typeLabel);
             }
