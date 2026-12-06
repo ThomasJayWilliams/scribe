@@ -122,6 +122,33 @@ public class ProjectSchemaTests : IDisposable
     }
 
     [Fact]
+    public async Task GetById_ReportsSourceAndOutputAssetCounts()
+    {
+        var project = await _commands.CreateAsync(
+            new ProjectCreateRequest { Name = "count-roles", Description = "role counts" },
+            CancellationToken.None);
+        var sourceId = await InsertStubAssetAsync("count-source-hash", "src.png");
+        var outputId = await InsertStubAssetAsync("count-output-hash", "out.png");
+        await _commands.LinkAssetAsync(
+            project.Id,
+            new ProjectLinkAssetRequest { AssetId = sourceId, Role = "Source" },
+            CancellationToken.None);
+        await _commands.LinkAssetAsync(
+            project.Id,
+            new ProjectLinkAssetRequest { AssetId = outputId, Role = "Output" },
+            CancellationToken.None);
+
+        var detail = await _queries.GetByIdAsync(project.Id, CancellationToken.None);
+        Assert.Equal("role counts", detail.Description);
+        Assert.False(detail.IsFinished);
+        Assert.Equal(2, detail.AssetCount);
+        Assert.Equal(1, detail.SourceAssetCount);
+        Assert.Equal(1, detail.OutputAssetCount);
+        Assert.Equal(0, detail.WorkflowCount);
+        Assert.Equal(0, detail.JobCount);
+    }
+
+    [Fact]
     public async Task AutoAttachJob_FromWorkflow_OnlyUnfinishedProjects()
     {
         var active = await _commands.CreateAsync(

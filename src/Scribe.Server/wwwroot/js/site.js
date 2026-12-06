@@ -59,8 +59,10 @@
     const projectAssetRolePanel = document.querySelector("#project-asset-role-panel");
     const projectAssetRoleTabs = document.querySelector("#project-asset-role-tabs");
     const projectRoleSource = document.querySelector("#project-role-source");
+    const projectRoleAll = document.querySelector("#project-role-all");
     const projectRoleOutput = document.querySelector("#project-role-output");
     const projectRoleSourceTab = projectRoleSource ? projectRoleSource.closest(".mode-tab") : null;
+    const projectRoleAllTab = projectRoleAll ? projectRoleAll.closest(".mode-tab") : null;
     const projectRoleOutputTab = projectRoleOutput ? projectRoleOutput.closest(".mode-tab") : null;
     const projectSheet = document.querySelector("#project-sheet");
     const projectSheetSearch = document.querySelector("#project-sheet-search");
@@ -1634,7 +1636,12 @@
         }
         if (activeProject && activeProject.id > 0) {
             params.set("Filter.ProjectId", String(activeProject.id));
-            params.set("Filter.ProjectAssetRole", projectAssetRole === "Output" ? "Output" : "Source");
+            // All omits role → any membership; Source/Output filter by role.
+            if (projectAssetRole === "Output") {
+                params.set("Filter.ProjectAssetRole", "Output");
+            } else if (projectAssetRole === "Source") {
+                params.set("Filter.ProjectAssetRole", "Source");
+            }
         }
         return "?" + params.toString();
     }
@@ -12768,6 +12775,8 @@
             createdAt: Number(row && (row.createdAt ?? row.CreatedAt)) || 0,
             updatedAt: Number(row && (row.updatedAt ?? row.UpdatedAt)) || 0,
             assetCount: Number(row && (row.assetCount ?? row.AssetCount)) || 0,
+            sourceAssetCount: Number(row && (row.sourceAssetCount ?? row.SourceAssetCount)) || 0,
+            outputAssetCount: Number(row && (row.outputAssetCount ?? row.OutputAssetCount)) || 0,
             workflowCount: Number(row && (row.workflowCount ?? row.WorkflowCount)) || 0,
             jobCount: Number(row && (row.jobCount ?? row.JobCount)) || 0
         };
@@ -12788,9 +12797,11 @@
             if (kind === "workflow") {
                 url = "/api/projects/" + projectId + "/workflows/" + memberId;
             } else {
-                const role = projectAssetRole === "Output" ? "Output" : "Source";
-                url = "/api/projects/" + projectId + "/assets/" + memberId
-                    + "?role=" + encodeURIComponent(role);
+                url = "/api/projects/" + projectId + "/assets/" + memberId;
+                // All → unlink every role for this asset; Source/Output keep the role filter.
+                if (projectAssetRole === "Output" || projectAssetRole === "Source") {
+                    url += "?role=" + encodeURIComponent(projectAssetRole);
+                }
             }
             const response = await fetch(url, { method: "DELETE" });
             return response.ok || response.status === 404;
@@ -12905,28 +12916,29 @@
     }
 
     function syncProjectAssetRoleTabs() {
-        const sourceOn = projectAssetRole !== "Output";
-        if (projectRoleSource) {
-            projectRoleSource.classList.toggle("is-selected", sourceOn);
-            projectRoleSource.setAttribute("aria-selected", sourceOn ? "true" : "false");
-        }
-        if (projectRoleOutput) {
-            projectRoleOutput.classList.toggle("is-selected", !sourceOn);
-            projectRoleOutput.setAttribute("aria-selected", sourceOn ? "false" : "true");
-        }
-        if (projectRoleSourceTab) {
-            projectRoleSourceTab.classList.toggle("is-selected", sourceOn);
-        }
-        if (projectRoleOutputTab) {
-            projectRoleOutputTab.classList.toggle("is-selected", !sourceOn);
-        }
+        const role = projectAssetRole === "Output"
+            ? "Output"
+            : (projectAssetRole === "All" ? "All" : "Source");
+        const index = role === "Output" ? 2 : (role === "All" ? 1 : 0);
+        const apply = (button, tab, on) => {
+            if (button) {
+                button.classList.toggle("is-selected", on);
+                button.setAttribute("aria-selected", on ? "true" : "false");
+            }
+            if (tab) {
+                tab.classList.toggle("is-selected", on);
+            }
+        };
+        apply(projectRoleSource, projectRoleSourceTab, role === "Source");
+        apply(projectRoleAll, projectRoleAllTab, role === "All");
+        apply(projectRoleOutput, projectRoleOutputTab, role === "Output");
         if (projectAssetRoleTabs) {
-            projectAssetRoleTabs.dataset.index = sourceOn ? "0" : "1";
+            projectAssetRoleTabs.dataset.index = String(index);
         }
     }
 
     function setProjectAssetRole(role, options) {
-        const next = role === "Output" ? "Output" : "Source";
+        const next = role === "Output" ? "Output" : (role === "All" ? "All" : "Source");
         const changed = next !== projectAssetRole;
         projectAssetRole = next;
         syncProjectAssetRoleTabs();
@@ -13283,7 +13295,8 @@
 
     function fillProjectView(project) {
         if (projectViewName) {
-            projectViewName.textContent = project.name;
+            projectViewName.textContent = project.name || "—";
+            projectViewName.hidden = false;
         }
         if (projectViewDescription) {
             const text = String(project.description || "").trim();
@@ -13292,19 +13305,14 @@
         }
         if (projectInfoFields) {
             projectInfoFields.replaceChildren();
-            const rows = [
-                ["Status", project.isFinished ? "Finished" : "Active"],
-                ["Assets", String(project.assetCount)],
-                ["Workflows", String(project.workflowCount)],
-                ["Jobs", String(project.jobCount)]
-            ];
-            for (const [label, value] of rows) {
-                const dt = document.createElement("dt");
-                dt.textContent = label;
-                const dd = document.createElement("dd");
-                dd.textContent = value;
-                projectInfoFields.append(dt, dd);
-            }
+            projectInfoFields.hidden = false;
+            appendInfoSection(projectInfoFields, "Project", "recipe-file", (grid) => {
+                appendInfoFieldRow(grid, "Status", project.isFinished ? "Finished" : "Active");
+                appendInfoFieldRow(grid, "Jobs", String(project.jobCount));
+                appendInfoFieldRow(grid, "Workflows", String(project.workflowCount));
+                appendInfoFieldRow(grid, "Source assets", String(project.sourceAssetCount));
+                appendInfoFieldRow(grid, "Output assets", String(project.outputAssetCount));
+            });
         }
         if (projectViewFinish) {
             projectViewFinish.hidden = project.isFinished;
@@ -13614,6 +13622,9 @@
     }
     if (projectRoleSource) {
         projectRoleSource.addEventListener("click", () => setProjectAssetRole("Source"));
+    }
+    if (projectRoleAll) {
+        projectRoleAll.addEventListener("click", () => setProjectAssetRole("All"));
     }
     if (projectRoleOutput) {
         projectRoleOutput.addEventListener("click", () => setProjectAssetRole("Output"));

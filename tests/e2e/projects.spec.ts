@@ -36,8 +36,9 @@ test.describe("Projects library", () => {
     await expect(rolePanel).toBeVisible();
     const roleTabs = rolePanel.locator("#project-asset-role-tabs");
     await expect(roleTabs).toBeVisible();
-    await expect(roleTabs.locator(".mode-tab")).toHaveCount(2);
+    await expect(roleTabs.locator(".mode-tab")).toHaveCount(3);
     await expect(page.locator("#project-role-source")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#project-role-all")).toHaveAttribute("aria-selected", "false");
     await expect(page.locator("#project-role-output")).toHaveAttribute("aria-selected", "false");
     await expect(page.locator("#assets-dashboard #project-asset-role-tabs")).toHaveCount(0);
 
@@ -51,5 +52,20 @@ test.describe("Projects library", () => {
     await expect(page.locator("#viewer")).not.toHaveClass(/is-project-mode/);
     await expect(page.locator("#project-mode-bar")).toBeHidden();
     await expect(page.locator("#batch-edit-toggle")).toBeVisible();
+
+    // Project View renders name / description / finished + member counts.
+    await page.locator("#projects-open").click();
+    await expect(sheet).toBeVisible();
+    await expect(row).toBeVisible({ timeout: 30_000 });
+    await row.getByRole("button", { name: "View" }).click();
+    const view = page.locator("#project-view-dialog");
+    await expect(view).toBeVisible();
+    await expect(view.locator("#project-view-name")).toContainText(name);
+    await expect(view.locator("#project-view-description")).toContainText("playwright project");
+    await expect(view.locator("#project-info-fields")).toContainText("Active");
+    await expect(view.locator("#project-info-fields")).toContainText("Jobs");
+    await expect(view.locator("#project-info-fields")).toContainText("Workflows");
+    await expect(view.locator("#project-info-fields")).toContainText("Source assets");
+    await expect(view.locator("#project-info-fields")).toContainText("Output assets");
   });
 });

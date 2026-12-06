@@ -8767,7 +8767,7 @@ html.is-project-mode .toast.is-success .toast-card {
     font-size: 0.72rem;
 }
 
-/* Source|Output under sidebar Projects (mock C). */
+/* Source|All|Output under sidebar Projects (mock C). */
 .project-asset-role-panel {
     display: grid;
     gap: 0.45rem;
@@ -8784,7 +8784,7 @@ html.is-project-mode .toast.is-success .toast-card {
     letter-spacing: 0.04em;
 }
 
-/* Two-option Source|Output — sidebar width, not the 3-column dashboard switch. */
+/* Three-option Source|All|Output — sidebar width, not the dashboard switch. */
 .project-asset-role-tabs.mode-switch {
     display: grid;
     flex: 0 0 auto;
@@ -8794,17 +8794,81 @@ html.is-project-mode .toast.is-success .toast-card {
     max-width: none;
     height: 38px;
     margin: 0;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .project-asset-role-tabs.mode-switch .mode-slider {
-    /* padding 4+4 + one gap 4 = 12 */
-    width: calc((100% - 12px) / 2);
+    /* padding 4+4 + two gaps 4+4 = 16 */
+    width: calc((100% - 16px) / 3);
 }
 
 .project-asset-role-tabs.mode-switch .mode-main {
-    font-size: 0.88rem;
-    padding: 0 8px;
+    font-size: 0.82rem;
+    padding: 0 6px;
+}
+
+/* Project View reuses job-sheet; keep Info body visible like Workflow View. */
+#project-view-dialog .job-work-head {
+    justify-content: flex-start;
+    padding-top: 12px;
+    padding-bottom: 8px;
+}
+
+#project-view-dialog .job-work-body {
+    padding-top: 12px;
+}
+
+#project-view-dialog .job-work-head .job-info-actions {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+#project-view-dialog .job-work-head #project-view-edit,
+#project-view-dialog .job-work-head #project-view-open,
+#project-view-dialog .job-work-head #project-view-finish,
+#project-view-dialog .job-work-head #project-view-unfreeze,
+#project-view-dialog .job-work-head #project-view-delete {
+    flex: 0 0 auto;
+    align-self: center;
+    height: 38px;
+    box-sizing: border-box;
+    padding: 6px 12px;
+    font-size: 0.78rem;
+    line-height: 1.2;
+}
+
+#project-view-dialog .job-work-head #project-view-close {
+    flex: 0 0 auto;
+    margin-left: auto;
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+}
+
+#project-view-dialog .project-info-view {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+#project-view-dialog .project-info-view #project-view-name {
+    margin: 0;
+}
+
+#project-view-dialog .project-info-view #project-view-description {
+    margin: 0;
+}
+
+#project-view-dialog .project-info-view #project-view-description[hidden] {
+    display: none !important;
+}
+
+#project-view-dialog .project-info-view #project-info-fields {
+    margin: 0;
 }
 
 .project-sheet-list .project-sheet-item {

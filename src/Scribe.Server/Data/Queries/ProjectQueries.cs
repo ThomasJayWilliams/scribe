@@ -35,6 +35,12 @@ namespace Scribe.Server
                     p.{TProjects_UpdatedAt},
                     (SELECT COUNT(*) FROM {TProjectAssets} AS pa
                         WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}) AS AssetCount,
+                    (SELECT COUNT(*) FROM {TProjectAssets} AS pa
+                        WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}
+                          AND pa.{TProjectAssets_Role} = '{ProjectAssetRole_Source}') AS SourceAssetCount,
+                    (SELECT COUNT(*) FROM {TProjectAssets} AS pa
+                        WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}
+                          AND pa.{TProjectAssets_Role} = '{ProjectAssetRole_Output}') AS OutputAssetCount,
                     (SELECT COUNT(*) FROM {TProjectWorkflows} AS pw
                         WHERE pw.{TProjectWorkflows_ProjectId} = p.{TProjects_Id}) AS WorkflowCount,
                     (SELECT COUNT(*) FROM {TProjectJobs} AS pj
@@ -78,7 +84,7 @@ namespace Scribe.Server
             while (await reader.ReadAsync(cancellationToken))
             {
                 items.Add(MapShort(reader));
-                totalCount = reader.GetInt32(9);
+                totalCount = reader.GetInt32(11);
             }
 
             return new PagedResponse<ProjectShortViewModel>
@@ -111,6 +117,12 @@ namespace Scribe.Server
                     p.{TProjects_UpdatedAt},
                     (SELECT COUNT(*) FROM {TProjectAssets} AS pa
                         WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}) AS AssetCount,
+                    (SELECT COUNT(*) FROM {TProjectAssets} AS pa
+                        WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}
+                          AND pa.{TProjectAssets_Role} = '{ProjectAssetRole_Source}') AS SourceAssetCount,
+                    (SELECT COUNT(*) FROM {TProjectAssets} AS pa
+                        WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}
+                          AND pa.{TProjectAssets_Role} = '{ProjectAssetRole_Output}') AS OutputAssetCount,
                     (SELECT COUNT(*) FROM {TProjectWorkflows} AS pw
                         WHERE pw.{TProjectWorkflows_ProjectId} = p.{TProjects_Id}) AS WorkflowCount,
                     (SELECT COUNT(*) FROM {TProjectJobs} AS pj
@@ -143,8 +155,10 @@ namespace Scribe.Server
                 CreatedAt = reader.GetInt64(4),
                 UpdatedAt = reader.GetInt64(5),
                 AssetCount = reader.GetInt32(6),
-                WorkflowCount = reader.GetInt32(7),
-                JobCount = reader.GetInt32(8)
+                SourceAssetCount = reader.GetInt32(7),
+                OutputAssetCount = reader.GetInt32(8),
+                WorkflowCount = reader.GetInt32(9),
+                JobCount = reader.GetInt32(10)
             };
         }
 
@@ -159,8 +173,10 @@ namespace Scribe.Server
                 CreatedAt = reader.GetInt64(4),
                 UpdatedAt = reader.GetInt64(5),
                 AssetCount = reader.GetInt32(6),
-                WorkflowCount = reader.GetInt32(7),
-                JobCount = reader.GetInt32(8)
+                SourceAssetCount = reader.GetInt32(7),
+                OutputAssetCount = reader.GetInt32(8),
+                WorkflowCount = reader.GetInt32(9),
+                JobCount = reader.GetInt32(10)
             };
         }
     }

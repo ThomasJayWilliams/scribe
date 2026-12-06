@@ -265,6 +265,11 @@
                             </button>
                         </div>
                         <div class="mode-tab">
+                            <button type="button" id="project-role-all" class="mode-main" role="tab" aria-selected="false">
+                                <span class="mode-label">All</span>
+                            </button>
+                        </div>
+                        <div class="mode-tab">
                             <button type="button" id="project-role-output" class="mode-main" role="tab" aria-selected="false">
                                 <span class="mode-label">Output</span>
                             </button>
@@ -890,9 +895,11 @@
             </div>
             <div class="job-work-body">
                 <section class="job-panel">
-                    <p id="project-view-name" class="workflow-view-name"></p>
-                    <p id="project-view-description" class="settings-hint"></p>
-                    <dl id="project-info-fields" class="sidebar-payload job-info-fields"></dl>
+                    <div class="project-info-view">
+                        <p id="project-view-name" class="workflow-view-name"></p>
+                        <p id="project-view-description" class="settings-hint"></p>
+                        <dl id="project-info-fields" class="sidebar-payload job-info-fields"></dl>
+                    </div>
                 </section>
             </div>
         </div>
