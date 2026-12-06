@@ -471,6 +471,9 @@
             [cloudWizardNext, "gold"],
             [cloudWizardSkip, "gold"],
             [editButton, "gold"],
+            [workflowViewRun, "green"],
+            [workflowViewExport, "gold"],
+            [workflowViewDelete, "red"],
             [workflowViewEdit, "gold"],
             [workflowViewSave, "green"],
             [workflowViewDiscard, "red"],
@@ -5640,11 +5643,17 @@
             panel.hidden = (panel.dataset.jobPanel || "") !== selected;
         }
         if (jobWorkTitle) {
-            jobWorkTitle.textContent = selected === "assets"
-                ? "Assets"
-                : selected === "compare"
-                    ? "Compare"
-                    : "Job Info";
+            // Info uses top actions instead of a content header; Assets/Compare keep titles.
+            if (selected === "info") {
+                jobWorkTitle.hidden = true;
+                jobWorkTitle.textContent = "";
+            } else {
+                jobWorkTitle.hidden = false;
+                jobWorkTitle.textContent = selected === "assets" ? "Assets" : "Compare";
+            }
+        }
+        if (jobInfoActions) {
+            jobInfoActions.hidden = selected !== "info";
         }
         if (jobAssetsBlurSwitchHost) {
             jobAssetsBlurSwitchHost.hidden = selected !== "assets";
@@ -6009,7 +6018,13 @@
         if (job.ingestMeta) {
             appendInfoSection(jobInfoFields, "Ingest", "recipe-job", (grid) => {
                 const tags = Array.isArray(job.ingestMeta.tags) ? job.ingestMeta.tags : [];
-                appendInfoTagsRow(grid, "Ingest tags", tags);
+                const tagNames = tags
+                    .map((raw) => String(raw || "").trim())
+                    .filter(Boolean);
+                // Empty ingest tags: omit the row entirely (no placeholder —).
+                if (tagNames.length) {
+                    appendInfoTagsRow(grid, "Ingest tags", tagNames);
+                }
                 appendInfoFieldRow(
                     grid,
                     "Ingest NSFW",
@@ -6050,7 +6065,7 @@
             append("Cancel", "red", () => cancelCloudJobFromHistory(job.id));
         }
         if (job.hasPrompt) {
-            append("Rerun", "gold", () => {
+            append("Rerun", "green", () => {
                 closeJobSheet();
                 rerunCloudJobFromHistory(job.id);
             });
@@ -8011,19 +8026,21 @@
             workflowViewDiscard.hidden = !editing;
             workflowViewDiscard.disabled = workflowEditBusy;
         }
+        // Run/Export/Delete live in the head with Edit — Info-only, hidden while editing.
+        const showWorkflowActions = !editing && openWorkflowViewPanel === "info";
         if (workflowViewRun) {
             workflowViewRun.disabled = editing || workflowEditBusy;
         }
         if (workflowViewExport) {
-            workflowViewExport.hidden = editing;
+            workflowViewExport.hidden = !showWorkflowActions;
             workflowViewExport.disabled = editing || workflowEditBusy;
         }
         if (workflowViewDelete) {
-            workflowViewDelete.hidden = editing;
+            workflowViewDelete.hidden = !showWorkflowActions;
             workflowViewDelete.disabled = editing || workflowEditBusy;
         }
         if (workflowInfoActions) {
-            workflowInfoActions.hidden = editing;
+            workflowInfoActions.hidden = !showWorkflowActions;
         }
         if (workflowInfoView) {
             workflowInfoView.hidden = editing && openWorkflowViewPanel === "info";

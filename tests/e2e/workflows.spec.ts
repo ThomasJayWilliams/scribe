@@ -51,9 +51,10 @@ test.describe("Workflows library", () => {
     await expect(page.locator("#workflow-menu .server-status-chip")).toHaveCount(1);
     await expect(page.locator("#workflow-menu > :last-child")).toHaveAttribute("id", "workflow-server-status-open");
     await expect(page.locator("#workflow-view-edit")).toBeVisible();
-    await expect(page.locator("#workflow-info-actions")).toBeVisible();
-    await expect(page.locator("#workflow-view-export")).toBeVisible();
-    await expect(page.locator("#workflow-view-delete")).toBeVisible();
+    await expect(page.locator(".job-work-head #workflow-info-actions")).toBeVisible();
+    await expect(page.locator(".job-work-head #workflow-view-export")).toBeVisible();
+    await expect(page.locator(".job-work-head #workflow-view-delete")).toBeVisible();
+    await expect(page.locator("#workflow-view-run")).toHaveClass(/app-cta-green/);
     await expect(page.locator('[data-workflow-panel="nodes"].job-nav')).toBeVisible();
     await page.locator('[data-workflow-panel="nodes"].job-nav').click();
     await expect(page.locator("#workflow-panel-nodes")).toBeVisible();
@@ -62,11 +63,13 @@ test.describe("Workflows library", () => {
     await expect(page.locator("#workflow-nodes-payload")).toContainText("Positive");
     await expect(page.locator("#workflow-nodes-payload")).toContainText("CLIPTextEncode");
     await expect(page.locator("#workflow-view-edit")).toBeHidden();
+    await expect(page.locator("#workflow-info-actions")).toBeHidden();
     await expect(page.locator("#workflow-nodes-edit")).toHaveCount(0);
     await expect(infoTags).toBeHidden();
     await page.locator('[data-workflow-panel="info"].job-nav').click();
     await expect(infoTags).toBeVisible();
     await expect(page.locator("#workflow-view-edit")).toBeVisible();
+    await expect(page.locator(".job-work-head #workflow-info-actions")).toBeVisible();
     await page.locator("#workflow-view-edit").click();
     await expect(page.locator("#workflow-view-save")).toBeVisible();
     await expect(page.locator("#workflow-edit-form .tag-browse")).toBeVisible();

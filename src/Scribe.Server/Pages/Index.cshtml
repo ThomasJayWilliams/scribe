@@ -364,6 +364,11 @@
         </nav>
         <div class="job-work">
             <div class="job-work-head">
+                <div id="workflow-info-actions" class="job-info-actions">
+                    <button type="button" id="workflow-view-run" class="app-cta app-cta-green workflow-view-action" hidden>Run</button>
+                    <button type="button" id="workflow-view-export" class="app-cta workflow-view-action">Export</button>
+                    <button type="button" id="workflow-view-delete" class="app-cta app-cta-red workflow-view-action">Delete</button>
+                </div>
                 <button type="button" id="workflow-view-edit" class="app-cta workflow-view-action">Edit</button>
                 <button type="button" id="workflow-view-save" class="app-cta app-cta-green workflow-edit-action" hidden>Save</button>
                 <button type="button" id="workflow-view-discard" class="app-cta app-cta-red workflow-edit-action" hidden>Discard</button>
@@ -390,11 +395,6 @@
                             </div>
                         </section>
                     </form>
-                    <div id="workflow-info-actions" class="job-info-actions">
-                        <button type="button" id="workflow-view-run" class="app-cta" hidden>Run</button>
-                        <button type="button" id="workflow-view-export" class="app-cta">Export</button>
-                        <button type="button" id="workflow-view-delete" class="app-cta app-cta-red">Delete</button>
-                    </div>
                 </section>
                 <section id="workflow-panel-nodes" class="job-panel" data-workflow-panel="nodes" hidden>
                     <dl id="workflow-nodes-payload" class="sidebar-payload workflow-nodes-payload"></dl>
@@ -579,7 +579,8 @@
         </nav>
         <div class="job-work">
             <div class="job-work-head">
-                <h3 id="job-work-title" class="job-panel-title">Job Info</h3>
+                <h3 id="job-work-title" class="job-panel-title" hidden></h3>
+                <div id="job-info-actions" class="job-info-actions"></div>
                 <div id="job-assets-blur-switch-host" class="job-compare-switch-host job-assets-blur-switch-host" hidden></div>
                 <div id="job-asset-output-actions" class="job-asset-output-actions" hidden></div>
                 <div id="job-compare-switch-host" class="job-compare-switch-host" hidden></div>
@@ -590,7 +591,6 @@
             <div class="job-work-body">
                 <section id="job-panel-info" class="job-panel" data-job-panel="info">
                     <dl id="job-info-fields" class="sidebar-payload job-info-fields"></dl>
-                    <div id="job-info-actions" class="job-info-actions"></div>
                 </section>
                 <section id="job-panel-assets" class="job-panel" data-job-panel="assets" hidden>
                     <div id="job-assets-compare" class="job-assets-compare" aria-live="polite">

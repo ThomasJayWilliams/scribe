@@ -27,7 +27,8 @@ test.describe("Jobs list / modal / Assets / Compare", () => {
     await expect(page.locator("#job-sheet")).toBeVisible();
     await expect(page.locator("#job-panel-info")).toBeVisible();
     await expect(page.locator("#job-info-fields")).toBeVisible();
-    await expect(page.locator("#job-work-title")).toContainText(/Job Info/i);
+    await expect(page.locator("#job-work-title")).toBeHidden();
+    await expect(page.locator(".job-work-head #job-info-actions")).toBeVisible();
 
     // Assets pane — source/output hosts render; no Assets error toast.
     await page.locator('.job-nav[data-job-panel="assets"]').click();
