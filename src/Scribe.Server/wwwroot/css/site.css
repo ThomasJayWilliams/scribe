@@ -4583,6 +4583,19 @@ button:focus-visible {
     color: var(--model);
 }
 
+.add-dialog .add-switch-row {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.add-dialog .add-switch-row .nsfw-switch {
+    align-self: center;
+    margin: 0;
+}
+
 .add-dialog label:not(.nsfw-switch) {
     font-size: 0.72rem;
     font-weight: 700;

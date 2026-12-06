@@ -290,16 +290,18 @@
             <label>Comment
                 <textarea id="upload-comment" rows="4" aria-label="Comment"></textarea>
             </label>
-            <label class="blur-switch nsfw-switch">
-                <input id="upload-nsfw" type="checkbox" />
-                <span class="blur-switch-ui" aria-hidden="true"></span>
-                <span class="blur-switch-label">NSFW</span>
-            </label>
-            <label class="blur-switch nsfw-switch">
-                <input id="upload-ignore-duplicates" type="checkbox" checked />
-                <span class="blur-switch-ui" aria-hidden="true"></span>
-                <span class="blur-switch-label">Ignore<br>Duplicates</span>
-            </label>
+            <div class="add-switch-row">
+                <label class="blur-switch nsfw-switch">
+                    <input id="upload-nsfw" type="checkbox" aria-label="NSFW" />
+                    <span class="blur-switch-ui" aria-hidden="true"></span>
+                    <span class="blur-switch-label">NSFW</span>
+                </label>
+                <label class="blur-switch nsfw-switch">
+                    <input id="upload-ignore-duplicates" type="checkbox" checked aria-label="Ignore Duplicates" />
+                    <span class="blur-switch-ui" aria-hidden="true"></span>
+                    <span class="blur-switch-label">Ignore<br>Duplicates</span>
+                </label>
+            </div>
         </section>
         <section class="add-section">
             <h3 class="add-heading">Tags</h3>
