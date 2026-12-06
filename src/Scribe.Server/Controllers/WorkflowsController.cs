@@ -95,6 +95,16 @@ namespace Scribe.Server
             return NoContent();
         }
 
+        [HttpDelete("workflows")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        public async Task<IActionResult> DeleteBatchAsync(
+            [FromQuery] long[] ids,
+            CancellationToken cancellationToken)
+        {
+            await _commands.DeleteBatchAsync(ids, cancellationToken);
+            return NoContent();
+        }
+
         [HttpGet("workflows/{id:long}/prompt")]
         [ProducesResponseType(typeof(WorkflowPromptViewModel), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetPromptAsync(
@@ -135,6 +145,7 @@ namespace Scribe.Server
 
         /// <summary>
         /// Save Prompt (+ optional Workflow) from a library asset into Workflows.
+        /// Fire-and-forget: copies JSON only (no SourceAssetId / runtime backlink).
         /// </summary>
         [HttpPost("assets/{id:long}/workflows")]
         [Consumes("application/json")]
@@ -148,7 +159,8 @@ namespace Scribe.Server
         }
 
         /// <summary>
-        /// Latest workflow saved from this asset (Links tab), or 404 when none.
+        /// Latest workflow that still has a legacy SourceAssetId for this asset, or 404.
+        /// New save-from-asset rows do not set SourceAssetId (fire-and-forget).
         /// </summary>
         [HttpGet("assets/{id:long}/workflows")]
         [ProducesResponseType(typeof(WorkflowShortViewModel), StatusCodes.Status200OK)]

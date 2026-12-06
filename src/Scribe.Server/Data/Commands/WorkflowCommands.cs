@@ -416,14 +416,51 @@ namespace Scribe.Server
             }
 
             _ = fileName;
+            // Fire-and-forget: copy Prompt/Workflow JSON only — no SourceAssetId /
+            // thumb / runtime FK back to the library asset.
             var id = await InsertRowAsync(
                 name,
                 promptJson,
                 workflowJson,
-                sourceAssetId: assetId,
+                sourceAssetId: null,
                 cancellationToken);
 
             return await LoadByIdAsync(id, cancellationToken);
+        }
+
+        public async Task DeleteBatchAsync(long[] ids, CancellationToken cancellationToken)
+        {
+            if (ids is null || ids.Length == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.IdIsInvalid,
+                    "At least one workflow id is required.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var delete = connection.CreateCommand();
+            var sql = new StringBuilder();
+            sql.Append("DELETE FROM ").Append(TWorkflows).Append(" WHERE ");
+            if (!SqliteHelper.AppendInClause(sql, delete.Parameters, TWorkflows_Id, ids))
+            {
+                throw new ServerException(
+                    ErrorCode.IdIsInvalid,
+                    "At least one workflow id is required.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            delete.CommandText = sql.ToString();
+            var result = await delete.ExecuteNonQueryAsync(cancellationToken);
+            if (result == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.WorkflowNotFound,
+                    "Workflow is not found.",
+                    StatusCodes.Status404NotFound);
+            }
         }
 
         private async Task<long> InsertRowAsync(

@@ -64,6 +64,7 @@
 #reference-clear,
 #tag-picker-select,
 #upload-browse,
+#workflow-upload-browse,
 #batch-save,
 .tag-editor .tag-add,
 .tag-editor .tag-browse,
@@ -127,6 +128,7 @@
 #reference-clear:hover:not(:disabled),
 #tag-picker-select:hover:not(:disabled),
 #upload-browse:hover:not(:disabled),
+#workflow-upload-browse:hover:not(:disabled),
 #batch-save:hover:not(:disabled),
 #select-add-tag:hover:not(:disabled),
 .tag-editor .tag-add:hover:not(:disabled),
@@ -190,6 +192,7 @@
 #reference-clear:disabled,
 #tag-picker-select:disabled,
 #upload-browse:disabled,
+#workflow-upload-browse:disabled,
 #batch-save:disabled,
 #select-add-tag:disabled,
 .tag-editor .tag-add:disabled,
@@ -3579,9 +3582,39 @@ button:focus-visible {
     cursor: pointer;
 }
 
-.viewer.is-selecting .card button.card-check {
+.viewer.is-selecting .card button.card-check,
+.viewer.is-selecting .jobs-sheet-item button.card-check {
     display: grid;
     place-items: center;
+}
+
+.jobs-sheet-item button.card-check {
+    align-self: auto;
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 2;
+    display: none;
+    box-sizing: border-box;
+    width: 22px;
+    min-width: 22px;
+    height: 22px;
+    margin: 0;
+    padding: 0;
+    color: var(--accent);
+    background: rgba(12, 14, 16, 0.88);
+    border: 1px solid rgba(214, 192, 122, 0.7);
+    border-radius: 5px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+}
+
+.jobs-sheet-item.is-picked {
+    border-color: rgba(214, 192, 122, 0.55);
+}
+
+.viewer.is-selecting .workflows-dashboard .jobs-sheet-item {
+    padding-left: 44px;
 }
 
 .card-check::after {
@@ -4823,6 +4856,8 @@ button:focus-visible {
 }
 
 #upload-cancel,
+#workflow-upload-cancel,
+#workflow-save-cancel,
 #lora-cancel,
 #model-cancel,
 #batch-cancel,
@@ -5373,7 +5408,8 @@ button:focus-visible {
     gap: 10px 14px;
 }
 
-#upload-drop-hint {
+#upload-drop-hint,
+#workflow-upload-drop-hint {
     color: var(--muted);
     font-size: 0.9rem;
 }
@@ -5864,6 +5900,7 @@ button:focus-visible {
 }
 
 .jobs-sheet-item {
+    position: relative;
     display: grid;
     grid-template-columns: 64px minmax(0, 1fr) auto;
     gap: 14px;

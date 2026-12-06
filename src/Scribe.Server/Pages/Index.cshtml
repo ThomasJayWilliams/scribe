@@ -256,16 +256,16 @@
                 </button>
             </nav>
             <div class="library">
+                <div id="batch-pick" class="batch-pick" hidden>
+                    <p id="batch-pick-count">0 selected</p>
+                    <button type="button" id="batch-pick-all">All</button>
+                    <div class="batch-pick-actions">
+                        <button type="button" id="batch-pick-go">Delete</button>
+                        <button type="button" id="batch-pick-cancel">Cancel</button>
+                    </div>
+                </div>
                 <div id="assets-dashboard" class="assets-dashboard">
                     <p id="status" role="status"></p>
-                    <div id="batch-pick" class="batch-pick" hidden>
-                        <p id="batch-pick-count">0 selected</p>
-                        <button type="button" id="batch-pick-all">All</button>
-                        <div class="batch-pick-actions">
-                            <button type="button" id="batch-pick-go">Delete</button>
-                            <button type="button" id="batch-pick-cancel">Cancel</button>
-                        </div>
-                    </div>
                     <div id="cards" class="cards"></div>
                     <nav id="pager" class="pager" aria-label="Pages">
                         <button type="button" id="page-prev" disabled>Previous</button>
@@ -315,7 +315,7 @@
             <div id="workflow-upload-drop" class="upload-drop">
                 <input id="workflow-upload-file" type="file" accept="application/json,.json" multiple />
                 <div class="upload-drop-copy">
-                    <button type="button" id="workflow-upload-browse">Choose JSON</button>
+                    <button type="button" id="workflow-upload-browse" class="app-cta">Choose JSON</button>
                     <span id="workflow-upload-drop-hint">or drop .json here (Prompt, UI Workflow, or Scribe envelope)</span>
                 </div>
             </div>

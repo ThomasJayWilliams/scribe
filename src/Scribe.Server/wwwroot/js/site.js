@@ -447,6 +447,11 @@
             [cloudWizardCancel, "red"],
             [serverShutdown, "red"],
             [uploadBrowse, "gold"],
+            [workflowUploadBrowse, "gold"],
+            [workflowUploadSubmit, "green"],
+            [workflowUploadCancel, "red"],
+            [workflowSaveSubmit, "green"],
+            [workflowSaveCancel, "red"],
             [tagPickerSelect, "gold"],
             [selectRemoveTag, "gold"],
             [comfyCloudTest, "gold"],
@@ -1048,10 +1053,14 @@
     });
     batchDelete.addEventListener("click", () => enterBatchPick("delete"));
     batchPickAll.addEventListener("click", () => {
-        for (const card of cards.querySelectorAll(".card")) {
-            batchPicked.add(card.dataset.id);
-            card.classList.add("is-picked");
-            syncCardCheck(card, true);
+        for (const item of batchPickItems()) {
+            const id = batchPickItemId(item);
+            if (!id) {
+                continue;
+            }
+            batchPicked.add(id);
+            item.classList.add("is-picked");
+            syncCardCheck(item, true);
         }
         updateBatchPickCount();
     });
@@ -1060,10 +1069,19 @@
             return;
         }
         const count = batchPicked.size;
+        const workflows = isWorkflowsDashboardActive();
         showConfirm(
             "batch-pick",
-            count === 1 ? "Delete this asset?" : "Delete these " + count + " assets?",
-            count === 1 ? "This asset will be removed." : "These assets will be removed.",
+            count === 1
+                ? (workflows ? "Delete this workflow?" : "Delete this asset?")
+                : (workflows
+                    ? "Delete these " + count + " workflows?"
+                    : "Delete these " + count + " assets?"),
+            count === 1
+                ? (workflows ? "This workflow will be removed." : "This asset will be removed.")
+                : (workflows
+                    ? "These workflows will be removed."
+                    : "These assets will be removed."),
             "Delete"
         );
     });
@@ -4316,7 +4334,22 @@
         return /\.(mp4|webm|mov|mkv|m4v)$/i.test(file.name || "");
     }
 
+    function batchPickItems() {
+        if (isWorkflowsDashboardActive() && workflowsSheetList) {
+            return Array.from(workflowsSheetList.querySelectorAll(".jobs-sheet-item[data-id]"));
+        }
+        return Array.from(cards.querySelectorAll(".card"));
+    }
+
+    function batchPickItemId(item) {
+        return item && item.dataset ? String(item.dataset.id || "") : "";
+    }
+
     function enterBatchPick(kind) {
+        if (isJobsDashboardActive()) {
+            showInfoToast("Batch Delete works on Assets and Workflows.", { title: "Batch" });
+            return;
+        }
         leaveSelectMode();
         closeSidebar();
         batchPick = kind;
@@ -4326,13 +4359,13 @@
         batchPickGo.textContent = "Delete";
         batchDelete.setAttribute("aria-pressed", "true");
         viewer.classList.add("is-selecting");
-        for (const card of cards.querySelectorAll(".card")) {
-            const check = card.querySelector(".card-check");
+        for (const item of batchPickItems()) {
+            const check = item.querySelector(".card-check");
             if (check) {
                 check.hidden = false;
-                syncCardCheck(card, false);
+                syncCardCheck(item, false);
             }
-            card.classList.remove("is-picked");
+            item.classList.remove("is-picked");
         }
         updateBatchPickCount();
     }
@@ -4345,14 +4378,34 @@
         if (!selectMode) {
             viewer.classList.remove("is-selecting");
         }
-        for (const card of cards.querySelectorAll(".card")) {
-            const check = card.querySelector(".card-check");
+        for (const item of batchPickItems()) {
+            const check = item.querySelector(".card-check");
             if (check) {
                 check.hidden = !selectMode;
-                syncCardCheck(card, selectMode && selectedIds.has(card.dataset.id));
+                syncCardCheck(item, selectMode && selectedIds.has(batchPickItemId(item)));
             }
             if (!selectMode) {
+                item.classList.remove("is-picked");
+            }
+        }
+        // Also clear asset cards when leaving from Workflows (and vice versa).
+        if (isWorkflowsDashboardActive()) {
+            for (const card of cards.querySelectorAll(".card")) {
+                const check = card.querySelector(".card-check");
+                if (check) {
+                    check.hidden = true;
+                    syncCardCheck(card, false);
+                }
                 card.classList.remove("is-picked");
+            }
+        } else if (workflowsSheetList) {
+            for (const row of workflowsSheetList.querySelectorAll(".jobs-sheet-item")) {
+                const check = row.querySelector(".card-check");
+                if (check) {
+                    check.hidden = true;
+                    syncCardCheck(row, false);
+                }
+                row.classList.remove("is-picked");
             }
         }
         batchDelete.setAttribute("aria-pressed", "false");
@@ -4364,20 +4417,24 @@
             return;
         }
         viewer.classList.add("is-selecting");
-        for (const card of cards.querySelectorAll(".card")) {
-            const picked = batchPicked.has(card.dataset.id);
-            const check = card.querySelector(".card-check");
+        for (const item of batchPickItems()) {
+            const id = batchPickItemId(item);
+            const picked = batchPicked.has(id);
+            const check = item.querySelector(".card-check");
             if (check) {
                 check.hidden = false;
-                syncCardCheck(card, picked);
+                syncCardCheck(item, picked);
             }
-            card.classList.toggle("is-picked", picked);
+            item.classList.toggle("is-picked", picked);
         }
         updateBatchPickCount();
     }
 
     function togglePick(card) {
-        const id = card.dataset.id;
+        const id = batchPickItemId(card);
+        if (!id) {
+            return;
+        }
         if (batchPicked.has(id)) {
             batchPicked.delete(id);
             card.classList.remove("is-picked");
@@ -4989,10 +5046,14 @@
             leaveBatchPick();
             return;
         }
+        const workflows = isWorkflowsDashboardActive();
+        const noun = workflows
+            ? (ids.length === 1 ? "workflow" : "workflows")
+            : (ids.length === 1 ? "asset" : "assets");
         batchPickBusy = true;
         showBatchToast({
             kind: "batch-delete",
-            title: ids.length === 1 ? "Deleting asset" : "Deleting " + ids.length + " assets",
+            title: ids.length === 1 ? "Deleting " + noun : "Deleting " + ids.length + " " + noun,
             detail: "Removing from library…",
             indeterminate: true,
             pctText: ids.length === 1 ? "1" : "0/" + ids.length
@@ -5002,9 +5063,17 @@
             for (const id of ids) {
                 params.append("ids", String(id));
             }
-            const response = await fetch("/api/assets?" + params.toString(), { method: "DELETE" });
+            const endpoint = workflows
+                ? ("/api/workflows?" + params.toString())
+                : ("/api/assets?" + params.toString());
+            const response = await fetch(endpoint, { method: "DELETE" });
             if (!response.ok) {
-                const message = await errorMessage(response, "The assets could not be deleted.");
+                const message = await errorMessage(
+                    response,
+                    workflows
+                        ? "The workflows could not be deleted."
+                        : "The assets could not be deleted."
+                );
                 settleBatchToast({
                     kind: "batch-delete",
                     state: "error",
@@ -5015,13 +5084,16 @@
                 });
                 return;
             }
-            if (activeItem && ids.includes(Number(activeItem.id))) {
+            if (!workflows && activeItem && ids.includes(Number(activeItem.id))) {
                 closeSidebar();
+            }
+            if (workflows && openWorkflowView && ids.includes(Number(openWorkflowView.id))) {
+                closeWorkflowView();
             }
             leaveBatchPick();
             const okText = ids.length === 1
-                ? "1 asset deleted."
-                : ids.length + " assets deleted.";
+                ? "1 " + noun + " deleted."
+                : ids.length + " " + noun + " deleted.";
             settleBatchToast({
                 kind: "batch-delete",
                 state: "success",
@@ -5030,13 +5102,19 @@
                 ratio: 1,
                 pctText: "100%"
             });
-            refresh();
+            if (workflows) {
+                loadWorkflowsSheet();
+            } else {
+                refresh();
+            }
         } catch (error) {
             settleBatchToast({
                 kind: "batch-delete",
                 state: "error",
                 title: "Delete failed",
-                detail: "The assets could not be deleted.",
+                detail: workflows
+                    ? "The workflows could not be deleted."
+                    : "The assets could not be deleted.",
                 ratio: 0,
                 pctText: "0/" + ids.length
             });
@@ -5234,6 +5312,7 @@
 
     function mountTagEditors() {
         mountTagEditor(uploadForm);
+        mountTagEditor(workflowUploadForm);
         mountTagEditor(editForm);
         mountTagEditor(bulkTagForm);
         mountTagEditor(cloudWizardIngestForm);
@@ -7238,9 +7317,6 @@
 
         if (modeChanged) {
             clearDashboardSearchAndFilters();
-        }
-
-        if (jobs || workflows) {
             leaveBatchPick();
             leaveSelectMode();
             collapseLibraryMenuPanels();
@@ -7413,12 +7489,16 @@
         for (const workflow of workflowsSheetItems) {
             workflowsSheetList.append(buildWorkflowsSheetItem(workflow));
         }
+        if (batchPickBusy && isWorkflowsDashboardActive()) {
+            settleBatchPick();
+        }
     }
 
     function buildWorkflowsSheetItem(workflow) {
         const row = document.createElement("article");
         row.className = "jobs-sheet-item";
         row.dataset.workflowId = String(workflow.id);
+        row.dataset.id = String(workflow.id);
 
         const thumbHost = document.createElement("div");
         thumbHost.className = "jobs-sheet-thumb-frame";
@@ -7463,7 +7543,19 @@
             meta.append(tags);
         }
         main.append(nameRow, meta);
+        // Row click toggles selection in Batch Delete mode (same as asset cards).
+        main.addEventListener("click", () => {
+            if (batchPickBusy && isWorkflowsDashboardActive()) {
+                togglePick(row);
+            }
+        });
         row.append(main);
+
+        row.append(checkButton(row));
+        const picked = batchPickBusy && batchPicked.has(row.dataset.id);
+        if (picked) {
+            row.classList.add("is-picked");
+        }
 
         const actions = document.createElement("div");
         actions.className = "jobs-sheet-actions";
@@ -7471,14 +7563,26 @@
             ? Controls.createCtaButton({
                 label: "View",
                 tone: "gold",
-                onClick: () => openWorkflowViewModal(workflow.id)
+                onClick: () => {
+                    if (batchPickBusy && isWorkflowsDashboardActive()) {
+                        togglePick(row);
+                        return;
+                    }
+                    openWorkflowViewModal(workflow.id);
+                }
             })
             : (() => {
                 const button = document.createElement("button");
                 button.type = "button";
                 button.className = "app-cta";
                 button.textContent = "View";
-                button.addEventListener("click", () => openWorkflowViewModal(workflow.id));
+                button.addEventListener("click", () => {
+                    if (batchPickBusy && isWorkflowsDashboardActive()) {
+                        togglePick(row);
+                        return;
+                    }
+                    openWorkflowViewModal(workflow.id);
+                });
                 return button;
             })();
         actions.append(viewBtn);
@@ -7487,14 +7591,26 @@
                 ? Controls.createCtaButton({
                     label: "Run",
                     tone: "gold",
-                    onClick: () => openCloudWizard(workflow, { source: "workflow" })
+                    onClick: () => {
+                        if (batchPickBusy && isWorkflowsDashboardActive()) {
+                            togglePick(row);
+                            return;
+                        }
+                        openCloudWizard(workflow, { source: "workflow" });
+                    }
                 })
                 : (() => {
                     const button = document.createElement("button");
                     button.type = "button";
                     button.className = "app-cta";
                     button.textContent = "Run";
-                    button.addEventListener("click", () => openCloudWizard(workflow, { source: "workflow" }));
+                    button.addEventListener("click", () => {
+                        if (batchPickBusy && isWorkflowsDashboardActive()) {
+                            togglePick(row);
+                            return;
+                        }
+                        openCloudWizard(workflow, { source: "workflow" });
+                    });
                     return button;
                 })();
             actions.append(runBtn);
@@ -7796,7 +7912,7 @@
                 formatUploadDate(detail.updatedAt || detail.createdAt)
             );
         }
-        // Source asset id is Links-only lineage — not shown as a job/run coupling.
+        // Save-from-asset is fire-and-forget: no SourceAssetId on the workflow row.
     }
 
     function parseWorkflowPromptObject(detail) {
@@ -8053,7 +8169,7 @@
                 title: "Workflow saved",
                 detail: "Saved as “" + (saved.name || name) + "”."
             });
-            renderSidebarWorkflowLink(saved);
+            // No Links backlink — save-from-asset is fire-and-forget (no SourceAssetId).
             if (isWorkflowsDashboardActive()) {
                 loadWorkflowsSheet();
             }

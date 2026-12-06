@@ -123,26 +123,14 @@ public class WorkflowSchemaTests : IDisposable
     [Fact]
     public async Task InsertJob_FromSaveFromAssetWorkflow_DoesNotLeakSourceAsset()
     {
-        // Workflows saved from an asset keep SourceAssetId for Links only — jobs must not
-        // inherit that asset as SourceAssetId / thumb (imported-workflow style).
-        var assetId = await InsertMinimalAssetAsync("save-from.png", "hash-wf-job-1");
-        await using var connection = Open();
-        await using var insert = connection.CreateCommand();
-        insert.CommandText = $"""
-            INSERT INTO {TWorkflows} (
-                {TWorkflows_Name}, {TWorkflows_PromptJson}, {TWorkflows_SourceAssetId},
-                {TWorkflows_CreatedAt}, {TWorkflows_UpdatedAt}
-            ) VALUES ($name, $prompt, $assetId, $ts, $ts)
-            RETURNING {TWorkflows_Id}
-            """;
-        insert.Parameters.AddWithValue("$name", "saved-from-asset-wf");
-        insert.Parameters.AddWithValue("$prompt", ApiPrompt);
-        insert.Parameters.AddWithValue("$assetId", assetId);
-        insert.Parameters.AddWithValue("$ts", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-        var workflowId = Convert.ToInt64(await insert.ExecuteScalarAsync());
-
-        var detail = await _queries.GetByIdAsync(workflowId, CancellationToken.None);
-        Assert.Equal(assetId, detail.SourceAssetId);
+        // Save-from-asset is fire-and-forget (no SourceAssetId). Jobs from that workflow
+        // stay output-only — null SourceAssetId / no source thumb.
+        var wf = await _commands.CreateAsync(new WorkflowCreateRequest
+        {
+            Name = "saved-from-asset-wf",
+            Prompt = JsonDocument.Parse(ApiPrompt).RootElement.Clone()
+        }, CancellationToken.None);
+        Assert.Null(wf.SourceAssetId);
 
         var jobCommands = new ComfyCloudJobCommands(_options);
         var jobId = await jobCommands.InsertAsync(
@@ -152,14 +140,43 @@ public class WorkflowSchemaTests : IDisposable
             ingestMetaJson: null,
             promptJson: ApiPrompt,
             cancellationToken: CancellationToken.None,
-            sourceWorkflowId: workflowId);
+            sourceWorkflowId: wf.Id);
 
         var jobQueries = new ComfyCloudJobQueries(_options);
         var job = await jobQueries.GetByIdAsync(jobId, CancellationToken.None);
-        Assert.Equal(workflowId, job.SourceWorkflowId);
+        Assert.Equal(wf.Id, job.SourceWorkflowId);
         Assert.Null(job.SourceAssetId);
         Assert.Null(job.SourceThumbnailStorageKey);
         Assert.Null(job.SourceFileName);
+    }
+
+    [Fact]
+    public async Task DeleteBatch_RemovesSelectedWorkflows()
+    {
+        var a = await _commands.CreateAsync(new WorkflowCreateRequest
+        {
+            Name = "batch-del-a",
+            Prompt = JsonDocument.Parse(ApiPrompt).RootElement.Clone()
+        }, CancellationToken.None);
+        var b = await _commands.CreateAsync(new WorkflowCreateRequest
+        {
+            Name = "batch-del-b",
+            Prompt = JsonDocument.Parse(ApiPrompt).RootElement.Clone()
+        }, CancellationToken.None);
+        var keep = await _commands.CreateAsync(new WorkflowCreateRequest
+        {
+            Name = "batch-del-keep",
+            Prompt = JsonDocument.Parse(ApiPrompt).RootElement.Clone()
+        }, CancellationToken.None);
+
+        await _commands.DeleteBatchAsync([a.Id, b.Id], CancellationToken.None);
+
+        await Assert.ThrowsAsync<ServerException>(() =>
+            _queries.GetByIdAsync(a.Id, CancellationToken.None));
+        await Assert.ThrowsAsync<ServerException>(() =>
+            _queries.GetByIdAsync(b.Id, CancellationToken.None));
+        var still = await _queries.GetByIdAsync(keep.Id, CancellationToken.None);
+        Assert.Equal("batch-del-keep", still.Name);
     }
 
     [Fact]
@@ -196,9 +213,9 @@ public class WorkflowSchemaTests : IDisposable
     }
 
     [Fact]
-    public async Task SourceAssetId_OptionalLink_WhenSavedFromAssetRow()
+    public async Task SourceAssetId_Column_SetNullOnAssetDelete_LegacyRowsOnly()
     {
-        // Schema: SourceAssetId column exists and accepts FK to Assets (Links back-reference).
+        // Column remains for legacy rows / SET NULL; SaveFromAsset no longer writes it.
         var assetId = await InsertMinimalAssetAsync("src.png", "hash-wf-src-1");
         await using var connection = Open();
         await using var insert = connection.CreateCommand();
@@ -219,7 +236,6 @@ public class WorkflowSchemaTests : IDisposable
         Assert.Equal(assetId, detail.SourceAssetId);
         Assert.True(detail.HasPrompt);
 
-        // Delete asset → SET NULL on workflow SourceAssetId.
         await using var delete = connection.CreateCommand();
         delete.CommandText = $"DELETE FROM {TAssets} WHERE {TAssets_Id} = $id";
         delete.Parameters.AddWithValue("$id", assetId);
