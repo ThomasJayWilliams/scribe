@@ -11,7 +11,6 @@ namespace Scribe.Server
         public bool HasWorkflow { get; set; }
         public string? Prompt { get; set; }
         public string? Workflow { get; set; }
-        public long? SourceAssetId { get; set; }
         public long CreatedAt { get; set; }
         public long UpdatedAt { get; set; }
     }
@@ -23,7 +22,6 @@ namespace Scribe.Server
         public IReadOnlyList<TagViewModel> Tags { get; set; } = [];
         public bool HasPrompt { get; set; }
         public bool HasWorkflow { get; set; }
-        public long? SourceAssetId { get; set; }
         public long CreatedAt { get; set; }
         public long UpdatedAt { get; set; }
     }

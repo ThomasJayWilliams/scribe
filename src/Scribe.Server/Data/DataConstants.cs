@@ -87,7 +87,6 @@ namespace Scribe.Server
         public const string TWorkflows_Name = "Name";
         public const string TWorkflows_PromptJson = "PromptJson";
         public const string TWorkflows_WorkflowJson = "WorkflowJson";
-        public const string TWorkflows_SourceAssetId = "SourceAssetId";
         public const string TWorkflows_CreatedAt = "CreatedAt";
         public const string TWorkflows_UpdatedAt = "UpdatedAt";
 

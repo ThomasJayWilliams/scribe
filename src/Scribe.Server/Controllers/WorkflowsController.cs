@@ -145,7 +145,7 @@ namespace Scribe.Server
 
         /// <summary>
         /// Save Prompt (+ optional Workflow) from a library asset into Workflows.
-        /// Fire-and-forget: copies JSON only (no SourceAssetId / runtime backlink).
+        /// Fire-and-forget: copies JSON only (no runtime backlink to the asset).
         /// </summary>
         [HttpPost("assets/{id:long}/workflows")]
         [Consumes("application/json")]
@@ -156,31 +156,6 @@ namespace Scribe.Server
             CancellationToken cancellationToken)
         {
             return Ok(await _commands.SaveFromAssetAsync(id, request, cancellationToken));
-        }
-
-        /// <summary>
-        /// Latest workflow that still has a legacy SourceAssetId for this asset, or 404.
-        /// New save-from-asset rows do not set SourceAssetId (fire-and-forget).
-        /// </summary>
-        [HttpGet("assets/{id:long}/workflows")]
-        [ProducesResponseType(typeof(WorkflowShortViewModel), StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> GetLatestForAssetAsync(
-            [FromRoute] long id,
-            CancellationToken cancellationToken)
-        {
-            if (!CommonValidator.IsIdValid(id))
-            {
-                return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Asset id is invalid."));
-            }
-
-            var latest = await _queries.FindLatestBySourceAssetIdAsync(id, cancellationToken);
-            if (latest is null)
-            {
-                return NotFound();
-            }
-
-            return Ok(latest);
         }
     }
 }

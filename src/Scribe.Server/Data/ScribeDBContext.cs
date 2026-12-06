@@ -319,7 +319,6 @@ namespace Scribe.Server
                     {TWorkflows_Name} TEXT NOT NULL COLLATE NOCASE UNIQUE,
                     {TWorkflows_PromptJson} TEXT NULL,
                     {TWorkflows_WorkflowJson} TEXT NULL,
-                    {TWorkflows_SourceAssetId} INTEGER NULL REFERENCES {TAssets}({TAssets_Id}) ON DELETE SET NULL,
                     {TWorkflows_CreatedAt} INTEGER NOT NULL,
                     {TWorkflows_UpdatedAt} INTEGER NOT NULL
                 );

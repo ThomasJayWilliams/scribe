@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Scribe.Server;
-using static Scribe.Server.DataConstants;
 
 namespace Scribe.Server.Tests;
 
@@ -130,8 +129,6 @@ public class WorkflowSchemaTests : IDisposable
             Name = "saved-from-asset-wf",
             Prompt = JsonDocument.Parse(ApiPrompt).RootElement.Clone()
         }, CancellationToken.None);
-        Assert.Null(wf.SourceAssetId);
-
         var jobCommands = new ComfyCloudJobCommands(_options);
         var jobId = await jobCommands.InsertAsync(
             cloudJobId: "cloud-wf-no-leak",
@@ -240,86 +237,10 @@ public class WorkflowSchemaTests : IDisposable
     }
 
     [Fact]
-    public async Task SourceAssetId_Column_SetNullOnAssetDelete_LegacyRowsOnly()
-    {
-        // Column remains for legacy rows / SET NULL; SaveFromAsset no longer writes it.
-        var assetId = await InsertMinimalAssetAsync("src.png", "hash-wf-src-1");
-        await using var connection = Open();
-        await using var insert = connection.CreateCommand();
-        insert.CommandText = $"""
-            INSERT INTO {TWorkflows} (
-                {TWorkflows_Name}, {TWorkflows_PromptJson}, {TWorkflows_SourceAssetId},
-                {TWorkflows_CreatedAt}, {TWorkflows_UpdatedAt}
-            ) VALUES ($name, $prompt, $assetId, $ts, $ts)
-            RETURNING {TWorkflows_Id}
-            """;
-        insert.Parameters.AddWithValue("$name", "from-asset-link");
-        insert.Parameters.AddWithValue("$prompt", ApiPrompt);
-        insert.Parameters.AddWithValue("$assetId", assetId);
-        insert.Parameters.AddWithValue("$ts", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-        var id = Convert.ToInt64(await insert.ExecuteScalarAsync());
-
-        var detail = await _queries.GetByIdAsync(id, CancellationToken.None);
-        Assert.Equal(assetId, detail.SourceAssetId);
-        Assert.True(detail.HasPrompt);
-
-        await using var delete = connection.CreateCommand();
-        delete.CommandText = $"DELETE FROM {TAssets} WHERE {TAssets_Id} = $id";
-        delete.Parameters.AddWithValue("$id", assetId);
-        Assert.Equal(1, await delete.ExecuteNonQueryAsync());
-
-        var after = await _queries.GetByIdAsync(id, CancellationToken.None);
-        Assert.Null(after.SourceAssetId);
-    }
-
-    [Fact]
     public async Task Create_RequiresPromptOrWorkflow()
     {
         var ex = await Assert.ThrowsAsync<ServerException>(() =>
             _commands.CreateAsync(new WorkflowCreateRequest { Name = "needs-json" }, CancellationToken.None));
         Assert.Equal(ErrorCode.WorkflowJsonInvalid, ex.Code);
-    }
-
-    private SqliteConnection Open()
-    {
-        var connection = new SqliteConnection(SqliteHelper.BuildConnectionString(_dbPath));
-        connection.Open();
-        using var pragma = connection.CreateCommand();
-        pragma.CommandText = "PRAGMA foreign_keys=ON;";
-        pragma.ExecuteNonQuery();
-        return connection;
-    }
-
-    private async Task<long> InsertMinimalAssetAsync(string fileName, string hash)
-    {
-        await using var connection = Open();
-        await using var insert = connection.CreateCommand();
-        insert.CommandText = $"""
-            INSERT INTO {TAssets} (
-                {TAssets_FileName},
-                {TAssets_FileType},
-                {TAssets_MIMEType},
-                {TAssets_ContentHash},
-                {TAssets_IsNSFW},
-                {TAssets_SizeBytes},
-                {TAssets_AssetStorageKey},
-                {TAssets_ThumbnailStorageKey},
-                {TAssets_PixelWidth},
-                {TAssets_PixelHeight},
-                {TAssets_UploadDate},
-                {TAssets_HasWorkflow},
-                {TAssets_HasPrompt}
-            ) VALUES (
-                $fileName, 'image', 'image/png', $hash, 0, 10,
-                'assets/' || $hash, 'thumbs/' || $hash,
-                1, 1, $upload, 0, 1
-            )
-            RETURNING {TAssets_Id}
-            """;
-        insert.Parameters.AddWithValue("$fileName", fileName);
-        insert.Parameters.AddWithValue("$hash", hash);
-        insert.Parameters.AddWithValue("$upload", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-        var id = await insert.ExecuteScalarAsync();
-        return Convert.ToInt64(id);
     }
 }

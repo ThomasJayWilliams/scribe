@@ -2279,7 +2279,7 @@
             workflowHost.append(empty);
         }
         // Links come from the linked Cloud job (Job + optional Workflow).
-        // Save-from-asset is fire-and-forget — never look up Workflows by SourceAssetId.
+        // Save-from-asset is fire-and-forget — no workflow↔asset backlink.
         refreshSidebarJobSection(item && item.id);
         setSidebarPayloadTab(sidebarActiveTab || "metadata");
         applyPromptSearch(sidebarPayload, sidebarFind.value, sidebarFind);
@@ -7478,7 +7478,6 @@
             name: (row && (row.name || row.Name)) || "",
             hasPrompt: Boolean(row && (row.hasPrompt ?? row.HasPrompt)),
             hasWorkflow: Boolean(row && (row.hasWorkflow ?? row.HasWorkflow)),
-            sourceAssetId: Number(row && (row.sourceAssetId || row.SourceAssetId)) || 0,
             createdAt: Number(row && (row.createdAt || row.CreatedAt)) || 0,
             updatedAt: Number(row && (row.updatedAt || row.UpdatedAt)) || 0,
             tags: Array.isArray(row && row.tags)
@@ -8026,7 +8025,7 @@
                 formatUploadDate(detail.updatedAt || detail.createdAt)
             );
         }
-        // Save-from-asset is fire-and-forget: no SourceAssetId on the workflow row.
+        // Save-from-asset is fire-and-forget: no asset backlink on the workflow row.
     }
 
     function paintWorkflowViewHeader(detail) {
@@ -8498,7 +8497,7 @@
                 title: "Workflow saved",
                 detail: "Saved as “" + (saved.name || name) + "”."
             });
-            // No Links backlink — save-from-asset is fire-and-forget (no SourceAssetId).
+            // No Links backlink — save-from-asset is fire-and-forget.
             if (isWorkflowsDashboardActive()) {
                 loadWorkflowsSheet();
             }

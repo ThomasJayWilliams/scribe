@@ -49,7 +49,6 @@ namespace Scribe.Server
                 name,
                 promptJson,
                 workflowJson,
-                sourceAssetId: null,
                 cancellationToken);
 
             await AttachTagsAsync(id, request.Tags, cancellationToken);
@@ -92,7 +91,6 @@ namespace Scribe.Server
                         name,
                         promptJson,
                         workflowJson,
-                        sourceAssetId: null,
                         cancellationToken);
                     await AttachTagsAsync(id, request.Tags, cancellationToken);
                     var detail = await LoadByIdAsync(id, cancellationToken);
@@ -416,13 +414,12 @@ namespace Scribe.Server
             }
 
             _ = fileName;
-            // Fire-and-forget: copy Prompt/Workflow JSON only — no SourceAssetId /
-            // thumb / runtime FK back to the library asset.
+            // Fire-and-forget: copy Prompt/Workflow JSON only — no runtime FK
+            // / thumb / Links backlink to the library asset.
             var id = await InsertRowAsync(
                 name,
                 promptJson,
                 workflowJson,
-                sourceAssetId: null,
                 cancellationToken);
 
             return await LoadByIdAsync(id, cancellationToken);
@@ -467,7 +464,6 @@ namespace Scribe.Server
             string name,
             string? promptJson,
             string? workflowJson,
-            long? sourceAssetId,
             CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(promptJson) && string.IsNullOrWhiteSpace(workflowJson))
@@ -489,14 +485,12 @@ namespace Scribe.Server
                     {TWorkflows_Name},
                     {TWorkflows_PromptJson},
                     {TWorkflows_WorkflowJson},
-                    {TWorkflows_SourceAssetId},
                     {TWorkflows_CreatedAt},
                     {TWorkflows_UpdatedAt}
                 ) VALUES (
                     $name,
                     $promptJson,
                     $workflowJson,
-                    $sourceAssetId,
                     $createdAt,
                     $updatedAt
                 )
@@ -509,9 +503,6 @@ namespace Scribe.Server
             insert.Parameters.AddWithValue(
                 "$workflowJson",
                 string.IsNullOrWhiteSpace(workflowJson) ? DBNull.Value : workflowJson);
-            insert.Parameters.AddWithValue(
-                "$sourceAssetId",
-                sourceAssetId is > 0 ? sourceAssetId.Value : DBNull.Value);
             insert.Parameters.AddWithValue("$createdAt", now);
             insert.Parameters.AddWithValue("$updatedAt", now);
 
@@ -556,7 +547,6 @@ namespace Scribe.Server
                     {TWorkflows_Name},
                     {TWorkflows_PromptJson},
                     {TWorkflows_WorkflowJson},
-                    {TWorkflows_SourceAssetId},
                     {TWorkflows_CreatedAt},
                     {TWorkflows_UpdatedAt}
                 FROM {TWorkflows}
@@ -585,9 +575,8 @@ namespace Scribe.Server
                     Workflow = workflow,
                     HasPrompt = !string.IsNullOrWhiteSpace(prompt),
                     HasWorkflow = !string.IsNullOrWhiteSpace(workflow),
-                    SourceAssetId = reader.IsDBNull(4) ? null : reader.GetInt64(4),
-                    CreatedAt = reader.GetInt64(5),
-                    UpdatedAt = reader.GetInt64(6)
+                    CreatedAt = reader.GetInt64(4),
+                    UpdatedAt = reader.GetInt64(5)
                 };
             }
 
@@ -675,7 +664,6 @@ namespace Scribe.Server
             Tags = detail.Tags,
             HasPrompt = detail.HasPrompt,
             HasWorkflow = detail.HasWorkflow,
-            SourceAssetId = detail.SourceAssetId,
             CreatedAt = detail.CreatedAt,
             UpdatedAt = detail.UpdatedAt
         };

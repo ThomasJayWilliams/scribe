@@ -32,7 +32,6 @@ namespace Scribe.Server
                     w.{TWorkflows_Name},
                     w.{TWorkflows_PromptJson},
                     w.{TWorkflows_WorkflowJson},
-                    w.{TWorkflows_SourceAssetId},
                     w.{TWorkflows_CreatedAt},
                     w.{TWorkflows_UpdatedAt},
                     COUNT(*) OVER() AS TotalCount
@@ -92,12 +91,11 @@ namespace Scribe.Server
                         Name = reader.GetString(1),
                         HasPrompt = !string.IsNullOrWhiteSpace(prompt),
                         HasWorkflow = !string.IsNullOrWhiteSpace(workflow),
-                        SourceAssetId = reader.IsDBNull(4) ? null : reader.GetInt64(4),
-                        CreatedAt = reader.GetInt64(5),
-                        UpdatedAt = reader.GetInt64(6),
+                        CreatedAt = reader.GetInt64(4),
+                        UpdatedAt = reader.GetInt64(5),
                         Tags = []
                     }, id));
-                    totalCount = reader.GetInt32(7);
+                    totalCount = reader.GetInt32(6);
                 }
             }
 
@@ -120,65 +118,6 @@ namespace Scribe.Server
             };
         }
 
-        /// <summary>
-        /// Latest workflow saved from a library asset (Links tab), or null when none.
-        /// </summary>
-        public async Task<WorkflowShortViewModel?> FindLatestBySourceAssetIdAsync(
-            long sourceAssetId,
-            CancellationToken cancellationToken)
-        {
-            if (!CommonValidator.IsIdValid(sourceAssetId))
-            {
-                throw new ServerException(
-                    ErrorCode.IdIsInvalid,
-                    "Asset id is invalid.",
-                    StatusCodes.Status400BadRequest);
-            }
-
-            await using var connection = new SqliteConnection(_connectionString);
-            await connection.OpenAsync(cancellationToken);
-
-            await using var read = connection.CreateCommand();
-            read.CommandText = $"""
-                SELECT w.{TWorkflows_Id},
-                    w.{TWorkflows_Name},
-                    w.{TWorkflows_PromptJson},
-                    w.{TWorkflows_WorkflowJson},
-                    w.{TWorkflows_SourceAssetId},
-                    w.{TWorkflows_CreatedAt},
-                    w.{TWorkflows_UpdatedAt}
-                FROM {TWorkflows} AS w
-                WHERE w.{TWorkflows_SourceAssetId} = $sourceAssetId
-                ORDER BY w.{TWorkflows_UpdatedAt} DESC, w.{TWorkflows_Id} DESC
-                LIMIT 1
-                """;
-            read.Parameters.AddWithValue("$sourceAssetId", sourceAssetId);
-
-            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
-            if (!await reader.ReadAsync(cancellationToken))
-            {
-                return null;
-            }
-
-            var id = reader.GetInt64(0);
-            var prompt = reader.IsDBNull(2) ? null : reader.GetString(2);
-            var workflow = reader.IsDBNull(3) ? null : reader.GetString(3);
-            var item = new WorkflowShortViewModel
-            {
-                Id = id,
-                Name = reader.GetString(1),
-                HasPrompt = !string.IsNullOrWhiteSpace(prompt),
-                HasWorkflow = !string.IsNullOrWhiteSpace(workflow),
-                SourceAssetId = reader.IsDBNull(4) ? null : reader.GetInt64(4),
-                CreatedAt = reader.GetInt64(5),
-                UpdatedAt = reader.GetInt64(6),
-                Tags = []
-            };
-            var tagMap = await ReadTagsForIdsAsync(connection, [id], cancellationToken);
-            item.Tags = tagMap.TryGetValue(id, out var tags) ? tags : [];
-            return item;
-        }
-
         public async Task<WorkflowViewModel> GetByIdAsync(long id, CancellationToken cancellationToken)
         {
             if (!CommonValidator.IsIdValid(id))
@@ -198,7 +137,6 @@ namespace Scribe.Server
                     {TWorkflows_Name},
                     {TWorkflows_PromptJson},
                     {TWorkflows_WorkflowJson},
-                    {TWorkflows_SourceAssetId},
                     {TWorkflows_CreatedAt},
                     {TWorkflows_UpdatedAt}
                 FROM {TWorkflows}
@@ -227,9 +165,8 @@ namespace Scribe.Server
                     Workflow = workflow,
                     HasPrompt = !string.IsNullOrWhiteSpace(prompt),
                     HasWorkflow = !string.IsNullOrWhiteSpace(workflow),
-                    SourceAssetId = reader.IsDBNull(4) ? null : reader.GetInt64(4),
-                    CreatedAt = reader.GetInt64(5),
-                    UpdatedAt = reader.GetInt64(6)
+                    CreatedAt = reader.GetInt64(4),
+                    UpdatedAt = reader.GetInt64(5)
                 };
             }
 
