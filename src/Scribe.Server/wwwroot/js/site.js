@@ -2337,15 +2337,16 @@
         requestAnimationFrame(() => layoutTagRows(sidebar));
     }
 
-    function fillTagRow(row, entries) {
+    function fillTagRow(row, entries, actionable) {
         if (!row) {
             return;
         }
+        const clickable = actionable !== false;
         row.classList.add("tags", "is-fit");
         row._entries = (entries || []).slice();
         row.replaceChildren();
         for (const entry of row._entries) {
-            row.append(createTag(entry, true));
+            row.append(createTag(entry, clickable));
         }
         const more = document.createElement("button");
         more.type = "button";
@@ -7985,9 +7986,11 @@
             workflowViewRun.disabled = editing || workflowEditBusy;
         }
         if (workflowViewExport) {
+            workflowViewExport.hidden = editing;
             workflowViewExport.disabled = editing || workflowEditBusy;
         }
         if (workflowViewDelete) {
+            workflowViewDelete.hidden = editing;
             workflowViewDelete.disabled = editing || workflowEditBusy;
         }
         if (workflowInfoActions) {
@@ -8007,6 +8010,24 @@
         }
         if (workflowNodesEditEmpty && !(editing && openWorkflowViewPanel === "nodes")) {
             workflowNodesEditEmpty.hidden = true;
+        }
+        syncWorkflowViewTagsVisibility();
+    }
+
+    function syncWorkflowViewTagsVisibility() {
+        if (!workflowViewTags) {
+            return;
+        }
+        const show = Boolean(
+            openWorkflowView
+            && !workflowEditing
+            && openWorkflowViewPanel === "info"
+            && Array.isArray(workflowViewTags._entries)
+            && workflowViewTags._entries.length > 0
+        );
+        workflowViewTags.hidden = !show;
+        if (show) {
+            requestAnimationFrame(() => layoutTagRow(workflowViewTags));
         }
     }
 
@@ -8041,21 +8062,24 @@
             workflowViewName.textContent = detail.name || ("Workflow #" + detail.id);
         }
         if (workflowViewTags) {
-            workflowViewTags.replaceChildren();
-            workflowViewTags.classList.add("tags");
-            for (const tag of detail.tags || []) {
-                const text = String(tag && (tag.name || tag.Name) || "").trim();
-                if (!text) {
-                    continue;
-                }
-                workflowViewTags.append(createTag({
-                    text: text,
-                    kind: "custom",
-                    color: tag && (tag.color || tag.Color) || "",
-                    id: tag && (tag.id || tag.Id)
-                }, false));
-            }
+            const tagEntries = (detail.tags || [])
+                .map((tag) => {
+                    const text = String(tag && (tag.name || tag.Name) || "").trim();
+                    if (!text) {
+                        return null;
+                    }
+                    return {
+                        text: text,
+                        kind: "custom",
+                        color: tag && (tag.color || tag.Color) || "",
+                        id: tag && (tag.id || tag.Id)
+                    };
+                })
+                .filter(Boolean);
+            fillTagRow(workflowViewTags, tagEntries, false);
+            workflowViewTags.classList.add("sidebar-tags");
         }
+        syncWorkflowViewTagsVisibility();
         renderWorkflowInfoFields(detail);
         if (workflowViewFlags) {
             workflowViewFlags.hidden = true;
@@ -8373,6 +8397,11 @@
         }
         if (workflowInfoFields) {
             workflowInfoFields.replaceChildren();
+        }
+        if (workflowViewTags) {
+            workflowViewTags.replaceChildren();
+            workflowViewTags._entries = [];
+            workflowViewTags.hidden = true;
         }
     }
 

@@ -12,10 +12,12 @@ const SAMPLE_PROMPT = {
 test.describe("Workflows library", () => {
   test("API create appears in Workflows sheet and View opens", async ({ page, request }) => {
     const name = `pw-wf-${Date.now().toString(36)}`;
+    const tagName = `pw-tag-${Date.now().toString(36)}`;
     const create = await request.post("/api/workflows", {
       data: {
         name,
         prompt: SAMPLE_PROMPT,
+        tags: [tagName],
       },
     });
     expect(create.ok(), await create.text()).toBeTruthy();
@@ -37,19 +39,35 @@ test.describe("Workflows library", () => {
     await expect(workflowDialog).toHaveClass(/job-sheet/);
     await expect(page.locator("#workflow-view-name")).toContainText(name);
     await expect(page.locator("#workflow-info-fields")).toContainText("Yes");
+    const headTags = page.locator("#workflow-view-dialog .job-work-head #workflow-view-tags");
+    await expect(headTags).toBeVisible();
+    await expect(headTags).toContainText(tagName);
+    await expect(page.locator("#workflow-info-view #workflow-view-tags")).toHaveCount(0);
     await expect(page.locator("#workflow-server-status-open")).toBeVisible();
     await expect(page.locator("#workflow-menu .server-status-chip")).toHaveCount(1);
     await expect(page.locator("#workflow-menu > :last-child")).toHaveAttribute("id", "workflow-server-status-open");
     await expect(page.locator("#workflow-view-edit")).toBeVisible();
     await expect(page.locator("#workflow-info-actions")).toBeVisible();
+    await expect(page.locator("#workflow-view-export")).toBeVisible();
+    await expect(page.locator("#workflow-view-delete")).toBeVisible();
     await expect(page.locator('[data-workflow-panel="nodes"].job-nav')).toBeVisible();
     await page.locator('[data-workflow-panel="nodes"].job-nav').click();
     await expect(page.locator("#workflow-panel-nodes")).toBeVisible();
     await expect(page.locator("#workflow-nodes-payload")).toContainText("ComfyUI Nodes");
+    await expect(headTags).toBeHidden();
+    await page.locator('[data-workflow-panel="info"].job-nav').click();
+    await expect(headTags).toBeVisible();
     await page.locator("#workflow-view-edit").click();
     await expect(page.locator("#workflow-view-save")).toBeVisible();
-    await expect(page.locator("#workflow-nodes-edit")).toBeVisible();
+    await expect(page.locator("#workflow-edit-form .tag-browse")).toBeVisible();
+    await expect(headTags).toBeHidden();
+    await expect(page.locator("#workflow-view-export")).toBeHidden();
+    await expect(page.locator("#workflow-view-delete")).toBeHidden();
+    await expect(page.locator("#workflow-info-actions")).toBeHidden();
     await page.locator("#workflow-view-discard").click();
+    await expect(headTags).toBeVisible();
+    await expect(page.locator("#workflow-view-export")).toBeVisible();
+    await expect(page.locator("#workflow-view-delete")).toBeVisible();
     await page.locator("#workflow-view-close").click();
     await expect(page.locator("#workflow-view-dialog")).toBeHidden();
   });

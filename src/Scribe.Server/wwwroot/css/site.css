@@ -2735,6 +2735,40 @@ main {
 
 /* Workflow view reuses .job-sheet / .job-sheet-panel / .job-menu shell (same as Job View). */
 
+#workflow-view-dialog .job-work-head .job-panel-title {
+    flex: 0 1 auto;
+}
+
+.job-work-head .workflow-view-head-end {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: min(62%, 36rem);
+    margin-left: auto;
+}
+
+.job-work-head #workflow-view-tags {
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-end;
+    overflow: hidden;
+}
+
+.job-work-head #workflow-view-tags[hidden] {
+    display: none;
+}
+
+.job-work-head #workflow-view-tags .tag {
+    max-width: 12rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .job-work-head #workflow-view-edit,
 .job-work-head #workflow-view-save,
 .job-work-head #workflow-view-discard {
@@ -6329,6 +6363,16 @@ button:focus-visible {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
+}
+
+/* Author display:flex beats UA [hidden]; keep Edit-mode hide working. */
+.job-info-actions[hidden] {
+    display: none;
+}
+
+#workflow-view-export[hidden],
+#workflow-view-delete[hidden] {
+    display: none;
 }
 
 .job-info-progress {
