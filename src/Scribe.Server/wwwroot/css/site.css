@@ -2223,6 +2223,7 @@ main {
 .library-menu #batch-toggle,
 .library-menu #tags-toggle,
 .library-menu #projects-open,
+.library-menu #pipelines-open,
 .library-menu #settings-open,
 .library-menu #civitai-open {
     display: flex;
@@ -2334,6 +2335,7 @@ main {
 .library-menu #batch-toggle svg,
 .library-menu #tags-toggle svg,
 .library-menu #projects-open svg,
+.library-menu #pipelines-open svg,
 .library-menu #settings-open svg,
 .library-menu #civitai-open svg {
     display: block;
@@ -2347,6 +2349,7 @@ main {
 .library-menu #batch-toggle:hover,
 .library-menu #tags-toggle:hover,
 .library-menu #projects-open:hover,
+.library-menu #pipelines-open:hover,
 .library-menu #settings-open:hover,
 .library-menu #civitai-open:hover {
     color: var(--accent);
