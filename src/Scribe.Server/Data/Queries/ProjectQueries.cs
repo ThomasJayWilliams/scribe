@@ -8,6 +8,28 @@ namespace Scribe.Server
     {
         private readonly string _connectionString;
 
+        // Shared projection for list + detail (role/member counts stay consistent).
+        private static readonly string ProjectSelectColumns = $"""
+            p.{TProjects_Id},
+                p.{TProjects_Name},
+                p.{TProjects_Description},
+                p.{TProjects_IsFinished},
+                p.{TProjects_CreatedAt},
+                p.{TProjects_UpdatedAt},
+                (SELECT COUNT(*) FROM {TProjectAssets} AS pa
+                    WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}) AS AssetCount,
+                (SELECT COUNT(*) FROM {TProjectAssets} AS pa
+                    WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}
+                      AND pa.{TProjectAssets_Role} = '{ProjectAssetRole_Source}') AS SourceAssetCount,
+                (SELECT COUNT(*) FROM {TProjectAssets} AS pa
+                    WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}
+                      AND pa.{TProjectAssets_Role} = '{ProjectAssetRole_Output}') AS OutputAssetCount,
+                (SELECT COUNT(*) FROM {TProjectWorkflows} AS pw
+                    WHERE pw.{TProjectWorkflows_ProjectId} = p.{TProjects_Id}) AS WorkflowCount,
+                (SELECT COUNT(*) FROM {TProjectJobs} AS pj
+                    WHERE pj.{TProjectJobs_ProjectId} = p.{TProjects_Id}) AS JobCount
+            """;
+
         public ProjectQueries(ScribeDBOptions options)
         {
             _connectionString = SqliteHelper.BuildConnectionString(options.DatabasePath);
@@ -27,24 +49,7 @@ namespace Scribe.Server
             await using var read = connection.CreateCommand();
             var sql = new StringBuilder();
             sql.Append($"""
-                SELECT p.{TProjects_Id},
-                    p.{TProjects_Name},
-                    p.{TProjects_Description},
-                    p.{TProjects_IsFinished},
-                    p.{TProjects_CreatedAt},
-                    p.{TProjects_UpdatedAt},
-                    (SELECT COUNT(*) FROM {TProjectAssets} AS pa
-                        WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}) AS AssetCount,
-                    (SELECT COUNT(*) FROM {TProjectAssets} AS pa
-                        WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}
-                          AND pa.{TProjectAssets_Role} = '{ProjectAssetRole_Source}') AS SourceAssetCount,
-                    (SELECT COUNT(*) FROM {TProjectAssets} AS pa
-                        WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}
-                          AND pa.{TProjectAssets_Role} = '{ProjectAssetRole_Output}') AS OutputAssetCount,
-                    (SELECT COUNT(*) FROM {TProjectWorkflows} AS pw
-                        WHERE pw.{TProjectWorkflows_ProjectId} = p.{TProjects_Id}) AS WorkflowCount,
-                    (SELECT COUNT(*) FROM {TProjectJobs} AS pj
-                        WHERE pj.{TProjectJobs_ProjectId} = p.{TProjects_Id}) AS JobCount,
+                SELECT {ProjectSelectColumns},
                     COUNT(*) OVER() AS TotalCount
                 FROM {TProjects} AS p
                 """);
@@ -109,24 +114,7 @@ namespace Scribe.Server
 
             await using var read = connection.CreateCommand();
             read.CommandText = $"""
-                SELECT p.{TProjects_Id},
-                    p.{TProjects_Name},
-                    p.{TProjects_Description},
-                    p.{TProjects_IsFinished},
-                    p.{TProjects_CreatedAt},
-                    p.{TProjects_UpdatedAt},
-                    (SELECT COUNT(*) FROM {TProjectAssets} AS pa
-                        WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}) AS AssetCount,
-                    (SELECT COUNT(*) FROM {TProjectAssets} AS pa
-                        WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}
-                          AND pa.{TProjectAssets_Role} = '{ProjectAssetRole_Source}') AS SourceAssetCount,
-                    (SELECT COUNT(*) FROM {TProjectAssets} AS pa
-                        WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}
-                          AND pa.{TProjectAssets_Role} = '{ProjectAssetRole_Output}') AS OutputAssetCount,
-                    (SELECT COUNT(*) FROM {TProjectWorkflows} AS pw
-                        WHERE pw.{TProjectWorkflows_ProjectId} = p.{TProjects_Id}) AS WorkflowCount,
-                    (SELECT COUNT(*) FROM {TProjectJobs} AS pj
-                        WHERE pj.{TProjectJobs_ProjectId} = p.{TProjects_Id}) AS JobCount
+                SELECT {ProjectSelectColumns}
                 FROM {TProjects} AS p
                 WHERE p.{TProjects_Id} = $id
                 """;
@@ -164,19 +152,20 @@ namespace Scribe.Server
 
         private static ProjectViewModel MapDetail(SqliteDataReader reader)
         {
+            var shortVm = MapShort(reader);
             return new ProjectViewModel
             {
-                Id = reader.GetInt64(0),
-                Name = reader.GetString(1),
-                Description = reader.IsDBNull(2) ? null : reader.GetString(2),
-                IsFinished = reader.GetInt16(3) > 0,
-                CreatedAt = reader.GetInt64(4),
-                UpdatedAt = reader.GetInt64(5),
-                AssetCount = reader.GetInt32(6),
-                SourceAssetCount = reader.GetInt32(7),
-                OutputAssetCount = reader.GetInt32(8),
-                WorkflowCount = reader.GetInt32(9),
-                JobCount = reader.GetInt32(10)
+                Id = shortVm.Id,
+                Name = shortVm.Name,
+                Description = shortVm.Description,
+                IsFinished = shortVm.IsFinished,
+                CreatedAt = shortVm.CreatedAt,
+                UpdatedAt = shortVm.UpdatedAt,
+                AssetCount = shortVm.AssetCount,
+                SourceAssetCount = shortVm.SourceAssetCount,
+                OutputAssetCount = shortVm.OutputAssetCount,
+                WorkflowCount = shortVm.WorkflowCount,
+                JobCount = shortVm.JobCount
             };
         }
     }

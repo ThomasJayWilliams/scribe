@@ -7857,6 +7857,11 @@
             collapseLibraryMenuPanels();
         }
 
+        // Role panel is Assets-only; keep chrome in sync on every sticky tab switch.
+        if (typeof syncProjectModeChrome === "function") {
+            syncProjectModeChrome();
+        }
+
         if (jobs) {
             loadJobsSheet();
             scheduleJobsHistoryPoll();
@@ -7885,10 +7890,6 @@
 
         if (manual || modeChanged) {
             refresh();
-        }
-
-        if (typeof syncProjectModeChrome === "function") {
-            syncProjectModeChrome();
         }
     }
 
@@ -13080,6 +13081,18 @@
         }
     }
 
+    function refreshProjectModeScopedLists() {
+        // Sticky dashboard tab: only refresh the active surface under the new scope.
+        if (dashboardMode === "workflows") {
+            loadWorkflowsSheet();
+        } else if (dashboardMode === "jobs") {
+            loadJobsSheet();
+        } else {
+            assetPage = 1;
+            refresh();
+        }
+    }
+
     function enterProjectMode(project) {
         const normalized = normalizeProject(project);
         if (!(normalized.id > 0)) {
@@ -13105,15 +13118,7 @@
         closeProjectSheet();
         closeProjectView();
         closeProjectEdit();
-        // Stay on current dashboard tab (sticky); only scope refreshes.
-        if (dashboardMode === "workflows") {
-            loadWorkflowsSheet();
-        } else if (dashboardMode === "jobs") {
-            loadJobsSheet();
-        } else {
-            assetPage = 1;
-            refresh();
-        }
+        refreshProjectModeScopedLists();
         showInfoToast("Scoped to " + normalized.name + ".", {
             title: "Project Mode",
             success: true
@@ -13130,14 +13135,7 @@
         projectAssetRole = "Source";
         clearStoredProjectMode();
         syncProjectModeChrome();
-        if (dashboardMode === "workflows") {
-            loadWorkflowsSheet();
-        } else if (dashboardMode === "jobs") {
-            loadJobsSheet();
-        } else {
-            assetPage = 1;
-            refresh();
-        }
+        refreshProjectModeScopedLists();
         showInfoToast("Back to the full library.", { title: "Project Mode" });
     }
 
