@@ -7370,18 +7370,23 @@
     }
 
     function setDashboardMode(next, options) {
-        const manual = Boolean(options && options.manual);
+        // Tab changes only from manual mode-switch or Explore — never Rerun/View/Save/Run/modals.
+        const allowSwitch = Boolean(options && (options.manual || options.explore));
+        const manual = allowSwitch;
         const mode = next === "jobs"
             ? "jobs"
             : next === "workflows"
                 ? "workflows"
                 : "assets";
-        if (mode === dashboardMode && !manual) {
+        if (mode === dashboardMode && !allowSwitch) {
             if (mode === "jobs") {
                 loadJobsSheet();
             } else if (mode === "workflows") {
                 loadWorkflowsSheet();
             }
+            return;
+        }
+        if (mode !== dashboardMode && !allowSwitch) {
             return;
         }
 
@@ -7457,6 +7462,11 @@
             return;
         }
 
+        // Explore sets filters then refresh() itself — avoid a pre-filter fetch.
+        if (options && options.explore) {
+            return;
+        }
+
         if (manual || modeChanged) {
             refresh();
         }
@@ -7521,7 +7531,15 @@
     }
 
     function openJobsSheet() {
-        setDashboardMode("jobs", { manual: true });
+        // Do not switch the global Assets|Workflows|Jobs tab. Refresh only when already on Jobs.
+        if (isJobsDashboardActive()) {
+            loadJobsSheet();
+            scheduleJobsHistoryPoll();
+            refreshComfyCredits();
+            scheduleComfyCreditsPoll();
+            return;
+        }
+        scheduleJobsHistoryPoll();
     }
 
     function normalizeWorkflow(row) {
@@ -7906,7 +7924,6 @@
                     ratio: 1,
                     pctText: "100%"
                 });
-                setDashboardMode("workflows", { manual: true });
                 loadWorkflowsSheet();
             } catch (error) {
                 hideBatchToastIf("workflow-add");
@@ -7978,7 +7995,6 @@
                     pctText: "100%"
                 });
             }
-            setDashboardMode("workflows", { manual: true });
             loadWorkflowsSheet();
         } catch (error) {
             hideBatchToastIf("workflow-add");
@@ -8802,30 +8818,30 @@
             credits.textContent = formatComfyCredits(job.creditsUsed) + " credits";
             meta.append(credits);
         }
-        main.append(nameRow, meta);
         if (isCloudJobLive(job)) {
-            // Live rows: Cancel sits above the progress lines so bars can span full width.
+            // Live rows: Cancel aligns with the title row; progress stays full-width below.
             row.classList.add("is-live");
             if (cloudJobCanCancel(job)) {
-                const actions = document.createElement("div");
-                actions.className = "jobs-sheet-actions";
                 const cancelBtn = typeof Controls.createCtaButton === "function"
                     ? Controls.createCtaButton({
                         label: "Cancel",
                         tone: "red",
+                        className: "jobs-sheet-cancel",
                         onClick: () => cancelCloudJobFromHistory(job.id)
                     })
                     : (() => {
                         const button = document.createElement("button");
                         button.type = "button";
-                        button.className = "app-cta app-cta-red";
+                        button.className = "app-cta app-cta-red jobs-sheet-cancel";
                         button.textContent = "Cancel";
                         button.addEventListener("click", () => cancelCloudJobFromHistory(job.id));
                         return button;
                     })();
-                actions.append(cancelBtn);
-                main.append(actions);
+                nameRow.append(cancelBtn);
             }
+        }
+        main.append(nameRow, meta);
+        if (isCloudJobLive(job)) {
             const progress = document.createElement("div");
             progress.className = "jobs-sheet-progress";
             if (ratio == null) {
@@ -9244,7 +9260,6 @@
                         || ("Workflow #" + workflowId),
                     hasPrompt: true
                 };
-                setDashboardMode("workflows");
                 hideBatchToastIf("cloud-prompt");
                 await openCloudWizard(item, { source: "workflow", prompt: prompt });
             } else {
@@ -9254,7 +9269,6 @@
                     fileName: (existing && existing.sourceFileName) || ("Asset #" + assetId),
                     hasPrompt: true
                 };
-                setDashboardMode("assets");
                 hideBatchToastIf("cloud-prompt");
                 await openCloudWizard(item, { prompt: prompt });
             }
@@ -9977,6 +9991,7 @@
                 })();
             explore.addEventListener("click", () => {
                 closeTagSheet();
+                setDashboardMode("assets", { explore: true });
                 tagFilter.value = String(id);
                 filterPanel.hidden = false;
                 filtersToggle.setAttribute("aria-expanded", "true");
@@ -11614,7 +11629,7 @@
 
             let job = normalizeCloudJob(await startResponse.json());
             upsertJobsSheetItem(job);
-            // After Run: Jobs dashboard is the home — never auto-open Preview, never auto-retry.
+            // Stay on the current dashboard tab after Run; never auto-open Preview / auto-retry.
             openJobsSheet();
             showInfoToast(
                 uploadCount
@@ -12010,8 +12025,7 @@
                 return;
             }
             if (savedId) {
-                // Library asset → Assets tab with normal neighbors.
-                setDashboardMode("assets");
+                // Keep current dashboard tab; open the saved asset in the sidebar.
                 openAsset({ id: savedId });
             } else {
                 setSidebarOpen(false);
