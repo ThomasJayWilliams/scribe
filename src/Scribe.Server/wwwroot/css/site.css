@@ -8973,25 +8973,46 @@ html.is-project-mode .toast.is-success .toast-card {
 }
 
 /* Projects / Pipelines sheets reuse .jobs-sheet-item via Controls.createSheetListItem.
-   Keep list full-width inside the tag-sheet flex wrap host. */
+   Clamp width so long stage-name chains never force a horizontal scrollbar. */
+.project-sheet .tag-sheet-body {
+    min-width: 0;
+    overflow-x: hidden;
+}
+
 .project-sheet-list.jobs-sheet-list {
     flex-wrap: nowrap;
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
 }
 
 .project-sheet-list .jobs-sheet-item {
+    box-sizing: border-box;
     flex: 0 0 auto;
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
 }
 
-/* Pipeline stage workflow chain — wraps instead of crowding the View CTA. */
-.jobs-sheet-stage-chain {
-    flex: 1 1 12rem;
+.project-sheet-list .jobs-sheet-main,
+.project-sheet-list .jobs-sheet-meta,
+.project-sheet-list .jobs-sheet-name-row {
     min-width: 0;
+    max-width: 100%;
+}
+
+/* Pipeline stage workflow chain — wraps under the stage count; never widens the row. */
+.jobs-sheet-stage-chain {
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;
+    word-break: break-word;
     line-height: 1.35;
 }
 
