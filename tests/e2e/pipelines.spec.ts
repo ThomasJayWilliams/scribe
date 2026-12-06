@@ -67,6 +67,8 @@ test.describe("Pipelines library", () => {
     await expect(view.locator("#pipeline-run-pause")).toBeAttached();
     await expect(view.locator("#pipeline-view-stages .pipeline-view-stage")).toHaveCount(2);
 
+    // Run opens the multi-stage wizard — does not start jobs immediately.
+    // (Requires Comfy configured; when not, toast and wizard stays closed.)
     // Full-size setup wizard opens without starting a job (Save path only).
     await page.locator("#pipeline-sheet-create").click();
     const setup = page.locator("#pipeline-setup");

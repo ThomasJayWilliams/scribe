@@ -171,6 +171,17 @@ namespace Scribe.Server
         /// </summary>
         public string? OutputId { get; set; }
 
+        /// <summary>
+        /// Optional edited Prompt for the next stage (from the Run wizard).
+        /// When omitted, uses that stage's workflow Prompt. Handoff pins apply after.
+        /// </summary>
+        public JsonElement Workflow { get; set; }
+
+        /// <summary>
+        /// Optional library asset bindings for the next stage (applied before handoff pins).
+        /// </summary>
+        public List<ComfyCloudJobInputBinding>? Inputs { get; set; }
+
         public string[]? Tags { get; set; }
         public bool IsNsfw { get; set; }
         public string? Comment { get; set; }

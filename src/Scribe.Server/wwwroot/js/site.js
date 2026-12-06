@@ -339,6 +339,8 @@
     let serverShutdownBusy = false;
     let serverStatusVisBound = false;
     const cloudWizard = document.querySelector("#cloud-wizard");
+    const cloudWizardTitle = document.querySelector("#cloud-wizard-title");
+    const cloudWizardStepsOl = document.querySelector("#cloud-wizard-steps");
     const cloudWizardClose = document.querySelector("#cloud-wizard-close");
     const cloudWizardCancel = document.querySelector("#cloud-wizard-cancel");
     const cloudWizardBack = document.querySelector("#cloud-wizard-back");
@@ -380,9 +382,20 @@
     let cloudPollTimer = 0;
     let cloudWizardAsset = null;
     let cloudWizardSource = "asset";
+    /** @type {"asset"|"workflow"|"pipeline"} */
+    let cloudWizardMode = "asset";
     let cloudWizardPrompt = null;
     let cloudWizardStep = 1;
     let cloudWizardLoading = false;
+    /** Pipeline Run wizard: one node step per stage, then shared ingest metadata. */
+    let pipelineWizardId = 0;
+    let pipelineWizardName = "";
+    /** @type {Array<{workflowId:number,name:string,prompt:object|null,bindings:Map<string, any>}>} */
+    let pipelineWizardStages = [];
+    let pipelineWizardStageIndex = 0;
+    let pipelineWizardPause = false;
+    /** Kept after Run so Continue can send the next stage’s edited Prompt/bindings. */
+    let pipelineRunStageDrafts = null;
     /** @type {Map<string, {nodeId:string,input:string,assetId:number,fileName:string,thumbnail:string,isVideo:boolean}>} */
     let cloudWizardInputBindings = new Map();
     let cloudAssetPickerTarget = null;
@@ -875,10 +888,10 @@
         cloudWizardCancel.addEventListener("click", () => closeCloudWizard());
     }
     if (cloudWizardBack) {
-        cloudWizardBack.addEventListener("click", () => setCloudWizardStep(1));
+        cloudWizardBack.addEventListener("click", () => cloudWizardGoBack());
     }
     if (cloudWizardNext) {
-        cloudWizardNext.addEventListener("click", () => setCloudWizardStep(2));
+        cloudWizardNext.addEventListener("click", () => cloudWizardGoNext());
     }
     if (cloudWizardSkip) {
         cloudWizardSkip.addEventListener("click", () => submitCloudWizard({ skipIngest: true }));
@@ -888,7 +901,7 @@
     }
     if (cloudWizardHideAdditional) {
         cloudWizardHideAdditional.addEventListener("change", () => {
-            if (cloudWizardStep === 1) {
+            if (cloudWizardShowsNodes()) {
                 renderCloudWizardNodes();
             }
         });
@@ -11291,6 +11304,15 @@
         resetCloudLoadStripMetadata();
     }
 
+    function resetCloudWizardPipelineState() {
+        cloudWizardMode = "asset";
+        pipelineWizardId = 0;
+        pipelineWizardName = "";
+        pipelineWizardStages = [];
+        pipelineWizardStageIndex = 0;
+        pipelineWizardPause = false;
+    }
+
     function closeCloudWizard() {
         if (!cloudWizard || cloudWizard.hidden) {
             return;
@@ -11309,6 +11331,7 @@
         cloudWizardPrompt = null;
         cloudWizardInputBindings = new Map();
         cloudWizardStep = 1;
+        resetCloudWizardPipelineState();
         if (cloudWizardNodes) {
             cloudWizardNodes.replaceChildren();
         }
@@ -11319,6 +11342,7 @@
             cloudWizardNsfw.checked = false;
         }
         clearEditorTags(cloudWizardIngestForm);
+        restoreCloudWizardDefaultSteps();
         setCloudWizardStep(1);
     }
 
@@ -11413,8 +11437,17 @@
 
             cloudWizardAsset = ingestSource;
             cloudWizardSource = source;
+            resetCloudWizardPipelineState();
+            cloudWizardMode = source;
             cloudWizardPrompt = prompt;
             cloudWizardInputBindings = new Map();
+            if (cloudWizardTitle) {
+                cloudWizardTitle.textContent = "Run on Cloud";
+            }
+            if (cloudWizardRun) {
+                cloudWizardRun.textContent = "Run job";
+            }
+            restoreCloudWizardDefaultSteps();
             if (cloudWizardNodes) {
                 cloudWizardNodes.replaceChildren();
             }
@@ -11457,14 +11490,227 @@
         cloudWizardPrompt = null;
         cloudWizardInputBindings = new Map();
         cloudWizardStep = 1;
+        resetCloudWizardPipelineState();
         if (cloudWizardNodes) {
             cloudWizardNodes.replaceChildren();
         }
         clearEditorTags(cloudWizardIngestForm);
+        restoreCloudWizardDefaultSteps();
+        if (cloudWizardTitle) {
+            cloudWizardTitle.textContent = "Run on Cloud";
+        }
+        if (cloudWizardRun) {
+            cloudWizardRun.textContent = "Run job";
+        }
     }
 
     function cloudWizardHidesAdditional() {
         return !cloudWizardHideAdditional || cloudWizardHideAdditional.checked;
+    }
+
+    function cloudWizardShowsNodes() {
+        return cloudWizardMode === "pipeline"
+            ? cloudWizardStep !== 2
+            : cloudWizardStep === 1;
+    }
+
+    function restoreCloudWizardDefaultSteps() {
+        if (!cloudWizardStepsOl) {
+            return;
+        }
+        cloudWizardStepsOl.replaceChildren();
+        const li1 = document.createElement("li");
+        li1.id = "cloud-wizard-step-label-1";
+        li1.className = "is-active";
+        li1.setAttribute("aria-current", "step");
+        li1.textContent = "Edit nodes";
+        const li2 = document.createElement("li");
+        li2.id = "cloud-wizard-step-label-2";
+        li2.textContent = "Ingest metadata";
+        cloudWizardStepsOl.append(li1, li2);
+    }
+
+    function rebuildPipelineWizardSteps() {
+        if (!cloudWizardStepsOl) {
+            return;
+        }
+        cloudWizardStepsOl.replaceChildren();
+        pipelineWizardStages.forEach((stage, index) => {
+            const li = document.createElement("li");
+            li.dataset.pipelineStep = String(index);
+            const short = String(stage.name || "").trim();
+            li.textContent = short
+                ? ("Stage " + (index + 1) + " · " + short)
+                : ("Stage " + (index + 1));
+            cloudWizardStepsOl.append(li);
+        });
+        const meta = document.createElement("li");
+        meta.dataset.pipelineStep = "meta";
+        meta.textContent = "Ingest metadata";
+        cloudWizardStepsOl.append(meta);
+    }
+
+    function persistPipelineWizardStage() {
+        if (cloudWizardMode !== "pipeline") {
+            return;
+        }
+        const stage = pipelineWizardStages[pipelineWizardStageIndex];
+        if (!stage) {
+            return;
+        }
+        stage.prompt = cloudWizardPrompt
+            ? structuredClone(cloudWizardPrompt)
+            : null;
+        stage.bindings = new Map(cloudWizardInputBindings);
+    }
+
+    function showPipelineWizardStage(index) {
+        const stage = pipelineWizardStages[index];
+        if (!stage) {
+            return;
+        }
+        pipelineWizardStageIndex = index;
+        cloudWizardPrompt = stage.prompt
+            ? structuredClone(stage.prompt)
+            : null;
+        cloudWizardInputBindings = new Map(stage.bindings || []);
+        cloudWizardStep = 1;
+        renderCloudWizardNodes();
+        syncCloudWizardChrome();
+    }
+
+    function showPipelineWizardMetadata() {
+        persistPipelineWizardStage();
+        cloudWizardStep = 2;
+        syncCloudWizardChrome();
+    }
+
+    function syncCloudWizardChrome() {
+        const isPipeline = cloudWizardMode === "pipeline";
+        const onMeta = cloudWizardStep === 2;
+        const stageCount = pipelineWizardStages.length;
+
+        if (cloudWizardStep1) {
+            cloudWizardStep1.hidden = onMeta;
+        }
+        if (cloudWizardStep2) {
+            cloudWizardStep2.hidden = !onMeta;
+        }
+        if (cloudWizardHideAdditionalWrap) {
+            cloudWizardHideAdditionalWrap.hidden = onMeta;
+        }
+        if (cloudWizardBack) {
+            cloudWizardBack.hidden = isPipeline
+                ? (onMeta ? false : pipelineWizardStageIndex <= 0)
+                : !onMeta;
+        }
+        if (cloudWizardNext) {
+            cloudWizardNext.hidden = onMeta;
+        }
+        if (cloudWizardSkip) {
+            cloudWizardSkip.hidden = !onMeta;
+        }
+        if (cloudWizardRun) {
+            cloudWizardRun.hidden = !onMeta;
+            cloudWizardRun.textContent = isPipeline ? "Run pipeline" : "Run job";
+        }
+
+        if (isPipeline && cloudWizardStepsOl) {
+            const items = cloudWizardStepsOl.querySelectorAll("li");
+            items.forEach((li) => {
+                const key = li.dataset.pipelineStep;
+                const isMeta = key === "meta";
+                const stageIdx = isMeta ? -1 : Number(key);
+                const active = onMeta ? isMeta : stageIdx === pipelineWizardStageIndex;
+                const done = onMeta
+                    ? !isMeta
+                    : (!isMeta && stageIdx < pipelineWizardStageIndex);
+                li.classList.toggle("is-active", active);
+                li.classList.toggle("is-done", done);
+                if (active) {
+                    li.setAttribute("aria-current", "step");
+                } else {
+                    li.removeAttribute("aria-current");
+                }
+            });
+            return;
+        }
+
+        // Labels may be rebuilt — query fresh, don't use boot-time consts.
+        const label1 = document.querySelector("#cloud-wizard-step-label-1");
+        const label2 = document.querySelector("#cloud-wizard-step-label-2");
+        if (label1) {
+            label1.classList.toggle("is-active", !onMeta);
+            label1.classList.toggle("is-done", onMeta);
+            if (!onMeta) {
+                label1.setAttribute("aria-current", "step");
+            } else {
+                label1.removeAttribute("aria-current");
+            }
+        }
+        if (label2) {
+            label2.classList.toggle("is-active", onMeta);
+            label2.classList.remove("is-done");
+            if (onMeta) {
+                label2.setAttribute("aria-current", "step");
+            } else {
+                label2.removeAttribute("aria-current");
+            }
+        }
+        void stageCount;
+    }
+
+    function cloudWizardGoNext() {
+        if (cloudWizardMode === "pipeline") {
+            if (cloudWizardStep === 2) {
+                return;
+            }
+            persistPipelineWizardStage();
+            if (pipelineWizardStageIndex + 1 < pipelineWizardStages.length) {
+                showPipelineWizardStage(pipelineWizardStageIndex + 1);
+                return;
+            }
+            showPipelineWizardMetadata();
+            return;
+        }
+        setCloudWizardStep(2);
+    }
+
+    function cloudWizardGoBack() {
+        if (cloudWizardMode === "pipeline") {
+            if (cloudWizardStep === 2) {
+                showPipelineWizardStage(pipelineWizardStages.length - 1);
+                return;
+            }
+            if (pipelineWizardStageIndex > 0) {
+                persistPipelineWizardStage();
+                showPipelineWizardStage(pipelineWizardStageIndex - 1);
+            }
+            return;
+        }
+        setCloudWizardStep(1);
+    }
+
+    function collectWizardInputBindings() {
+        return Array.from(cloudWizardInputBindings.values()).map((binding) => ({
+            nodeId: binding.nodeId,
+            input: binding.input,
+            assetId: binding.assetId
+        }));
+    }
+
+    function snapshotPipelineWizardDrafts() {
+        persistPipelineWizardStage();
+        return pipelineWizardStages.map((stage) => ({
+            workflowId: stage.workflowId,
+            name: stage.name,
+            prompt: stage.prompt ? structuredClone(stage.prompt) : null,
+            inputs: Array.from((stage.bindings || new Map()).values()).map((binding) => ({
+                nodeId: binding.nodeId,
+                input: binding.input,
+                assetId: binding.assetId
+            }))
+        }));
     }
 
     function isCloudWizardAdditionalValue(value) {
@@ -11479,45 +11725,7 @@
 
     function setCloudWizardStep(step) {
         cloudWizardStep = step === 2 ? 2 : 1;
-        if (cloudWizardStep1) {
-            cloudWizardStep1.hidden = cloudWizardStep !== 1;
-        }
-        if (cloudWizardStep2) {
-            cloudWizardStep2.hidden = cloudWizardStep !== 2;
-        }
-        if (cloudWizardStepLabel1) {
-            cloudWizardStepLabel1.classList.toggle("is-active", cloudWizardStep === 1);
-            cloudWizardStepLabel1.classList.toggle("is-done", cloudWizardStep === 2);
-            if (cloudWizardStep === 1) {
-                cloudWizardStepLabel1.setAttribute("aria-current", "step");
-            } else {
-                cloudWizardStepLabel1.removeAttribute("aria-current");
-            }
-        }
-        if (cloudWizardStepLabel2) {
-            cloudWizardStepLabel2.classList.toggle("is-active", cloudWizardStep === 2);
-            cloudWizardStepLabel2.classList.remove("is-done");
-            if (cloudWizardStep === 2) {
-                cloudWizardStepLabel2.setAttribute("aria-current", "step");
-            } else {
-                cloudWizardStepLabel2.removeAttribute("aria-current");
-            }
-        }
-        if (cloudWizardBack) {
-            cloudWizardBack.hidden = cloudWizardStep !== 2;
-        }
-        if (cloudWizardNext) {
-            cloudWizardNext.hidden = cloudWizardStep !== 1;
-        }
-        if (cloudWizardSkip) {
-            cloudWizardSkip.hidden = cloudWizardStep !== 2;
-        }
-        if (cloudWizardRun) {
-            cloudWizardRun.hidden = cloudWizardStep !== 2;
-        }
-        if (cloudWizardHideAdditionalWrap) {
-            cloudWizardHideAdditionalWrap.hidden = cloudWizardStep !== 1;
-        }
+        syncCloudWizardChrome();
     }
 
     function renderCloudWizardNodes() {
@@ -12211,6 +12419,11 @@
     }
 
     async function submitCloudWizard(options) {
+        if (cloudWizardMode === "pipeline") {
+            await submitPipelineWizard(options);
+            return;
+        }
+
         const item = cloudWizardAsset;
         const prompt = cloudWizardPrompt;
         // Capture before closeCloudWizardForced() resets source to "asset".
@@ -12227,11 +12440,7 @@
                 ? null
                 : (cloudWizardComment ? String(cloudWizardComment.value || "").trim() : null) || null
         };
-        const inputs = Array.from(cloudWizardInputBindings.values()).map((binding) => ({
-            nodeId: binding.nodeId,
-            input: binding.input,
-            assetId: binding.assetId
-        }));
+        const inputs = collectWizardInputBindings();
         const body = {
             workflow: prompt,
             inputs: inputs,
@@ -12283,6 +12492,76 @@
             await pollCloudJob(job);
         } catch (error) {
             showErrorToast("Could not queue the Cloud job.", { title: "Run on Cloud" });
+        } finally {
+            cloudRunBusy = false;
+            cloudWizardLoading = false;
+            setComfySidebarActions(!sidebar.hidden);
+        }
+    }
+
+    async function submitPipelineWizard(options) {
+        if (!(pipelineWizardId > 0) || !pipelineWizardStages.length || cloudRunBusy || cloudWizardLoading) {
+            return;
+        }
+
+        const skipIngest = Boolean(options && options.skipIngest);
+        const drafts = snapshotPipelineWizardDrafts();
+        const stage0 = drafts[0];
+        if (!stage0 || !stage0.prompt) {
+            showErrorToast("Stage 1 has no Prompt.", { title: "Pipelines" });
+            return;
+        }
+
+        cloudPreviewMeta = {
+            tags: skipIngest ? [] : tagsOf(cloudWizardIngestForm),
+            isNsfw: skipIngest ? false : Boolean(cloudWizardNsfw && cloudWizardNsfw.checked),
+            comment: skipIngest
+                ? null
+                : (cloudWizardComment ? String(cloudWizardComment.value || "").trim() : null) || null
+        };
+
+        const body = {
+            pauseAfterEachStage: Boolean(pipelineWizardPause),
+            workflow: stage0.prompt,
+            inputs: stage0.inputs || [],
+            tags: cloudPreviewMeta.tags,
+            isNsfw: cloudPreviewMeta.isNsfw,
+            comment: cloudPreviewMeta.comment
+        };
+        if (isProjectModeActive() && activeProject && activeProject.id > 0 && !activeProject.isFinished) {
+            body.projectId = activeProject.id;
+        }
+
+        const pipelineId = pipelineWizardId;
+        pipelineRunStageDrafts = drafts;
+
+        cloudRunBusy = true;
+        cloudWizardLoading = true;
+        closeCloudWizardForced();
+
+        try {
+            showInfoToast("Starting pipeline…", { title: "Pipelines" });
+            const response = await fetch("/api/pipelines/" + pipelineId + "/run", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body)
+            });
+            if (!response.ok) {
+                pipelineRunStageDrafts = null;
+                showErrorToast(await errorMessage(response, "Could not start pipeline."), {
+                    title: "Pipelines"
+                });
+                return;
+            }
+            const run = await response.json();
+            applyPipelineRunUi(run);
+            const job = run.currentJob ?? run.CurrentJob;
+            activePipelineRunJobId = Number(job && (job.id ?? job.Id)) || 0;
+            pollPipelineProgress(pipelineId, activePipelineRunJobId);
+            showInfoToast("Pipeline stage started.", { title: "Pipelines", success: true });
+        } catch (error) {
+            pipelineRunStageDrafts = null;
+            showErrorToast("Could not start pipeline.", { title: "Pipelines" });
         } finally {
             cloudRunBusy = false;
             cloudWizardLoading = false;
@@ -14653,36 +14932,116 @@
     }
 
     async function startPipelineRun() {
-        if (!openPipelineView || !(openPipelineView.id > 0)) {
+        // Run opens the multi-stage wizard — jobs start only after the final step.
+        await openPipelineRunWizard();
+    }
+
+    async function openPipelineRunWizard() {
+        if (!openPipelineView || !(openPipelineView.id > 0) || !cloudWizard || cloudRunBusy || cloudWizardLoading) {
             return;
         }
-        const body = {
-            pauseAfterEachStage: Boolean(pipelineRunPause && pipelineRunPause.checked)
-        };
-        if (isProjectModeActive() && activeProject && activeProject.id > 0 && !activeProject.isFinished) {
-            body.projectId = activeProject.id;
+        if (!Array.isArray(openPipelineView.stages) || openPipelineView.stages.length === 0) {
+            showErrorToast("Pipeline has no stages.", { title: "Pipelines" });
+            return;
         }
-        try {
-            showInfoToast("Starting pipeline…", { title: "Pipelines" });
-            const response = await fetch("/api/pipelines/" + openPipelineView.id + "/run", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(body)
+        if (!comfyCloudConfigured) {
+            showErrorToast("Add a Comfy API key or local base URL in Settings first.", {
+                title: "Pipelines"
             });
-            if (!response.ok) {
-                showErrorToast(await errorMessage(response, "Could not start pipeline."), {
-                    title: "Pipelines"
+            return;
+        }
+
+        ensurePipelineRunPauseSwitch();
+        const pause = Boolean(pipelineRunPause && pipelineRunPause.checked);
+        const stages = openPipelineView.stages.slice().sort(
+            (a, b) => (a.stageOrder || 0) - (b.stageOrder || 0)
+        );
+
+        cloudWizardLoading = true;
+        showBatchToast({
+            kind: "cloud-prompt",
+            title: "Loading pipeline…",
+            detail: openPipelineView.name || "Preparing runner",
+            indeterminate: true
+        });
+
+        try {
+            const loaded = [];
+            for (const stage of stages) {
+                const workflowId = Number(stage.workflowId) || 0;
+                if (!(workflowId > 0)) {
+                    hideBatchToastIf("cloud-prompt");
+                    showErrorToast("Each stage needs a workflow.", { title: "Pipelines" });
+                    return;
+                }
+                const response = await fetch("/api/workflows/" + workflowId + "/prompt");
+                if (!response.ok) {
+                    hideBatchToastIf("cloud-prompt");
+                    showErrorToast(await errorMessage(response, "Could not load stage Prompt."), {
+                        title: "Pipelines"
+                    });
+                    return;
+                }
+                const data = await response.json();
+                const prompt = data && data.prompt && typeof data.prompt === "object"
+                    ? structuredClone(data.prompt)
+                    : (data && data.Prompt && typeof data.Prompt === "object"
+                        ? structuredClone(data.Prompt)
+                        : null);
+                if (!prompt) {
+                    hideBatchToastIf("cloud-prompt");
+                    showErrorToast(
+                        "Stage " + ((stage.stageOrder || 0) + 1) + " has no Prompt.",
+                        { title: "Pipelines" }
+                    );
+                    return;
+                }
+                loaded.push({
+                    workflowId: workflowId,
+                    name: String(stage.workflowName || ("workflow #" + workflowId)).trim(),
+                    prompt: prompt,
+                    bindings: new Map()
                 });
-                return;
             }
-            const run = await response.json();
-            applyPipelineRunUi(run);
-            const job = run.currentJob ?? run.CurrentJob;
-            activePipelineRunJobId = Number(job && (job.id ?? job.Id)) || 0;
-            pollPipelineProgress(openPipelineView.id, activePipelineRunJobId);
-            showInfoToast("Pipeline stage started.", { title: "Pipelines", success: true });
+
+            cloudWizardAsset = { id: openPipelineView.id, name: openPipelineView.name };
+            cloudWizardSource = "pipeline";
+            cloudWizardMode = "pipeline";
+            pipelineRunStageDrafts = null;
+            pipelineWizardId = openPipelineView.id;
+            pipelineWizardName = openPipelineView.name || "";
+            pipelineWizardStages = loaded;
+            pipelineWizardStageIndex = 0;
+            pipelineWizardPause = pause;
+            cloudWizardInputBindings = new Map();
+            cloudWizardPrompt = loaded[0].prompt
+                ? structuredClone(loaded[0].prompt)
+                : null;
+
+            if (cloudWizardTitle) {
+                cloudWizardTitle.textContent = "Run pipeline"
+                    + (pipelineWizardName ? (" · " + pipelineWizardName) : "");
+            }
+            if (cloudWizardComment) {
+                cloudWizardComment.value = "";
+            }
+            if (cloudWizardNsfw) {
+                cloudWizardNsfw.checked = false;
+            }
+            clearEditorTags(cloudWizardIngestForm);
+            rebuildPipelineWizardSteps();
+            renderCloudWizardNodes();
+            cloudWizardStep = 1;
+            syncCloudWizardChrome();
+            hideBatchToastIf("cloud-prompt");
+            cloudWizard.hidden = false;
         } catch (error) {
-            showErrorToast("Could not start pipeline.", { title: "Pipelines" });
+            hideBatchToastIf("cloud-prompt");
+            showErrorToast("Could not open pipeline Run wizard.", { title: "Pipelines" });
+            resetCloudWizardPipelineState();
+        } finally {
+            cloudWizardLoading = false;
+            setComfySidebarActions(!sidebar.hidden);
         }
     }
 
@@ -14725,6 +15084,7 @@
                 }
                 if (status === "completed" || status === "failed" || status === "cancelled") {
                     stopPipelinePoll();
+                    pipelineRunStageDrafts = null;
                     if (status === "completed") {
                         showInfoToast("Pipeline completed.", { title: "Pipelines", success: true });
                         if (job) {
@@ -14776,6 +15136,35 @@
             body.projectId = activeProject.id;
         }
         try {
+            // Attach next stage’s wizard Prompt/bindings when still in memory.
+            let nextStageOrder = -1;
+            try {
+                const progress = await fetch(
+                    "/api/pipelines/" + openPipelineView.id
+                        + "/progress?jobId=" + encodeURIComponent(activePipelineRunJobId)
+                );
+                if (progress.ok) {
+                    const run = await progress.json();
+                    const order = Number(run.currentStageOrder ?? run.CurrentStageOrder);
+                    if (Number.isFinite(order)) {
+                        nextStageOrder = order + 1;
+                    }
+                }
+            } catch (progressError) {
+                // Continue still works with workflow Prompt defaults.
+            }
+            if (nextStageOrder >= 0
+                && Array.isArray(pipelineRunStageDrafts)
+                && pipelineRunStageDrafts[nextStageOrder]) {
+                const draft = pipelineRunStageDrafts[nextStageOrder];
+                if (draft.prompt) {
+                    body.workflow = draft.prompt;
+                }
+                if (Array.isArray(draft.inputs) && draft.inputs.length) {
+                    body.inputs = draft.inputs;
+                }
+            }
+
             const response = await fetch("/api/pipelines/" + openPipelineView.id + "/continue", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -14816,6 +15205,7 @@
             const run = await response.json();
             applyPipelineRunUi(run);
             stopPipelinePoll();
+            pipelineRunStageDrafts = null;
             showInfoToast("Pipeline cancelled. Completed stages remain in Jobs.", {
                 title: "Pipelines"
             });

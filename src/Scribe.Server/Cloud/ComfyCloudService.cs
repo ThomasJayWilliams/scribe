@@ -576,8 +576,23 @@ namespace Scribe.Server
 
             var nextStage = pipeline.Stages[nextOrder];
             var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: true, cancellationToken);
-            var nextPrompt = await LoadWorkflowPromptAsync(nextStage.WorkflowId, cancellationToken);
 
+            // Prefer the Run-wizard edited Prompt for this stage; else the workflow Prompt.
+            JsonElement nextPrompt;
+            var edited = request.Workflow;
+            if (edited.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null)
+            {
+                nextPrompt = edited.Clone();
+                ValidateApiPrompt(nextPrompt);
+            }
+            else
+            {
+                nextPrompt = await LoadWorkflowPromptAsync(nextStage.WorkflowId, cancellationToken);
+            }
+
+            // Library bindings first, then handoff pins overwrite pinned receivers.
+            nextPrompt = await ApplyInputBindingsAsync(
+                baseUrl, apiKey, nextPrompt, request.Inputs, cancellationToken);
             nextPrompt = await ApplyPipelineHandoffAsync(
                 baseUrl,
                 apiKey,
@@ -590,6 +605,8 @@ namespace Scribe.Server
             var startRequest = new ComfyCloudStartJobRequest
             {
                 Workflow = nextPrompt,
+                // Bindings already applied above (before handoffs).
+                Inputs = null,
                 Tags = request.Tags,
                 IsNsfw = request.IsNsfw,
                 Comment = request.Comment,
