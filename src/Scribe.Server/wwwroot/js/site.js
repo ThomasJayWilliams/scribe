@@ -3327,8 +3327,15 @@
             sidebarSaveWorkflow.disabled = !showSaveWorkflow || editingNow || previewBusy;
         }
         if (sidebarAddToProject) {
-            const showAddProject = Boolean(open && !previewing && activeItem && activeItem.id);
-            sidebarAddToProject.hidden = false;
+            // Already scoped in Project Mode — no manual "Add to Project".
+            const showAddProject = Boolean(
+                open
+                && !previewing
+                && activeItem
+                && activeItem.id
+                && !isProjectModeActive()
+            );
+            sidebarAddToProject.hidden = !showAddProject;
             sidebarAddToProject.disabled = !showAddProject || editingNow || previewBusy;
         }
         if (cloudLoadButton) {
@@ -8460,8 +8467,9 @@
             workflowViewExport.disabled = editing || workflowEditBusy;
         }
         if (workflowViewAddProject) {
-            workflowViewAddProject.hidden = !showWorkflowActions;
-            workflowViewAddProject.disabled = editing || workflowEditBusy;
+            const showAddProject = showWorkflowActions && !isProjectModeActive();
+            workflowViewAddProject.hidden = !showAddProject;
+            workflowViewAddProject.disabled = !showAddProject || editing || workflowEditBusy;
         }
         if (workflowViewDelete) {
             workflowViewDelete.hidden = !showWorkflowActions;
@@ -13537,7 +13545,7 @@
     }
     if (sidebarAddToProject) {
         sidebarAddToProject.addEventListener("click", () => {
-            if (!activeItem || !(activeItem.id > 0)) {
+            if (isProjectModeActive() || !activeItem || !(activeItem.id > 0)) {
                 return;
             }
             closeSidebarActions();
@@ -13546,7 +13554,7 @@
     }
     if (workflowViewAddProject) {
         workflowViewAddProject.addEventListener("click", () => {
-            if (!openWorkflowView || !(openWorkflowView.id > 0)) {
+            if (isProjectModeActive() || !openWorkflowView || !(openWorkflowView.id > 0)) {
                 return;
             }
             openProjectPicker("workflow", openWorkflowView.id);
