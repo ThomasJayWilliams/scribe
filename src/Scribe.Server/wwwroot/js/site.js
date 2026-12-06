@@ -561,7 +561,7 @@
     });
     nsfwHideInput.addEventListener("change", () => {
         assetPage = 1;
-        refresh();
+        refreshActiveLibrary();
         if (cloudAssetPicker && !cloudAssetPicker.hidden) {
             loadCloudAssetPickerPage(1, false);
         }
@@ -599,11 +599,11 @@
     }
     typeInput.addEventListener("change", () => {
         assetPage = 1;
-        refresh();
+        refreshActiveLibrary();
     });
     tagFilter.addEventListener("change", () => {
         assetPage = 1;
-        refresh();
+        refreshActiveLibrary();
     });
     filtersClear.addEventListener("click", () => {
         typeInput.value = "";
@@ -611,7 +611,7 @@
         assetPage = 1;
         filterPanel.hidden = true;
         filtersToggle.setAttribute("aria-expanded", "false");
-        refresh();
+        refreshActiveLibrary();
     });
     searchGo.addEventListener("click", () => commitSearch());
     searchInput.addEventListener("keydown", (event) => {
@@ -1817,11 +1817,19 @@
         }
         appliedSearch = next;
         assetPage = 1;
+        refreshActiveLibrary();
+    }
+
+    /** Reload the active library list (Assets or Workflows) with current search/filters. */
+    function refreshActiveLibrary(options) {
+        if (dashboardMode === "jobs") {
+            return;
+        }
         if (isWorkflowsDashboardActive()) {
             loadWorkflowsSheet();
             return;
         }
-        refresh();
+        refresh(options);
     }
 
     function showPager(page, total) {
@@ -2418,7 +2426,7 @@
             filterPanel.hidden = false;
             filtersToggle.setAttribute("aria-expanded", "true");
             assetPage = 1;
-            refresh();
+            refreshActiveLibrary();
             return;
         }
         if (entry.kind === "custom" && entry.id) {
@@ -2426,7 +2434,7 @@
             filterPanel.hidden = false;
             filtersToggle.setAttribute("aria-expanded", "true");
             assetPage = 1;
-            refresh();
+            refreshActiveLibrary();
             return;
         }
         if (entry.kind === "nsfw") {
@@ -5051,7 +5059,7 @@
                     await loadTagSheet();
                 }
                 showInfoToast("Tag deleted.", { title: "Deleted", success: true });
-                refresh();
+                refreshActiveLibrary();
             } catch (error) {
                 showErrorToast("The tag could not be deleted.", { title: "Delete failed" });
             } finally {
@@ -7701,6 +7709,10 @@
             if (appliedSearch) {
                 params.set("search", appliedSearch);
             }
+            // Same navbar Tag filter as Assets (Type / Hide NSFW do not apply to workflows).
+            if (tagFilter && tagFilter.value) {
+                params.set("tagId", tagFilter.value);
+            }
             const response = await fetch("/api/workflows?" + params.toString());
             if (!response.ok) {
                 if (ticket !== workflowsSheetTicket) {
@@ -10330,7 +10342,7 @@
         if (selected) {
             tagFilter.value = "";
             assetPage = 1;
-            refresh();
+            refreshActiveLibrary();
         }
     }
 
