@@ -348,6 +348,14 @@ main {
     z-index: 57;
 }
 
+/* Library picker View: sidebar above cloud asset picker (.cloud-asset-picker = 90). */
+.viewer.is-asset-over-cloud-picker .scrim {
+    z-index: 96;
+}
+.viewer.is-asset-over-cloud-picker .sidebar {
+    z-index: 97;
+}
+
 .sidebar.sidebar-layer {
     z-index: 22;
     left: 24px;
@@ -4782,6 +4790,11 @@ button:focus-visible {
     z-index: 90;
 }
 
+/* Delete confirm must sit above Job/Workflow View (.job-sheet = 50). */
+#confirm-dialog {
+    z-index: 70;
+}
+
 .dialog {
     width: min(560px, 100%);
     max-height: calc(100vh - 48px);
@@ -7790,8 +7803,30 @@ button:focus-visible {
     min-width: 0;
 }
 
+/* Filename + Library share one row so an empty value is not a tall bar above the CTA. */
+.cloud-wizard-asset-field.is-filename {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.cloud-wizard-asset-field.is-filename .cloud-wizard-asset-main {
+    flex: 1 1 12rem;
+    min-width: 0;
+}
+
+.cloud-wizard-asset-field.is-filename .cloud-wizard-asset-actions {
+    flex: 0 0 auto;
+}
+
 .cloud-wizard-asset-field .cloud-wizard-field {
     width: 100%;
+}
+
+.cloud-wizard-asset-field.is-filename .cloud-wizard-field {
+    width: auto;
+    flex: 1 1 auto;
+    min-width: 0;
 }
 
 .cloud-wizard-asset-actions {
@@ -7820,7 +7855,13 @@ button:focus-visible {
         #101416;
 }
 
-.cloud-wizard-asset-pick img {
+/* Author display:flex beats UA [hidden] — empty pick shells must not leave a gold bar. */
+.cloud-wizard-asset-pick[hidden] {
+    display: none;
+}
+
+.cloud-wizard-asset-pick img,
+.cloud-wizard-asset-pick .cloud-asset-picker-fallback {
     width: 40px;
     height: 40px;
     flex: 0 0 auto;
@@ -7887,7 +7928,6 @@ button:focus-visible {
     background: rgba(8, 10, 12, 0.35);
     border: 1px solid rgba(214, 192, 122, 0.28);
     border-radius: 10px;
-    cursor: pointer;
     transition:
         border-color 160ms ease,
         background-color 160ms ease,
@@ -7900,6 +7940,20 @@ button:focus-visible {
     box-shadow: inset 0 0 14px rgba(214, 192, 122, 0.16);
 }
 
+.cloud-asset-picker-pick {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    color: inherit;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+}
+
 .cloud-asset-picker-card img,
 .cloud-asset-picker-card .cloud-asset-picker-fallback {
     width: 100%;
@@ -7907,6 +7961,11 @@ button:focus-visible {
     object-fit: cover;
     border-radius: 8px;
     background: #0a0c0e;
+}
+
+.cloud-asset-picker-card img.is-blurred {
+    filter: blur(14px);
+    transform: scale(1.12);
 }
 
 .cloud-asset-picker-fallback {
@@ -7919,12 +7978,18 @@ button:focus-visible {
     letter-spacing: 0.04em;
 }
 
-.cloud-asset-picker-card span {
+.cloud-asset-picker-card .cloud-asset-picker-name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font: 500 0.78rem/1.25 "Segoe UI", sans-serif;
     color: var(--ink);
+}
+
+.cloud-asset-picker-view {
+    align-self: stretch;
+    padding: 6px 10px;
+    font-size: 0.74rem;
 }
 
 .cloud-asset-picker-foot {

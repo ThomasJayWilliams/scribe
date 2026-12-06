@@ -562,6 +562,9 @@
     nsfwHideInput.addEventListener("change", () => {
         assetPage = 1;
         refresh();
+        if (cloudAssetPicker && !cloudAssetPicker.hidden) {
+            loadCloudAssetPickerPage(1, false);
+        }
     });
     if (comfyCloudBaseSave) {
         comfyCloudBaseSave.addEventListener("click", () => saveComfyCloudBaseUrl());
@@ -1305,6 +1308,10 @@
             }
             if (!settingsSheet.hidden) {
                 closeSettingsSheet();
+                return;
+            }
+            if (cloudAssetPicker && !cloudAssetPicker.hidden) {
+                closeCloudAssetPicker();
                 return;
             }
             if (cloudWizard && !cloudWizard.hidden) {
@@ -3356,6 +3363,12 @@
         }
     }
 
+    function setAssetOverCloudPicker(on) {
+        if (viewer) {
+            viewer.classList.toggle("is-asset-over-cloud-picker", Boolean(on));
+        }
+    }
+
     function closeSidebar() {
         if (editing) {
             exitEdit();
@@ -3398,6 +3411,7 @@
         setSidebarOpen(false);
         setAssetOverDialog(false);
         setAssetOverJob(false);
+        setAssetOverCloudPicker(false);
         for (const card of cards.querySelectorAll(".card.is-open")) {
             card.classList.remove("is-open");
         }
@@ -5181,6 +5195,15 @@
                 eye.hidden = !(censor && blurOn);
                 eye.setAttribute("aria-pressed", shown ? "true" : "false");
                 eye.setAttribute("aria-label", shown ? "Blur this asset" : "Show this asset");
+            }
+        }
+        if (cloudAssetPickerGrid) {
+            for (const image of cloudAssetPickerGrid.querySelectorAll("img[data-nsfw]")) {
+                const censor = image.dataset.nsfw === "true";
+                const host = image.closest("[data-id]");
+                const id = host && host.dataset.id;
+                const shown = id && revealedIds.has(revealKey(id));
+                image.classList.toggle("is-blurred", censor && blurOn && !shown);
             }
         }
         if (activeItem && sidebarMedia.querySelector("img, video")) {
@@ -11229,10 +11252,9 @@
         const wrap = document.createElement("div");
         wrap.className = "cloud-wizard-asset-field";
 
-        const textHost = document.createElement("div");
-        const pickHost = document.createElement("div");
-        pickHost.className = "cloud-wizard-asset-pick";
-        pickHost.hidden = true;
+        // One main host: either filename row or pick card (never both), so borders can't cut through.
+        const main = document.createElement("div");
+        main.className = "cloud-wizard-asset-main";
 
         const actions = document.createElement("div");
         actions.className = "cloud-wizard-asset-actions";
@@ -11249,26 +11271,23 @@
 
         const paint = () => {
             const binding = cloudWizardInputBindings.get(bindKey);
-            textHost.replaceChildren();
-            pickHost.replaceChildren();
+            main.replaceChildren();
             if (binding) {
-                textHost.hidden = true;
-                pickHost.hidden = false;
+                wrap.classList.remove("is-filename");
+                wrap.classList.add("is-picked");
+                main.className = "cloud-wizard-asset-main cloud-wizard-asset-pick";
                 clearBtn.hidden = false;
                 libraryBtn.textContent = "Change";
                 if (binding.thumbnail) {
                     const img = document.createElement("img");
                     img.alt = "";
                     img.src = binding.thumbnail;
-                    pickHost.append(img);
+                    main.append(img);
                 } else {
                     const fallback = document.createElement("div");
                     fallback.className = "cloud-asset-picker-fallback";
-                    fallback.style.width = "40px";
-                    fallback.style.height = "40px";
-                    fallback.style.flex = "0 0 auto";
                     fallback.textContent = binding.isVideo ? "Video" : "Image";
-                    pickHost.append(fallback);
+                    main.append(fallback);
                 }
                 const meta = document.createElement("div");
                 meta.className = "cloud-wizard-asset-pick-meta";
@@ -11279,13 +11298,14 @@
                 note.className = "cloud-wizard-asset-pick-note";
                 note.textContent = "From library → Comfy input";
                 meta.append(name, note);
-                pickHost.append(meta);
+                main.append(meta);
             } else {
-                textHost.hidden = false;
-                pickHost.hidden = true;
+                wrap.classList.add("is-filename");
+                wrap.classList.remove("is-picked");
+                main.className = "cloud-wizard-asset-main";
                 clearBtn.hidden = true;
                 libraryBtn.textContent = "Library";
-                textHost.append(buildCloudWizardScalarField(keptValue, (next) => {
+                main.append(buildCloudWizardScalarField(keptValue, (next) => {
                     keptValue = next == null ? "" : String(next);
                     assign(keptValue);
                 }, { readOnly: false }));
@@ -11320,7 +11340,7 @@
             paint();
         });
 
-        wrap.append(textHost, pickHost, actions);
+        wrap.append(main, actions);
         host.append(wrap);
         paint();
     }
@@ -11328,11 +11348,13 @@
     function closeCloudAssetPicker() {
         if (!cloudAssetPicker || cloudAssetPicker.hidden) {
             cloudAssetPickerTarget = null;
+            setAssetOverCloudPicker(false);
             return;
         }
         cloudAssetPicker.hidden = true;
         cloudAssetPickerTarget = null;
         cloudAssetPickerBusy = false;
+        setAssetOverCloudPicker(false);
         if (cloudAssetPickerGrid) {
             cloudAssetPickerGrid.replaceChildren();
         }
@@ -11411,7 +11433,8 @@
                     id: short.id,
                     fileName: entry.fileName || entry.FileName || ("Asset #" + short.id),
                     thumbnail: short.thumbnail,
-                    isVideo: short.isVideo
+                    isVideo: short.isVideo,
+                    nsfw: short.nsfw
                 };
             });
 
@@ -11433,6 +11456,7 @@
                     ? "No assets match."
                     : "Library is empty.";
             }
+            applyBlur();
         } catch (error) {
             if (ticket === cloudAssetPickerTicket) {
                 showErrorToast("Could not load library assets.", { title: "Library" });
@@ -11445,25 +11469,38 @@
     }
 
     function buildCloudAssetPickerCard(asset) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "cloud-asset-picker-card";
-        button.title = asset.fileName || ("Asset #" + asset.id);
+        const card = document.createElement("div");
+        card.className = "cloud-asset-picker-card";
+        card.dataset.id = String(asset.id);
+        card.title = asset.fileName || ("Asset #" + asset.id);
+
+        const pick = document.createElement("button");
+        pick.type = "button";
+        pick.className = "cloud-asset-picker-pick";
+        pick.setAttribute("aria-label", "Use " + (asset.fileName || ("asset #" + asset.id)));
+
         if (asset.thumbnail) {
             const img = document.createElement("img");
             img.alt = "";
             img.src = asset.thumbnail;
-            button.append(img);
+            img.dataset.nsfw = asset.nsfw ? "true" : "false";
+            if (asset.nsfw && nsfwBlurInput && nsfwBlurInput.checked
+                && !revealedIds.has(revealKey(asset.id))) {
+                img.classList.add("is-blurred");
+            }
+            pick.append(img);
         } else {
             const fallback = document.createElement("div");
             fallback.className = "cloud-asset-picker-fallback";
             fallback.textContent = asset.isVideo ? "Video" : "Image";
-            button.append(fallback);
+            pick.append(fallback);
         }
         const label = document.createElement("span");
+        label.className = "cloud-asset-picker-name";
         label.textContent = asset.fileName || ("#" + asset.id);
-        button.append(label);
-        button.addEventListener("click", async () => {
+        pick.append(label);
+
+        pick.addEventListener("click", async () => {
             const target = cloudAssetPickerTarget;
             let picked = asset;
             // Short list has no fileName — enrich once on pick for the Runner binding label.
@@ -11475,7 +11512,8 @@
                         id: detail.id,
                         fileName: detail.fileName || asset.fileName || ("Asset #" + asset.id),
                         thumbnail: detail.thumbnail || asset.thumbnail || "",
-                        isVideo: detail.isVideo
+                        isVideo: detail.isVideo,
+                        nsfw: detail.nsfw
                     };
                 }
             } catch (error) {
@@ -11486,7 +11524,29 @@
                 target.onPick(picked);
             }
         });
-        return button;
+
+        const view = window.ScribeControls && typeof window.ScribeControls.createCtaButton === "function"
+            ? window.ScribeControls.createCtaButton({
+                label: "View",
+                tone: "gold",
+                className: "cloud-asset-picker-view"
+            })
+            : (() => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "app-cta cloud-asset-picker-view";
+                button.textContent = "View";
+                return button;
+            })();
+        view.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setAssetOverCloudPicker(true);
+            openAsset({ id: asset.id });
+        });
+
+        card.append(pick, view);
+        return card;
     }
 
     function appendCloudWizardValue(host, value, assign, options) {
