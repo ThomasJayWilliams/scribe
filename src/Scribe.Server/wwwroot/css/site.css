@@ -2742,7 +2742,7 @@ main {
 /* Workflow view reuses .job-sheet / .job-sheet-panel / .job-menu shell (same as Job View). */
 
 #workflow-view-dialog .job-work-head {
-    justify-content: flex-end;
+    justify-content: flex-start;
     padding-top: 12px;
     padding-bottom: 8px;
 }
@@ -2755,7 +2755,7 @@ main {
     display: flex;
     flex: 0 0 auto;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
 }
 
@@ -2763,6 +2763,7 @@ main {
     display: none !important;
 }
 
+/* Match close X height (38px); keep actions on the left. */
 #workflow-view-dialog .job-work-head #workflow-view-run,
 #workflow-view-dialog .job-work-head #workflow-view-export,
 #workflow-view-dialog .job-work-head #workflow-view-delete,
@@ -2771,8 +2772,11 @@ main {
 #workflow-view-dialog .job-work-head #workflow-view-discard {
     flex: 0 0 auto;
     align-self: center;
-    height: 46px;
+    height: 38px;
     box-sizing: border-box;
+    padding: 6px 12px;
+    font-size: 0.78rem;
+    line-height: 1.2;
 }
 
 #workflow-view-dialog .job-work-head .workflow-view-action[hidden],
@@ -2782,6 +2786,7 @@ main {
 
 #workflow-view-dialog .job-work-head #workflow-view-close {
     flex: 0 0 auto;
+    margin-left: auto;
     width: 38px;
     height: 38px;
     min-width: 38px;
