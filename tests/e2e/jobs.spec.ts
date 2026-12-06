@@ -37,12 +37,19 @@ test.describe("Jobs list / modal / Assets / Compare", () => {
       .poll(async () => page.locator("#toast-stack .toast.is-error").count(), { timeout: 5_000 })
       .toBe(0);
 
-    // Compare pane — stack loads; no spurious load-failure toast.
+    // Compare pane — stack loads paired nodes; no spurious load-failure toast.
     await page.locator('.job-nav[data-job-panel="compare"]').click();
     await expect(page.locator("#job-panel-compare")).toBeVisible();
     await expect(page.locator("#job-work-title")).toContainText(/Compare/i);
     await expect(page.locator("#job-compare-stack")).toBeVisible();
     await expect(page.locator("#job-compare-stack")).not.toContainText("Could not load nodes to compare.");
+    await expect(page.locator("#job-compare-stack")).not.toContainText("Compare module failed to load");
+    // Seeded AssetNodes should render at least one compare row (not an empty placeholder).
+    await expect(page.locator("#job-compare-stack .job-compare-row")).toHaveCount(1, {
+      timeout: 20_000,
+    });
+    await expect(page.locator("#job-compare-stack .comfy-node")).toHaveCount(2);
+    await expect(page.locator("#job-compare-switch-host")).toBeVisible();
     await expect
       .poll(async () => page.locator("#toast-stack .toast.is-error").count(), { timeout: 5_000 })
       .toBe(0);

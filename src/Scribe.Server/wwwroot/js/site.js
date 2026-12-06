@@ -271,7 +271,20 @@
     let cloudPollJobId = 0;
     let sidebarLinkedJobId = 0;
     let sidebarLinkedJobTicket = 0;
-    const JobCompare = globalThis.ScribeJobCompare || {};
+    /** Compare helpers live only in job-compare.js (ScribeJobCompare). Soft fallbacks caused silent empty UI. */
+    const JobCompare = (function resolveJobCompare() {
+        const api = globalThis.ScribeJobCompare;
+        if (!api || typeof api.assertApiComplete !== "function") {
+            console.error("[compare] ScribeJobCompare missing — load job-compare.js before site.js");
+            return null;
+        }
+        try {
+            return api.assertApiComplete(api);
+        } catch (error) {
+            console.error("[compare]", error);
+            return null;
+        }
+    })();
     /** @type {Array<{id:number, jobContext:boolean}>} */
     let sidebarReturnStack = [];
     // Match GET /api/cloud-jobs?limit=50; keep client history from growing past that.
@@ -3358,7 +3371,7 @@
         if (!left || !right) {
             return false;
         }
-        if (typeof JobCompare.jobCompareSignature === "function") {
+        if (JobCompare && typeof JobCompare.jobCompareSignature === "function") {
             return JobCompare.jobCompareSignature(left) === JobCompare.jobCompareSignature(right);
         }
         return left.id === right.id
@@ -5975,75 +5988,10 @@
         jobCompareSwitchWired = true;
     }
 
-    function nodesFromPromptGraph(prompt) {
-        if (!prompt || typeof prompt !== "object" || Array.isArray(prompt)) {
-            return [];
-        }
-        const nodes = [];
-        for (const [nodeId, node] of Object.entries(prompt)) {
-            if (!node || typeof node !== "object" || Array.isArray(node)) {
-                continue;
-            }
-            const classType = String(node.class_type || node.classType || "").trim();
-            const metaTitle = node._meta && typeof node._meta === "object"
-                ? String(node._meta.title || "").trim()
-                : "";
-            nodes.push({
-                comfyUIId: String(nodeId),
-                classType: classType,
-                title: metaTitle || classType || String(nodeId),
-                inputs: node.inputs != null ? node.inputs : null
-            });
-        }
-        return nodes;
-    }
-
-    function normalizeCompareNode(node) {
-        return JobCompare.normalizeCompareNode
-            ? JobCompare.normalizeCompareNode(node)
-            : null;
-    }
-
-    function compareValuesEqual(left, right) {
-        return JobCompare.compareValuesEqual
-            ? JobCompare.compareValuesEqual(left, right)
-            : left === right;
-    }
-
-    function normalizeClassTypeKey(value) {
-        return JobCompare.normalizeClassTypeKey
-            ? JobCompare.normalizeClassTypeKey(value)
-            : String(value || "").trim().toLowerCase();
-    }
-
-    function matchCompareNodePairs(sourceNodes, outputNodes) {
-        return JobCompare.matchCompareNodePairs
-            ? JobCompare.matchCompareNodePairs(sourceNodes, outputNodes)
-            : [];
-    }
-
-    function pairHasChanges(pair) {
-        return JobCompare.pairHasChanges
-            ? JobCompare.pairHasChanges(pair)
-            : true;
-    }
-
-    function changedInputKeys(sourceNode, outputNode) {
-        return JobCompare.changedInputKeys
-            ? JobCompare.changedInputKeys(sourceNode, outputNode)
-            : new Set();
-    }
-
-    function diffCompareTokens(leftText, rightText) {
-        return JobCompare.diffCompareTokens
-            ? JobCompare.diffCompareTokens(leftText, rightText)
-            : null;
-    }
-
     function appendCompareStringDiff(host, value, otherValue, side) {
         const text = String(value);
         const otherText = otherValue == null ? "" : String(otherValue);
-        const parts = diffCompareTokens(
+        const parts = JobCompare.diffCompareTokens(
             side === "source" ? text : otherText,
             side === "source" ? otherText : text
         );
@@ -6133,7 +6081,8 @@
         host.dataset.searchText = searchTextFromValue(value);
         const bothStrings = typeof value === "string"
             && (otherValue === undefined || typeof otherValue === "string");
-        if (changed && bothStrings && !compareValuesEqual(value, otherValue == null ? "" : otherValue)) {
+        if (changed && bothStrings
+            && !JobCompare.compareValuesEqual(value, otherValue == null ? "" : otherValue)) {
             appendCompareStringDiff(host, value, otherValue, side);
         } else {
             appendStructuredValue(host, value);
@@ -6214,12 +6163,12 @@
     }
 
     function renderComparePairs(pairs) {
-        if (!jobCompareStack) {
+        if (!jobCompareStack || !JobCompare) {
             return;
         }
         jobCompareStack.replaceChildren();
         const visible = jobCompareOnlyChanged
-            ? pairs.filter(pairHasChanges)
+            ? pairs.filter((pair) => JobCompare.pairHasChanges(pair))
             : pairs.slice();
         if (!visible.length) {
             const empty = document.createElement("p");
@@ -6232,26 +6181,8 @@
         }
         for (const pair of visible) {
             try {
-                const changed = pairHasChanges(pair);
-                const keys = changedInputKeys(pair.source, pair.output);
-                if (pair.source && pair.output) {
-                    if (pair.source.classType !== pair.output.classType) {
-                        keys.add("class_type");
-                    }
-                } else {
-                    keys.add("class_type");
-                    const only = pair.source || pair.output;
-                    const inputs = only && only.inputs
-                        && typeof only.inputs === "object"
-                        && !Array.isArray(only.inputs)
-                        ? only.inputs
-                        : null;
-                    if (inputs) {
-                        for (const key of Object.keys(inputs)) {
-                            keys.add(key);
-                        }
-                    }
-                }
+                const changed = JobCompare.pairHasChanges(pair);
+                const keys = JobCompare.collectPairHighlightKeys(pair);
                 const row = document.createElement("div");
                 row.className = "job-compare-row";
                 const left = document.createElement("div");
@@ -6285,17 +6216,17 @@
         }
     }
 
-    function nodesFromNodesEndpointPayload(payload) {
-        return JobCompare.nodesFromNodesEndpointPayload
-            ? JobCompare.nodesFromNodesEndpointPayload(payload)
-            : (Array.isArray(payload) ? payload : []);
-    }
-
+    /**
+     * Compare node load result.
+     * - null: aborted / stale ticket (ignore)
+     * - { ok:true, nodes } : success (nodes may be empty)
+     * - { ok:false, message } : user-visible failure (do not treat as empty graph)
+     */
     // Nodes-only endpoint for Compare; null/missing source → empty side.
     async function loadJobCompareSourceNodes(job, ticket) {
         const sourceId = Number(job && job.sourceAssetId) || 0;
         if (sourceId <= 0) {
-            return [];
+            return { ok: true, nodes: [] };
         }
         try {
             const response = await fetch("/api/assets/" + sourceId + "/nodes", {
@@ -6305,20 +6236,29 @@
                 return null;
             }
             if (!response.ok) {
-                return [];
+                return {
+                    ok: false,
+                    message: response.status === 404
+                        ? "Source asset nodes were not found."
+                        : "Could not load source nodes (" + response.status + ")."
+                };
             }
-            return nodesFromNodesEndpointPayload(await response.json());
+            return {
+                ok: true,
+                nodes: JobCompare.nodesFromNodesEndpointPayload(await response.json())
+            };
         } catch (error) {
             if (ticket !== openJobModalTicket || (error && error.name === "AbortError")) {
                 return null;
             }
             console.warn("[compare] source nodes load failed", error);
-            return [];
+            return { ok: false, message: "Could not load source nodes." };
         }
     }
 
     async function loadJobCompareOutputNodes(job, ticket) {
         const savedId = cloudJobSavedAssetId(job);
+        let savedLoadFailed = false;
         if (savedId) {
             try {
                 const response = await fetch("/api/assets/" + savedId + "/nodes", {
@@ -6328,20 +6268,27 @@
                     return null;
                 }
                 if (response.ok) {
-                    const nodes = nodesFromNodesEndpointPayload(await response.json());
+                    const nodes = JobCompare.nodesFromNodesEndpointPayload(await response.json());
                     if (nodes.length) {
-                        return nodes;
+                        return { ok: true, nodes: nodes };
                     }
+                    // Empty AssetNodes — fall through to prompt when available.
+                } else {
+                    savedLoadFailed = true;
                 }
             } catch (error) {
                 if (ticket !== openJobModalTicket || (error && error.name === "AbortError")) {
                     return null;
                 }
                 console.warn("[compare] saved output nodes load failed", error);
+                savedLoadFailed = true;
             }
         }
         if (!(job && job.hasPrompt) || !(job && job.id)) {
-            return [];
+            if (savedLoadFailed) {
+                return { ok: false, message: "Could not load output nodes." };
+            }
+            return { ok: true, nodes: [] };
         }
         try {
             const response = await fetch("/api/cloud-jobs/" + job.id + "/prompt", {
@@ -6351,19 +6298,29 @@
                 return null;
             }
             if (!response.ok) {
-                return [];
+                return {
+                    ok: false,
+                    message: savedLoadFailed
+                        ? "Could not load output nodes or job prompt."
+                        : "Could not load job prompt (" + response.status + ")."
+                };
             }
             const data = await response.json();
             const prompt = data && data.prompt && typeof data.prompt === "object"
                 ? data.prompt
                 : null;
-            return nodesFromPromptGraph(prompt);
+            return { ok: true, nodes: JobCompare.nodesFromPromptGraph(prompt) };
         } catch (error) {
             if (ticket !== openJobModalTicket || (error && error.name === "AbortError")) {
                 return null;
             }
             console.warn("[compare] job prompt nodes load failed", error);
-            return [];
+            return {
+                ok: false,
+                message: savedLoadFailed
+                    ? "Could not load output nodes or job prompt."
+                    : "Could not load job prompt."
+            };
         }
     }
 
@@ -6377,8 +6334,26 @@
         ].join(":");
     }
 
+    function showCompareLoadFailure(message) {
+        jobComparePairsCache = null;
+        jobCompareCacheKey = "";
+        if (!jobCompareStack) {
+            return;
+        }
+        jobCompareStack.replaceChildren();
+        const failed = document.createElement("p");
+        failed.className = "job-compare-empty";
+        failed.textContent = message || "Could not load nodes to compare.";
+        jobCompareStack.append(failed);
+        showErrorToast(message || "Could not load nodes to compare.", { title: "Compare" });
+    }
+
     async function renderJobComparePanel(job) {
         if (!jobCompareStack) {
+            return;
+        }
+        if (!JobCompare) {
+            showCompareLoadFailure("Compare module failed to load. Reload the page.");
             return;
         }
         ensureJobCompareSwitch();
@@ -6394,16 +6369,30 @@
         loading.textContent = "Loading nodes…";
         jobCompareStack.append(loading);
         try {
-            const [sourceNodes, outputNodes] = await Promise.all([
+            const [sourceResult, outputResult] = await Promise.all([
                 loadJobCompareSourceNodes(job, ticket),
                 loadJobCompareOutputNodes(job, ticket)
             ]);
             if (ticket !== openJobModalTicket
-                || sourceNodes == null
-                || outputNodes == null) {
+                || sourceResult == null
+                || outputResult == null) {
                 return;
             }
-            const pairs = matchCompareNodePairs(sourceNodes, outputNodes);
+            if (!sourceResult.ok || !outputResult.ok) {
+                const parts = [];
+                if (!sourceResult.ok && sourceResult.message) {
+                    parts.push(sourceResult.message);
+                }
+                if (!outputResult.ok && outputResult.message) {
+                    parts.push(outputResult.message);
+                }
+                showCompareLoadFailure(parts.join(" ") || "Could not load nodes to compare.");
+                return;
+            }
+            const pairs = JobCompare.matchCompareNodePairs(
+                sourceResult.nodes,
+                outputResult.nodes
+            );
             jobComparePairsCache = pairs;
             jobCompareCacheKey = cacheKey;
             renderComparePairs(pairs);
@@ -6412,13 +6401,7 @@
                 return;
             }
             console.warn("[compare] panel render failed", error);
-            jobComparePairsCache = null;
-            jobCompareCacheKey = "";
-            jobCompareStack.replaceChildren();
-            const failed = document.createElement("p");
-            failed.className = "job-compare-empty";
-            failed.textContent = "Could not load nodes to compare.";
-            jobCompareStack.append(failed);
+            showCompareLoadFailure("Could not load nodes to compare.");
         }
     }
 
@@ -7087,7 +7070,7 @@
         nameRow.className = "jobs-sheet-name-row";
         const name = document.createElement("p");
         name.className = "jobs-sheet-name";
-        name.textContent = JobCompare.jobSourceDisplayName
+        name.textContent = JobCompare
             ? JobCompare.jobSourceDisplayName(job)
             : (job.sourceFileName
                 || (job.sourceAssetId > 0 ? ("Asset #" + job.sourceAssetId) : "No source"));

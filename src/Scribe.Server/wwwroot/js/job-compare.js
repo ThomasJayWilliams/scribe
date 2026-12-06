@@ -1,6 +1,28 @@
 (function (global) {
     "use strict";
 
+    /** Soft cap for word/token LCS; oversized or empty sides return null (block highlight). */
+    var DIFF_TOKEN_MAX = 4000;
+    var DIFF_CELL_MAX = 1_500_000;
+
+    /** Named exports site.js must call — keep in sync with api below and the contract test. */
+    var REQUIRED_EXPORTS = [
+        "normalizeClassTypeKey",
+        "normalizeCompareNode",
+        "compareValuesEqual",
+        "annotateCompareNodes",
+        "matchCompareNodePairs",
+        "changedInputKeys",
+        "pairHasChanges",
+        "collectPairHighlightKeys",
+        "tokenizeCompareString",
+        "diffCompareTokens",
+        "nodesFromPromptGraph",
+        "nodesFromNodesEndpointPayload",
+        "jobCompareSignature",
+        "jobSourceDisplayName"
+    ];
+
     function normalizeNodeInputs(inputs) {
         if (inputs == null || inputs === "") {
             return null;
@@ -27,7 +49,7 @@
     }
 
     function normalizeClassTypeKey(value) {
-        return String(value || "").trim().toLowerCase();
+        return String(value == null ? "" : value).trim().toLowerCase();
     }
 
     function normalizeCompareNode(node) {
@@ -204,17 +226,17 @@
         return pairs;
     }
 
+    function objectInputMap(node) {
+        return node && node.inputs
+            && typeof node.inputs === "object"
+            && !Array.isArray(node.inputs)
+            ? node.inputs
+            : null;
+    }
+
     function changedInputKeys(sourceNode, outputNode) {
-        const left = sourceNode && sourceNode.inputs
-            && typeof sourceNode.inputs === "object"
-            && !Array.isArray(sourceNode.inputs)
-            ? sourceNode.inputs
-            : {};
-        const right = outputNode && outputNode.inputs
-            && typeof outputNode.inputs === "object"
-            && !Array.isArray(outputNode.inputs)
-            ? outputNode.inputs
-            : {};
+        const left = objectInputMap(sourceNode) || {};
+        const right = objectInputMap(outputNode) || {};
         const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
         const changed = new Set();
         for (const key of keys) {
@@ -238,8 +260,33 @@
         return changedInputKeys(pair.source, pair.output).size > 0;
     }
 
+    /**
+     * Keys to highlight for a pair (inputs + class_type when class differs or node is unpaired).
+     * Case-insensitive for classType so Foo/foo matching does not force a false highlight.
+     */
+    function collectPairHighlightKeys(pair) {
+        const source = pair && pair.source ? pair.source : null;
+        const output = pair && pair.output ? pair.output : null;
+        const keys = changedInputKeys(source, output);
+        if (source && output) {
+            if (normalizeClassTypeKey(source.classType) !== normalizeClassTypeKey(output.classType)) {
+                keys.add("class_type");
+            }
+            return keys;
+        }
+        keys.add("class_type");
+        const only = source || output;
+        const inputs = objectInputMap(only);
+        if (inputs) {
+            for (const key of Object.keys(inputs)) {
+                keys.add(key);
+            }
+        }
+        return keys;
+    }
+
     function tokenizeCompareString(text) {
-        const source = String(text);
+        const source = text == null ? "" : String(text);
         if (!source) {
             return [];
         }
@@ -247,13 +294,15 @@
     }
 
     function diffCompareTokens(leftText, rightText) {
+        // Empty / null either side → null (caller uses block red/green, avoids LCS crash).
+        if (leftText == null || rightText == null) {
+            return null;
+        }
         const left = tokenizeCompareString(leftText);
         const right = tokenizeCompareString(rightText);
         const n = left.length;
         const m = right.length;
-        const maxTokens = 4000;
-        const maxCells = 1_500_000;
-        if (!n || !m || n > maxTokens || m > maxTokens || n * m > maxCells) {
+        if (!n || !m || n > DIFF_TOKEN_MAX || m > DIFF_TOKEN_MAX || n * m > DIFF_CELL_MAX) {
             return null;
         }
         const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
@@ -339,7 +388,44 @@
         return [];
     }
 
+    /** Flatten API-format prompt graph ({ id: { class_type, inputs, _meta } }) into compare nodes. */
+    function nodesFromPromptGraph(prompt) {
+        if (!prompt || typeof prompt !== "object" || Array.isArray(prompt)) {
+            return [];
+        }
+        const nodes = [];
+        for (const [nodeId, node] of Object.entries(prompt)) {
+            if (!node || typeof node !== "object" || Array.isArray(node)) {
+                continue;
+            }
+            const classType = String(node.class_type || node.classType || "").trim();
+            const metaTitle = node._meta && typeof node._meta === "object"
+                ? String(node._meta.title || "").trim()
+                : "";
+            nodes.push({
+                comfyUIId: String(nodeId),
+                classType: classType,
+                title: metaTitle || classType || String(nodeId),
+                inputs: node.inputs != null ? node.inputs : null
+            });
+        }
+        return nodes;
+    }
+
+    function assertApiComplete(api) {
+        const missing = REQUIRED_EXPORTS.filter((name) => typeof api[name] !== "function");
+        if (missing.length) {
+            throw new Error(
+                "ScribeJobCompare incomplete; missing: " + missing.join(", ")
+            );
+        }
+        return api;
+    }
+
     const api = {
+        DIFF_TOKEN_MAX: DIFF_TOKEN_MAX,
+        DIFF_CELL_MAX: DIFF_CELL_MAX,
+        REQUIRED_EXPORTS: REQUIRED_EXPORTS.slice(),
         normalizeClassTypeKey: normalizeClassTypeKey,
         normalizeCompareNode: normalizeCompareNode,
         compareValuesEqual: compareValuesEqual,
@@ -347,12 +433,17 @@
         matchCompareNodePairs: matchCompareNodePairs,
         changedInputKeys: changedInputKeys,
         pairHasChanges: pairHasChanges,
+        collectPairHighlightKeys: collectPairHighlightKeys,
         tokenizeCompareString: tokenizeCompareString,
         diffCompareTokens: diffCompareTokens,
         jobCompareSignature: jobCompareSignature,
         jobSourceDisplayName: jobSourceDisplayName,
-        nodesFromNodesEndpointPayload: nodesFromNodesEndpointPayload
+        nodesFromNodesEndpointPayload: nodesFromNodesEndpointPayload,
+        nodesFromPromptGraph: nodesFromPromptGraph,
+        assertApiComplete: assertApiComplete
     };
+
+    assertApiComplete(api);
 
     global.ScribeJobCompare = api;
     if (typeof module !== "undefined" && module.exports) {

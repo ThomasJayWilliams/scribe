@@ -512,3 +512,6 @@ sixlabors.lic
 tests/e2e/.fixtures/
 tests/e2e/playwright-report/
 tests/e2e/blob-report/
+
+# Linux Path.Combine shim for Exiftool\exiftool.exe (local agents only)
+src/Scribe.Server/exiftool\\exiftool.exe
