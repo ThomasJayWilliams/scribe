@@ -118,11 +118,7 @@
             <section class="edit-section">
                 <h3 class="recipe-heading">NSFW</h3>
                 <div class="recipe-card">
-                    <label class="blur-switch nsfw-switch">
-                        <input id="edit-nsfw" type="checkbox" aria-label="NSFW" />
-                        <span class="blur-switch-ui" aria-hidden="true"></span>
-                        <span class="blur-switch-label">NSFW</span>
-                    </label>
+                    <div id="edit-nsfw-host" class="switch-host"></div>
                 </div>
             </section>
         </form>
@@ -179,16 +175,8 @@
                         </svg>
                     </button>
                 </div>
-                <label class="blur-switch">
-                    <input id="nsfw-blur" type="checkbox" checked />
-                    <span class="blur-switch-ui" aria-hidden="true"></span>
-                    <span class="blur-switch-label">Blur<br>NSFW</span>
-                </label>
-                <label class="blur-switch">
-                    <input id="nsfw-hide" type="checkbox" />
-                    <span class="blur-switch-ui" aria-hidden="true"></span>
-                    <span class="blur-switch-label">Hide<br>NSFW</span>
-                </label>
+                <div id="nsfw-blur-host" class="switch-host toolbar-switch-host"></div>
+                <div id="nsfw-hide-host" class="switch-host toolbar-switch-host"></div>
             </div>
         </div>
         <div class="library-body">
@@ -494,16 +482,8 @@
                 <textarea id="upload-comment" rows="4" aria-label="Comment"></textarea>
             </label>
             <div class="add-switch-row">
-                <label class="blur-switch nsfw-switch">
-                    <input id="upload-nsfw" type="checkbox" aria-label="NSFW" />
-                    <span class="blur-switch-ui" aria-hidden="true"></span>
-                    <span class="blur-switch-label">NSFW</span>
-                </label>
-                <label class="blur-switch nsfw-switch">
-                    <input id="upload-ignore-duplicates" type="checkbox" checked aria-label="Ignore Duplicates" />
-                    <span class="blur-switch-ui" aria-hidden="true"></span>
-                    <span class="blur-switch-label">Ignore<br>Duplicates</span>
-                </label>
+                <div id="upload-nsfw-host" class="switch-host"></div>
+                <div id="upload-ignore-duplicates-host" class="switch-host"></div>
             </div>
         </section>
         <section class="add-section">
@@ -769,11 +749,7 @@
                             <span class="comment-edit-label">Comment</span>
                             <textarea id="cloud-wizard-comment" rows="4" aria-label="Comment"></textarea>
                         </label>
-                        <label class="blur-switch nsfw-switch">
-                            <input id="cloud-wizard-nsfw" type="checkbox" />
-                            <span class="blur-switch-ui" aria-hidden="true"></span>
-                            <span class="blur-switch-label">NSFW</span>
-                        </label>
+                        <div id="cloud-wizard-nsfw-host" class="switch-host"></div>
                     </section>
                     <section class="add-section cloud-wizard-tags">
                         <h3 class="add-heading">Tags</h3>
@@ -785,11 +761,7 @@
         <footer class="cloud-wizard-foot">
             <div class="cloud-wizard-foot-start">
                 <button type="button" id="cloud-wizard-cancel">Cancel</button>
-                <label id="cloud-wizard-hide-additional-wrap" class="blur-switch cloud-wizard-hide-switch">
-                    <input id="cloud-wizard-hide-additional" type="checkbox" checked />
-                    <span class="blur-switch-ui" aria-hidden="true"></span>
-                    <span class="blur-switch-label">Hide Additional<br>Nodes &amp; Fields</span>
-                </label>
+                <div id="cloud-wizard-hide-additional-wrap" class="switch-host cloud-wizard-hide-switch-host"></div>
             </div>
             <div class="cloud-wizard-foot-end">
                 <button type="button" id="cloud-wizard-back" hidden>Back</button>
@@ -919,26 +891,10 @@
         <h2 id="project-delete-title">Delete this project?</h2>
         <p id="project-delete-text">The project and all membership links will be removed. Jobs are never deleted.</p>
         <div class="project-delete-options">
-            <label class="blur-switch nsfw-switch">
-                <input id="project-delete-source-assets" type="checkbox" />
-                <span class="blur-switch-ui" aria-hidden="true"></span>
-                <span class="blur-switch-label">Delete<br>input assets</span>
-            </label>
-            <label class="blur-switch nsfw-switch">
-                <input id="project-delete-output-assets" type="checkbox" />
-                <span class="blur-switch-ui" aria-hidden="true"></span>
-                <span class="blur-switch-label">Delete<br>output assets</span>
-            </label>
-            <label class="blur-switch nsfw-switch">
-                <input id="project-delete-workflows" type="checkbox" />
-                <span class="blur-switch-ui" aria-hidden="true"></span>
-                <span class="blur-switch-label">Delete<br>workflows</span>
-            </label>
-            <label class="blur-switch nsfw-switch">
-                <input id="project-delete-pipelines" type="checkbox" />
-                <span class="blur-switch-ui" aria-hidden="true"></span>
-                <span class="blur-switch-label">Delete<br>pipelines</span>
-            </label>
+            <div id="project-delete-source-assets-host" class="switch-host"></div>
+            <div id="project-delete-output-assets-host" class="switch-host"></div>
+            <div id="project-delete-workflows-host" class="switch-host"></div>
+            <div id="project-delete-pipelines-host" class="switch-host"></div>
         </div>
         <div class="dialog-actions">
             <button type="button" id="project-delete-confirm" class="app-cta app-cta-red">Delete</button>
@@ -1103,11 +1059,7 @@
             <span class="cloud-load-label">Filename</span>
             <input id="cloud-load-filename" type="text" maxlength="255" autocomplete="off" spellcheck="false" aria-label="Comfy filename" />
         </label>
-        <label class="blur-switch nsfw-switch cloud-load-strip">
-            <input id="cloud-load-strip-metadata" type="checkbox" checked />
-            <span class="blur-switch-ui" aria-hidden="true"></span>
-            <span class="blur-switch-label">Strip<br>metadata</span>
-        </label>
+        <div id="cloud-load-strip-host" class="switch-host cloud-load-strip-host"></div>
         <div class="dialog-actions">
             <button type="submit" id="cloud-load-submit">Upload</button>
             <button type="button" id="cloud-load-cancel">Cancel</button>

@@ -2590,6 +2590,72 @@ main {
     font: inherit;
 }
 
+/* Shared gold select control (Controls.createSelect / applySelectChrome) */
+.app-select {
+    box-sizing: border-box;
+    min-width: 0;
+    height: 40px;
+    padding: 8px 10px;
+    padding-right: 2.2rem;
+    color: var(--ink);
+    color-scheme: dark;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    background-image:
+        linear-gradient(45deg, transparent 50%, var(--accent) 50%),
+        linear-gradient(135deg, var(--accent) 50%, transparent 50%),
+        linear-gradient(160deg, rgba(214, 192, 122, 0.14), transparent 58%),
+        #101416;
+    background-position:
+        calc(100% - 16px) calc(50% - 2px),
+        calc(100% - 10px) calc(50% - 2px),
+        0 0,
+        0 0;
+    background-size:
+        6px 6px,
+        6px 6px,
+        auto,
+        auto;
+    background-repeat: no-repeat;
+    border: 1px solid rgba(214, 192, 122, 0.38);
+    border-radius: 12px;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.05),
+        0 0 10px rgba(214, 192, 122, 0.12);
+    font: inherit;
+    cursor: pointer;
+}
+
+.app-select:hover {
+    border-color: rgba(214, 192, 122, 0.62);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.06),
+        0 0 14px rgba(214, 192, 122, 0.22);
+}
+
+.app-select:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-color: rgba(214, 192, 122, 0.72);
+}
+
+.app-select option {
+    color: var(--ink);
+    background: #101416;
+}
+
+.switch-host {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.toolbar-switch-host {
+    flex: 0 0 auto;
+    align-self: center;
+}
+
 .library-menu .filter-pair {
     display: flex;
     gap: 10px;
@@ -4803,7 +4869,7 @@ button:focus-visible {
     backdrop-filter: blur(8px);
 }
 
-/* Tag Browse / asset library picker must stack above Runner (.cloud-wizard { z-index: 42 }). */
+/* Tag Browse / asset library picker must stack above Runner (.cloud-wizard = 60). */
 .overlay.tag-picker,
 .overlay.tag-list,
 .overlay.cloud-asset-picker {
@@ -7574,8 +7640,10 @@ button:focus-visible {
     padding: 0 16px;
 }
 
+/* Runner / Pipeline Run: above Job/Pipeline View (.job-sheet = 50);
+   below confirm/project-picker (70) and tag/asset pickers (90). */
 .cloud-wizard {
-    z-index: 42;
+    z-index: 60;
     align-items: stretch;
     justify-content: stretch;
     padding: 0;
@@ -8232,6 +8300,7 @@ button:focus-visible {
         #161a1d;
 }
 
+#cloud-wizard-hide-additional-wrap[hidden],
 .cloud-wizard-hide-switch[hidden],
 .cloud-wizard-foot button[hidden] {
     display: none !important;
@@ -8974,8 +9043,9 @@ html.is-project-mode .toast.is-success .toast-card {
 
 
 /* —— Pipelines (navbar sheet + full-size setup wizard; gold / M3) —— */
+/* Setup sheet shares Runner stacking band (above Pipeline View job-sheet). */
 .pipeline-setup-wizard {
-    z-index: 43;
+    z-index: 60;
 }
 
 .pipeline-setup-hint {
@@ -9041,9 +9111,12 @@ html.is-project-mode .toast.is-success .toast-card {
     white-space: nowrap;
 }
 
-/* Shared gold select/slot — stage workflows + Giver/Receiver node picks */
-.pipeline-setup-wizard select,
-.pipeline-setup-wizard .pipeline-setup-select,
+/* Pipeline wizard selects reuse shared .app-select; slots keep local chrome */
+.pipeline-setup-wizard .app-select,
+.pipeline-setup-wizard .pipeline-setup-select {
+    width: 100%;
+}
+
 .pipeline-setup-wizard .pipeline-setup-slot {
     box-sizing: border-box;
     width: 100%;
@@ -9063,33 +9136,6 @@ html.is-project-mode .toast.is-success .toast-card {
     font: inherit;
 }
 
-.pipeline-setup-wizard select,
-.pipeline-setup-wizard .pipeline-setup-select {
-    -webkit-appearance: none;
-    -moz-appearance: none;
-    appearance: none;
-    padding-right: 2.2rem;
-    background-image:
-        linear-gradient(45deg, transparent 50%, var(--accent) 50%),
-        linear-gradient(135deg, var(--accent) 50%, transparent 50%),
-        linear-gradient(160deg, rgba(214, 192, 122, 0.14), transparent 58%),
-        #101416;
-    background-position:
-        calc(100% - 16px) calc(50% - 2px),
-        calc(100% - 10px) calc(50% - 2px),
-        0 0,
-        0 0;
-    background-size:
-        6px 6px,
-        6px 6px,
-        auto,
-        auto;
-    background-repeat: no-repeat;
-    cursor: pointer;
-}
-
-.pipeline-setup-wizard select:hover,
-.pipeline-setup-wizard .pipeline-setup-select:hover,
 .pipeline-setup-wizard .pipeline-setup-slot:hover {
     border-color: rgba(214, 192, 122, 0.62);
     box-shadow:
@@ -9097,18 +9143,10 @@ html.is-project-mode .toast.is-success .toast-card {
         0 0 14px rgba(214, 192, 122, 0.22);
 }
 
-.pipeline-setup-wizard select:focus,
-.pipeline-setup-wizard .pipeline-setup-select:focus,
 .pipeline-setup-wizard .pipeline-setup-slot:focus {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
     border-color: rgba(214, 192, 122, 0.72);
-}
-
-.pipeline-setup-wizard select option,
-.pipeline-setup-wizard .pipeline-setup-select option {
-    color: var(--ink);
-    background: #101416;
 }
 
 /* Pipeline View head — shared createSwitch host (same chrome as Job Compare). */

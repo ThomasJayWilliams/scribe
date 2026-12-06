@@ -17,6 +17,9 @@
         });
     };
 
+    // Alias used by some call sites (project sheet, etc.).
+    root.bindOverlayDismiss = root.bindOverlayBackdropClose;
+
     /**
      * Show / hide a modal overlay while toggling aria-hidden.
      * @param {HTMLElement|null} overlay
@@ -33,6 +36,17 @@
             overlay.setAttribute("aria-hidden", "true");
         }
     };
+
+    /**
+     * Documented overlay stacking bands (site.css) — do not invent a job-sheet
+     * factory until open/close patterns are unified; callers set z-index via CSS.
+     *   40  .overlay default
+     *   50  .job-sheet (Job / Workflow / Pipeline View)
+     *   55  .settings-sheet
+     *   60  .cloud-wizard / .pipeline-setup-wizard (Runner above views)
+     *   70  confirm / project-picker / project-edit / project-delete
+     *   90  tag-picker / cloud-asset-picker
+     */
 
     /**
      * Shared modal chrome helpers for panels that already exist in Index.cshtml.

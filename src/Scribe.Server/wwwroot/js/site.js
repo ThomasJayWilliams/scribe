@@ -7,6 +7,109 @@
     const config = window.SCRIBE || {};
     const FILER_BASE = String(config.filerBase || "http://localhost:8888").replace(/\/$/, "");
     const PAGE_SIZE = Number(config.pageSize) > 0 ? Number(config.pageSize) : 50;
+    const ControlsEarly = window.ScribeControls || {};
+
+    function mountAppSwitch(hostId, options) {
+        const host = document.querySelector(hostId);
+        if (!host) {
+            return null;
+        }
+        if (typeof ControlsEarly.mountSwitch === "function") {
+            return ControlsEarly.mountSwitch(host, options);
+        }
+        if (typeof ControlsEarly.createSwitch === "function") {
+            host.replaceChildren();
+            const el = ControlsEarly.createSwitch(options);
+            host.append(el);
+            return el._input || el.querySelector("input[type='checkbox']");
+        }
+        return null;
+    }
+
+    // Shared switches — mount before any input lookups so #ids resolve.
+    const nsfwBlurInput = mountAppSwitch("#nsfw-blur-host", {
+        id: "nsfw-blur",
+        checked: true,
+        labelHtml: "Blur<br>NSFW",
+        ariaLabel: "Blur NSFW"
+    });
+    const nsfwHideInput = mountAppSwitch("#nsfw-hide-host", {
+        id: "nsfw-hide",
+        checked: false,
+        labelHtml: "Hide<br>NSFW",
+        ariaLabel: "Hide NSFW"
+    });
+    const editNsfwMounted = mountAppSwitch("#edit-nsfw-host", {
+        id: "edit-nsfw",
+        checked: false,
+        label: "NSFW",
+        ariaLabel: "NSFW",
+        nsfw: true
+    });
+    const uploadNsfwMounted = mountAppSwitch("#upload-nsfw-host", {
+        id: "upload-nsfw",
+        checked: false,
+        label: "NSFW",
+        ariaLabel: "NSFW",
+        nsfw: true
+    });
+    const uploadIgnoreDuplicatesMounted = mountAppSwitch("#upload-ignore-duplicates-host", {
+        id: "upload-ignore-duplicates",
+        checked: true,
+        labelHtml: "Ignore<br>Duplicates",
+        ariaLabel: "Ignore Duplicates",
+        nsfw: true
+    });
+    const cloudWizardNsfwMounted = mountAppSwitch("#cloud-wizard-nsfw-host", {
+        id: "cloud-wizard-nsfw",
+        checked: false,
+        label: "NSFW",
+        ariaLabel: "NSFW",
+        nsfw: true
+    });
+    const cloudWizardHideAdditionalMounted = mountAppSwitch("#cloud-wizard-hide-additional-wrap", {
+        id: "cloud-wizard-hide-additional",
+        checked: true,
+        labelHtml: "Hide Additional<br>Nodes &amp; Fields",
+        ariaLabel: "Hide Additional Nodes and Fields",
+        className: "cloud-wizard-hide-switch"
+    });
+    const projectDeleteSourceAssetsMounted = mountAppSwitch("#project-delete-source-assets-host", {
+        id: "project-delete-source-assets",
+        checked: false,
+        labelHtml: "Delete<br>input assets",
+        ariaLabel: "Delete input assets",
+        nsfw: true
+    });
+    const projectDeleteOutputAssetsMounted = mountAppSwitch("#project-delete-output-assets-host", {
+        id: "project-delete-output-assets",
+        checked: false,
+        labelHtml: "Delete<br>output assets",
+        ariaLabel: "Delete output assets",
+        nsfw: true
+    });
+    const projectDeleteWorkflowsMounted = mountAppSwitch("#project-delete-workflows-host", {
+        id: "project-delete-workflows",
+        checked: false,
+        labelHtml: "Delete<br>workflows",
+        ariaLabel: "Delete workflows",
+        nsfw: true
+    });
+    const projectDeletePipelinesMounted = mountAppSwitch("#project-delete-pipelines-host", {
+        id: "project-delete-pipelines",
+        checked: false,
+        labelHtml: "Delete<br>pipelines",
+        ariaLabel: "Delete pipelines",
+        nsfw: true
+    });
+    const cloudLoadStripMounted = mountAppSwitch("#cloud-load-strip-host", {
+        id: "cloud-load-strip-metadata",
+        checked: true,
+        labelHtml: "Strip<br>metadata",
+        ariaLabel: "Strip metadata",
+        nsfw: true,
+        className: "cloud-load-strip"
+    });
 
     const searchInput = document.querySelector("#search");
     const searchGo = document.querySelector("#search-go");
@@ -27,8 +130,6 @@
     const libraryMenu = document.querySelector("#library-menu");
     const filtersToggle = document.querySelector("#filters-toggle");
     const filterPanel = document.querySelector("#filter-panel");
-    const nsfwBlurInput = document.querySelector("#nsfw-blur");
-    const nsfwHideInput = document.querySelector("#nsfw-hide");
     const scrim = document.querySelector("#scrim");
     const sidebar = document.querySelector("#sidebar");
     const sidebarMedia = document.querySelector("#sidebar-media");
@@ -91,10 +192,14 @@
     const projectServerStatusOpen = document.querySelector("#project-server-status-open");
     const projectServerStatusLabel = document.querySelector("#project-server-status-label");
     const projectDeleteDialog = document.querySelector("#project-delete-dialog");
-    const projectDeleteSourceAssets = document.querySelector("#project-delete-source-assets");
-    const projectDeleteOutputAssets = document.querySelector("#project-delete-output-assets");
-    const projectDeleteWorkflows = document.querySelector("#project-delete-workflows");
-    const projectDeletePipelines = document.querySelector("#project-delete-pipelines");
+    const projectDeleteSourceAssets = projectDeleteSourceAssetsMounted
+        || document.querySelector("#project-delete-source-assets");
+    const projectDeleteOutputAssets = projectDeleteOutputAssetsMounted
+        || document.querySelector("#project-delete-output-assets");
+    const projectDeleteWorkflows = projectDeleteWorkflowsMounted
+        || document.querySelector("#project-delete-workflows");
+    const projectDeletePipelines = projectDeletePipelinesMounted
+        || document.querySelector("#project-delete-pipelines");
     const projectDeleteConfirm = document.querySelector("#project-delete-confirm");
     const projectDeleteCancel = document.querySelector("#project-delete-cancel");
     const pipelinesOpen = document.querySelector("#pipelines-open");
@@ -146,7 +251,8 @@
     const cloudLoadDialog = document.querySelector("#cloud-load-dialog");
     const cloudLoadForm = document.querySelector("#cloud-load-form");
     const cloudLoadFilename = document.querySelector("#cloud-load-filename");
-    const cloudLoadStripMetadata = document.querySelector("#cloud-load-strip-metadata");
+    const cloudLoadStripMetadata = cloudLoadStripMounted
+        || document.querySelector("#cloud-load-strip-metadata");
     const cloudLoadSubmit = document.querySelector("#cloud-load-submit");
     const cloudLoadCancel = document.querySelector("#cloud-load-cancel");
     const editButton = document.querySelector("#sidebar-edit");
@@ -156,7 +262,7 @@
     const previewSaveButton = document.querySelector("#sidebar-preview-save");
     const previewDiscardButton = document.querySelector("#sidebar-preview-discard");
     const editForm = document.querySelector("#edit-form");
-    const editNsfw = document.querySelector("#edit-nsfw");
+    const editNsfw = editNsfwMounted || document.querySelector("#edit-nsfw");
     const editComment = document.querySelector("#edit-comment");
     const revealButton = document.querySelector("#reveal");
     const lightbox = document.querySelector("#lightbox");
@@ -177,8 +283,9 @@
     const uploadPreview = document.querySelector("#upload-preview");
     const uploadPreviewMedia = document.querySelector("#upload-preview-media");
     const uploadReveal = document.querySelector("#upload-reveal");
-    const uploadNsfw = document.querySelector("#upload-nsfw");
-    const uploadIgnoreDuplicates = document.querySelector("#upload-ignore-duplicates");
+    const uploadNsfw = uploadNsfwMounted || document.querySelector("#upload-nsfw");
+    const uploadIgnoreDuplicates = uploadIgnoreDuplicatesMounted
+        || document.querySelector("#upload-ignore-duplicates");
     const uploadSubmit = document.querySelector("#upload-submit");
     const uploadCancel = document.querySelector("#upload-cancel");
     const uploadComment = document.querySelector("#upload-comment");
@@ -355,8 +462,10 @@
     const cloudWizardNodesEmpty = document.querySelector("#cloud-wizard-nodes-empty");
     const cloudWizardIngestForm = document.querySelector("#cloud-wizard-ingest-form");
     const cloudWizardComment = document.querySelector("#cloud-wizard-comment");
-    const cloudWizardNsfw = document.querySelector("#cloud-wizard-nsfw");
-    const cloudWizardHideAdditional = document.querySelector("#cloud-wizard-hide-additional");
+    const cloudWizardNsfw = cloudWizardNsfwMounted
+        || document.querySelector("#cloud-wizard-nsfw");
+    const cloudWizardHideAdditional = cloudWizardHideAdditionalMounted
+        || document.querySelector("#cloud-wizard-hide-additional");
     const cloudWizardHideAdditionalWrap = document.querySelector("#cloud-wizard-hide-additional-wrap");
     const cloudAssetPicker = document.querySelector("#cloud-asset-picker");
     const cloudAssetPickerClose = document.querySelector("#cloud-asset-picker-close");
@@ -546,6 +655,13 @@
     let lightboxDrag = null;
     let lightboxIgnoreClick = false;
     const Controls = window.ScribeControls || {};
+    if (typeof Controls.applySelectChrome === "function") {
+        Controls.applySelectChrome(typeInput);
+        Controls.applySelectChrome(tagFilter);
+        document.querySelectorAll(".library-menu .filter-panel select").forEach((el) => {
+            Controls.applySelectChrome(el);
+        });
+    }
     // Shared M3 CTA classes — Add/Save green, Cancel/Delete red, rest gold.
     if (typeof Controls.wireCtaButtons === "function") {
         Controls.wireCtaButtons([
@@ -7017,28 +7133,50 @@
         if (typeof Controls.createSwitch !== "function") {
             return;
         }
-        const switchEl = Controls.createSwitch({
-            id: "job-assets-nsfw-blur",
-            checked: jobAssetsNsfwBlur,
-            nsfw: true,
-            labelHtml: "Blur<br>NSFW",
-            ariaLabel: "Blur NSFW assets",
-            onChange: (checked) => {
-                jobAssetsNsfwBlur = Boolean(checked);
-                if (!checked) {
-                    // Clearing pane blur also drops per-asset reveals for these hosts.
-                    for (const host of [jobAssetSource, jobAssetOutput]) {
-                        const revealId = host && host.dataset.revealId;
-                        if (revealId) {
-                            revealedIds.delete(revealId);
+        if (typeof Controls.mountSwitch === "function") {
+            Controls.mountSwitch(jobAssetsBlurSwitchHost, {
+                id: "job-assets-nsfw-blur",
+                checked: jobAssetsNsfwBlur,
+                nsfw: true,
+                labelHtml: "Blur<br>NSFW",
+                ariaLabel: "Blur NSFW assets",
+                onChange: (checked) => {
+                    jobAssetsNsfwBlur = Boolean(checked);
+                    if (!checked) {
+                        for (const host of [jobAssetSource, jobAssetOutput]) {
+                            const revealId = host && host.dataset.revealId;
+                            if (revealId) {
+                                revealedIds.delete(revealId);
+                            }
                         }
                     }
+                    syncJobAssetBlur(jobAssetSource);
+                    syncJobAssetBlur(jobAssetOutput);
                 }
-                syncJobAssetBlur(jobAssetSource);
-                syncJobAssetBlur(jobAssetOutput);
-            }
-        });
-        jobAssetsBlurSwitchHost.append(switchEl);
+            });
+        } else {
+            const switchEl = Controls.createSwitch({
+                id: "job-assets-nsfw-blur",
+                checked: jobAssetsNsfwBlur,
+                nsfw: true,
+                labelHtml: "Blur<br>NSFW",
+                ariaLabel: "Blur NSFW assets",
+                onChange: (checked) => {
+                    jobAssetsNsfwBlur = Boolean(checked);
+                    if (!checked) {
+                        for (const host of [jobAssetSource, jobAssetOutput]) {
+                            const revealId = host && host.dataset.revealId;
+                            if (revealId) {
+                                revealedIds.delete(revealId);
+                            }
+                        }
+                    }
+                    syncJobAssetBlur(jobAssetSource);
+                    syncJobAssetBlur(jobAssetOutput);
+                }
+            });
+            jobAssetsBlurSwitchHost.append(switchEl);
+        }
         jobAssetsBlurSwitchWired = true;
     }
 
@@ -7050,7 +7188,7 @@
         if (typeof Controls.createSwitch !== "function") {
             return;
         }
-        const switchEl = Controls.createSwitch({
+        const compareSwitchOpts = {
             id: "job-compare-only-changed",
             checked: jobCompareOnlyChanged,
             labelHtml: "Display Only<br>Changed Nodes",
@@ -7067,8 +7205,13 @@
                     renderJobComparePanel(openJobModalJob);
                 }
             }
-        });
-        jobCompareSwitchHost.append(switchEl);
+        };
+        if (typeof Controls.mountSwitch === "function") {
+            Controls.mountSwitch(jobCompareSwitchHost, compareSwitchOpts);
+        } else {
+            const switchEl = Controls.createSwitch(compareSwitchOpts);
+            jobCompareSwitchHost.append(switchEl);
+        }
         jobCompareSwitchWired = true;
     }
 
@@ -14508,6 +14651,11 @@
     }
 
     function fillPipelineNodeSelect(select, nodes, selectedId, blankLabel) {
+        if (typeof Controls.applySelectChrome === "function") {
+            Controls.applySelectChrome(select, "pipeline-setup-select");
+        } else {
+            select.classList.add("app-select", "pipeline-setup-select");
+        }
         select.replaceChildren();
         const blank = document.createElement("option");
         blank.value = "";
@@ -14563,9 +14711,17 @@
             const label = document.createElement("span");
             label.className = "pipeline-setup-stage-label";
             label.textContent = "Stage " + index;
-            const select = document.createElement("select");
-            select.className = "pipeline-setup-select";
-            select.setAttribute("aria-label", "Workflow for stage " + index);
+            const select = typeof Controls.createSelect === "function"
+                ? Controls.createSelect({
+                    className: "pipeline-setup-select",
+                    ariaLabel: "Workflow for stage " + index
+                })
+                : (() => {
+                    const el = document.createElement("select");
+                    el.className = "app-select pipeline-setup-select";
+                    el.setAttribute("aria-label", "Workflow for stage " + index);
+                    return el;
+                })();
             const blank = document.createElement("option");
             blank.value = "";
             blank.textContent = "Select workflow…";
@@ -14692,9 +14848,15 @@
                 const link = document.createElement("div");
                 link.className = "pipeline-setup-pin-link";
 
-                const fromSelect = document.createElement("select");
-                fromSelect.className = "pipeline-setup-select";
-                fromSelect.setAttribute("aria-label", "Giver node stage " + (i - 1));
+                const fromSelect = typeof Controls.createSelect === "function"
+                    ? Controls.createSelect({
+                        className: "pipeline-setup-select",
+                        ariaLabel: "Giver node stage " + (i - 1)
+                    })
+                    : document.createElement("select");
+                if (!fromSelect.getAttribute("aria-label")) {
+                    fromSelect.setAttribute("aria-label", "Giver node stage " + (i - 1));
+                }
                 fillPipelineNodeSelect(fromSelect, giverNodes, pin.from.nodeId, "Select giver node…");
                 fromSelect.addEventListener("change", () => {
                     pin.from.nodeId = fromSelect.value.trim();
@@ -14715,9 +14877,15 @@
                 arrow.setAttribute("aria-hidden", "true");
                 arrow.textContent = "→";
 
-                const toSelect = document.createElement("select");
-                toSelect.className = "pipeline-setup-select";
-                toSelect.setAttribute("aria-label", "Receiver node stage " + i);
+                const toSelect = typeof Controls.createSelect === "function"
+                    ? Controls.createSelect({
+                        className: "pipeline-setup-select",
+                        ariaLabel: "Receiver node stage " + i
+                    })
+                    : document.createElement("select");
+                if (!toSelect.getAttribute("aria-label")) {
+                    toSelect.setAttribute("aria-label", "Receiver node stage " + i);
+                }
                 fillPipelineNodeSelect(toSelect, receiverNodes, pin.to.nodeId, "Select receiver node…");
                 toSelect.addEventListener("change", () => {
                     pin.to.nodeId = toSelect.value.trim();
@@ -14840,19 +15008,23 @@
             }
             return;
         }
-        pipelineRunPauseHost.replaceChildren();
-        if (typeof Controls.createSwitch !== "function") {
-            return;
-        }
-        const switchEl = Controls.createSwitch({
+        const opts = {
             id: "pipeline-run-pause",
             checked: false,
             labelHtml: "Pause after<br>each stage",
             ariaLabel: "Pause after each stage",
             className: "pipeline-run-pause-switch"
-        });
-        pipelineRunPauseHost.append(switchEl);
-        pipelineRunPause = switchEl._input || switchEl.querySelector("input[type='checkbox']");
+        };
+        if (typeof Controls.mountSwitch === "function") {
+            pipelineRunPause = Controls.mountSwitch(pipelineRunPauseHost, opts);
+        } else if (typeof Controls.createSwitch === "function") {
+            pipelineRunPauseHost.replaceChildren();
+            const switchEl = Controls.createSwitch(opts);
+            pipelineRunPauseHost.append(switchEl);
+            pipelineRunPause = switchEl._input || switchEl.querySelector("input[type='checkbox']");
+        } else {
+            return;
+        }
         pipelineRunPauseWired = true;
     }
 
