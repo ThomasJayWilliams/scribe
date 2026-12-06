@@ -15,8 +15,9 @@ export type SeededAsset = {
 export type SeededJob = {
   id: number;
   cloudJobId: string;
-  sourceAssetId: number;
-  outputAssetId: number;
+  sourceAssetId: number | null;
+  sourceWorkflowId?: number | null;
+  outputAssetId: number | null;
 };
 
 const fixturesDir = path.join(__dirname, "..", ".fixtures");
@@ -25,6 +26,28 @@ const baseURL = () => process.env.SCRIBE_BASE_URL || "http://127.0.0.1:5062";
 
 export function getDbPath() {
   return dbPath;
+}
+
+/** Playwright webServer only needs HTTP 200 from /api/ready; wait for filer=true before uploads. */
+export async function waitForFilerReady(timeoutMs = 120_000) {
+  const started = Date.now();
+  let last = "";
+  while (Date.now() - started < timeoutMs) {
+    try {
+      const raw = execFileSync("curl", ["-sS", `${baseURL()}/api/ready`], {
+        encoding: "utf8",
+      });
+      last = raw;
+      const body = JSON.parse(raw);
+      if (body && (body.filer === true || body.status === "ready")) {
+        return;
+      }
+    } catch {
+      // server still booting
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`Seaweed filer not ready within ${timeoutMs}ms; last=/api/ready ${last}`);
 }
 
 export async function uploadPng(
@@ -37,6 +60,7 @@ export async function uploadPng(
     rgb?: [number, number, number];
   }
 ): Promise<SeededAsset> {
+  await waitForFilerReady();
   const filePath = path.join(fixturesDir, opts.fileName);
   writeRgbPng(filePath, { rgb: opts.rgb });
 
@@ -52,9 +76,44 @@ export async function uploadPng(
   }
   args.push(`${baseURL()}/api/assets`);
 
-  const raw = execFileSync("curl", args, { encoding: "utf8" });
-  const body = JSON.parse(raw);
-  const asset = body.asset;
+  let raw = "";
+  let body: {
+    asset?: SeededAsset & { id: number; tags?: { name: string }[] };
+    skippedDuplicate?: boolean;
+    existingAssetId?: number;
+  } = {};
+  // Brief retry when a cold start still races the first filer write.
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    raw = execFileSync("curl", args, { encoding: "utf8" });
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      body = {};
+    }
+    if (body.asset?.id || (body.skippedDuplicate && body.existingAssetId)) {
+      break;
+    }
+    if (String(raw).includes("Seaweed") || String(raw).includes("Filer")) {
+      await waitForFilerReady(30_000);
+      await new Promise((r) => setTimeout(r, 500));
+      continue;
+    }
+    break;
+  }
+
+  let asset = body.asset as
+    | (SeededAsset & { id: number; tags?: { name: string }[]; fileName?: string; isNSFW?: boolean; comment?: string })
+    | undefined;
+  // IgnoreDuplicates can skip a content-hash hit; reuse the existing library row.
+  if (!asset?.id && body.skippedDuplicate && body.existingAssetId) {
+    const existingId = Number(body.existingAssetId);
+    const getRaw = execFileSync(
+      "curl",
+      ["-sS", `${baseURL()}/api/assets/${existingId}`],
+      { encoding: "utf8" }
+    );
+    asset = JSON.parse(getRaw);
+  }
   if (!asset?.id) {
     throw new Error(`uploadPng failed: ${raw}`);
   }
@@ -122,11 +181,12 @@ INSERT INTO AssetNodes (AssetId, ComfyUIId, Title, ClassType, Inputs) VALUES
   (${opts.outputAssetId}, 4, 'Load Checkpoint', 'CheckpointLoaderSimple', '${esc(ckptInputs)}');
 UPDATE Assets SET HasPrompt = 1 WHERE Id IN (${opts.sourceAssetId}, ${opts.outputAssetId});
 INSERT INTO ComfyCloudJobs (
-  CloudJobId, SourceAssetId, Status, Progress, ProgressMessage, ErrorMessage,
+  CloudJobId, SourceAssetId, SourceWorkflowId, Status, Progress, ProgressMessage, ErrorMessage,
   CreatedAt, UpdatedAt, IngestedAssetIds, IngestMeta, OutputsJson, PromptJson, CreditsUsed
 ) VALUES (
   '${esc(cloudJobId)}',
   ${opts.sourceAssetId},
+  NULL,
   'succeeded',
   1.0,
   'done',
@@ -151,6 +211,82 @@ SELECT Id FROM ComfyCloudJobs WHERE CloudJobId = '${esc(cloudJobId)}';
     id,
     cloudJobId,
     sourceAssetId: opts.sourceAssetId,
+    sourceWorkflowId: null,
     outputAssetId: opts.outputAssetId,
+  };
+}
+
+/**
+ * Seed a succeeded Cloud job sourced from a library workflow (SourceAssetId null).
+ * Compare uses workflow Prompt vs submitted job PromptJson.
+ */
+export function seedWorkflowJob(opts: {
+  sourceWorkflowId: number;
+  cloudJobId?: string;
+  workflowPrompt?: Record<string, unknown>;
+  submittedPrompt?: Record<string, unknown>;
+  outputAssetId?: number | null;
+}): SeededJob {
+  if (!fs.existsSync(dbPath)) {
+    throw new Error(`SQLite DB not found at ${dbPath}`);
+  }
+
+  const cloudJobId = opts.cloudJobId || `pw-wf-job-${Date.now()}`;
+  const now = Date.now();
+  const submittedPrompt = opts.submittedPrompt || {
+    "1": {
+      class_type: "CLIPTextEncode",
+      inputs: { text: "playwright workflow submitted prompt" },
+      _meta: { title: "Positive" },
+    },
+  };
+  const esc = (s: string) => s.replace(/'/g, "''");
+  const submittedPromptJson = JSON.stringify(submittedPrompt);
+  const ingested =
+    opts.outputAssetId && opts.outputAssetId > 0
+      ? `[${opts.outputAssetId}]`
+      : "[]";
+  // Only overwrite Workflows.PromptJson when the caller supplies one; otherwise keep
+  // whatever Create already stored (Compare left side).
+  const updateWorkflowPrompt = opts.workflowPrompt
+    ? `UPDATE Workflows SET PromptJson = '${esc(JSON.stringify(opts.workflowPrompt))}'
+WHERE Id = ${opts.sourceWorkflowId};`
+    : "";
+
+  const sql = `
+${updateWorkflowPrompt}
+INSERT INTO ComfyCloudJobs (
+  CloudJobId, SourceAssetId, SourceWorkflowId, Status, Progress, ProgressMessage, ErrorMessage,
+  CreatedAt, UpdatedAt, IngestedAssetIds, IngestMeta, OutputsJson, PromptJson, CreditsUsed
+) VALUES (
+  '${esc(cloudJobId)}',
+  NULL,
+  ${opts.sourceWorkflowId},
+  'succeeded',
+  1.0,
+  'done',
+  NULL,
+  ${now},
+  ${now},
+  '${ingested}',
+  '{"tags":["e2ewfjob"],"isNsfw":false,"comment":"playwright workflow job"}',
+  '[]',
+  '${esc(submittedPromptJson)}',
+  0.25
+);
+SELECT Id FROM ComfyCloudJobs WHERE CloudJobId = '${esc(cloudJobId)}';
+`;
+
+  const out = execFileSync("sqlite3", [dbPath, sql], { encoding: "utf8" }).trim();
+  const id = Number(out.split("\n").pop());
+  if (!Number.isFinite(id) || id <= 0) {
+    throw new Error(`seedWorkflowJob failed; sqlite out=${JSON.stringify(out)}`);
+  }
+  return {
+    id,
+    cloudJobId,
+    sourceAssetId: null,
+    sourceWorkflowId: opts.sourceWorkflowId,
+    outputAssetId: opts.outputAssetId ?? null,
   };
 }

@@ -104,4 +104,41 @@ public class WorkflowJsonTests
             Assert.False(doc.RootElement.TryGetProperty("Workflow", out _));
         }
     }
+
+    [Fact]
+    public void BuildEnvelope_Empty_Throws()
+    {
+        var ex = Assert.Throws<ServerException>(() => WorkflowJson.BuildEnvelope(null, null));
+        Assert.Equal(ErrorCode.WorkflowJsonInvalid, ex.Code);
+    }
+
+    [Fact]
+    public void ParseIntake_StringWrappedEnvelopeParts()
+    {
+        var json = $$"""{"Prompt":{{JsonSerializer.Serialize(ApiPrompt)}},"Workflow":{{JsonSerializer.Serialize(UiWorkflow)}}}""";
+        var (prompt, workflow) = WorkflowJson.ParseIntake(json);
+        Assert.False(string.IsNullOrWhiteSpace(prompt));
+        Assert.False(string.IsNullOrWhiteSpace(workflow));
+        using var promptDoc = JsonDocument.Parse(prompt!);
+        Assert.True(WorkflowJson.IsApiPrompt(promptDoc.RootElement));
+        using var workflowDoc = JsonDocument.Parse(workflow!);
+        Assert.True(WorkflowJson.IsUiWorkflow(workflowDoc.RootElement));
+    }
+
+    [Fact]
+    public void ParseIntake_EnvelopeWithExtraProps_TreatedAsGarbage()
+    {
+        var json = $$"""{"Prompt":{{ApiPrompt}},"extra":1}""";
+        var ex = Assert.Throws<ServerException>(() => WorkflowJson.ParseIntake(json));
+        Assert.Equal(ErrorCode.WorkflowJsonInvalid, ex.Code);
+    }
+
+    [Fact]
+    public void ViewModels_HaveNoSourceAssetIdOrAssetId()
+    {
+        Assert.Null(typeof(WorkflowViewModel).GetProperty("SourceAssetId"));
+        Assert.Null(typeof(WorkflowViewModel).GetProperty("AssetId"));
+        Assert.Null(typeof(WorkflowShortViewModel).GetProperty("SourceAssetId"));
+        Assert.Null(typeof(WorkflowShortViewModel).GetProperty("AssetId"));
+    }
 }

@@ -21,8 +21,7 @@ public class WorkflowSchemaTests : IDisposable
         _options = new ScribeDBOptions { DatabasePath = _dbPath };
         new ScribeDBContext(_options).Initialize();
         _tagCommands = new TagCommands(_options);
-        // SaveFromAsset needs Seaweed/Exif — tests that skip it pass null-safe stubs via Fake deps.
-        // Create/list/FTS/jobs do not touch Seaweed; use a commands instance with null seaweed only for those.
+        // Create/list/FTS/jobs never touch Seaweed/Exif; Lazy Value is unused in these tests.
         _commands = new WorkflowCommands(
             _options,
             _tagCommands,
@@ -242,5 +241,113 @@ public class WorkflowSchemaTests : IDisposable
         var ex = await Assert.ThrowsAsync<ServerException>(() =>
             _commands.CreateAsync(new WorkflowCreateRequest { Name = "needs-json" }, CancellationToken.None));
         Assert.Equal(ErrorCode.WorkflowJsonInvalid, ex.Code);
+    }
+
+    [Fact]
+    public async Task Schema_WorkflowsTable_HasNoSourceAssetIdOrAssetId()
+    {
+        await using var connection = new SqliteConnection(SqliteHelper.BuildConnectionString(_dbPath));
+        await connection.OpenAsync();
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = "PRAGMA table_info(Workflows)";
+        await using var reader = await cmd.ExecuteReaderAsync();
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (await reader.ReadAsync())
+        {
+            columns.Add(reader.GetString(1));
+        }
+
+        Assert.Contains("Id", columns);
+        Assert.Contains("Name", columns);
+        Assert.Contains("PromptJson", columns);
+        Assert.Contains("WorkflowJson", columns);
+        Assert.DoesNotContain("SourceAssetId", columns);
+        Assert.DoesNotContain("AssetId", columns);
+    }
+
+    [Fact]
+    public async Task Create_CaseInsensitiveNameConflict()
+    {
+        await _commands.CreateAsync(new WorkflowCreateRequest
+        {
+            Name = "CaseFoldName",
+            Prompt = JsonDocument.Parse(ApiPrompt).RootElement.Clone()
+        }, CancellationToken.None);
+
+        var ex = await Assert.ThrowsAsync<ServerException>(() =>
+            _commands.CreateAsync(new WorkflowCreateRequest
+            {
+                Name = "casefoldname",
+                Prompt = JsonDocument.Parse(ApiPrompt).RootElement.Clone()
+            }, CancellationToken.None));
+        Assert.Equal(ErrorCode.WorkflowNameOccupied, ex.Code);
+        Assert.Equal(409, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteWorkflow_SetsJobSourceWorkflowIdNull()
+    {
+        var wf = await _commands.CreateAsync(new WorkflowCreateRequest
+        {
+            Name = "delete-sets-null-wf",
+            Prompt = JsonDocument.Parse(ApiPrompt).RootElement.Clone()
+        }, CancellationToken.None);
+
+        var jobCommands = new ComfyCloudJobCommands(_options);
+        var jobId = await jobCommands.InsertAsync(
+            cloudJobId: "cloud-wf-delete-src",
+            sourceAssetId: null,
+            status: "queued",
+            ingestMetaJson: null,
+            promptJson: ApiPrompt,
+            cancellationToken: CancellationToken.None,
+            sourceWorkflowId: wf.Id);
+
+        await _commands.DeleteAsync(wf.Id, CancellationToken.None);
+
+        var jobQueries = new ComfyCloudJobQueries(_options);
+        var job = await jobQueries.GetByIdAsync(jobId, CancellationToken.None);
+        Assert.Null(job.SourceWorkflowId);
+        Assert.Null(job.SourceWorkflowName);
+        Assert.Null(job.SourceAssetId);
+        Assert.Equal("queued", job.Status);
+    }
+
+    [Fact]
+    public async Task ExportEnvelope_BothParts_WhenPresent()
+    {
+        var wf = await _commands.CreateAsync(new WorkflowCreateRequest
+        {
+            Name = "envelope-both-parts",
+            Prompt = JsonDocument.Parse(ApiPrompt).RootElement.Clone(),
+            Workflow = JsonDocument.Parse(UiWorkflow).RootElement.Clone()
+        }, CancellationToken.None);
+
+        var (json, fileName) = await _queries.ExportScribeEnvelopeAsync(wf.Id, CancellationToken.None);
+        Assert.Equal("envelope-both-parts.json", fileName);
+        using var doc = JsonDocument.Parse(json);
+        Assert.True(doc.RootElement.TryGetProperty("Prompt", out var prompt));
+        Assert.True(WorkflowJson.IsApiPrompt(prompt));
+        Assert.True(doc.RootElement.TryGetProperty("Workflow", out var workflow));
+        Assert.True(WorkflowJson.IsUiWorkflow(workflow));
+        // Scribe↔Scribe envelope — never a bare Prompt/UI-only root for library export.
+        Assert.Equal(2, doc.RootElement.EnumerateObject().Count());
+    }
+
+    [Fact]
+    public async Task GetPrompt_ReturnsApiPromptGraph()
+    {
+        var edited = """{"7":{"class_type":"CLIPTextEncode","inputs":{"text":"compare left"},"_meta":{"title":"Positive"}}}""";
+        var wf = await _commands.CreateAsync(new WorkflowCreateRequest
+        {
+            Name = "prompt-graph-wf",
+            Prompt = JsonDocument.Parse(edited).RootElement.Clone()
+        }, CancellationToken.None);
+
+        var model = await _queries.GetPromptAsync(wf.Id, CancellationToken.None);
+        Assert.Equal(wf.Id, model.WorkflowId);
+        Assert.True(WorkflowJson.IsApiPrompt(model.Prompt));
+        Assert.True(model.Prompt.TryGetProperty("7", out var node));
+        Assert.Equal("CLIPTextEncode", node.GetProperty("class_type").GetString());
     }
 }
