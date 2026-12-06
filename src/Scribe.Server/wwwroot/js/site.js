@@ -546,6 +546,7 @@
     let workflowEditBusy = false;
     let workflowUploadFiles = [];
     let workflowRemovalId = 0;
+    let pipelineRemovalId = 0;
     let sidebarActiveTab = "metadata";
     let sidebarLinkedWorkflowId = 0;
     // Job source / Preview sidebars stay on Jobs and have no gallery neighbors.
@@ -5414,6 +5415,56 @@
             } finally {
                 confirmDelete.disabled = false;
                 workflowRemovalId = 0;
+            }
+            return;
+        }
+        if (removalKind === "pipeline") {
+            const id = Number(pipelineRemovalId) || 0;
+            confirmDelete.disabled = true;
+            try {
+                if (!(id > 0)) {
+                    closeConfirm();
+                    return;
+                }
+                if (isProjectModeActive() && activeProject && activeProject.id > 0) {
+                    const ok = await unlinkMemberFromActiveProject("pipeline", id);
+                    if (!ok) {
+                        showErrorToast("Could not remove the pipeline from the project.", {
+                            title: "Remove failed"
+                        });
+                        return;
+                    }
+                    closeConfirm();
+                    closePipelineView();
+                    showInfoToast("Removed from project.", { title: "Project", success: true });
+                    if (pipelineSheet && !pipelineSheet.hidden) {
+                        await loadPipelineSheet();
+                    }
+                    return;
+                }
+                const response = await fetch("/api/pipelines/" + id, { method: "DELETE" });
+                if (!response.ok && response.status !== 204) {
+                    showErrorToast(await errorMessage(response, "Could not delete pipeline."), {
+                        title: "Pipelines"
+                    });
+                    return;
+                }
+                closeConfirm();
+                closePipelineView();
+                showInfoToast("Pipeline deleted.", { title: "Pipelines", success: true });
+                if (pipelineSheet && !pipelineSheet.hidden) {
+                    await loadPipelineSheet();
+                }
+            } catch (error) {
+                showErrorToast(
+                    isProjectModeActive()
+                        ? "Could not remove the pipeline from the project."
+                        : "Could not delete pipeline.",
+                    { title: isProjectModeActive() ? "Remove failed" : "Pipelines" }
+                );
+            } finally {
+                confirmDelete.disabled = false;
+                pipelineRemovalId = 0;
             }
             return;
         }
@@ -15535,37 +15586,29 @@
         }
     }
 
-    async function deleteOpenPipeline() {
+    function confirmDeleteOpenPipeline() {
         if (!openPipelineView || !(openPipelineView.id > 0)) {
             return;
         }
+        pipelineRemovalId = Number(openPipelineView.id) || 0;
         if (isProjectModeActive() && activeProject && activeProject.id > 0) {
-            const unlinked = await unlinkMemberFromActiveProject("pipeline", openPipelineView.id);
-            if (unlinked) {
-                showInfoToast("Pipeline unlinked from project.", { title: "Project Mode", success: true });
-                closePipelineView();
-                if (pipelineSheet && !pipelineSheet.hidden) {
-                    await loadPipelineSheet();
-                }
-                return;
-            }
+            showConfirm(
+                "pipeline",
+                "Remove from project?",
+                "This pipeline will be removed from the project (not deleted from the library).",
+                "Remove"
+            );
+            return;
         }
-        try {
-            const response = await fetch("/api/pipelines/" + openPipelineView.id, { method: "DELETE" });
-            if (!response.ok && response.status !== 204) {
-                showErrorToast(await errorMessage(response, "Could not delete pipeline."), {
-                    title: "Pipelines"
-                });
-                return;
-            }
-            showInfoToast("Pipeline deleted.", { title: "Pipelines", success: true });
-            closePipelineView();
-            if (pipelineSheet && !pipelineSheet.hidden) {
-                await loadPipelineSheet();
-            }
-        } catch (error) {
-            showErrorToast("Could not delete pipeline.", { title: "Pipelines" });
-        }
+        const name = String(openPipelineView.name || "").trim();
+        showConfirm(
+            "pipeline",
+            "Delete this pipeline?",
+            name
+                ? ("\u201c" + name + "\u201d will be deleted. Stage workflows stay in the library.")
+                : "This pipeline will be deleted. Stage workflows stay in the library.",
+            "Delete"
+        );
     }
 
     if (pipelinesOpen) {
@@ -15662,7 +15705,7 @@
         });
     }
     if (pipelineViewDelete) {
-        pipelineViewDelete.addEventListener("click", () => deleteOpenPipeline());
+        pipelineViewDelete.addEventListener("click", () => confirmDeleteOpenPipeline());
     }
     if (pipelineRunContinue) {
         pipelineRunContinue.addEventListener("click", () => continuePipelineRun());

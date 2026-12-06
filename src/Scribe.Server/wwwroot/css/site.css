@@ -4876,7 +4876,8 @@ button:focus-visible {
     z-index: 90;
 }
 
-/* Delete confirm must sit above Job/Workflow View (.job-sheet = 50). */
+/* Delete confirm must sit above Job/Workflow/Pipeline View (.job-sheet = 50)
+   and Runner (.cloud-wizard = 60). */
 #confirm-dialog {
     z-index: 70;
 }
