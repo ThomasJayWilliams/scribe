@@ -8142,21 +8142,13 @@
             workflowNodesPayload.append(empty);
             return;
         }
-        addNodes(workflowNodesPayload, nodes);
-        expandWorkflowNodesPayload();
-    }
-
-    function expandWorkflowNodesPayload() {
-        if (!workflowNodesPayload) {
-            return;
+        // Flat node cards only — no outer "ComfyUI Nodes" expand/collapse group.
+        const body = document.createElement("div");
+        body.className = "comfy-nodes-body";
+        for (const node of nodes) {
+            body.append(buildComfyNodeSubsection(node));
         }
-        for (const detail of workflowNodesPayload.querySelectorAll("dd.recipe-comfy")) {
-            if (typeof detail.setComfyExpanded === "function") {
-                detail.setComfyExpanded(true, false);
-            } else {
-                detail.classList.remove("is-collapsed");
-            }
-        }
+        workflowNodesPayload.append(body);
     }
 
     function enterWorkflowEdit() {

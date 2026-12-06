@@ -57,7 +57,10 @@ test.describe("Workflows library", () => {
     await expect(page.locator('[data-workflow-panel="nodes"].job-nav')).toBeVisible();
     await page.locator('[data-workflow-panel="nodes"].job-nav').click();
     await expect(page.locator("#workflow-panel-nodes")).toBeVisible();
-    await expect(page.locator("#workflow-nodes-payload")).toContainText("ComfyUI Nodes");
+    await expect(page.locator("#workflow-nodes-payload")).not.toContainText("ComfyUI Nodes");
+    await expect(page.locator("#workflow-nodes-payload .comfy-node")).toHaveCount(1);
+    await expect(page.locator("#workflow-nodes-payload")).toContainText("Positive");
+    await expect(page.locator("#workflow-nodes-payload")).toContainText("CLIPTextEncode");
     await expect(page.locator("#workflow-view-edit")).toBeHidden();
     await expect(page.locator("#workflow-nodes-edit")).toHaveCount(0);
     await expect(infoTags).toBeHidden();
