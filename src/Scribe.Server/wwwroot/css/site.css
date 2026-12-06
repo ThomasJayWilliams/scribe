@@ -41,6 +41,27 @@
     --picker-dismiss-size: 46px;
     --compact-head-control-size: 38px;
     --picker-row-control-size: 40px;
+
+    /*
+     * Overlay stacking bands (root cause for nested modals — not one-off hotfixes).
+     * Higher opens above lower. Keep comments in sync when adding a sheet.
+     */
+    --z-scrim: 20;
+    --z-sidebar: 21;
+    --z-sidebar-layer: 22;
+    --z-overlay: 40;                 /* generic .overlay (dialogs, sheets) */
+    --z-view-sheet: 50;              /* Workflow / Project / Pipeline View (.job-sheet) */
+    --z-job-sheet: 55;               /* Job View (#job-sheet) above other Views */
+    --z-settings-sheet: 55;
+    --z-asset-over-job-scrim: 56;    /* Open Source/Saved from Job View */
+    --z-asset-over-job-sidebar: 57;
+    --z-runner: 60;                  /* Cloud Run / Pipeline Run / Setup wizard */
+    --z-confirm: 70;                 /* confirm + project picker */
+    --z-lightbox: 80;                /* media lightbox */
+    --z-cloud-asset-picker: 90;
+    --z-asset-over-picker-scrim: 96;
+    --z-asset-over-picker-sidebar: 97;
+    --z-toast: 200;                  /* progress/info/error toasts */
 }
 
 /* Shared M3 inner-glow CTA — gold by default; tint with role vars/classes */
@@ -313,7 +334,7 @@ main {
 .scrim {
     position: fixed;
     inset: 0;
-    z-index: 20;
+    z-index: var(--z-scrim);
     background: rgba(8, 10, 12, 0.35);
     backdrop-filter: blur(8px);
 }
@@ -321,7 +342,7 @@ main {
 .sidebar {
     box-sizing: border-box;
     position: fixed;
-    z-index: 21;
+    z-index: var(--z-sidebar);
     top: 0;
     left: 0;
     width: 80%;
@@ -345,20 +366,20 @@ main {
     z-index: 46;
 }
 
-/* Open Source / Open Saved Asset: sidebar above the job modal (.job-sheet = 50). */
+/* Open Source / Open Saved Asset: sidebar above Job View. */
 .viewer.is-asset-over-job .scrim {
-    z-index: 56;
+    z-index: var(--z-asset-over-job-scrim);
 }
 .viewer.is-asset-over-job .sidebar {
-    z-index: 57;
+    z-index: var(--z-asset-over-job-sidebar);
 }
 
-/* Library picker View: sidebar above cloud asset picker (.cloud-asset-picker = 90). */
+/* Library picker View: sidebar above cloud asset picker. */
 .viewer.is-asset-over-cloud-picker .scrim {
-    z-index: 96;
+    z-index: var(--z-asset-over-picker-scrim);
 }
 .viewer.is-asset-over-cloud-picker .sidebar {
-    z-index: 97;
+    z-index: var(--z-asset-over-picker-sidebar);
 }
 
 .sidebar.sidebar-layer {
@@ -2879,14 +2900,6 @@ main {
     display: none;
 }
 
-#workflow-view-dialog .job-work-head #workflow-view-close {
-    flex: 0 0 auto;
-    margin-left: auto;
-    width: var(--compact-head-control-size);
-    height: var(--compact-head-control-size);
-    min-width: var(--compact-head-control-size);
-}
-
 #workflow-view-dialog .job-work-head #workflow-view-close > svg {
     width: 14px;
     height: 14px;
@@ -4684,7 +4697,7 @@ button:focus-visible {
 .lightbox {
     position: fixed;
     inset: 0;
-    z-index: 80;
+    z-index: var(--z-lightbox);
     overflow: hidden;
     background: rgba(6, 8, 10, 0.92);
     user-select: none;
@@ -4860,7 +4873,7 @@ button:focus-visible {
 .overlay {
     position: fixed;
     inset: 0;
-    z-index: 40;
+    z-index: var(--z-overlay);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -4869,24 +4882,23 @@ button:focus-visible {
     backdrop-filter: blur(8px);
 }
 
-/* Tag Browse / asset library picker must stack above Runner (.cloud-wizard = 60). */
+/* Tag Browse / asset library picker above Runner. */
 .overlay.tag-picker,
 .overlay.tag-list,
 .overlay.cloud-asset-picker {
-    z-index: 90;
+    z-index: var(--z-cloud-asset-picker);
 }
 
-/* Delete confirm must sit above Job/Workflow/Pipeline View (.job-sheet = 50)
-   and Runner (.cloud-wizard = 60). */
+/* Delete confirm above Views and Runner. */
 #confirm-dialog {
-    z-index: 70;
+    z-index: var(--z-confirm);
 }
 
-/* Project picker / edit / delete must also clear job/workflow sheets. */
+/* Project picker / edit / delete above Views and Runner. */
 #project-picker,
 #project-edit-dialog,
 #project-delete-dialog {
-    z-index: 70;
+    z-index: var(--z-confirm);
 }
 
 .dialog {
@@ -6009,7 +6021,7 @@ button:focus-visible {
 }
 
 .reference-picker {
-    z-index: 60;
+    z-index: var(--z-runner);
     align-items: stretch;
     justify-content: stretch;
     padding: 0;
@@ -6067,7 +6079,7 @@ button:focus-visible {
 }
 
 #asset-layer.is-picker {
-    z-index: 70;
+    z-index: var(--z-confirm);
     left: 0;
     width: 80%;
     max-width: 80%;
@@ -6285,16 +6297,15 @@ button:focus-visible {
 }
 
 .job-sheet {
-    z-index: 50;
+    z-index: var(--z-view-sheet);
     align-items: stretch;
     justify-content: stretch;
     padding: 0;
 }
 
-/* Job View opened from Pipeline Progress (or any later .job-sheet sibling) must
-   stack above Pipeline/Workflow/Project View — same idea as Runner (.cloud-wizard = 60). */
+/* Job View above Pipeline/Workflow/Project View. */
 #job-sheet {
-    z-index: 55;
+    z-index: var(--z-job-sheet);
 }
 
 .job-sheet-panel {
@@ -7109,7 +7120,7 @@ button:focus-visible {
 }
 
 .tag-sheet {
-    z-index: 40;
+    z-index: var(--z-overlay);
     align-items: stretch;
     justify-content: stretch;
     padding: 0;
@@ -7406,7 +7417,7 @@ button:focus-visible {
 
 
 .settings-sheet {
-    z-index: 55;
+    z-index: var(--z-settings-sheet);
     align-items: stretch;
     justify-content: stretch;
     padding: 0;
@@ -7652,10 +7663,9 @@ button:focus-visible {
     padding: 0 16px;
 }
 
-/* Runner / Pipeline Run: above Job/Pipeline View (.job-sheet = 50);
-   below confirm/project-picker (70) and tag/asset pickers (90). */
+/* Runner / Pipeline Run: above Views; below confirm + pickers. */
 .cloud-wizard {
-    z-index: 60;
+    z-index: var(--z-runner);
     align-items: stretch;
     justify-content: stretch;
     padding: 0;
@@ -8391,7 +8401,7 @@ button:focus-visible {
     position: fixed;
     right: 1.15rem;
     bottom: 1.15rem;
-    z-index: 200;
+    z-index: var(--z-toast);
     display: flex;
     flex-direction: column-reverse;
     align-items: stretch;
@@ -8984,14 +8994,6 @@ html.is-project-mode .toast.is-success .toast-card {
     line-height: 1.2;
 }
 
-#project-view-dialog .job-work-head #project-view-close {
-    flex: 0 0 auto;
-    margin-left: auto;
-    width: var(--compact-head-control-size);
-    height: var(--compact-head-control-size);
-    min-width: var(--compact-head-control-size);
-}
-
 #project-view-dialog .project-info-view {
     display: flex;
     flex-direction: column;
@@ -9097,9 +9099,9 @@ html.is-project-mode .toast.is-success .toast-card {
 
 
 /* —— Pipelines (navbar sheet + full-size setup wizard; gold / M3) —— */
-/* Setup sheet shares Runner stacking band (above Pipeline View job-sheet). */
+/* Setup sheet shares Runner stacking band. */
 .pipeline-setup-wizard {
-    z-index: 60;
+    z-index: var(--z-runner);
 }
 
 .pipeline-setup-hint {
@@ -9213,7 +9215,9 @@ html.is-project-mode .toast.is-success .toast-card {
     min-width: 0;
 }
 
-/* Keep close X top-right on Progress (Info actions are hidden there). */
+/* Shared View dismiss X: stays top-right when Info actions are hidden (e.g. Progress). */
+#workflow-view-dialog .job-work-head #workflow-view-close,
+#project-view-dialog .job-work-head #project-view-close,
 #pipeline-view-dialog .job-work-head #pipeline-view-close {
     flex: 0 0 auto;
     margin-left: auto;

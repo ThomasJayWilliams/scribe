@@ -345,39 +345,7 @@ namespace Scribe.Server
                 );
                 """;
             command.ExecuteNonQuery();
-
-            // Existing DBs created before per-run pause: CREATE IF NOT EXISTS will not add columns.
-            EnsureColumn(
-                con,
-                TComfyCloudJobs,
-                TComfyCloudJobs_PipelinePauseAfterEachStage,
-                "INTEGER NULL");
-        }
-
-        /// <summary>
-        /// Add a missing column on an existing SQLite table (no-op when already present).
-        /// </summary>
-        private static void EnsureColumn(
-            SqliteConnection con,
-            string table,
-            string column,
-            string typeSql)
-        {
-            using var info = con.CreateCommand();
-            info.CommandText = $"PRAGMA table_info({table})";
-            using var reader = info.ExecuteReader();
-            while (reader.Read())
-            {
-                if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
-                {
-                    return;
-                }
-            }
-            reader.Close();
-
-            using var alter = con.CreateCommand();
-            alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {typeSql}";
-            alter.ExecuteNonQuery();
+            // No EnsureColumn / ALTER shims — Jerry drops DB when schema rolls (prefs).
         }
 
         private static void InitializeWorkflows(SqliteConnection con)

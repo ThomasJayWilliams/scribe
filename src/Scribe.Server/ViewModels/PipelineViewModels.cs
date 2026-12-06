@@ -120,8 +120,8 @@ namespace Scribe.Server
         public bool PauseAfterEachStage { get; set; }
         public int StageCount { get; set; }
         public int CurrentStageOrder { get; set; }
-        /// <summary>running | paused | completed | failed | cancelled</summary>
-        public string Status { get; set; } = "running";
+        /// <summary>See <see cref="PipelineRunStatuses"/>.</summary>
+        public string Status { get; set; } = PipelineRunStatuses.Running;
         public ComfyCloudJobViewModel? CurrentJob { get; set; }
         public IReadOnlyList<PipelineRunStageStatus> Stages { get; set; } = [];
         /// <summary>True when another stage remains after the current succeeded job.</summary>

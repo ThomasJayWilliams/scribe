@@ -235,12 +235,58 @@ public class PipelineSchemaTests : IDisposable
             cancellationToken: CancellationToken.None,
             sourceWorkflowId: a.Id,
             pipelineId: pipe.Id,
-            pipelineStageOrder: 0);
+            pipelineStageOrder: 0,
+            pipelinePauseAfterEachStage: true);
 
         var job = await _jobQueries.GetByIdAsync(jobId, CancellationToken.None);
         Assert.Equal(pipe.Id, job.PipelineId);
         Assert.Equal(0, job.PipelineStageOrder);
         Assert.Equal(a.Id, job.SourceWorkflowId);
+        Assert.True(job.PipelinePauseAfterEachStage);
+    }
+
+    [Fact]
+    public async Task GetRunFromJob_ExcludesPriorRunStageJobs()
+    {
+        var (a, b) = await CreateTwoWorkflowsAsync("run-scope-a", "run-scope-b");
+        var pipe = await _commands.CreateAsync(
+            TwoStageRequest("run-scope-pipe", a.Id, b.Id),
+            CancellationToken.None);
+
+        // Prior completed run: stage 0 + stage 1.
+        var old0 = await _jobCommands.InsertAsync(
+            "cloud-old-0", null, "succeeded", null, ApiPromptA, CancellationToken.None,
+            sourceWorkflowId: a.Id, pipelineId: pipe.Id, pipelineStageOrder: 0,
+            pipelinePauseAfterEachStage: false);
+        await Task.Delay(5);
+        var old1 = await _jobCommands.InsertAsync(
+            "cloud-old-1", null, "succeeded", null, ApiPromptB, CancellationToken.None,
+            sourceWorkflowId: b.Id, pipelineId: pipe.Id, pipelineStageOrder: 1,
+            pipelinePauseAfterEachStage: false);
+        await Task.Delay(5);
+
+        // New run: only stage 0 so far.
+        var new0 = await _jobCommands.InsertAsync(
+            "cloud-new-0", null, "running", null, ApiPromptA, CancellationToken.None,
+            sourceWorkflowId: a.Id, pipelineId: pipe.Id, pipelineStageOrder: 0,
+            pipelinePauseAfterEachStage: true);
+
+        var current = await _jobQueries.GetByIdAsync(new0, CancellationToken.None);
+        var run = await _queries.GetRunFromJobAsync(current, CancellationToken.None);
+
+        Assert.Equal(PipelineRunStatuses.Running, run.Status);
+        Assert.True(run.PauseAfterEachStage);
+        Assert.Equal(0, run.CurrentStageOrder);
+        Assert.Equal(new0, run.CurrentJob!.Id);
+
+        var stage0 = Assert.Single(run.Stages, s => s.StageOrder == 0);
+        Assert.Equal(new0, stage0.JobId);
+        var stage1 = Assert.Single(run.Stages, s => s.StageOrder == 1);
+        Assert.Null(stage1.JobId);
+
+        // Sanity: old jobs still exist but are not part of this run view.
+        Assert.NotEqual(old0, new0);
+        Assert.NotEqual(old1, new0);
     }
 
     [Fact]

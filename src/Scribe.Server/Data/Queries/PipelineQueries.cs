@@ -238,26 +238,28 @@ namespace Scribe.Server
 
             var currentOrder = currentJob.PipelineStageOrder.Value;
             var pauseAfterEachStage = currentJob.PipelinePauseAfterEachStage == true;
-            var chainStatus = "running";
+            var chainStatus = PipelineRunStatuses.Running;
             var canContinue = false;
             if (string.Equals(currentJob.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
             {
                 if (currentOrder + 1 >= pipeline.Stages.Count)
                 {
-                    chainStatus = "completed";
+                    chainStatus = PipelineRunStatuses.Completed;
                 }
                 else
                 {
                     canContinue = true;
-                    chainStatus = pauseAfterEachStage ? "paused" : "running";
+                    chainStatus = pauseAfterEachStage
+                        ? PipelineRunStatuses.Paused
+                        : PipelineRunStatuses.Running;
                 }
             }
             else if (ComfyCloudJobLogic.IsTerminal(currentJob.Status))
             {
                 chainStatus = string.Equals(currentJob.Status, "canceled", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(currentJob.Status, "cancelled", StringComparison.OrdinalIgnoreCase)
-                    ? "cancelled"
-                    : "failed";
+                    ? PipelineRunStatuses.Cancelled
+                    : PipelineRunStatuses.Failed;
             }
 
             ComfyCloudJobViewModel? detail = currentJob;

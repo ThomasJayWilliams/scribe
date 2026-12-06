@@ -14481,6 +14481,25 @@
     let activePipelineRunPause = false;
     let pipelinePollTimer = 0;
     let pipelineContinueBusy = false;
+    /** Poll cadence for pipeline progress (ms). */
+    const PIPELINE_POLL_MS_FIRST = 800;
+    const PIPELINE_POLL_MS_LIVE = 1500;
+    const PIPELINE_POLL_MS_HTTP_RETRY = 2000;
+    const PIPELINE_POLL_MS_ERROR = 2500;
+    const PIPELINE_RUN_STATUS = Object.freeze({
+        running: "running",
+        paused: "paused",
+        completed: "completed",
+        failed: "failed",
+        cancelled: "cancelled"
+    });
+
+    function pipelineRunPauseFlag(run, job) {
+        return Boolean(run && (run.pauseAfterEachStage ?? run.PauseAfterEachStage))
+            || Boolean(job && (job.pipelinePauseAfterEachStage ?? job.PipelinePauseAfterEachStage))
+            || activePipelineRunPause
+            || pipelineWizardPause;
+    }
 
     function normalizePipeline(row) {
         const stagesRaw = (row && (row.stages ?? row.Stages)) || [];
@@ -15639,9 +15658,8 @@
         }
         const status = String((run.status ?? run.Status) || "");
         const canContinue = Boolean(run.canContinue ?? run.CanContinue);
-        const pause = Boolean(run.pauseAfterEachStage ?? run.PauseAfterEachStage)
-            || activePipelineRunPause
-            || pipelineWizardPause;
+        const currentJob = run.currentJob ?? run.CurrentJob;
+        const pause = pipelineRunPauseFlag(run, currentJob);
         if (pause) {
             activePipelineRunPause = true;
         }
@@ -15649,23 +15667,21 @@
             || (openPipelineView && openPipelineView.id)
             || activePipelineRunId
             || 0;
-        const currentJob = run.currentJob ?? run.CurrentJob;
         activePipelineRunJobId = Number(currentJob && (currentJob.id ?? currentJob.Id)) || activePipelineRunJobId;
         if (pipelineId > 0) {
             activePipelineRunId = pipelineId;
         }
 
-        const terminal = status === "completed"
-            || status === "failed"
-            || status === "cancelled";
+        const terminal = status === PIPELINE_RUN_STATUS.completed
+            || status === PIPELINE_RUN_STATUS.failed
+            || status === PIPELINE_RUN_STATUS.cancelled;
 
         if (terminal) {
             if (pipelineId > 0) {
                 setPipelinePaused(pipelineId, false);
             }
             activePipelineRunPause = false;
-            // Idle Progress: empty panel (nav stays). Keep last run rows until clear —
-            // then wipe so Progress does not show prior-run jobs after finish.
+            // Idle Progress: empty panel (nav stays).
             clearPipelineProgressRun();
             return;
         }
@@ -15693,7 +15709,7 @@
         if (pipelineId > 0) {
             setPipelinePaused(
                 pipelineId,
-                canContinue && (status === "paused" || pause)
+                canContinue && (status === PIPELINE_RUN_STATUS.paused || pause)
             );
         }
 
@@ -15825,7 +15841,7 @@
                     "/api/pipelines/" + pipelineId + "/progress?jobId=" + encodeURIComponent(jobId)
                 );
                 if (!response.ok) {
-                    pipelinePollTimer = window.setTimeout(tick, 2000);
+                    pipelinePollTimer = window.setTimeout(tick, PIPELINE_POLL_MS_HTTP_RETRY);
                     return;
                 }
                 const run = await response.json();
@@ -15833,17 +15849,14 @@
                 const status = String(run.status ?? run.Status ?? "");
                 const canContinue = Boolean(run.canContinue ?? run.CanContinue);
                 const job = run.currentJob ?? run.CurrentJob;
-                const pauseFromRun = Boolean(run.pauseAfterEachStage ?? run.PauseAfterEachStage)
-                    || Boolean(job && (job.pipelinePauseAfterEachStage ?? job.PipelinePauseAfterEachStage));
-                // Honor Run toggle for this chain even if a progress payload omits the flag.
-                if (pauseFromRun) {
+                const pause = pipelineRunPauseFlag(run, job);
+                if (pause) {
                     activePipelineRunPause = true;
                 }
-                const pause = activePipelineRunPause || pauseFromRun || pipelineWizardPause;
                 const jobStatus = String(job && (job.status ?? job.Status) || "");
 
                 // Paused gate: wait for Continue — never auto-advance or auto-open outputs.
-                if (status === "paused"
+                if (status === PIPELINE_RUN_STATUS.paused
                     || (jobStatus === "succeeded" && canContinue && pause)) {
                     stopPipelinePoll();
                     setPipelinePaused(pipelineId, true);
@@ -15857,26 +15870,28 @@
                     await continuePipelineRun();
                     return;
                 }
-                if (status === "completed" || status === "failed" || status === "cancelled") {
+                if (status === PIPELINE_RUN_STATUS.completed
+                    || status === PIPELINE_RUN_STATUS.failed
+                    || status === PIPELINE_RUN_STATUS.cancelled) {
                     stopPipelinePoll();
                     pipelineRunStageDrafts = null;
                     setPipelinePaused(pipelineId, false);
                     activePipelineRunPause = false;
                     clearPipelineProgressRun();
-                    if (status === "completed") {
-                        // User opens job View / sidebar themselves — no auto Preview.
+                    if (status === PIPELINE_RUN_STATUS.completed) {
+                        // User opens job View themselves — no auto sidebar/Preview.
                         showInfoToast("Pipeline completed.", { title: "Pipelines", success: true });
                     }
                     return;
                 }
                 if (job && !ComfyCloudJobLogicIsTerminal(jobStatus)) {
-                    pipelinePollTimer = window.setTimeout(tick, 1500);
+                    pipelinePollTimer = window.setTimeout(tick, PIPELINE_POLL_MS_LIVE);
                 }
             } catch (error) {
-                pipelinePollTimer = window.setTimeout(tick, 2500);
+                pipelinePollTimer = window.setTimeout(tick, PIPELINE_POLL_MS_ERROR);
             }
         };
-        pipelinePollTimer = window.setTimeout(tick, 800);
+        pipelinePollTimer = window.setTimeout(tick, PIPELINE_POLL_MS_FIRST);
     }
 
     function ComfyCloudJobLogicIsTerminal(status) {
