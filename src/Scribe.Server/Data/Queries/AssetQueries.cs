@@ -63,10 +63,15 @@ namespace Scribe.Server
                     "The workflow could not be exported.", StatusCodes.Status500InternalServerError);
             }
 
-            string? workflow;
+            // Prefer Exif Workflow (UI); fall back to Prompt. Never wrap in a Scribe envelope.
+            string? exported;
             try
             {
-                workflow = await _exiftoolWrapper.ReadWorkflowAsync(content, cancellationToken);
+                exported = await _exiftoolWrapper.ReadWorkflowAsync(content, cancellationToken);
+                if (string.IsNullOrWhiteSpace(exported))
+                {
+                    exported = await _exiftoolWrapper.ReadPromptAsync(content, cancellationToken);
+                }
             }
             catch (InvalidOperationException)
             {
@@ -74,13 +79,13 @@ namespace Scribe.Server
                     "The workflow could not be exported.", StatusCodes.Status500InternalServerError);
             }
 
-            if (string.IsNullOrWhiteSpace(workflow))
+            if (string.IsNullOrWhiteSpace(exported))
             {
                 throw new ServerException(ErrorCode.AssetHasNoWorkflow,
-                    "This asset has no workflow.", StatusCodes.Status404NotFound);
+                    "This asset has no workflow or prompt.", StatusCodes.Status404NotFound);
             }
 
-            return new AssetWorkflowResult(workflow, WorkflowDownloadName(fileName));
+            return new AssetWorkflowResult(exported, WorkflowDownloadName(fileName));
         }
 
         private static string WorkflowDownloadName(string? fileName)
@@ -116,10 +121,15 @@ namespace Scribe.Server
 
             var content = await FormFileBytes.ReadAllAsync(file, cancellationToken);
 
-            string? workflow;
+            // Prefer Exif Workflow (UI); fall back to Prompt. Never wrap in a Scribe envelope.
+            string? exported;
             try
             {
-                workflow = await _exiftoolWrapper.ReadWorkflowAsync(content, cancellationToken);
+                exported = await _exiftoolWrapper.ReadWorkflowAsync(content, cancellationToken);
+                if (string.IsNullOrWhiteSpace(exported))
+                {
+                    exported = await _exiftoolWrapper.ReadPromptAsync(content, cancellationToken);
+                }
             }
             catch (InvalidOperationException)
             {
@@ -129,15 +139,15 @@ namespace Scribe.Server
                     StatusCodes.Status500InternalServerError);
             }
 
-            if (string.IsNullOrWhiteSpace(workflow))
+            if (string.IsNullOrWhiteSpace(exported))
             {
                 throw new ServerException(
                     ErrorCode.AssetHasNoWorkflow,
-                    "This asset has no workflow.",
+                    "This asset has no workflow or prompt.",
                     StatusCodes.Status404NotFound);
             }
 
-            return new AssetWorkflowResult(workflow, WorkflowDownloadName(file.FileName));
+            return new AssetWorkflowResult(exported, WorkflowDownloadName(file.FileName));
         }
 
         /// <summary>

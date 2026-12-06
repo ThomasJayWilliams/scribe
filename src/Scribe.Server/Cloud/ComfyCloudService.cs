@@ -20,6 +20,7 @@ namespace Scribe.Server
         private readonly ComfyCloudJobCommands _jobCommands;
         private readonly ComfyCloudJobQueries _jobQueries;
         private readonly AssetQueries _assetQueries;
+        private readonly WorkflowQueries _workflowQueries;
         private readonly ExiftoolWrapper _exiftool;
         private readonly SeaweedFSClient _seaweed;
         private readonly ILogger<ComfyCloudService> _logger;
@@ -32,6 +33,7 @@ namespace Scribe.Server
             ComfyCloudJobCommands jobCommands,
             ComfyCloudJobQueries jobQueries,
             AssetQueries assetQueries,
+            WorkflowQueries workflowQueries,
             ExiftoolWrapper exiftool,
             SeaweedFSClient seaweed,
             ILogger<ComfyCloudService> logger)
@@ -43,6 +45,7 @@ namespace Scribe.Server
             _jobCommands = jobCommands;
             _jobQueries = jobQueries;
             _assetQueries = assetQueries;
+            _workflowQueries = workflowQueries;
             _exiftool = exiftool;
             _seaweed = seaweed;
             _logger = logger;
@@ -470,6 +473,90 @@ namespace Scribe.Server
                 fileName);
 
             return await _jobQueries.GetByIdAsync(localId, cancellationToken);
+        }
+
+        /// <summary>
+        /// Start a Cloud job from a library workflow Prompt. Sets <c>SourceWorkflowId</c>
+        /// and leaves <c>SourceAssetId</c> null (Jobs Assets pane is output-only; Compare ON).
+        /// </summary>
+        public async Task<ComfyCloudJobViewModel> StartRunFromWorkflowAsync(
+            long workflowId,
+            ComfyCloudStartJobRequest? request,
+            CancellationToken cancellationToken)
+        {
+            var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: true, cancellationToken);
+
+            JsonElement workflow;
+            var edited = request?.Workflow ?? default;
+            if (edited.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null)
+            {
+                workflow = edited.Clone();
+                ValidateApiPrompt(workflow);
+            }
+            else
+            {
+                workflow = await LoadWorkflowPromptAsync(workflowId, cancellationToken);
+            }
+
+            workflow = await ApplyInputBindingsAsync(
+                baseUrl, apiKey, workflow, request?.Inputs, cancellationToken);
+
+            var ingestMeta = BuildIngestMeta(request);
+            var ingestMetaJson = JsonSerializer.Serialize(ingestMeta, JsonOptions);
+            var promptJson = workflow.GetRawText();
+
+            var idempotencyKey = $"scribe-wf-{workflowId}-{Guid.NewGuid():N}";
+            var submitted = await _client.SubmitJobAsync(
+                baseUrl, apiKey, workflow, idempotencyKey, cancellationToken);
+
+            long localId;
+            try
+            {
+                localId = await _jobCommands.InsertAsync(
+                    submitted.Id!,
+                    sourceAssetId: null,
+                    NormalizeStatus(submitted.Status) ?? "queued",
+                    ingestMetaJson,
+                    promptJson,
+                    cancellationToken,
+                    sourceWorkflowId: workflowId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Local insert failed after Cloud accepted job {CloudJobId}; attempting cancel.",
+                    submitted.Id);
+                try
+                {
+                    await _client.CancelJobAsync(
+                        baseUrl, apiKey, submitted.Id!, CancellationToken.None);
+                }
+                catch (Exception cancelEx)
+                {
+                    _logger.LogWarning(
+                        cancelEx,
+                        "Could not cancel orphaned Cloud job {CloudJobId} after insert failure.",
+                        submitted.Id);
+                }
+
+                throw;
+            }
+
+            _logger.LogInformation(
+                "Started Comfy Cloud job {CloudJobId} for workflow {WorkflowId} (local {LocalId}).",
+                submitted.Id,
+                workflowId,
+                localId);
+
+            return await _jobQueries.GetByIdAsync(localId, cancellationToken);
+        }
+
+        public async Task<WorkflowPromptViewModel> GetWorkflowPromptAsync(
+            long workflowId,
+            CancellationToken cancellationToken)
+        {
+            return await _workflowQueries.GetPromptAsync(workflowId, cancellationToken);
         }
 
         public async Task<IReadOnlyList<ComfyCloudJobViewModel>> ListRecentJobsAsync(
@@ -1008,6 +1095,30 @@ namespace Scribe.Server
 
             ValidateApiPrompt(workflow);
             _ = fileName;
+            return workflow;
+        }
+
+        private async Task<JsonElement> LoadWorkflowPromptAsync(
+            long workflowId,
+            CancellationToken cancellationToken)
+        {
+            var promptJson = await _workflowQueries.GetPromptJsonAsync(workflowId, cancellationToken);
+
+            JsonElement workflow;
+            try
+            {
+                using var doc = JsonDocument.Parse(promptJson);
+                workflow = doc.RootElement.Clone();
+            }
+            catch (JsonException)
+            {
+                throw new ServerException(
+                    ErrorCode.WorkflowJsonInvalid,
+                    "The workflow Prompt is not valid JSON.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            ValidateApiPrompt(workflow);
             return workflow;
         }
 

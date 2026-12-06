@@ -80,5 +80,24 @@ namespace Scribe.Server
         public const string TComfyCloudJobs_OutputsJson = "OutputsJson";
         public const string TComfyCloudJobs_PromptJson = "PromptJson";
         public const string TComfyCloudJobs_CreditsUsed = "CreditsUsed";
+        public const string TComfyCloudJobs_SourceWorkflowId = "SourceWorkflowId";
+
+        public const string TWorkflows = "Workflows";
+        public const string TWorkflows_Id = "Id";
+        public const string TWorkflows_Name = "Name";
+        public const string TWorkflows_PromptJson = "PromptJson";
+        public const string TWorkflows_WorkflowJson = "WorkflowJson";
+        public const string TWorkflows_SourceAssetId = "SourceAssetId";
+        public const string TWorkflows_CreatedAt = "CreatedAt";
+        public const string TWorkflows_UpdatedAt = "UpdatedAt";
+
+        public const string TFTSWorkflows = "Workflows_FTS";
+        public const string TFTSWorkflows_RowId = "rowid";
+        public const string TFTSWorkflows_Name = "Name";
+        public const string TFTSWorkflows_PromptJson = "PromptJson";
+
+        public const string TWorkflowTags = "WorkflowTags";
+        public const string TWorkflowTags_WorkflowId = "WorkflowId";
+        public const string TWorkflowTags_TagId = "TagId";
     }
 }

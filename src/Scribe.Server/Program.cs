@@ -152,6 +152,8 @@ namespace Scribe.Server
             builder.Services.AddSingleton<TagQueries>();
             builder.Services.AddSingleton<AssetQueries>();
             builder.Services.AddSingleton<AssetCommands>();
+            builder.Services.AddSingleton<WorkflowCommands>();
+            builder.Services.AddSingleton<WorkflowQueries>();
             builder.Services.AddSingleton<AppSettingsCommands>();
             builder.Services.AddSingleton<AppSettingsQueries>();
             builder.Services.AddSingleton<ComfyCloudJobCommands>();

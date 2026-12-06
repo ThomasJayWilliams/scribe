@@ -215,6 +215,48 @@ namespace Scribe.Server
             _ = await insert.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        public async Task UpdateWorkflowTagsAsync(long workflowId, long[]? ids,
+            CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+
+            await connection.OpenAsync(cancellationToken);
+
+            await using var insert = connection.CreateCommand();
+
+            insert.CommandText = $"""
+                DELETE FROM {TWorkflowTags}
+                WHERE {TWorkflowTags_WorkflowId} = $workflowId;
+            """;
+
+            insert.Parameters.AddWithValue("$workflowId", workflowId);
+
+            if (ids is not null && ids.Length > 0)
+            {
+                insert.CommandText += $"""
+                    INSERT INTO {TWorkflowTags} (
+                        {TWorkflowTags_WorkflowId}, {TWorkflowTags_TagId}
+                    ) VALUES 
+                """;
+
+                var values = new System.Text.StringBuilder();
+                for (int i = 0; i < ids.Length; i++)
+                {
+                    if (i > 0)
+                    {
+                        values.Append(", ");
+                    }
+
+                    values.Append("($workflowId, $tagId_").Append(i).Append(')');
+                    insert.Parameters.AddWithValue($"$tagId_{i}", ids[i]);
+                }
+
+                insert.CommandText += values.ToString();
+            }
+
+            _ = await insert.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         public static string RandomColor()
         {
             return HslToHex(Random.Shared.Next(360), 0.64, 0.62);

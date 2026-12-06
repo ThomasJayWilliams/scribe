@@ -1,0 +1,239 @@
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using Scribe.Server;
+using static Scribe.Server.DataConstants;
+
+namespace Scribe.Server.Tests;
+
+public class WorkflowSchemaTests : IDisposable
+{
+    private const string ApiPrompt = """{"1":{"class_type":"CheckpointLoaderSimple","inputs":{"ckpt_name":"a.safetensors"}}}""";
+    private const string UiWorkflow = """{"nodes":[{"id":1,"type":"CheckpointLoaderSimple"}],"links":[]}""";
+
+    private readonly string _dbPath;
+    private readonly ScribeDBOptions _options;
+    private readonly TagCommands _tagCommands;
+    private readonly WorkflowCommands _commands;
+    private readonly WorkflowQueries _queries;
+
+    public WorkflowSchemaTests()
+    {
+        _dbPath = Path.Combine(Path.GetTempPath(), $"scribe-wf-schema-{Guid.NewGuid():N}.db");
+        _options = new ScribeDBOptions { DatabasePath = _dbPath };
+        new ScribeDBContext(_options).Initialize();
+        _tagCommands = new TagCommands(_options);
+        // SaveFromAsset needs Seaweed/Exif — tests that skip it pass null-safe stubs via Fake deps.
+        // Create/list/FTS/jobs do not touch Seaweed; use a commands instance with null seaweed only for those.
+        _commands = new WorkflowCommands(
+            _options,
+            _tagCommands,
+            exiftool: null!,
+            seaweed: null!,
+            assetQueries: null!);
+        _queries = new WorkflowQueries(_options);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            SqliteConnection.ClearAllPools();
+            if (File.Exists(_dbPath))
+            {
+                File.Delete(_dbPath);
+            }
+        }
+        catch
+        {
+            // best-effort cleanup
+        }
+    }
+
+    [Fact]
+    public async Task Create_UniqueName_ConflictIs409()
+    {
+        var request = new WorkflowCreateRequest
+        {
+            Name = "unique-wf-name",
+            Prompt = JsonDocument.Parse(ApiPrompt).RootElement.Clone()
+        };
+        var first = await _commands.CreateAsync(request, CancellationToken.None);
+        Assert.Equal("unique-wf-name", first.Name);
+        Assert.True(first.HasPrompt);
+
+        var ex = await Assert.ThrowsAsync<ServerException>(() =>
+            _commands.CreateAsync(request, CancellationToken.None));
+        Assert.Equal(ErrorCode.WorkflowNameOccupied, ex.Code);
+        Assert.Equal(409, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task List_Fts_MatchesNameAndPrompt()
+    {
+        await _commands.CreateAsync(new WorkflowCreateRequest
+        {
+            Name = "alpha-searchable",
+            Prompt = JsonDocument.Parse(ApiPrompt).RootElement.Clone()
+        }, CancellationToken.None);
+
+        await _commands.CreateAsync(new WorkflowCreateRequest
+        {
+            Name = "other-name-zzzz",
+            Prompt = JsonDocument.Parse(
+                """{"9":{"class_type":"CLIPTextEncode","inputs":{"text":"neon fox motif"}}}""")
+                .RootElement.Clone()
+        }, CancellationToken.None);
+
+        var byName = await _queries.ListAsync(new WorkflowListRequest { Search = "alpha-search" }, CancellationToken.None);
+        Assert.Contains(byName.Items!, w => w.Name == "alpha-searchable");
+
+        var byPrompt = await _queries.ListAsync(new WorkflowListRequest { Search = "neon fox" }, CancellationToken.None);
+        Assert.Contains(byPrompt.Items!, w => w.Name == "other-name-zzzz");
+    }
+
+    [Fact]
+    public async Task InsertJob_WithSourceWorkflowId_MapsOnQuery()
+    {
+        var wf = await _commands.CreateAsync(new WorkflowCreateRequest
+        {
+            Name = "job-source-wf",
+            Prompt = JsonDocument.Parse(ApiPrompt).RootElement.Clone(),
+            Workflow = JsonDocument.Parse(UiWorkflow).RootElement.Clone()
+        }, CancellationToken.None);
+
+        var jobCommands = new ComfyCloudJobCommands(_options);
+        var jobId = await jobCommands.InsertAsync(
+            cloudJobId: "cloud-wf-src-1",
+            sourceAssetId: null,
+            status: "queued",
+            ingestMetaJson: null,
+            promptJson: ApiPrompt,
+            cancellationToken: CancellationToken.None,
+            sourceWorkflowId: wf.Id);
+
+        var jobQueries = new ComfyCloudJobQueries(_options);
+        var job = await jobQueries.GetByIdAsync(jobId, CancellationToken.None);
+        Assert.Null(job.SourceAssetId);
+        Assert.Equal(wf.Id, job.SourceWorkflowId);
+        Assert.Equal("job-source-wf", job.SourceWorkflowName);
+        Assert.True(job.HasPrompt);
+    }
+
+    [Fact]
+    public async Task GetPrompt_RequiresPrompt_UiOnlyFails()
+    {
+        var wf = await _commands.CreateAsync(new WorkflowCreateRequest
+        {
+            Name = "ui-only-workflow",
+            Workflow = JsonDocument.Parse(UiWorkflow).RootElement.Clone()
+        }, CancellationToken.None);
+
+        Assert.False(wf.HasPrompt);
+        Assert.True(wf.HasWorkflow);
+
+        var ex = await Assert.ThrowsAsync<ServerException>(() =>
+            _queries.GetPromptAsync(wf.Id, CancellationToken.None));
+        Assert.Equal(ErrorCode.WorkflowHasNoPrompt, ex.Code);
+    }
+
+    [Fact]
+    public async Task ExportEnvelope_IncludesPresentPartsOnly()
+    {
+        var wf = await _commands.CreateAsync(new WorkflowCreateRequest
+        {
+            Name = "envelope-export",
+            Prompt = JsonDocument.Parse(ApiPrompt).RootElement.Clone()
+        }, CancellationToken.None);
+
+        var (json, fileName) = await _queries.ExportScribeEnvelopeAsync(wf.Id, CancellationToken.None);
+        Assert.EndsWith(".json", fileName);
+        using var doc = JsonDocument.Parse(json);
+        Assert.True(doc.RootElement.TryGetProperty("Prompt", out _));
+        Assert.False(doc.RootElement.TryGetProperty("Workflow", out _));
+    }
+
+    [Fact]
+    public async Task SourceAssetId_OptionalLink_WhenSavedFromAssetRow()
+    {
+        // Schema: SourceAssetId column exists and accepts FK to Assets (Links back-reference).
+        var assetId = await InsertMinimalAssetAsync("src.png", "hash-wf-src-1");
+        await using var connection = Open();
+        await using var insert = connection.CreateCommand();
+        insert.CommandText = $"""
+            INSERT INTO {TWorkflows} (
+                {TWorkflows_Name}, {TWorkflows_PromptJson}, {TWorkflows_SourceAssetId},
+                {TWorkflows_CreatedAt}, {TWorkflows_UpdatedAt}
+            ) VALUES ($name, $prompt, $assetId, $ts, $ts)
+            RETURNING {TWorkflows_Id}
+            """;
+        insert.Parameters.AddWithValue("$name", "from-asset-link");
+        insert.Parameters.AddWithValue("$prompt", ApiPrompt);
+        insert.Parameters.AddWithValue("$assetId", assetId);
+        insert.Parameters.AddWithValue("$ts", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        var id = Convert.ToInt64(await insert.ExecuteScalarAsync());
+
+        var detail = await _queries.GetByIdAsync(id, CancellationToken.None);
+        Assert.Equal(assetId, detail.SourceAssetId);
+        Assert.True(detail.HasPrompt);
+
+        // Delete asset → SET NULL on workflow SourceAssetId.
+        await using var delete = connection.CreateCommand();
+        delete.CommandText = $"DELETE FROM {TAssets} WHERE {TAssets_Id} = $id";
+        delete.Parameters.AddWithValue("$id", assetId);
+        Assert.Equal(1, await delete.ExecuteNonQueryAsync());
+
+        var after = await _queries.GetByIdAsync(id, CancellationToken.None);
+        Assert.Null(after.SourceAssetId);
+    }
+
+    [Fact]
+    public async Task Create_RequiresPromptOrWorkflow()
+    {
+        var ex = await Assert.ThrowsAsync<ServerException>(() =>
+            _commands.CreateAsync(new WorkflowCreateRequest { Name = "needs-json" }, CancellationToken.None));
+        Assert.Equal(ErrorCode.WorkflowJsonInvalid, ex.Code);
+    }
+
+    private SqliteConnection Open()
+    {
+        var connection = new SqliteConnection(SqliteHelper.BuildConnectionString(_dbPath));
+        connection.Open();
+        using var pragma = connection.CreateCommand();
+        pragma.CommandText = "PRAGMA foreign_keys=ON;";
+        pragma.ExecuteNonQuery();
+        return connection;
+    }
+
+    private async Task<long> InsertMinimalAssetAsync(string fileName, string hash)
+    {
+        await using var connection = Open();
+        await using var insert = connection.CreateCommand();
+        insert.CommandText = $"""
+            INSERT INTO {TAssets} (
+                {TAssets_FileName},
+                {TAssets_FileType},
+                {TAssets_MIMEType},
+                {TAssets_ContentHash},
+                {TAssets_IsNSFW},
+                {TAssets_SizeBytes},
+                {TAssets_AssetStorageKey},
+                {TAssets_ThumbnailStorageKey},
+                {TAssets_PixelWidth},
+                {TAssets_PixelHeight},
+                {TAssets_UploadDate},
+                {TAssets_HasWorkflow},
+                {TAssets_HasPrompt}
+            ) VALUES (
+                $fileName, 'image', 'image/png', $hash, 0, 10,
+                'assets/' || $hash, 'thumbs/' || $hash,
+                1, 1, $upload, 0, 1
+            )
+            RETURNING {TAssets_Id}
+            """;
+        insert.Parameters.AddWithValue("$fileName", fileName);
+        insert.Parameters.AddWithValue("$hash", hash);
+        insert.Parameters.AddWithValue("$upload", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        var id = await insert.ExecuteScalarAsync();
+        return Convert.ToInt64(id);
+    }
+}

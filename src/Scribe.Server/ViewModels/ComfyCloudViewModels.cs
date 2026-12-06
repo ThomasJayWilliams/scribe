@@ -162,6 +162,12 @@ namespace Scribe.Server
         /// Library source asset id. Null when the source was deleted or the job has no source.
         /// </summary>
         public long? SourceAssetId { get; init; }
+        /// <summary>
+        /// Library source workflow id when the job was started from Workflows (Compare ON).
+        /// </summary>
+        public long? SourceWorkflowId { get; init; }
+        /// <summary>Source workflow name when still in the library.</summary>
+        public string? SourceWorkflowName { get; init; }
         public string Status { get; init; } = string.Empty;
         /// <summary>Overall Cloud progress fraction 0–1 (<c>progress.value</c>).</summary>
         public double? Progress { get; init; }
