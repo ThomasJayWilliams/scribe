@@ -15178,16 +15178,62 @@
         }
         if (pipelineViewStages) {
             pipelineViewStages.replaceChildren();
-            for (const stage of pipeline.stages) {
-                const row = document.createElement("div");
-                row.className = "pipeline-view-stage";
-                row.textContent = "Stage " + stage.stageOrder + " · "
-                    + (stage.workflowName || ("workflow #" + stage.workflowId))
-                    + (stage.stageOrder > 0
-                        ? (" · " + stage.handoffPins.length + " pin(s)")
-                        : "");
-                pipelineViewStages.append(row);
+            const stages = Array.isArray(pipeline.stages)
+                ? pipeline.stages.slice().sort(
+                    (a, b) => (a.stageOrder || 0) - (b.stageOrder || 0)
+                )
+                : [];
+            if (stages.length) {
+                const heading = document.createElement("h3");
+                heading.className = "pipeline-view-stages-heading recipe-heading recipe-file";
+                heading.textContent = "Stages";
+                pipelineViewStages.append(heading);
             }
+            stages.forEach((stage, index) => {
+                const order = Number(stage.stageOrder);
+                const displayOrder = Number.isFinite(order) ? order + 1 : (index + 1);
+                const workflowName = String(
+                    stage.workflowName || ("Workflow #" + (stage.workflowId || "?"))
+                ).trim();
+                const pinCount = Array.isArray(stage.handoffPins) ? stage.handoffPins.length : 0;
+
+                const row = document.createElement("article");
+                row.className = "pipeline-view-stage";
+                row.dataset.stageOrder = String(Number.isFinite(order) ? order : index);
+
+                const badge = document.createElement("span");
+                badge.className = "pipeline-view-stage-index";
+                badge.textContent = String(displayOrder);
+                badge.setAttribute("aria-hidden", "true");
+
+                const main = document.createElement("div");
+                main.className = "pipeline-view-stage-main";
+
+                const title = document.createElement("p");
+                title.className = "pipeline-view-stage-name";
+                title.textContent = workflowName;
+
+                const meta = document.createElement("div");
+                meta.className = "pipeline-view-stage-meta";
+                const stageLabel = document.createElement("span");
+                stageLabel.textContent = "Stage " + displayOrder;
+                meta.append(stageLabel);
+                if (index === 0) {
+                    const start = document.createElement("span");
+                    start.textContent = "Starts the chain";
+                    meta.append(start);
+                } else {
+                    const pins = document.createElement("span");
+                    pins.textContent = pinCount === 1
+                        ? "1 handoff pin"
+                        : (pinCount + " handoff pins");
+                    meta.append(pins);
+                }
+
+                main.append(title, meta);
+                row.append(badge, main);
+                pipelineViewStages.append(row);
+            });
         }
     }
 
