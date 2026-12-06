@@ -3566,6 +3566,9 @@
             renderUploadQueue();
             return;
         }
+        if (typeof projectModeBlocksAdd === "function" && projectModeBlocksAdd()) {
+            return;
+        }
         uploadDialog.hidden = false;
         uploadBackground = false;
         uploadComment.value = "";
@@ -4398,7 +4401,13 @@
             const finishedOk = uploadQueue.every(
                 (entry) => entry.status === "done" || entry.status === "skipped"
             );
+            const linkedAssetIds = uploadQueue
+                .filter((entry) => entry.status === "done" && Number(entry.assetId) > 0)
+                .map((entry) => Number(entry.assetId));
             if (addedCount > 0) {
+                if (typeof autoLinkNewMembersToActiveProject === "function") {
+                    await autoLinkNewMembersToActiveProject("asset", linkedAssetIds);
+                }
                 await loadTagCatalog();
                 assetPage = 1;
                 await refresh(lastId ? { keepId: lastId } : undefined);
@@ -8040,6 +8049,9 @@
     }
 
     function openWorkflowUpload() {
+        if (typeof projectModeBlocksAdd === "function" && projectModeBlocksAdd()) {
+            return;
+        }
         if (!workflowUploadDialog) {
             return;
         }
@@ -8166,6 +8178,8 @@
                     });
                     return;
                 }
+                const created = await response.json();
+                const createdId = Number(created && (created.id ?? created.Id)) || 0;
                 closeWorkflowUpload();
                 settleBatchToast({
                     kind: "workflow-add",
@@ -8175,6 +8189,9 @@
                     ratio: 1,
                     pctText: "100%"
                 });
+                if (typeof autoLinkNewMembersToActiveProject === "function") {
+                    await autoLinkNewMembersToActiveProject("workflow", [createdId]);
+                }
                 loadWorkflowsSheet();
             } catch (error) {
                 hideBatchToastIf("workflow-add");
@@ -8245,6 +8262,12 @@
                     ratio: 1,
                     pctText: "100%"
                 });
+            }
+            if (typeof autoLinkNewMembersToActiveProject === "function") {
+                const createdIds = items
+                    .map((row) => Number(row && (row.id ?? row.Id)) || 0)
+                    .filter((id) => id > 0);
+                await autoLinkNewMembersToActiveProject("workflow", createdIds);
             }
             loadWorkflowsSheet();
         } catch (error) {
@@ -12560,6 +12583,52 @@
             workflowCount: Number(row && (row.workflowCount ?? row.WorkflowCount)) || 0,
             jobCount: Number(row && (row.jobCount ?? row.JobCount)) || 0
         };
+    }
+
+    function projectModeBlocksAdd() {
+        if (!activeProject || !(activeProject.id > 0) || !activeProject.isFinished) {
+            return false;
+        }
+        showInfoToast("Finished projects cannot accept new members. Unfreeze first.", {
+            title: "Project Mode"
+        });
+        return true;
+    }
+
+    async function autoLinkNewMembersToActiveProject(kind, ids) {
+        if (!activeProject || !(activeProject.id > 0) || activeProject.isFinished) {
+            return;
+        }
+        const projectId = activeProject.id;
+        const unique = Array.from(new Set((ids || []).map(Number).filter((id) => id > 0)));
+        if (!unique.length) {
+            return;
+        }
+        // Link-only: POST junction rows; never mutate asset/workflow fields.
+        for (const id of unique) {
+            try {
+                let response;
+                if (kind === "workflow") {
+                    response = await fetch("/api/projects/" + projectId + "/workflows", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ workflowId: id })
+                    });
+                } else {
+                    response = await fetch("/api/projects/" + projectId + "/assets", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ assetId: id, role: "Source" })
+                    });
+                }
+                if (!response.ok && response.status !== 409) {
+                    // Soft-fail individual links; Add itself already succeeded.
+                    console.warn("Project auto-link failed", kind, id, response.status);
+                }
+            } catch (error) {
+                console.warn("Project auto-link error", kind, id, error);
+            }
+        }
     }
 
     function syncProjectModeChrome() {
