@@ -19,6 +19,8 @@ test.describe("Jobs list / modal / Assets / Compare", () => {
     // Jobs list refreshes on mode switch; wait for the seeded row.
     await expect(row).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("#jobs-sheet-empty")).toBeHidden();
+    await expect(row.locator(".jobs-sheet-thumb")).toHaveCount(0);
+    await expect(row.locator(".jobs-sheet-thumb-frame")).toHaveCount(0);
 
     // Terminal jobs open via the gold View CTA (row click is not the open path).
     await row.getByRole("button", { name: "View" }).click();

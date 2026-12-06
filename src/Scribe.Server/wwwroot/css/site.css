@@ -5964,7 +5964,7 @@ button:focus-visible {
 .jobs-sheet-item {
     position: relative;
     display: grid;
-    grid-template-columns: 64px minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 14px;
     align-items: center;
     padding: 12px 14px;
@@ -5975,65 +5975,12 @@ button:focus-visible {
     border-radius: 12px;
 }
 
-.jobs-sheet-item.is-workflow {
-    grid-template-columns: minmax(0, 1fr) auto;
-}
-
 .jobs-sheet-item .jobs-sheet-tags {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
     align-items: center;
     min-width: 0;
-}
-
-.jobs-sheet-thumb-frame {
-    display: block;
-    width: 64px;
-    height: 64px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    overflow: hidden;
-    color: inherit;
-    font: inherit;
-    text-align: inherit;
-    appearance: none;
-}
-
-.jobs-sheet-thumb-frame.is-openable {
-    cursor: pointer;
-}
-
-.jobs-sheet-thumb-frame.is-openable:hover .jobs-sheet-thumb {
-    filter: brightness(1.08);
-}
-
-.jobs-sheet-thumb-frame.is-openable:hover .jobs-sheet-thumb.is-blurred {
-    filter: blur(12px) brightness(1.08);
-}
-
-.jobs-sheet-thumb {
-    display: block;
-    width: 64px;
-    height: 64px;
-    object-fit: cover;
-    border-radius: 8px;
-    background: #0f1214;
-    border: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.jobs-sheet-thumb.is-blurred {
-    filter: blur(12px);
-}
-
-.jobs-sheet-thumb.is-placeholder {
-    display: grid;
-    place-items: center;
-    color: var(--muted, #9aa3ad);
-    font: 600 0.75rem/1 "Segoe UI", sans-serif;
 }
 
 .jobs-sheet-main {
@@ -6902,17 +6849,7 @@ button:focus-visible {
 
 @media (max-width: 720px) {
     .jobs-sheet-item {
-        grid-template-columns: 52px minmax(0, 1fr);
-    }
-
-    .jobs-sheet-item.is-workflow {
         grid-template-columns: minmax(0, 1fr);
-    }
-
-    .jobs-sheet-thumb-frame,
-    .jobs-sheet-thumb {
-        width: 52px;
-        height: 52px;
     }
 
     .jobs-sheet-actions {

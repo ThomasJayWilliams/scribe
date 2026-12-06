@@ -5175,12 +5175,6 @@
                 eye.setAttribute("aria-label", shown ? "Blur this asset" : "Show this asset");
             }
         }
-        if (jobsSheetList) {
-            for (const thumb of jobsSheetList.querySelectorAll(".jobs-sheet-thumb")) {
-                const censor = thumb.dataset.nsfw === "true";
-                thumb.classList.toggle("is-blurred", censor && blurOn);
-            }
-        }
         if (activeItem && sidebarMedia.querySelector("img, video")) {
             const censor = Boolean(activeItem.nsfw);
             // Blur class belongs on the media frame; CSS targets .sidebar-media.is-blurred.
@@ -8720,46 +8714,7 @@
             row.classList.add("is-saved");
         }
 
-        // Hide NSFW filters the gallery only — Jobs always lists every recent run.
-        // Workflow-sourced jobs never show a source-asset preview thumb (imported-style).
-        const workflowSourced = isWorkflowSourcedJob(job);
-        const sourceId = workflowSourced ? 0 : (Number(job.sourceAssetId) || 0);
-        const sourceNsfw = !workflowSourced && Boolean(job.sourceIsNsfw);
-        const sourceThumb = workflowSourced ? "" : (job.sourceThumbnail || "");
-        const thumbHost = sourceId > 0
-            ? (() => {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.className = "jobs-sheet-thumb-frame is-openable";
-                button.setAttribute("aria-label", "Open source asset");
-                button.addEventListener("click", () => openJobSourceAsset(sourceId));
-                return button;
-            })()
-            : (() => {
-                const frame = document.createElement("div");
-                frame.className = "jobs-sheet-thumb-frame";
-                return frame;
-            })();
-        if (sourceThumb) {
-            const thumb = document.createElement("img");
-            thumb.className = "jobs-sheet-thumb";
-            thumb.alt = "";
-            thumb.loading = "lazy";
-            thumb.dataset.nsfw = sourceNsfw ? "true" : "false";
-            if (sourceNsfw && nsfwBlurInput && nsfwBlurInput.checked) {
-                thumb.classList.add("is-blurred");
-            }
-            thumb.src = sourceThumb;
-            thumbHost.append(thumb);
-        } else {
-            const thumb = document.createElement("div");
-            thumb.className = "jobs-sheet-thumb is-placeholder";
-            thumb.dataset.nsfw = sourceNsfw ? "true" : "false";
-            thumb.textContent = workflowSourced ? "WF" : "Job";
-            thumbHost.append(thumb);
-        }
-        row.append(thumbHost);
-
+        // Jobs list is text-only — no source/preview thumbs (asset or workflow).
         const main = document.createElement("div");
         main.className = "jobs-sheet-main";
         const nameRow = document.createElement("div");
