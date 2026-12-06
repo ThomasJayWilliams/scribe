@@ -26,6 +26,7 @@ test.describe("Projects library", () => {
     await expect(row.locator(".project-sheet-item-name")).toContainText(name);
 
     await row.getByRole("button", { name: "Open" }).click();
+    await expect(page.locator("html")).toHaveClass(/is-project-mode/);
     await expect(page.locator("#viewer")).toHaveClass(/is-project-mode/);
     await expect(page.locator("#project-mode-bar")).toBeVisible();
     await expect(page.locator("#project-mode-name")).toContainText(name);
@@ -43,6 +44,7 @@ test.describe("Projects library", () => {
     // Sticky dashboard tabs: still on Assets; Jobs remains a manual switch.
     await expect(page.locator("#mode-assets")).toHaveAttribute("aria-selected", "true");
     await page.locator("#project-mode-exit").click();
+    await expect(page.locator("html")).not.toHaveClass(/is-project-mode/);
     await expect(page.locator("#viewer")).not.toHaveClass(/is-project-mode/);
     await expect(page.locator("#project-mode-bar")).toBeHidden();
   });

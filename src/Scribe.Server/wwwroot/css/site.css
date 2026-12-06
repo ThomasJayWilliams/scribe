@@ -8654,8 +8654,8 @@ button:focus-visible {
     }
 }
 
-/* —— Project Mode: whole-app theme shift (distinct from default gold) —— */
-.viewer.is-project-mode {
+/* —— Project Mode: whole-app theme (html root so modals/sheets/toasts inherit) —— */
+html.is-project-mode {
     --bg: #10161c;
     --panel: #182229;
     --ink: #e4eef2;
@@ -8672,18 +8672,45 @@ button:focus-visible {
     --cta-fill-hover: rgba(126, 179, 200, 0.16);
 }
 
-.viewer.is-project-mode .library-shell {
+html.is-project-mode .library-shell {
     background:
         radial-gradient(ellipse 70% 45% at 20% -5%, rgba(126, 179, 200, 0.14), transparent 55%),
         radial-gradient(ellipse 50% 35% at 90% 100%, rgba(24, 48, 58, 0.55), transparent 50%),
         var(--bg);
 }
 
-.viewer.is-project-mode .library-menu {
+html.is-project-mode .library-menu,
+html.is-project-mode .job-menu {
     border-left-color: var(--accent);
     background:
         linear-gradient(180deg, rgba(126, 179, 200, 0.16), transparent 28%),
         #182229;
+}
+
+/* Toast chrome uses hardcoded gold by default — retint in Project Mode. */
+html.is-project-mode .toast-card {
+    background:
+        linear-gradient(155deg, rgba(126, 179, 200, 0.18), transparent 48%),
+        linear-gradient(180deg, #1c272e, #12181c);
+    border-color: rgba(126, 179, 200, 0.45);
+}
+
+html.is-project-mode .toast.is-info .toast-card {
+    border-color: rgba(126, 179, 200, 0.55);
+}
+
+html.is-project-mode .toast.is-error .toast-card {
+    border-color: rgba(226, 61, 74, 0.52);
+    background:
+        linear-gradient(155deg, rgba(226, 61, 74, 0.18), transparent 48%),
+        linear-gradient(180deg, #2a1c1f, #12181c);
+}
+
+html.is-project-mode .toast.is-success .toast-card {
+    border-color: var(--cta-green-border);
+    background:
+        linear-gradient(155deg, var(--cta-green-fill), transparent 52%),
+        linear-gradient(180deg, #1c2420, #12181c);
 }
 
 .project-mode-bar {

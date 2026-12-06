@@ -12564,6 +12564,9 @@
 
     function syncProjectModeChrome() {
         const on = Boolean(activeProject && activeProject.id > 0);
+        // Root class so CSS vars cascade into overlays / sheets / dialogs / toasts
+        // (those sit outside #viewer in the DOM).
+        document.documentElement.classList.toggle("is-project-mode", on);
         viewer.classList.toggle("is-project-mode", on);
         if (projectModeBar) {
             projectModeBar.hidden = !on;
