@@ -12843,18 +12843,16 @@
             }
             const run = await response.json();
             const job = run.currentJob ?? run.CurrentJob;
+            // New run: clear any prior-run Progress rows, then land on Progress.
+            clearPipelineProgressRun();
             activePipelineRunId = pipelineId;
             activePipelineRunJobId = Number(job && (job.id ?? job.Id)) || 0;
             activePipelineRunPause = Boolean(pipelineWizardPause)
                 || Boolean(run.pauseAfterEachStage ?? run.PauseAfterEachStage);
-            // Reveal Progress before opening View so idle-hide sync does not clear this run.
-            showPipelineProgressPanel(pipelineId, { switchTo: true });
-            // Ensure Pipeline View is open on this pipeline (Progress stays selected).
             if (!openPipelineView || Number(openPipelineView.id) !== pipelineId) {
                 await openPipelineViewDialog(pipelineId);
-            } else {
-                showPipelineProgressPanel(pipelineId, { switchTo: true });
             }
+            selectPipelinePanel("progress");
             applyPipelineRunUi(run);
             if (activePipelineRunJobId > 0) {
                 pollPipelineProgress(pipelineId, activePipelineRunJobId);
@@ -14472,10 +14470,9 @@
     let pipelineWorkflowChoices = [];
     let openPipelineView = null;
     let openPipelineViewPanel = "info";
-    let pipelineProgressVisible = false;
     /** @type {Set<number>} Pipelines waiting on Continue (pause-after-each-stage). */
     const pipelinePausedIds = new Set();
-    /** @type {Map<number, object>} Cached stage jobs for the active Progress panel. */
+    /** @type {Map<number, object>} Cached stage jobs for the active Progress panel (this run only). */
     const pipelineProgressJobCache = new Map();
     let pipelineProgressTicket = 0;
     let activePipelineRunJobId = 0;
@@ -14555,95 +14552,72 @@
         }
         const closedId = openPipelineView && Number(openPipelineView.id) || 0;
         openPipelineView = null;
-        // Keep poll + Progress state while this pipeline is still running/paused so
-        // reopening View can restore the Progress nav. Idle close clears chrome.
+        // Keep poll + this-run Progress while still running/paused so reopen can restore.
         if (!pipelineHasLiveProgress(closedId)) {
             stopPipelinePoll();
-            resetPipelineProgressChrome();
+            clearPipelineProgressRun();
         }
         selectPipelinePanel("info");
     }
 
-    function resetPipelineProgressChrome() {
-        pipelineProgressVisible = false;
+    /** Idle Progress: empty list, no run bar. Progress nav stays available. */
+    function clearPipelineProgressRun() {
         pipelineProgressJobCache.clear();
         pipelineProgressTicket += 1;
         activePipelineRunId = 0;
         activePipelineRunJobId = 0;
         activePipelineRunPause = false;
-        if (pipelineViewProgressNav) {
-            pipelineViewProgressNav.hidden = true;
-        }
         if (pipelineRunBar) {
             pipelineRunBar.hidden = true;
+        }
+        if (pipelineRunContinue) {
+            pipelineRunContinue.hidden = true;
+        }
+        if (pipelineRunCancel) {
+            pipelineRunCancel.hidden = true;
         }
         if (pipelineProgressList) {
             pipelineProgressList.replaceChildren();
         }
         if (pipelineProgressEmpty) {
-            pipelineProgressEmpty.hidden = true;
-        }
-        // Leave Progress panel content hidden when nav is hidden.
-        for (const panel of pipelinePanels) {
-            if ((panel.dataset.pipelinePanel || "") === "progress") {
-                panel.hidden = true;
-            }
+            pipelineProgressEmpty.hidden = false;
         }
         syncPipelineInfoActionsVisibility();
     }
 
-    /** True while this pipeline's run is polling, Progress-revealed, or paused for Continue. */
+    /** True while this pipeline's run is active (job id / poll) or paused for Continue. */
     function pipelineHasLiveProgress(pipelineId) {
         const id = Number(pipelineId) || 0;
         if (!(id > 0)) {
             return false;
         }
-        // Paused for Continue counts even if View was closed mid-gate.
         if (pipelinePausedIds.has(id)) {
             return true;
         }
         if (Number(activePipelineRunId) !== id) {
             return false;
         }
-        // Polling, or Progress already revealed for this run (e.g. just started).
-        return Boolean(pipelinePollTimer) || pipelineProgressVisible;
-    }
-
-    /**
-     * Progress nav is run-scoped: show only for an active/paused run on this pipeline.
-     * Idle View opens must never leave Progress visible.
-     * Paused (waiting Continue): keep Progress visible and selectable.
-     */
-    function syncPipelineProgressVisibility(pipelineId, options) {
-        const opts = options || {};
-        const id = Number(pipelineId) || 0;
-        if (pipelineHasLiveProgress(id)) {
-            const paused = pipelinePausedIds.has(id);
-            // Paused reopen: land on Progress so Continue is reachable immediately.
-            const switchTo = opts.switchTo === true || (opts.switchToPaused !== false && paused);
-            showPipelineProgressPanel(id, { switchTo: switchTo });
-            if (!switchTo) {
-                selectPipelinePanel(
-                    openPipelineViewPanel === "progress" ? "progress" : "info"
-                );
-            }
-            return;
-        }
-        hidePipelineProgressPanel({ switchToInfo: true });
+        return Boolean(pipelinePollTimer) || activePipelineRunJobId > 0;
     }
 
     /**
      * Rehydrate Progress + Continue after reopening View during a live/paused run.
+     * Idle opens leave Progress empty.
      */
     async function restorePipelineProgressOnOpen(pipelineId) {
         const id = Number(pipelineId) || 0;
         if (!(id > 0) || !pipelineHasLiveProgress(id)) {
+            // Idle for this pipeline — leave another pipeline's live run alone.
+            if (!activePipelineRunId || Number(activePipelineRunId) === id) {
+                clearPipelineProgressRun();
+            }
             return;
         }
         const jobId = Number(activePipelineRunJobId) || 0;
         if (!(jobId > 0)) {
-            // Still reveal Progress nav / panel for paused; Continue needs a job id refresh later.
-            syncPipelineProgressVisibility(id, { switchToPaused: true });
+            if (pipelinePausedIds.has(id)) {
+                selectPipelinePanel("progress");
+            }
             return;
         }
         try {
@@ -14651,22 +14625,22 @@
                 "/api/pipelines/" + id + "/progress?jobId=" + encodeURIComponent(jobId)
             );
             if (!response.ok) {
-                syncPipelineProgressVisibility(id, { switchToPaused: true });
+                if (pipelinePausedIds.has(id)) {
+                    selectPipelinePanel("progress");
+                }
                 return;
             }
             const run = await response.json();
             applyPipelineRunUi(run);
             if (pipelinePausedIds.has(id) || String(run.status ?? run.Status) === "paused") {
-                showPipelineProgressPanel(id, { switchTo: true });
-            } else if (pipelineHasLiveProgress(id)) {
-                showPipelineProgressPanel(id, { switchTo: false });
-                // Resume polling if View was closed mid-run.
-                if (!pipelinePollTimer) {
-                    pollPipelineProgress(id, jobId);
-                }
+                selectPipelinePanel("progress");
+            } else if (!pipelinePollTimer) {
+                pollPipelineProgress(id, jobId);
             }
         } catch (error) {
-            syncPipelineProgressVisibility(id, { switchToPaused: true });
+            if (pipelinePausedIds.has(id)) {
+                selectPipelinePanel("progress");
+            }
         }
     }
 
@@ -14679,15 +14653,9 @@
     }
 
     function selectPipelinePanel(panelId) {
-        const selected = panelId === "progress" && pipelineProgressVisible
-            ? "progress"
-            : "info";
+        const selected = panelId === "progress" ? "progress" : "info";
         openPipelineViewPanel = selected;
         for (const button of pipelineNavButtons) {
-            const isProgress = (button.dataset.pipelinePanel || "") === "progress";
-            if (isProgress) {
-                button.hidden = !pipelineProgressVisible;
-            }
             button.setAttribute(
                 "aria-pressed",
                 (button.dataset.pipelinePanel || "") === selected ? "true" : "false"
@@ -14699,39 +14667,6 @@
         syncPipelineInfoActionsVisibility();
         if (selected === "progress") {
             renderPipelineProgressList();
-        }
-    }
-
-    function showPipelineProgressPanel(pipelineId, options) {
-        const opts = options || {};
-        activePipelineRunId = Number(pipelineId) || activePipelineRunId;
-        pipelineProgressVisible = true;
-        if (pipelineViewProgressNav) {
-            pipelineViewProgressNav.hidden = false;
-        }
-        if (opts.switchTo !== false) {
-            selectPipelinePanel("progress");
-        } else {
-            syncPipelineInfoActionsVisibility();
-            if (pipelineViewProgressNav) {
-                pipelineViewProgressNav.setAttribute(
-                    "aria-pressed",
-                    openPipelineViewPanel === "progress" ? "true" : "false"
-                );
-            }
-        }
-    }
-
-    /**
-     * Hide Progress after a terminal run status.
-     * UX: switch back to Info; clear the jobs list; nav stays hidden until the next Run.
-     */
-    function hidePipelineProgressPanel(options) {
-        const opts = options || {};
-        const wasProgress = openPipelineViewPanel === "progress";
-        resetPipelineProgressChrome();
-        if (opts.switchToInfo !== false || wasProgress) {
-            selectPipelinePanel("info");
         }
     }
 
@@ -14864,7 +14799,7 @@
                 pipelineProgressJobCache.delete(id);
             }
         }
-        if (openPipelineViewPanel === "progress" || pipelineProgressVisible) {
+        if (openPipelineViewPanel === "progress") {
             renderPipelineProgressList();
         }
     }
@@ -15601,12 +15536,24 @@
 
     function fillPipelineView(pipeline) {
         openPipelineView = pipeline;
-        // Idle View: Progress stays hidden. Active/paused: keep Progress available.
-        // Paused lands on Progress so Continue is reachable after reopen.
-        syncPipelineProgressVisibility(pipeline && pipeline.id, {
-            switchTo: false,
-            switchToPaused: true
-        });
+        // Progress nav is always available. Idle / other pipeline → empty panel.
+        // Do not wipe another pipeline's in-memory live run when opening this one.
+        const viewId = Number(pipeline && pipeline.id) || 0;
+        if (pipelineHasLiveProgress(viewId)) {
+            // Keep this-run Progress cache.
+        } else if (!activePipelineRunId || Number(activePipelineRunId) === viewId) {
+            clearPipelineProgressRun();
+        } else {
+            if (pipelineProgressList) {
+                pipelineProgressList.replaceChildren();
+            }
+            if (pipelineProgressEmpty) {
+                pipelineProgressEmpty.hidden = false;
+            }
+            if (pipelineRunBar) {
+                pipelineRunBar.hidden = true;
+            }
+        }
         if (pipelineViewName) {
             pipelineViewName.textContent = pipeline.name || "—";
         }
@@ -15717,21 +15664,14 @@
                 setPipelinePaused(pipelineId, false);
             }
             activePipelineRunPause = false;
-            // Hide Progress when the run ends (completed / failed / cancelled).
-            hidePipelineProgressPanel({ switchToInfo: true });
+            // Idle Progress: empty panel (nav stays). Keep last run rows until clear —
+            // then wipe so Progress does not show prior-run jobs after finish.
+            clearPipelineProgressRun();
             return;
         }
 
-        // Active / paused run → reveal Progress (start path may also force switch).
-        if (status === "running" || status === "paused"
-            || (canContinue && pause)) {
-            if (pipelineId > 0) {
-                activePipelineRunId = pipelineId;
-            }
-            showPipelineProgressPanel(pipelineId, { switchTo: false });
-            if (pipelineViewProgressNav) {
-                pipelineViewProgressNav.hidden = false;
-            }
+        if (pipelineId > 0) {
+            activePipelineRunId = pipelineId;
         }
 
         if (pipelineRunBar) {
@@ -15908,7 +15848,6 @@
                     stopPipelinePoll();
                     setPipelinePaused(pipelineId, true);
                     activePipelineRunPause = true;
-                    showPipelineProgressPanel(pipelineId, { switchTo: false });
                     showInfoToast("Stage ready — Continue or Cancel pipeline.", {
                         title: "Pipelines"
                     });
@@ -15923,7 +15862,7 @@
                     pipelineRunStageDrafts = null;
                     setPipelinePaused(pipelineId, false);
                     activePipelineRunPause = false;
-                    hidePipelineProgressPanel({ switchToInfo: true });
+                    clearPipelineProgressRun();
                     if (status === "completed") {
                         // User opens job View / sidebar themselves — no auto Preview.
                         showInfoToast("Pipeline completed.", { title: "Pipelines", success: true });
@@ -16158,7 +16097,7 @@
             pipelineRunStageDrafts = null;
             setPipelinePaused(pipelineId, false);
             activePipelineRunPause = false;
-            hidePipelineProgressPanel({ switchToInfo: true });
+            clearPipelineProgressRun();
             showInfoToast("Pipeline cancelled. Completed stages remain in Jobs.", {
                 title: "Pipelines"
             });

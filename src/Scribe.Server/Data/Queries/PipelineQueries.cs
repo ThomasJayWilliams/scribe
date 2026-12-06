@@ -348,9 +348,9 @@ namespace Scribe.Server
         }
 
         /// <summary>
-        /// Recent jobs for this pipeline id near the anchor job (same pipeline, ordered by stage).
-        /// Without PipelineRuns, concurrent chains of the same pipeline may share stage slots —
-        /// we keep the latest job per stage order.
+        /// Jobs for the single run chain that contains <paramref name="aroundJobId"/>.
+        /// Without PipelineRuns, a run is the stage-0 root at-or-before the anchor plus later
+        /// stage jobs created at/after that root — older runs are excluded.
         /// </summary>
         private static async Task<Dictionary<int, ComfyCloudJobViewModel>> LoadPipelineJobsAroundAsync(
             string connectionString,
@@ -361,6 +361,67 @@ namespace Scribe.Server
             await using var connection = new SqliteConnection(connectionString);
             await connection.OpenAsync(cancellationToken);
 
+            long anchorId = aroundJobId;
+            int anchorOrder = 0;
+            long anchorCreated = 0;
+            string anchorStatus = "unknown";
+
+            await using (var anchorRead = connection.CreateCommand())
+            {
+                anchorRead.CommandText = $"""
+                    SELECT {TComfyCloudJobs_Id},
+                        {TComfyCloudJobs_PipelineStageOrder},
+                        {TComfyCloudJobs_Status},
+                        {TComfyCloudJobs_CreatedAt}
+                    FROM {TComfyCloudJobs}
+                    WHERE {TComfyCloudJobs_Id} = $id
+                      AND {TComfyCloudJobs_PipelineId} = $pipelineId
+                    """;
+                anchorRead.Parameters.AddWithValue("$id", aroundJobId);
+                anchorRead.Parameters.AddWithValue("$pipelineId", pipelineId);
+                await using var anchorReader = await anchorRead.ExecuteReaderAsync(cancellationToken);
+                if (!await anchorReader.ReadAsync(cancellationToken) || anchorReader.IsDBNull(1))
+                {
+                    return new Dictionary<int, ComfyCloudJobViewModel>();
+                }
+
+                anchorId = anchorReader.GetInt64(0);
+                anchorOrder = anchorReader.GetInt32(1);
+                anchorStatus = anchorReader.GetString(2);
+                anchorCreated = anchorReader.GetInt64(3);
+            }
+
+            long rootId = anchorId;
+            long rootCreated = anchorCreated;
+            if (anchorOrder > 0)
+            {
+                await using var rootRead = connection.CreateCommand();
+                rootRead.CommandText = $"""
+                    SELECT {TComfyCloudJobs_Id}, {TComfyCloudJobs_CreatedAt}
+                    FROM {TComfyCloudJobs}
+                    WHERE {TComfyCloudJobs_PipelineId} = $pipelineId
+                      AND {TComfyCloudJobs_PipelineStageOrder} = 0
+                      AND (
+                        {TComfyCloudJobs_CreatedAt} < $created
+                        OR (
+                          {TComfyCloudJobs_CreatedAt} = $created
+                          AND {TComfyCloudJobs_Id} <= $id
+                        )
+                      )
+                    ORDER BY {TComfyCloudJobs_CreatedAt} DESC, {TComfyCloudJobs_Id} DESC
+                    LIMIT 1
+                    """;
+                rootRead.Parameters.AddWithValue("$pipelineId", pipelineId);
+                rootRead.Parameters.AddWithValue("$created", anchorCreated);
+                rootRead.Parameters.AddWithValue("$id", anchorId);
+                await using var rootReader = await rootRead.ExecuteReaderAsync(cancellationToken);
+                if (await rootReader.ReadAsync(cancellationToken))
+                {
+                    rootId = rootReader.GetInt64(0);
+                    rootCreated = rootReader.GetInt64(1);
+                }
+            }
+
             await using var read = connection.CreateCommand();
             read.CommandText = $"""
                 SELECT {TComfyCloudJobs_Id},
@@ -369,10 +430,21 @@ namespace Scribe.Server
                 FROM {TComfyCloudJobs}
                 WHERE {TComfyCloudJobs_PipelineId} = $pipelineId
                   AND {TComfyCloudJobs_PipelineStageOrder} IS NOT NULL
-                ORDER BY {TComfyCloudJobs_CreatedAt} DESC, {TComfyCloudJobs_Id} DESC
+                  AND (
+                    {TComfyCloudJobs_CreatedAt} > $rootCreated
+                    OR (
+                      {TComfyCloudJobs_CreatedAt} = $rootCreated
+                      AND {TComfyCloudJobs_Id} >= $rootId
+                    )
+                  )
+                ORDER BY {TComfyCloudJobs_PipelineStageOrder} ASC,
+                    {TComfyCloudJobs_CreatedAt} ASC,
+                    {TComfyCloudJobs_Id} ASC
                 LIMIT 64
                 """;
             read.Parameters.AddWithValue("$pipelineId", pipelineId);
+            read.Parameters.AddWithValue("$rootCreated", rootCreated);
+            read.Parameters.AddWithValue("$rootId", rootId);
 
             var map = new Dictionary<int, ComfyCloudJobViewModel>();
             await using var reader = await read.ExecuteReaderAsync(cancellationToken);
@@ -384,6 +456,7 @@ namespace Scribe.Server
                 }
 
                 var order = reader.GetInt32(1);
+                // First (earliest) job per stage in this run window — skip older-run leakage.
                 if (map.ContainsKey(order))
                 {
                     continue;
@@ -398,8 +471,13 @@ namespace Scribe.Server
                 };
             }
 
-            // Ensure anchor is present even if outside the recent window.
-            _ = aroundJobId;
+            map[anchorOrder] = new ComfyCloudJobViewModel
+            {
+                Id = anchorId,
+                Status = anchorStatus,
+                PipelineId = pipelineId,
+                PipelineStageOrder = anchorOrder
+            };
             return map;
         }
     }
