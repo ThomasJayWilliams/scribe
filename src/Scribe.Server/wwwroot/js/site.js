@@ -11579,6 +11579,8 @@
     async function submitCloudWizard(options) {
         const item = cloudWizardAsset;
         const prompt = cloudWizardPrompt;
+        // Capture before closeCloudWizardForced() resets source to "asset".
+        const source = cloudWizardSource === "workflow" ? "workflow" : "asset";
         if (!item || !prompt || cloudRunBusy || cloudWizardLoading) {
             return;
         }
@@ -11612,7 +11614,7 @@
         closeSidebar();
         closeCloudWizardForced();
 
-        const startUrl = cloudWizardSource === "workflow"
+        const startUrl = source === "workflow"
             ? ("/api/workflows/" + item.id + "/cloud-jobs")
             : ("/api/assets/" + item.id + "/cloud-jobs");
 
