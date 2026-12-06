@@ -110,8 +110,6 @@
     const workflowEditForm = document.querySelector("#workflow-edit-form");
     const workflowEditName = document.querySelector("#workflow-edit-name");
     const workflowNodesPayload = document.querySelector("#workflow-nodes-payload");
-    const workflowNodesEdit = document.querySelector("#workflow-nodes-edit");
-    const workflowNodesEditEmpty = document.querySelector("#workflow-nodes-edit-empty");
     const workflowWorkTitle = document.querySelector("#workflow-work-title");
     const workflowNavButtons = Array.from(document.querySelectorAll("[data-workflow-panel].job-nav"));
     const workflowPanels = Array.from(document.querySelectorAll("[data-workflow-panel].job-panel"));
@@ -320,8 +318,6 @@
     let openWorkflowViewPanel = "info";
     let workflowEditing = false;
     let workflowEditBusy = false;
-    /** @type {object | null} */
-    let workflowEditPrompt = null;
     let workflowUploadFiles = [];
     let workflowRemovalId = 0;
     let sidebarActiveTab = "metadata";
@@ -7953,11 +7949,7 @@
         }
         syncWorkflowEditChrome();
         if (selected === "nodes" && openWorkflowView) {
-            if (workflowEditing) {
-                renderWorkflowNodesEdit();
-            } else {
-                renderWorkflowNodesPanel(openWorkflowView);
-            }
+            renderWorkflowNodesPanel(openWorkflowView);
         }
     }
 
@@ -7972,7 +7964,8 @@
     function syncWorkflowEditChrome() {
         const editing = workflowEditing;
         if (workflowViewEdit) {
-            workflowViewEdit.hidden = editing;
+            // Edit is Info-only; Nodes are read-only.
+            workflowViewEdit.hidden = editing || openWorkflowViewPanel !== "info";
         }
         if (workflowViewSave) {
             workflowViewSave.hidden = !editing;
@@ -8001,15 +7994,6 @@
         }
         if (workflowEditForm) {
             workflowEditForm.hidden = !(editing && openWorkflowViewPanel === "info");
-        }
-        if (workflowNodesPayload) {
-            workflowNodesPayload.hidden = editing && openWorkflowViewPanel === "nodes";
-        }
-        if (workflowNodesEdit) {
-            workflowNodesEdit.hidden = !(editing && openWorkflowViewPanel === "nodes");
-        }
-        if (workflowNodesEditEmpty && !(editing && openWorkflowViewPanel === "nodes")) {
-            workflowNodesEditEmpty.hidden = true;
         }
         syncWorkflowViewTagsVisibility();
     }
@@ -8110,18 +8094,6 @@
         return null;
     }
 
-    function cloneWorkflowPrompt(detail) {
-        const prompt = parseWorkflowPromptObject(detail);
-        if (!prompt) {
-            return null;
-        }
-        try {
-            return JSON.parse(JSON.stringify(prompt));
-        } catch (error) {
-            return null;
-        }
-    }
-
     function renderWorkflowNodesPanel(detail) {
         if (!workflowNodesPayload) {
             return;
@@ -8157,82 +8129,16 @@
         }
     }
 
-    function renderWorkflowNodesEdit() {
-        if (!workflowNodesEdit) {
-            return;
-        }
-        workflowNodesEdit.replaceChildren();
-        const prompt = workflowEditPrompt;
-        const entries = prompt && typeof prompt === "object" && !Array.isArray(prompt)
-            ? Object.entries(prompt)
-            : [];
-        let shown = 0;
-        for (const [nodeId, node] of entries) {
-            if (!node || typeof node !== "object" || Array.isArray(node)) {
-                continue;
-            }
-            const inputs = node.inputs && typeof node.inputs === "object" && !Array.isArray(node.inputs)
-                ? node.inputs
-                : null;
-            const inputEntries = inputs ? Object.entries(inputs) : [];
-            if (!inputEntries.length) {
-                continue;
-            }
-            const section = document.createElement("section");
-            section.className = "cloud-wizard-node comfy-node";
-            const heading = document.createElement("h4");
-            heading.className = "comfy-node-title cloud-wizard-node-title";
-            const titleText = document.createElement("span");
-            titleText.className = "comfy-node-title-text";
-            const metaTitle = node._meta && typeof node._meta === "object"
-                ? String(node._meta.title || "").trim()
-                : "";
-            titleText.textContent = metaTitle || String(node.class_type || "Node");
-            const idLabel = document.createElement("span");
-            idLabel.className = "cloud-wizard-node-id";
-            idLabel.textContent = "#" + nodeId;
-            heading.append(titleText, idLabel);
-            const grid = document.createElement("ul");
-            grid.className = "recipe-grid cloud-wizard-grid";
-            const classType = String(node.class_type || "");
-            for (const [key, value] of inputEntries) {
-                const additional = isCloudWizardAdditionalKey(key) || isCloudWizardAdditionalValue(value);
-                grid.append(buildCloudWizardInputRow(key, value, (next) => {
-                    inputs[key] = next;
-                }, {
-                    readOnly: additional,
-                    disableAssetPicker: true,
-                    nodeId: String(nodeId),
-                    classType: classType,
-                    inputKey: key
-                }));
-            }
-            section.append(heading, grid);
-            workflowNodesEdit.append(section);
-            shown += 1;
-        }
-        if (workflowNodesEditEmpty) {
-            workflowNodesEditEmpty.hidden = shown > 0;
-            workflowNodesEditEmpty.textContent = entries.length
-                ? "No editable Prompt fields."
-                : "This workflow has no Prompt nodes.";
-        }
-    }
-
     function enterWorkflowEdit() {
-        if (!openWorkflowView || workflowEditing || workflowEditBusy) {
+        if (!openWorkflowView || workflowEditing || workflowEditBusy || openWorkflowViewPanel !== "info") {
             return;
         }
-        workflowEditPrompt = cloneWorkflowPrompt(openWorkflowView);
         if (workflowEditName) {
             workflowEditName.value = openWorkflowView.name || "";
         }
         loadEditorTags(workflowEditForm, openWorkflowView);
         setWorkflowEditing(true);
-        if (openWorkflowViewPanel === "nodes") {
-            renderWorkflowNodesEdit();
-        }
-        if (openWorkflowViewPanel === "info" && workflowEditName) {
+        if (workflowEditName) {
             workflowEditName.focus();
             workflowEditName.select();
         }
@@ -8242,18 +8148,11 @@
         if (!workflowEditing || workflowEditBusy) {
             return;
         }
-        workflowEditPrompt = null;
         clearEditorTags(workflowEditForm);
         if (workflowEditName) {
             workflowEditName.value = "";
         }
-        if (workflowNodesEdit) {
-            workflowNodesEdit.replaceChildren();
-        }
         setWorkflowEditing(false);
-        if (openWorkflowView && openWorkflowViewPanel === "nodes") {
-            renderWorkflowNodesPanel(openWorkflowView);
-        }
     }
 
     async function submitWorkflowEdit() {
@@ -8274,9 +8173,6 @@
             name: name,
             tags: tags
         };
-        if (workflowEditPrompt && typeof workflowEditPrompt === "object") {
-            body.prompt = workflowEditPrompt;
-        }
         workflowEditBusy = true;
         syncWorkflowEditChrome();
         showBatchToast({
@@ -8305,7 +8201,6 @@
                     title: "Edit workflow"
                 });
                 // Still exit edit; list refresh may pick up changes.
-                workflowEditPrompt = null;
                 setWorkflowEditing(false);
                 if (isWorkflowsDashboardActive()) {
                     loadWorkflowsSheet();
@@ -8314,11 +8209,7 @@
             }
             const detail = normalizeWorkflow(await detailResponse.json());
             openWorkflowView = detail;
-            workflowEditPrompt = null;
             clearEditorTags(workflowEditForm);
-            if (workflowNodesEdit) {
-                workflowNodesEdit.replaceChildren();
-            }
             setWorkflowEditing(false);
             paintWorkflowViewHeader(detail);
             if (openWorkflowViewPanel === "nodes") {
@@ -8357,14 +8248,10 @@
             }
             const detail = normalizeWorkflow(await response.json());
             openWorkflowView = detail;
-            workflowEditPrompt = null;
             setWorkflowEditing(false);
             paintWorkflowViewHeader(detail);
             if (workflowNodesPayload) {
                 workflowNodesPayload.replaceChildren();
-            }
-            if (workflowNodesEdit) {
-                workflowNodesEdit.replaceChildren();
             }
             selectWorkflowPanel("info");
             workflowViewDialog.hidden = false;
@@ -8383,7 +8270,6 @@
         workflowViewDialog.hidden = true;
         openWorkflowView = null;
         openWorkflowViewPanel = "info";
-        workflowEditPrompt = null;
         setWorkflowEditing(false);
         clearEditorTags(workflowEditForm);
         if (workflowEditName) {
@@ -8391,9 +8277,6 @@
         }
         if (workflowNodesPayload) {
             workflowNodesPayload.replaceChildren();
-        }
-        if (workflowNodesEdit) {
-            workflowNodesEdit.replaceChildren();
         }
         if (workflowInfoFields) {
             workflowInfoFields.replaceChildren();

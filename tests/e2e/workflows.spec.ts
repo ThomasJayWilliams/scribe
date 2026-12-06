@@ -54,9 +54,12 @@ test.describe("Workflows library", () => {
     await page.locator('[data-workflow-panel="nodes"].job-nav').click();
     await expect(page.locator("#workflow-panel-nodes")).toBeVisible();
     await expect(page.locator("#workflow-nodes-payload")).toContainText("ComfyUI Nodes");
+    await expect(page.locator("#workflow-view-edit")).toBeHidden();
+    await expect(page.locator("#workflow-nodes-edit")).toHaveCount(0);
     await expect(headTags).toBeHidden();
     await page.locator('[data-workflow-panel="info"].job-nav').click();
     await expect(headTags).toBeVisible();
+    await expect(page.locator("#workflow-view-edit")).toBeVisible();
     await page.locator("#workflow-view-edit").click();
     await expect(page.locator("#workflow-view-save")).toBeVisible();
     await expect(page.locator("#workflow-edit-form .tag-browse")).toBeVisible();

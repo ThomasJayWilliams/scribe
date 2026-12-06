@@ -2827,14 +2827,6 @@ main {
     min-width: 0;
 }
 
-.workflow-nodes-edit {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    min-width: 0;
-}
-
-.workflow-nodes-edit[hidden],
 .workflow-info-view[hidden],
 .workflow-edit-form[hidden] {
     display: none !important;
