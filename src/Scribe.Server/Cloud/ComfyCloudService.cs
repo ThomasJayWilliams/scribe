@@ -402,6 +402,57 @@ namespace Scribe.Server
             ComfyCloudStartJobRequest? request,
             CancellationToken cancellationToken)
         {
+            var (fileName, _, _, _) = await LoadAssetCloudFieldsAsync(assetId, cancellationToken);
+            return await StartRunCoreAsync(
+                request,
+                loadDefaultPrompt: ct => LoadPromptWorkflowAsync(assetId, ct),
+                idempotencyKey: $"scribe-{assetId}-{Guid.NewGuid():N}",
+                sourceAssetId: assetId,
+                sourceWorkflowId: null,
+                logSuccess: (cloudJobId, localId) => _logger.LogInformation(
+                    "Started Comfy Cloud job {CloudJobId} for asset {AssetId} (local {LocalId}, source {FileName}).",
+                    cloudJobId,
+                    assetId,
+                    localId,
+                    fileName),
+                cancellationToken);
+        }
+
+        /// <summary>
+        /// Start a Cloud job from a library workflow Prompt. Sets <c>SourceWorkflowId</c>
+        /// and leaves <c>SourceAssetId</c> null (Jobs Assets pane is output-only; Compare ON).
+        /// </summary>
+        public async Task<ComfyCloudJobViewModel> StartRunFromWorkflowAsync(
+            long workflowId,
+            ComfyCloudStartJobRequest? request,
+            CancellationToken cancellationToken)
+        {
+            return await StartRunCoreAsync(
+                request,
+                loadDefaultPrompt: ct => LoadWorkflowPromptAsync(workflowId, ct),
+                idempotencyKey: $"scribe-wf-{workflowId}-{Guid.NewGuid():N}",
+                sourceAssetId: null,
+                sourceWorkflowId: workflowId,
+                logSuccess: (cloudJobId, localId) => _logger.LogInformation(
+                    "Started Comfy Cloud job {CloudJobId} for workflow {WorkflowId} (local {LocalId}).",
+                    cloudJobId,
+                    workflowId,
+                    localId),
+                cancellationToken);
+        }
+
+        /// <summary>
+        /// Shared Cloud submit → local insert (cancel orphan on insert failure) for asset and workflow Runs.
+        /// </summary>
+        private async Task<ComfyCloudJobViewModel> StartRunCoreAsync(
+            ComfyCloudStartJobRequest? request,
+            Func<CancellationToken, Task<JsonElement>> loadDefaultPrompt,
+            string idempotencyKey,
+            long? sourceAssetId,
+            long? sourceWorkflowId,
+            Action<string?, long> logSuccess,
+            CancellationToken cancellationToken)
+        {
             var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: true, cancellationToken);
 
             JsonElement workflow;
@@ -413,7 +464,7 @@ namespace Scribe.Server
             }
             else
             {
-                workflow = await LoadPromptWorkflowAsync(assetId, cancellationToken);
+                workflow = await loadDefaultPrompt(cancellationToken);
             }
 
             // Upload Scribe library assets → Comfy v2 assets and bind into loader widgets.
@@ -424,9 +475,6 @@ namespace Scribe.Server
             var ingestMetaJson = JsonSerializer.Serialize(ingestMeta, JsonOptions);
             var promptJson = workflow.GetRawText();
 
-            var (fileName, _, _, _) = await LoadAssetCloudFieldsAsync(assetId, cancellationToken);
-
-            var idempotencyKey = $"scribe-{assetId}-{Guid.NewGuid():N}";
             var submitted = await _client.SubmitJobAsync(
                 baseUrl, apiKey, workflow, idempotencyKey, cancellationToken);
 
@@ -435,11 +483,12 @@ namespace Scribe.Server
             {
                 localId = await _jobCommands.InsertAsync(
                     submitted.Id!,
-                    assetId,
+                    sourceAssetId,
                     NormalizeStatus(submitted.Status) ?? "queued",
                     ingestMetaJson,
                     promptJson,
-                    cancellationToken);
+                    cancellationToken,
+                    sourceWorkflowId: sourceWorkflowId);
             }
             catch (Exception ex)
             {
@@ -465,90 +514,7 @@ namespace Scribe.Server
                 throw;
             }
 
-            _logger.LogInformation(
-                "Started Comfy Cloud job {CloudJobId} for asset {AssetId} (local {LocalId}, source {FileName}).",
-                submitted.Id,
-                assetId,
-                localId,
-                fileName);
-
-            return await _jobQueries.GetByIdAsync(localId, cancellationToken);
-        }
-
-        /// <summary>
-        /// Start a Cloud job from a library workflow Prompt. Sets <c>SourceWorkflowId</c>
-        /// and leaves <c>SourceAssetId</c> null (Jobs Assets pane is output-only; Compare ON).
-        /// </summary>
-        public async Task<ComfyCloudJobViewModel> StartRunFromWorkflowAsync(
-            long workflowId,
-            ComfyCloudStartJobRequest? request,
-            CancellationToken cancellationToken)
-        {
-            var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: true, cancellationToken);
-
-            JsonElement workflow;
-            var edited = request?.Workflow ?? default;
-            if (edited.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null)
-            {
-                workflow = edited.Clone();
-                ValidateApiPrompt(workflow);
-            }
-            else
-            {
-                workflow = await LoadWorkflowPromptAsync(workflowId, cancellationToken);
-            }
-
-            workflow = await ApplyInputBindingsAsync(
-                baseUrl, apiKey, workflow, request?.Inputs, cancellationToken);
-
-            var ingestMeta = BuildIngestMeta(request);
-            var ingestMetaJson = JsonSerializer.Serialize(ingestMeta, JsonOptions);
-            var promptJson = workflow.GetRawText();
-
-            var idempotencyKey = $"scribe-wf-{workflowId}-{Guid.NewGuid():N}";
-            var submitted = await _client.SubmitJobAsync(
-                baseUrl, apiKey, workflow, idempotencyKey, cancellationToken);
-
-            long localId;
-            try
-            {
-                localId = await _jobCommands.InsertAsync(
-                    submitted.Id!,
-                    sourceAssetId: null,
-                    NormalizeStatus(submitted.Status) ?? "queued",
-                    ingestMetaJson,
-                    promptJson,
-                    cancellationToken,
-                    sourceWorkflowId: workflowId);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(
-                    ex,
-                    "Local insert failed after Cloud accepted job {CloudJobId}; attempting cancel.",
-                    submitted.Id);
-                try
-                {
-                    await _client.CancelJobAsync(
-                        baseUrl, apiKey, submitted.Id!, CancellationToken.None);
-                }
-                catch (Exception cancelEx)
-                {
-                    _logger.LogWarning(
-                        cancelEx,
-                        "Could not cancel orphaned Cloud job {CloudJobId} after insert failure.",
-                        submitted.Id);
-                }
-
-                throw;
-            }
-
-            _logger.LogInformation(
-                "Started Comfy Cloud job {CloudJobId} for workflow {WorkflowId} (local {LocalId}).",
-                submitted.Id,
-                workflowId,
-                localId);
-
+            logSuccess(submitted.Id, localId);
             return await _jobQueries.GetByIdAsync(localId, cancellationToken);
         }
 

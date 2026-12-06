@@ -333,7 +333,7 @@ namespace Scribe.Server
                 ? WorkflowJson.RandomName()
                 : WorkflowJson.ValidateName(request!.Name);
 
-            var (fileName, storageKey, _, _) = await _assetQueries.Value.GetCloudFieldsAsync(
+            var (_, storageKey, _, _) = await _assetQueries.Value.GetCloudFieldsAsync(
                 assetId, cancellationToken);
 
             byte[] content;
@@ -413,7 +413,6 @@ namespace Scribe.Server
                 workflowJson = null;
             }
 
-            _ = fileName;
             // Fire-and-forget: copy Prompt/Workflow JSON only — no runtime FK
             // / thumb / Links backlink to the library asset.
             var id = await InsertRowAsync(

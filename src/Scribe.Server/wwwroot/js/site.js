@@ -6818,6 +6818,7 @@
             return;
         }
         jobCompareStack.replaceChildren();
+        const workflowSourced = isWorkflowSourcedJob(openJobModalJob);
         const visible = jobCompareOnlyChanged
             ? pairs.filter((pair) => JobCompare.pairHasChanges(pair))
             : pairs.slice();
@@ -6841,7 +6842,7 @@
                 left.append(buildCompareNodeCard(pair.source, pair.output, keys, {
                     changed: Boolean(pair.source) && changed,
                     onlyChanged: jobCompareOnlyChanged,
-                    missingLabel: "No source node",
+                    missingLabel: workflowSourced ? "No workflow node" : "No source node",
                     side: "source"
                 }));
                 const right = document.createElement("div");
@@ -6849,7 +6850,7 @@
                 right.append(buildCompareNodeCard(pair.output, pair.source, keys, {
                     changed: Boolean(pair.output) && changed,
                     onlyChanged: jobCompareOnlyChanged,
-                    missingLabel: "No output node",
+                    missingLabel: workflowSourced ? "No submitted node" : "No output node",
                     side: "output"
                 }));
                 row.append(left, right);
@@ -6939,41 +6940,49 @@
         }
     }
 
+    async function loadSubmittedPromptNodes(job, ticket, options) {
+        const opts = options || {};
+        if (!(job && job.hasPrompt) || !(job && job.id)) {
+            return { ok: true, nodes: [] };
+        }
+        try {
+            const response = await fetch("/api/cloud-jobs/" + job.id + "/prompt", {
+                signal: jobModalSignal()
+            });
+            if (ticket !== openJobModalTicket) {
+                return null;
+            }
+            if (!response.ok) {
+                return {
+                    ok: false,
+                    message: opts.failMessage
+                        || ("Could not load submitted job Prompt (" + response.status + ").")
+                };
+            }
+            const data = await response.json();
+            const prompt = data && data.prompt && typeof data.prompt === "object"
+                ? data.prompt
+                : null;
+            return { ok: true, nodes: JobCompare.nodesFromPromptGraph(prompt) };
+        } catch (error) {
+            if (ticket !== openJobModalTicket || (error && error.name === "AbortError")) {
+                return null;
+            }
+            console.warn("[compare] submitted job prompt load failed", error);
+            return {
+                ok: false,
+                message: opts.failMessage || "Could not load submitted job Prompt."
+            };
+        }
+    }
+
     // Asset-sourced jobs: saved output AssetNodes, else submitted job Prompt.
     // Workflow-sourced jobs: always the Prompt submitted for the job (wizard edits).
     async function loadJobCompareOutputNodes(job, ticket) {
         if (isWorkflowSourcedJob(job)) {
-            if (!(job && job.hasPrompt) || !(job && job.id)) {
-                return { ok: true, nodes: [] };
-            }
-            try {
-                const response = await fetch("/api/cloud-jobs/" + job.id + "/prompt", {
-                    signal: jobModalSignal()
-                });
-                if (ticket !== openJobModalTicket) {
-                    return null;
-                }
-                if (!response.ok) {
-                    return {
-                        ok: false,
-                        message: "Could not load submitted job Prompt (" + response.status + ")."
-                    };
-                }
-                const data = await response.json();
-                const prompt = data && data.prompt && typeof data.prompt === "object"
-                    ? data.prompt
-                    : null;
-                return { ok: true, nodes: JobCompare.nodesFromPromptGraph(prompt) };
-            } catch (error) {
-                if (ticket !== openJobModalTicket || (error && error.name === "AbortError")) {
-                    return null;
-                }
-                console.warn("[compare] submitted job prompt load failed", error);
-                return {
-                    ok: false,
-                    message: "Could not load submitted job Prompt."
-                };
-            }
+            return loadSubmittedPromptNodes(job, ticket, {
+                failMessage: "Could not load submitted job Prompt."
+            });
         }
 
         const savedId = cloudJobSavedAssetId(job);
@@ -7009,38 +7018,11 @@
             }
             return { ok: true, nodes: [] };
         }
-        try {
-            const response = await fetch("/api/cloud-jobs/" + job.id + "/prompt", {
-                signal: jobModalSignal()
-            });
-            if (ticket !== openJobModalTicket) {
-                return null;
-            }
-            if (!response.ok) {
-                return {
-                    ok: false,
-                    message: savedLoadFailed
-                        ? "Could not load output nodes or job prompt."
-                        : "Could not load job prompt (" + response.status + ")."
-                };
-            }
-            const data = await response.json();
-            const prompt = data && data.prompt && typeof data.prompt === "object"
-                ? data.prompt
-                : null;
-            return { ok: true, nodes: JobCompare.nodesFromPromptGraph(prompt) };
-        } catch (error) {
-            if (ticket !== openJobModalTicket || (error && error.name === "AbortError")) {
-                return null;
-            }
-            console.warn("[compare] job prompt nodes load failed", error);
-            return {
-                ok: false,
-                message: savedLoadFailed
-                    ? "Could not load output nodes or job prompt."
-                    : "Could not load job prompt."
-            };
-        }
+        return loadSubmittedPromptNodes(job, ticket, {
+            failMessage: savedLoadFailed
+                ? "Could not load output nodes or job prompt."
+                : "Could not load job prompt."
+        });
     }
 
     function syncJobCompareLabels(job) {
@@ -9170,6 +9152,7 @@
                 return;
             }
             const job = normalizeCloudJob(await response.json());
+            // upsertJobsSheetItem already re-renders the Jobs sheet when active.
             upsertJobsSheetItem(job);
             if (openJobModalJob && openJobModalJob.id === job.id) {
                 openJobModalJob = job;
@@ -9180,9 +9163,6 @@
                 && (String(job.status || "").toLowerCase() === "canceled"
                     || String(job.status || "").toLowerCase() === "cancelled")) {
                 rememberToastedJob(idDone);
-            }
-            if (isJobsDashboardActive()) {
-                renderJobsSheet();
             }
             const status = String(job.status || "").toLowerCase();
             const detail = status === "canceled" || status === "cancelled"
@@ -9320,10 +9300,13 @@
         }
         const existing = jobsSheetItems.find((row) => row.id === Number(jobId));
         jobsActionBusy = true;
+        const rerunDetail = (JobCompare && typeof JobCompare.jobSourceDisplayName === "function" && existing)
+            ? JobCompare.jobSourceDisplayName(existing)
+            : ((existing && (existing.sourceWorkflowName || existing.sourceFileName)) || "Preparing runner");
         showBatchToast({
             kind: "cloud-prompt",
             title: "Loading Prompt…",
-            detail: (existing && existing.sourceFileName) || "Preparing runner",
+            detail: rerunDetail,
             indeterminate: true
         });
         try {
@@ -10924,13 +10907,19 @@
                 return;
             }
 
-            // Rerun seeds a thin item — refresh tags/NSFW from the source library asset when needed.
+            // Rerun / list Run may seed a thin item — refresh tags (and NSFW for assets) when needed.
             let ingestSource = item;
-            if (source === "asset" && item.id && (!Array.isArray(item.tags) || item.nsfw == null)) {
+            if (item.id && (!Array.isArray(item.tags) || (source === "asset" && item.nsfw == null))) {
                 try {
-                    const assetResponse = await fetch("/api/assets/" + item.id);
-                    if (assetResponse.ok) {
-                        ingestSource = Object.assign({}, item, normalizeDetail(await assetResponse.json()));
+                    const detailUrl = source === "workflow"
+                        ? ("/api/workflows/" + item.id)
+                        : ("/api/assets/" + item.id);
+                    const detailResponse = await fetch(detailUrl);
+                    if (detailResponse.ok) {
+                        const detail = await detailResponse.json();
+                        ingestSource = source === "workflow"
+                            ? Object.assign({}, item, normalizeWorkflow(detail))
+                            : Object.assign({}, item, normalizeDetail(detail));
                     }
                 } catch (error) {
                     // Prefill is best-effort; keep the seeded item.
@@ -10954,7 +10943,7 @@
             if (cloudWizardNsfw) {
                 cloudWizardNsfw.checked = Boolean(ingestSource.nsfw);
             }
-            // Prefill tags from the source library asset; still editable on step 2.
+            // Prefill tags from the source library entity; still editable on step 2.
             loadEditorTags(cloudWizardIngestForm, ingestSource);
             renderCloudWizardNodes();
             setCloudWizardStep(1);
