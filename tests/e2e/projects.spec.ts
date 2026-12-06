@@ -31,15 +31,15 @@ test.describe("Projects library", () => {
     await expect(page.locator("#project-mode-bar")).toBeVisible();
     await expect(page.locator("#project-mode-name")).toContainText(name);
     await expect(page.locator("#project-mode-exit")).toBeVisible();
-    const roleTabs = page.locator("#project-asset-role-tabs");
+    // Source|Output lives under sidebar Projects (not content top).
+    const rolePanel = page.locator("#library-menu #project-asset-role-panel");
+    await expect(rolePanel).toBeVisible();
+    const roleTabs = rolePanel.locator("#project-asset-role-tabs");
     await expect(roleTabs).toBeVisible();
     await expect(roleTabs.locator(".mode-tab")).toHaveCount(2);
     await expect(page.locator("#project-role-source")).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("#project-role-output")).toHaveAttribute("aria-selected", "false");
-    // Compact 2-segment control (not the 3-column dashboard mode-switch width).
-    const box = await roleTabs.boundingBox();
-    expect(box).toBeTruthy();
-    expect(box!.width).toBeLessThan(240);
+    await expect(page.locator("#assets-dashboard #project-asset-role-tabs")).toHaveCount(0);
 
     // Sticky dashboard tabs: still on Assets; Jobs remains a manual switch.
     await expect(page.locator("#mode-assets")).toHaveAttribute("aria-selected", "true");

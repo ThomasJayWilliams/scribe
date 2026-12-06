@@ -56,6 +56,7 @@
     const projectModeBar = document.querySelector("#project-mode-bar");
     const projectModeName = document.querySelector("#project-mode-name");
     const projectModeExit = document.querySelector("#project-mode-exit");
+    const projectAssetRolePanel = document.querySelector("#project-asset-role-panel");
     const projectAssetRoleTabs = document.querySelector("#project-asset-role-tabs");
     const projectRoleSource = document.querySelector("#project-role-source");
     const projectRoleOutput = document.querySelector("#project-role-output");
@@ -717,6 +718,15 @@
         if (!activeItem || previewing) {
             return;
         }
+        if (isProjectModeActive()) {
+            showConfirm(
+                "library",
+                "Remove from project?",
+                "This asset will be removed from the project (not deleted from the library).",
+                "Remove"
+            );
+            return;
+        }
         showConfirm("library", "Delete this asset?", "This asset will be removed.", "Delete");
     });
     if (sidebarActionsToggle) {
@@ -1049,6 +1059,15 @@
                 return;
             }
             workflowRemovalId = Number(openWorkflowView.id) || 0;
+            if (isProjectModeActive()) {
+                showConfirm(
+                    "workflow",
+                    "Remove from project?",
+                    "This workflow will be removed from the project (not deleted from the library).",
+                    "Remove"
+                );
+                return;
+            }
             showConfirm(
                 "workflow",
                 "Delete this workflow?",
@@ -1168,6 +1187,25 @@
         }
         const count = batchPicked.size;
         const workflows = isWorkflowsDashboardActive();
+        if (isProjectModeActive()) {
+            showConfirm(
+                "batch-pick",
+                count === 1
+                    ? (workflows ? "Remove this workflow from the project?" : "Remove this asset from the project?")
+                    : (workflows
+                        ? "Remove these " + count + " workflows from the project?"
+                        : "Remove these " + count + " assets from the project?"),
+                count === 1
+                    ? (workflows
+                        ? "It will stay in the library."
+                        : "It will stay in the library.")
+                    : (workflows
+                        ? "They will stay in the library."
+                        : "They will stay in the library."),
+                "Remove"
+            );
+            return;
+        }
         showConfirm(
             "batch-pick",
             count === 1
@@ -5101,6 +5139,22 @@
                     closeConfirm();
                     return;
                 }
+                if (isProjectModeActive()) {
+                    const ok = await unlinkMemberFromActiveProject("workflow", id);
+                    if (!ok) {
+                        showErrorToast("Could not remove the workflow from the project.", {
+                            title: "Remove failed"
+                        });
+                        return;
+                    }
+                    closeConfirm();
+                    closeWorkflowView();
+                    showInfoToast("Removed from project.", { title: "Project", success: true });
+                    if (isWorkflowsDashboardActive()) {
+                        loadWorkflowsSheet();
+                    }
+                    return;
+                }
                 const response = await fetch("/api/workflows/" + id, { method: "DELETE" });
                 if (!response.ok) {
                     showErrorToast(await errorMessage(response, "The workflow could not be deleted."), {
@@ -5115,7 +5169,12 @@
                     loadWorkflowsSheet();
                 }
             } catch (error) {
-                showErrorToast("The workflow could not be deleted.", { title: "Delete failed" });
+                showErrorToast(
+                    isProjectModeActive()
+                        ? "Could not remove the workflow from the project."
+                        : "The workflow could not be deleted.",
+                    { title: isProjectModeActive() ? "Remove failed" : "Delete failed" }
+                );
             } finally {
                 confirmDelete.disabled = false;
                 workflowRemovalId = 0;
@@ -5162,6 +5221,28 @@
         const removedId = activeItem.id;
         const follow = await readRemovalFollow();
         try {
+            if (isProjectModeActive()) {
+                const ok = await unlinkMemberFromActiveProject("asset", removedId);
+                if (!ok) {
+                    showErrorToast("Could not remove the asset from the project.", {
+                        title: "Remove failed"
+                    });
+                    return;
+                }
+                closeConfirm();
+                if (follow) {
+                    await openRemovedNeighbor(follow, removedId);
+                    if (!sidebar.hidden && activeItem && String(activeItem.id) !== String(removedId)) {
+                        showInfoToast("Removed from project.", { title: "Project", success: true });
+                        refresh();
+                        return;
+                    }
+                }
+                closeSidebar();
+                showInfoToast("Removed from project.", { title: "Project", success: true });
+                refresh();
+                return;
+            }
             const response = await fetch("/api/assets/" + removedId, { method: "DELETE" });
             if (!response.ok) {
                 const message = await errorMessage(response, "The asset could not be deleted.");
@@ -5180,7 +5261,12 @@
             showInfoToast("Asset deleted.", { title: "Deleted", success: true });
             refresh();
         } catch (error) {
-            showErrorToast("The asset could not be deleted.", { title: "Delete failed" });
+            showErrorToast(
+                isProjectModeActive()
+                    ? "Could not remove the asset from the project."
+                    : "The asset could not be deleted.",
+                { title: isProjectModeActive() ? "Remove failed" : "Delete failed" }
+            );
         } finally {
             confirmDelete.disabled = false;
         }
@@ -5196,39 +5282,79 @@
         const noun = workflows
             ? (ids.length === 1 ? "workflow" : "workflows")
             : (ids.length === 1 ? "asset" : "assets");
+        const unlinkOnly = isProjectModeActive();
         batchPickBusy = true;
         showBatchToast({
             kind: "batch-delete",
-            title: ids.length === 1 ? "Deleting " + noun : "Deleting " + ids.length + " " + noun,
-            detail: "Removing from library…",
+            title: unlinkOnly
+                ? (ids.length === 1 ? "Removing " + noun : "Removing " + ids.length + " " + noun)
+                : (ids.length === 1 ? "Deleting " + noun : "Deleting " + ids.length + " " + noun),
+            detail: unlinkOnly ? "Removing from project…" : "Removing from library…",
             indeterminate: true,
             pctText: ids.length === 1 ? "1" : "0/" + ids.length
         });
         try {
-            const params = new URLSearchParams();
-            for (const id of ids) {
-                params.append("ids", String(id));
-            }
-            const endpoint = workflows
-                ? ("/api/workflows?" + params.toString())
-                : ("/api/assets?" + params.toString());
-            const response = await fetch(endpoint, { method: "DELETE" });
-            if (!response.ok) {
-                const message = await errorMessage(
-                    response,
-                    workflows
-                        ? "The workflows could not be deleted."
-                        : "The assets could not be deleted."
-                );
-                settleBatchToast({
-                    kind: "batch-delete",
-                    state: "error",
-                    title: "Delete failed",
-                    detail: message,
-                    ratio: 0,
-                    pctText: "0/" + ids.length
-                });
-                return;
+            if (unlinkOnly) {
+                let failed = 0;
+                for (let i = 0; i < ids.length; i++) {
+                    const ok = await unlinkMemberFromActiveProject(
+                        workflows ? "workflow" : "asset",
+                        ids[i]
+                    );
+                    if (!ok) {
+                        failed += 1;
+                    }
+                    if (ids.length > 1) {
+                        showBatchToast({
+                            kind: "batch-delete",
+                            title: "Removing " + ids.length + " " + noun,
+                            detail: "Removing from project…",
+                            current: i + 1,
+                            total: ids.length,
+                            ratio: (i + 1) / ids.length,
+                            pctText: (i + 1) + "/" + ids.length
+                        });
+                    }
+                }
+                if (failed === ids.length) {
+                    settleBatchToast({
+                        kind: "batch-delete",
+                        state: "error",
+                        title: "Remove failed",
+                        detail: workflows
+                            ? "The workflows could not be removed from the project."
+                            : "The assets could not be removed from the project.",
+                        ratio: 0,
+                        pctText: "0/" + ids.length
+                    });
+                    return;
+                }
+            } else {
+                const params = new URLSearchParams();
+                for (const id of ids) {
+                    params.append("ids", String(id));
+                }
+                const endpoint = workflows
+                    ? ("/api/workflows?" + params.toString())
+                    : ("/api/assets?" + params.toString());
+                const response = await fetch(endpoint, { method: "DELETE" });
+                if (!response.ok) {
+                    const message = await errorMessage(
+                        response,
+                        workflows
+                            ? "The workflows could not be deleted."
+                            : "The assets could not be deleted."
+                    );
+                    settleBatchToast({
+                        kind: "batch-delete",
+                        state: "error",
+                        title: "Delete failed",
+                        detail: message,
+                        ratio: 0,
+                        pctText: "0/" + ids.length
+                    });
+                    return;
+                }
             }
             if (!workflows && activeItem && ids.includes(Number(activeItem.id))) {
                 closeSidebar();
@@ -5237,13 +5363,17 @@
                 closeWorkflowView();
             }
             leaveBatchPick();
-            const okText = ids.length === 1
-                ? "1 " + noun + " deleted."
-                : ids.length + " " + noun + " deleted.";
+            const okText = unlinkOnly
+                ? (ids.length === 1
+                    ? "Removed from project."
+                    : ids.length + " " + noun + " removed from project.")
+                : (ids.length === 1
+                    ? "1 " + noun + " deleted."
+                    : ids.length + " " + noun + " deleted.");
             settleBatchToast({
                 kind: "batch-delete",
                 state: "success",
-                title: "Deleted",
+                title: unlinkOnly ? "Project" : "Deleted",
                 detail: okText,
                 ratio: 1,
                 pctText: "100%"
@@ -5257,10 +5387,14 @@
             settleBatchToast({
                 kind: "batch-delete",
                 state: "error",
-                title: "Delete failed",
-                detail: workflows
-                    ? "The workflows could not be deleted."
-                    : "The assets could not be deleted.",
+                title: unlinkOnly ? "Remove failed" : "Delete failed",
+                detail: unlinkOnly
+                    ? (workflows
+                        ? "The workflows could not be removed from the project."
+                        : "The assets could not be removed from the project.")
+                    : (workflows
+                        ? "The workflows could not be deleted."
+                        : "The assets could not be deleted."),
                 ratio: 0,
                 pctText: "0/" + ids.length
             });
@@ -12585,6 +12719,32 @@
         };
     }
 
+    function isProjectModeActive() {
+        return Boolean(activeProject && activeProject.id > 0);
+    }
+
+    async function unlinkMemberFromActiveProject(kind, id) {
+        const projectId = activeProject && activeProject.id;
+        const memberId = Number(id) || 0;
+        if (!(projectId > 0) || !(memberId > 0)) {
+            return false;
+        }
+        try {
+            let url;
+            if (kind === "workflow") {
+                url = "/api/projects/" + projectId + "/workflows/" + memberId;
+            } else {
+                const role = projectAssetRole === "Output" ? "Output" : "Source";
+                url = "/api/projects/" + projectId + "/assets/" + memberId
+                    + "?role=" + encodeURIComponent(role);
+            }
+            const response = await fetch(url, { method: "DELETE" });
+            return response.ok || response.status === 404;
+        } catch (error) {
+            return false;
+        }
+    }
+
     function projectModeBlocksAdd() {
         if (!activeProject || !(activeProject.id > 0) || !activeProject.isFinished) {
             return false;
@@ -12644,8 +12804,9 @@
             projectModeName.textContent = on ? activeProject.name : "";
             projectModeName.title = on ? activeProject.name : "";
         }
-        if (projectAssetRoleTabs) {
-            projectAssetRoleTabs.hidden = !(on && dashboardMode === "assets");
+        // Source|Output lives under sidebar Projects (mock C); only for Assets tab.
+        if (projectAssetRolePanel) {
+            projectAssetRolePanel.hidden = !(on && dashboardMode === "assets");
         }
         syncProjectAssetRoleTabs();
     }

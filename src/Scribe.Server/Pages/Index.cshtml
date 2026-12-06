@@ -142,7 +142,6 @@
                     <span class="brand-name">Scribe</span>
                 </h1>
                 <div id="project-mode-bar" class="project-mode-bar" hidden>
-                    <span class="project-mode-label">Project</span>
                     <span id="project-mode-name" class="project-mode-name"></span>
                     <button type="button" id="project-mode-exit" class="app-cta project-mode-exit">Exit</button>
                 </div>
@@ -256,6 +255,22 @@
                     </svg>
                     <span>Projects</span>
                 </button>
+                <div id="project-asset-role-panel" class="project-asset-role-panel" hidden>
+                    <span class="project-asset-role-caption">Asset role</span>
+                    <div id="project-asset-role-tabs" class="project-asset-role-tabs mode-switch" data-index="0" role="tablist" aria-label="Project asset role">
+                        <span class="mode-slider" aria-hidden="true"></span>
+                        <div class="mode-tab is-selected">
+                            <button type="button" id="project-role-source" class="mode-main is-selected" role="tab" aria-selected="true">
+                                <span class="mode-label">Source</span>
+                            </button>
+                        </div>
+                        <div class="mode-tab">
+                            <button type="button" id="project-role-output" class="mode-main" role="tab" aria-selected="false">
+                                <span class="mode-label">Output</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
                 <div id="nav-credits" class="nav-credits" hidden aria-live="polite">
                     <span class="nav-credits-caption">Comfy Cloud Credits</span>
                     <span id="nav-credits-value" class="nav-credits-value">—</span>
@@ -282,19 +297,6 @@
                     </div>
                 </div>
                 <div id="assets-dashboard" class="assets-dashboard">
-                    <div id="project-asset-role-tabs" class="project-asset-role-tabs mode-switch" data-index="0" role="tablist" aria-label="Project asset role" hidden>
-                        <span class="mode-slider" aria-hidden="true"></span>
-                        <div class="mode-tab is-selected">
-                            <button type="button" id="project-role-source" class="mode-main is-selected" role="tab" aria-selected="true">
-                                <span class="mode-label">Source</span>
-                            </button>
-                        </div>
-                        <div class="mode-tab">
-                            <button type="button" id="project-role-output" class="mode-main" role="tab" aria-selected="false">
-                                <span class="mode-label">Output</span>
-                            </button>
-                        </div>
-                    </div>
                     <p id="status" role="status"></p>
                     <div id="cards" class="cards"></div>
                     <nav id="pager" class="pager" aria-label="Pages">
