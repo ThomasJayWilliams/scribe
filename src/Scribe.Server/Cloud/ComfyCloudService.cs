@@ -502,29 +502,42 @@ namespace Scribe.Server
             long localJobId,
             CancellationToken cancellationToken)
         {
-            var (sourceAssetId, promptJson) = await _jobCommands.GetPromptLookupAsync(
+            var (cloudJobId, sourceAssetId, promptJson) = await _jobCommands.GetPromptLookupAsync(
                 localJobId, cancellationToken);
 
-            if (string.IsNullOrWhiteSpace(promptJson))
-            {
-                throw new ServerException(
-                    ErrorCode.ComfyCloudJobFailed,
-                    "This job has no stored Prompt for Rerun.",
-                    StatusCodes.Status404NotFound);
-            }
-
             JsonElement prompt;
-            try
+            if (!string.IsNullOrWhiteSpace(promptJson))
             {
-                using var document = JsonDocument.Parse(promptJson);
-                prompt = document.RootElement.Clone();
+                try
+                {
+                    using var document = JsonDocument.Parse(promptJson);
+                    prompt = document.RootElement.Clone();
+                }
+                catch (JsonException)
+                {
+                    throw new ServerException(
+                        ErrorCode.ComfyCloudJobFailed,
+                        "Stored Prompt for this job is invalid.",
+                        StatusCodes.Status500InternalServerError);
+                }
             }
-            catch (JsonException)
+            else
             {
-                throw new ServerException(
-                    ErrorCode.ComfyCloudJobFailed,
-                    "Stored Prompt for this job is invalid.",
-                    StatusCodes.Status500InternalServerError);
+                // Old rows / missing PromptJson: recover API graph from Cloud (no DB drop).
+                prompt = await RecoverJobPromptFromCloudAsync(
+                    cloudJobId, cancellationToken);
+                try
+                {
+                    await _jobCommands.SetPromptJsonAsync(
+                        localJobId, prompt.GetRawText(), cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(
+                        ex,
+                        "Could not backfill PromptJson for local job {LocalJobId}.",
+                        localJobId);
+                }
             }
 
             ValidateApiPrompt(prompt);
@@ -534,6 +547,62 @@ namespace Scribe.Server
                 AssetId = sourceAssetId,
                 Prompt = prompt
             };
+        }
+
+        private async Task<JsonElement> RecoverJobPromptFromCloudAsync(
+            string cloudJobId,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(cloudJobId))
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudJobFailed,
+                    "This job has no stored Prompt for Rerun.",
+                    StatusCodes.Status404NotFound);
+            }
+
+            try
+            {
+                var (baseUrl, apiKey) = await ResolveEndpointAsync(
+                    requireReady: true, cancellationToken);
+                var recovered = await _client.GetJobWorkflowAsync(
+                    baseUrl, apiKey, cloudJobId, cancellationToken);
+                var format = recovered.Format?.Trim().ToLowerInvariant();
+                if (recovered.Workflow.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+                {
+                    throw new ServerException(
+                        ErrorCode.ComfyCloudJobFailed,
+                        "This job has no stored Prompt for Rerun.",
+                        StatusCodes.Status404NotFound);
+                }
+
+                // format: api (typical for v2 API submits) → Prompt graph.
+                // format: save is UI Workflow and cannot seed Rerun/Compare as Prompt.
+                if (string.Equals(format, "save", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ServerException(
+                        ErrorCode.ComfyCloudJobFailed,
+                        "Cloud returned UI Workflow format; API Prompt is unavailable for this job.",
+                        StatusCodes.Status404NotFound);
+                }
+
+                return recovered.Workflow.Clone();
+            }
+            catch (ServerException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Could not recover Prompt from Cloud for job {CloudJobId}.",
+                    cloudJobId);
+                throw new ServerException(
+                    ErrorCode.ComfyCloudJobFailed,
+                    "This job has no stored Prompt for Rerun.",
+                    StatusCodes.Status404NotFound);
+            }
         }
 
         public async Task<ComfyCloudJobViewModel> RefreshJobAsync(

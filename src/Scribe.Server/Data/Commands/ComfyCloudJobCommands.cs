@@ -86,7 +86,7 @@ namespace Scribe.Server
             return string.IsNullOrWhiteSpace(text) ? null : text;
         }
 
-        public async Task<(long SourceAssetId, string? PromptJson)> GetPromptLookupAsync(
+        public async Task<(string CloudJobId, long SourceAssetId, string? PromptJson)> GetPromptLookupAsync(
             long id,
             CancellationToken cancellationToken)
         {
@@ -95,7 +95,8 @@ namespace Scribe.Server
 
             await using var read = connection.CreateCommand();
             read.CommandText = $"""
-                SELECT {TComfyCloudJobs_SourceAssetId},
+                SELECT {TComfyCloudJobs_CloudJobId},
+                    {TComfyCloudJobs_SourceAssetId},
                     {TComfyCloudJobs_PromptJson}
                 FROM {TComfyCloudJobs}
                 WHERE {TComfyCloudJobs_Id} = $id
@@ -112,8 +113,36 @@ namespace Scribe.Server
             }
 
             return (
-                reader.GetInt64(0),
-                reader.IsDBNull(1) ? null : reader.GetString(1));
+                reader.GetString(0),
+                reader.GetInt64(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2));
+        }
+
+        public async Task SetPromptJsonAsync(
+            long id,
+            string promptJson,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(promptJson))
+            {
+                return;
+            }
+
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var update = connection.CreateCommand();
+            update.CommandText = $"""
+                UPDATE {TComfyCloudJobs} SET
+                    {TComfyCloudJobs_PromptJson} = COALESCE({TComfyCloudJobs_PromptJson}, $promptJson),
+                    {TComfyCloudJobs_UpdatedAt} = $updatedAt
+                WHERE {TComfyCloudJobs_Id} = $id
+                """;
+            update.Parameters.AddWithValue("$id", id);
+            update.Parameters.AddWithValue("$promptJson", promptJson);
+            update.Parameters.AddWithValue("$updatedAt", now);
+            _ = await update.ExecuteNonQueryAsync(cancellationToken);
         }
 
         public async Task UpdateStatusAsync(

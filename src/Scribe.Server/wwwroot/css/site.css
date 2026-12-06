@@ -6132,14 +6132,15 @@ button:focus-visible {
     text-align: center;
 }
 
-.job-asset-output-actions {
+.job-work-head .job-asset-output-actions {
     display: flex;
+    flex: 0 0 auto;
     flex-wrap: wrap;
     gap: 10px;
     align-items: center;
 }
 
-.job-asset-output-actions[hidden] {
+.job-work-head .job-asset-output-actions[hidden] {
     display: none !important;
 }
 
