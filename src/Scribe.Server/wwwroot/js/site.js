@@ -364,6 +364,8 @@
     /** @type {{ id: number, name: string, description?: string|null, isFinished?: boolean } | null} */
     let activeProject = null;
     let projectAssetRole = "Source";
+    // sessionStorage survives F5; cleared on Exit or browser process/tab restart.
+    const PROJECT_MODE_STORAGE_KEY = "scribe.projectMode";
     let projectSheetItems = [];
     let projectSheetTicket = 0;
     let projectEditId = 0;
@@ -1541,7 +1543,14 @@
             startServerStatusPolling();
 
             setBoot("Loading assets…", "Fetching the library…", 0.86);
+            // Restore Project Mode before the first library fetch so filters apply.
+            await restoreProjectModeFromSession();
             await refresh();
+            if (activeProject && dashboardMode === "workflows") {
+                loadWorkflowsSheet();
+            } else if (activeProject && dashboardMode === "jobs") {
+                loadJobsSheet();
+            }
 
             setBoot("Ready", "Opening the library…", 1);
             if (boot && typeof boot.done === "function") {
@@ -12816,6 +12825,78 @@
         return Boolean(activeProject && activeProject.id > 0);
     }
 
+    function readStoredProjectMode() {
+        try {
+            const raw = sessionStorage.getItem(PROJECT_MODE_STORAGE_KEY);
+            if (!raw) {
+                return null;
+            }
+            const parsed = JSON.parse(raw);
+            const id = Number(parsed && parsed.id) || 0;
+            if (!(id > 0)) {
+                return null;
+            }
+            const role = parsed.role === "Output"
+                ? "Output"
+                : (parsed.role === "All" ? "All" : "Source");
+            return { id: id, role: role };
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function writeStoredProjectMode() {
+        try {
+            if (!activeProject || !(activeProject.id > 0)) {
+                sessionStorage.removeItem(PROJECT_MODE_STORAGE_KEY);
+                return;
+            }
+            sessionStorage.setItem(PROJECT_MODE_STORAGE_KEY, JSON.stringify({
+                id: activeProject.id,
+                role: projectAssetRole === "Output"
+                    ? "Output"
+                    : (projectAssetRole === "All" ? "All" : "Source")
+            }));
+        } catch (error) {
+            // Private mode / quota — Project Mode still works for this page life.
+        }
+    }
+
+    function clearStoredProjectMode() {
+        try {
+            sessionStorage.removeItem(PROJECT_MODE_STORAGE_KEY);
+        } catch (error) {
+            // Ignore storage failures.
+        }
+    }
+
+    async function restoreProjectModeFromSession() {
+        const stored = readStoredProjectMode();
+        if (!stored) {
+            return;
+        }
+        try {
+            const response = await fetch("/api/projects/" + stored.id);
+            if (!response.ok) {
+                clearStoredProjectMode();
+                return;
+            }
+            activeProject = normalizeProject(await response.json());
+            if (!(activeProject.id > 0)) {
+                activeProject = null;
+                clearStoredProjectMode();
+                return;
+            }
+            projectAssetRole = stored.role;
+            syncProjectModeChrome();
+            writeStoredProjectMode();
+        } catch (error) {
+            clearStoredProjectMode();
+            activeProject = null;
+            projectAssetRole = "Source";
+        }
+    }
+
     async function unlinkMemberFromActiveProject(kind, id) {
         const projectId = activeProject && activeProject.id;
         const memberId = Number(id) || 0;
@@ -12988,6 +13069,9 @@
         const changed = next !== projectAssetRole;
         projectAssetRole = next;
         syncProjectAssetRoleTabs();
+        if (activeProject) {
+            writeStoredProjectMode();
+        }
         if (changed || (options && options.force)) {
             if (dashboardMode === "assets" && activeProject) {
                 assetPage = 1;
@@ -13017,6 +13101,7 @@
             discardCloudPreview();
         }
         syncProjectModeChrome();
+        writeStoredProjectMode();
         closeProjectSheet();
         closeProjectView();
         closeProjectEdit();
@@ -13037,11 +13122,13 @@
 
     function exitProjectMode() {
         if (!activeProject) {
+            clearStoredProjectMode();
             syncProjectModeChrome();
             return;
         }
         activeProject = null;
         projectAssetRole = "Source";
+        clearStoredProjectMode();
         syncProjectModeChrome();
         if (dashboardMode === "workflows") {
             loadWorkflowsSheet();
@@ -13312,6 +13399,7 @@
             if (activeProject && detail && activeProject.id === detail.id) {
                 activeProject = detail;
                 syncProjectModeChrome();
+                writeStoredProjectMode();
             }
         } catch (error) {
             showErrorToast(editing ? "Could not update project." : "Could not create project.", {
@@ -13404,6 +13492,7 @@
             if (activeProject && activeProject.id === detail.id) {
                 activeProject = detail;
                 syncProjectModeChrome();
+                writeStoredProjectMode();
             }
             if (!projectSheet.hidden) {
                 await loadProjectSheet();

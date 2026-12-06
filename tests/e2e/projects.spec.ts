@@ -47,11 +47,21 @@ test.describe("Projects library", () => {
     // Project Mode: Tags Browse stays available; entity Edit is tags-only.
     await expect(page.locator("#tags-toggle")).toBeVisible();
 
+    // F5 keeps Project Mode via sessionStorage.
+    await page.reload();
+    await waitForAppReady(page);
+    await expect(page.locator("html")).toHaveClass(/is-project-mode/);
+    await expect(page.locator("#project-mode-bar")).toBeVisible();
+    await expect(page.locator("#project-mode-name")).toContainText(name);
+
     await page.locator("#project-mode-exit").click();
     await expect(page.locator("html")).not.toHaveClass(/is-project-mode/);
     await expect(page.locator("#viewer")).not.toHaveClass(/is-project-mode/);
     await expect(page.locator("#project-mode-bar")).toBeHidden();
     await expect(page.locator("#tags-toggle")).toBeVisible();
+    await page.reload();
+    await waitForAppReady(page);
+    await expect(page.locator("html")).not.toHaveClass(/is-project-mode/);
 
     // Project View renders name / description / finished + member counts.
     await page.locator("#projects-open").click();
