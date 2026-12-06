@@ -27,6 +27,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Scribe.Server.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="FFMpegCore" Version="6.0.0" />
     <PackageReference Include="Polly" Version="8.9.1" />
     <PackageReference Include="SharpZipLib" Version="1.4.2" />

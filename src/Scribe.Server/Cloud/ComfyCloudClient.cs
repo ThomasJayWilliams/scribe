@@ -1060,13 +1060,6 @@ namespace Scribe.Server
             return map.TryGetValue(cloudJobId, out var credits) ? credits : null;
         }
 
-        private static Dictionary<string, double> BuildJobCreditsMap(string body)
-        {
-            var map = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-            MergeJobCreditsMap(map, body);
-            return map;
-        }
-
         private static void MergeJobCreditsMap(Dictionary<string, double> map, string body)
         {
             if (string.IsNullOrWhiteSpace(body))

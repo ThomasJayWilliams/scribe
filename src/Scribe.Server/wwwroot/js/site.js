@@ -259,14 +259,19 @@
     let openJobModalJob = null;
     let openJobModalPanel = "info";
     let openJobModalTicket = 0;
+    let jobAssetsMediaGen = 0;
+    /** @type {AbortController | null} */
+    let jobModalAbort = null;
     let jobCompareOnlyChanged = true;
     let jobCompareSwitchWired = false;
     let jobAssetsNsfwBlur = true;
     let jobAssetsBlurSwitchWired = false;
     let jobComparePairsCache = null;
     let jobCompareCacheKey = "";
+    let cloudPollJobId = 0;
     let sidebarLinkedJobId = 0;
     let sidebarLinkedJobTicket = 0;
+    const JobCompare = globalThis.ScribeJobCompare || {};
     /** @type {Array<{id:number, jobContext:boolean}>} */
     let sidebarReturnStack = [];
     // Match GET /api/cloud-jobs?limit=50; keep client history from growing past that.
@@ -3308,10 +3313,6 @@
         syncToastHostOffset();
     }
 
-    function showMessageToast(options) {
-        return toasts ? toasts.showMessage(options) : null;
-    }
-
     function showErrorToast(message, options) {
         return toasts ? toasts.showError(message, options) : null;
     }
@@ -3320,16 +3321,44 @@
         return toasts ? toasts.showInfo(message, options) : null;
     }
 
-    function hideBatchToast() {
-        if (progressToast) {
-            progressToast.hide();
-        }
-    }
-
     function hideBatchToastIf(kind) {
         if (progressToast) {
             progressToast.hideIf(kind);
         }
+    }
+
+    function bumpJobModalTicket() {
+        openJobModalTicket += 1;
+        jobAssetsMediaGen += 1;
+        if (jobModalAbort) {
+            try {
+                jobModalAbort.abort();
+            } catch (error) {
+                // Ignore abort races.
+            }
+        }
+        jobModalAbort = typeof AbortController === "function" ? new AbortController() : null;
+        return openJobModalTicket;
+    }
+
+    function jobModalSignal() {
+        return jobModalAbort ? jobModalAbort.signal : undefined;
+    }
+
+    function jobSheetOpen() {
+        return Boolean(jobSheet && !jobSheet.hidden);
+    }
+
+    function cloudJobsEqualForModal(left, right) {
+        if (!left || !right) {
+            return false;
+        }
+        if (typeof JobCompare.jobCompareSignature === "function") {
+            return JobCompare.jobCompareSignature(left) === JobCompare.jobCompareSignature(right);
+        }
+        return left.id === right.id
+            && left.status === right.status
+            && left.updatedAt === right.updatedAt;
     }
 
     function showBatchToast(options) {
@@ -5077,6 +5106,7 @@
     function selectJobPanel(panelId) {
         const raw = String(panelId || "info");
         const selected = raw === "assets" || raw === "compare" ? raw : "info";
+        const previous = openJobModalPanel;
         openJobModalPanel = selected;
         for (const button of jobNavButtons) {
             button.setAttribute(
@@ -5101,6 +5131,9 @@
             }
         }
         if (selected !== "assets") {
+            if (previous === "assets") {
+                jobAssetsMediaGen += 1;
+            }
             clearJobAssetOutputActions();
             hideBatchToastIf("job-assets-output");
         }
@@ -5124,7 +5157,7 @@
         }
         jobSheet.hidden = true;
         openJobModalJob = null;
-        openJobModalTicket += 1;
+        bumpJobModalTicket();
         if (jobInfoFields) {
             jobInfoFields.replaceChildren();
         }
@@ -5159,7 +5192,17 @@
             });
             return;
         }
-        const ticket = ++openJobModalTicket;
+        const ticket = bumpJobModalTicket();
+        openJobModalJob = null;
+        jobComparePairsCache = null;
+        jobCompareCacheKey = "";
+        clearJobAssetMedia(jobAssetSource);
+        clearJobAssetMedia(jobAssetOutput);
+        clearJobAssetOutputActions();
+        hideBatchToastIf("job-assets-output");
+        if (jobCompareStack) {
+            jobCompareStack.replaceChildren();
+        }
         const preferredPanel = options && options.panel === "assets" ? "assets" : "info";
         selectJobPanel(preferredPanel);
         jobSheet.hidden = false;
@@ -5177,7 +5220,9 @@
             jobInfoFields.append(loading);
         }
         try {
-            const response = await fetch("/api/cloud-jobs/" + id);
+            const response = await fetch("/api/cloud-jobs/" + id, {
+                signal: jobModalSignal()
+            });
             if (ticket !== openJobModalTicket) {
                 return;
             }
@@ -5185,7 +5230,7 @@
                 showErrorToast(await errorMessage(response, "Could not load job."), {
                     title: "Job"
                 });
-                if (!job) {
+                if (!openJobModalJob) {
                     closeJobSheet();
                 }
                 return;
@@ -5202,7 +5247,7 @@
             openJobModalJob = job;
             renderJobSheet(job);
         } catch (error) {
-            if (ticket !== openJobModalTicket) {
+            if (ticket !== openJobModalTicket || (error && error.name === "AbortError")) {
                 return;
             }
             showErrorToast("Could not load job.", { title: "Job" });
@@ -5561,6 +5606,9 @@
 
     function presentJobMedia(host, options) {
         const showLoader = Boolean(options && options.showLoader);
+        const mediaGen = options && Object.prototype.hasOwnProperty.call(options, "mediaGen")
+            ? options.mediaGen
+            : null;
         if (showLoader) {
             setJobAssetLoading(host, (options && options.loaderLabel) || "Loading…");
         } else {
@@ -5588,6 +5636,9 @@
         let settled = false;
         const settle = (result) => {
             if (settled) {
+                return;
+            }
+            if (mediaGen != null && mediaGen !== jobAssetsMediaGen) {
                 return;
             }
             settled = true;
@@ -5664,8 +5715,12 @@
         });
     }
 
-    function endJobAssetsOutputLoadToast(ticket, ok) {
-        if (ticket !== openJobModalTicket) {
+    function endJobAssetsOutputLoadToast(ticket, mediaGen, ok) {
+        if (ticket !== openJobModalTicket || mediaGen !== jobAssetsMediaGen) {
+            return;
+        }
+        if (!jobSheetOpen() || openJobModalPanel !== "assets") {
+            hideBatchToastIf("job-assets-output");
             return;
         }
         if (ok) {
@@ -5720,6 +5775,7 @@
             return;
         }
         const ticket = openJobModalTicket;
+        const mediaGen = ++jobAssetsMediaGen;
         clearJobAssetOutputActions();
         const sourceNsfw = Boolean(job.sourceIsNsfw);
         if (job.sourceAssetUrl || job.sourceThumbnail) {
@@ -5729,13 +5785,16 @@
                 fileType: job.sourceFileType,
                 alt: job.sourceFileName || "Source",
                 nsfw: sourceNsfw,
-                assetId: job.sourceAssetId
+                assetId: job.sourceAssetId,
+                mediaGen: mediaGen
             });
         } else if (job.sourceAssetId > 0) {
             setJobAssetEmpty(jobAssetSource, "Loading source…");
             try {
-                const response = await fetch("/api/assets/" + job.sourceAssetId);
-                if (ticket !== openJobModalTicket) {
+                const response = await fetch("/api/assets/" + job.sourceAssetId, {
+                    signal: jobModalSignal()
+                });
+                if (ticket !== openJobModalTicket || mediaGen !== jobAssetsMediaGen) {
                     return;
                 }
                 if (response.ok) {
@@ -5747,13 +5806,16 @@
                         isVideo: detail.type === "video" || detail.isVideo,
                         alt: detail.fileName || "Source",
                         nsfw: Boolean(detail.nsfw),
-                        assetId: detail.id || job.sourceAssetId
+                        assetId: detail.id || job.sourceAssetId,
+                        mediaGen: mediaGen
                     });
                 } else {
                     setJobAssetEmpty(jobAssetSource, "Source unavailable");
                 }
             } catch (error) {
-                if (ticket !== openJobModalTicket) {
+                if (ticket !== openJobModalTicket
+                    || mediaGen !== jobAssetsMediaGen
+                    || (error && error.name === "AbortError")) {
                     return;
                 }
                 setJobAssetEmpty(jobAssetSource, "Source unavailable");
@@ -5767,8 +5829,10 @@
             setJobAssetLoading(jobAssetOutput, "Loading output…");
             beginJobAssetsOutputLoadToast("Library asset #" + savedId);
             try {
-                const response = await fetch("/api/assets/" + savedId);
-                if (ticket !== openJobModalTicket) {
+                const response = await fetch("/api/assets/" + savedId, {
+                    signal: jobModalSignal()
+                });
+                if (ticket !== openJobModalTicket || mediaGen !== jobAssetsMediaGen) {
                     return;
                 }
                 if (response.ok) {
@@ -5784,21 +5848,25 @@
                         showLoader: true,
                         loaderLabel: "Loading output…",
                         empty: "Output unavailable",
+                        mediaGen: mediaGen,
                         onSettled: (result) => endJobAssetsOutputLoadToast(
                             ticket,
+                            mediaGen,
                             Boolean(result && result.ok)
                         )
                     });
                 } else {
                     setJobAssetEmpty(jobAssetOutput, "Output unavailable");
-                    endJobAssetsOutputLoadToast(ticket, false);
+                    endJobAssetsOutputLoadToast(ticket, mediaGen, false);
                 }
             } catch (error) {
-                if (ticket !== openJobModalTicket) {
+                if (ticket !== openJobModalTicket
+                    || mediaGen !== jobAssetsMediaGen
+                    || (error && error.name === "AbortError")) {
                     return;
                 }
                 setJobAssetEmpty(jobAssetOutput, "Output unavailable");
-                endJobAssetsOutputLoadToast(ticket, false);
+                endJobAssetsOutputLoadToast(ticket, mediaGen, false);
             }
             return;
         }
@@ -5827,12 +5895,14 @@
             showLoader: true,
             loaderLabel: "Loading output…",
             empty: "Output unavailable",
+            mediaGen: mediaGen,
             onSettled: (result) => endJobAssetsOutputLoadToast(
                 ticket,
+                mediaGen,
                 Boolean(result && result.ok)
             )
         });
-        if (ticket === openJobModalTicket) {
+        if (ticket === openJobModalTicket && mediaGen === jobAssetsMediaGen) {
             renderJobAssetOutputActions(job);
         }
     }
@@ -5924,277 +5994,39 @@
     }
 
     function normalizeCompareNode(node) {
-        if (!node || typeof node !== "object") {
-            return null;
-        }
-        const classType = String(node.classType || node.class_type || "").trim();
-        const title = String(node.title || "").trim() || classType || String(node.comfyUIId || "");
-        return {
-            comfyUIId: node.comfyUIId != null && node.comfyUIId !== ""
-                ? String(node.comfyUIId)
-                : "",
-            classType: classType,
-            title: title,
-            inputs: normalizeNodeInputs(node.inputs)
-        };
+        return JobCompare.normalizeCompareNode
+            ? JobCompare.normalizeCompareNode(node)
+            : null;
     }
 
     function compareValuesEqual(left, right) {
-        if (left === right) {
-            return true;
-        }
-        if (left == null || right == null) {
-            return left == null && right == null;
-        }
-        if (typeof left !== typeof right) {
-            return false;
-        }
-        if (typeof left !== "object") {
-            return left === right;
-        }
-        try {
-            return JSON.stringify(left) === JSON.stringify(right);
-        } catch (error) {
-            return false;
-        }
-    }
-
-    function titleRoleToken(title) {
-        const text = String(title || "").toLowerCase();
-        if (!text) {
-            return "";
-        }
-        if (/\bpositive\b/.test(text)) {
-            return "positive";
-        }
-        if (/\bnegative\b/.test(text)) {
-            return "negative";
-        }
-        return "";
-    }
-
-    function buildNodeProducerRoles(nodes) {
-        const rolesByProducer = new Map();
-        for (const node of nodes) {
-            const inputs = node.inputs && typeof node.inputs === "object" && !Array.isArray(node.inputs)
-                ? node.inputs
-                : null;
-            if (!inputs) {
-                continue;
-            }
-            for (const [inputName, value] of Object.entries(inputs)) {
-                if (!isCloudLinkRef(value)) {
-                    continue;
-                }
-                const producerId = String(value[0]);
-                const role = String(inputName || "").trim().toLowerCase();
-                if (!role) {
-                    continue;
-                }
-                let set = rolesByProducer.get(producerId);
-                if (!set) {
-                    set = new Set();
-                    rolesByProducer.set(producerId, set);
-                }
-                set.add(role);
-            }
-        }
-        return rolesByProducer;
+        return JobCompare.compareValuesEqual
+            ? JobCompare.compareValuesEqual(left, right)
+            : left === right;
     }
 
     function normalizeClassTypeKey(value) {
-        return String(value || "").trim().toLowerCase();
-    }
-
-    function annotateCompareNodes(nodes) {
-        const list = (Array.isArray(nodes) ? nodes : [])
-            .map(normalizeCompareNode)
-            .filter(Boolean);
-        const producerRoles = buildNodeProducerRoles(list);
-        return list.map((node, index) => {
-            const id = node.comfyUIId || ("idx:" + index);
-            const titleRole = titleRoleToken(node.title);
-            const linkRoles = Array.from(producerRoles.get(id) || []).sort();
-            let graphRole = "";
-            if (linkRoles.includes("positive") && !linkRoles.includes("negative")) {
-                graphRole = "positive";
-            } else if (linkRoles.includes("negative") && !linkRoles.includes("positive")) {
-                graphRole = "negative";
-            } else if (linkRoles.length) {
-                graphRole = linkRoles.join(",");
-            }
-            const role = titleRole || graphRole || "";
-            const classKey = normalizeClassTypeKey(node.classType);
-            return {
-                ...node,
-                _index: index,
-                _idKey: id,
-                _classKey: classKey,
-                _titleKey: String(node.title || "").trim().toLowerCase(),
-                _role: role,
-                _roleKey: (classKey || "_") + "|" + (role || "_")
-            };
-        });
-    }
-
-    function takeBestMatch(candidates, predicate) {
-        for (let i = 0; i < candidates.length; i += 1) {
-            if (predicate(candidates[i])) {
-                return candidates.splice(i, 1)[0];
-            }
-        }
-        return null;
+        return JobCompare.normalizeClassTypeKey
+            ? JobCompare.normalizeClassTypeKey(value)
+            : String(value || "").trim().toLowerCase();
     }
 
     function matchCompareNodePairs(sourceNodes, outputNodes) {
-        const sources = annotateCompareNodes(sourceNodes);
-        const outputs = annotateCompareNodes(outputNodes);
-        const remaining = outputs.slice();
-        const pairs = [];
-        const usedOutput = new Set();
-
-        const claim = (source, output) => {
-            if (output) {
-                usedOutput.add(output._index);
-            }
-            pairs.push({ source: source || null, output: output || null });
-        };
-
-        for (const source of sources) {
-            let match = null;
-            if (source.comfyUIId) {
-                match = takeBestMatch(
-                    remaining,
-                    (row) => row.comfyUIId === source.comfyUIId
-                        && row._classKey === source._classKey
-                );
-            }
-            if (!match && source._titleKey && source._classKey) {
-                match = takeBestMatch(
-                    remaining,
-                    (row) => row._classKey === source._classKey
-                        && row._titleKey === source._titleKey
-                        && (!source._role || !row._role || row._role === source._role)
-                );
-            }
-            if (!match && source._classKey) {
-                match = takeBestMatch(
-                    remaining,
-                    (row) => row._roleKey === source._roleKey
-                );
-            }
-            if (!match && source._classKey && source._role) {
-                match = takeBestMatch(
-                    remaining,
-                    (row) => row._classKey === source._classKey
-                        && row._role === source._role
-                );
-            }
-            if (!match && source._classKey && !source._role) {
-                match = takeBestMatch(
-                    remaining,
-                    (row) => row._classKey === source._classKey && !row._role
-                );
-            }
-            claim(source, match);
-        }
-
-        for (const output of remaining) {
-            if (!usedOutput.has(output._index)) {
-                pairs.push({ source: null, output: output });
-            }
-        }
-        return pairs;
-    }
-
-    function changedInputKeys(sourceNode, outputNode) {
-        const left = sourceNode && sourceNode.inputs
-            && typeof sourceNode.inputs === "object"
-            && !Array.isArray(sourceNode.inputs)
-            ? sourceNode.inputs
-            : {};
-        const right = outputNode && outputNode.inputs
-            && typeof outputNode.inputs === "object"
-            && !Array.isArray(outputNode.inputs)
-            ? outputNode.inputs
-            : {};
-        const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
-        const changed = new Set();
-        for (const key of keys) {
-            if (!compareValuesEqual(left[key], right[key])) {
-                changed.add(key);
-            }
-        }
-        return changed;
+        return JobCompare.matchCompareNodePairs
+            ? JobCompare.matchCompareNodePairs(sourceNodes, outputNodes)
+            : [];
     }
 
     function pairHasChanges(pair) {
-        if (!pair.source || !pair.output) {
-            return true;
-        }
-        if (pair.source.classType !== pair.output.classType
-            || pair.source.title !== pair.output.title
-            || String(pair.source.comfyUIId || "") !== String(pair.output.comfyUIId || "")) {
-            return true;
-        }
-        return changedInputKeys(pair.source, pair.output).size > 0;
+        return JobCompare.pairHasChanges
+            ? JobCompare.pairHasChanges(pair)
+            : true;
     }
 
-    function tokenizeCompareString(text) {
-        const source = String(text);
-        if (!source) {
-            return [];
-        }
-        return source.match(/\s+|[A-Za-z0-9_]+|[^\sA-Za-z0-9_]/g) || [source];
-    }
-
-    // Crash-safe word diff: never allocate an LCS matrix for empty sides or huge
-    // prompts. Returns null → caller falls back to whole-value highlight.
     function diffCompareTokens(leftText, rightText) {
-        const left = tokenizeCompareString(leftText);
-        const right = tokenizeCompareString(rightText);
-        const n = left.length;
-        const m = right.length;
-        const maxTokens = 4000;
-        const maxCells = 1_500_000;
-        if (!n || !m || n > maxTokens || m > maxTokens || n * m > maxCells) {
-            return null;
-        }
-        const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
-        for (let i = n - 1; i >= 0; i -= 1) {
-            for (let j = m - 1; j >= 0; j -= 1) {
-                if (left[i] === right[j]) {
-                    dp[i][j] = dp[i + 1][j + 1] + 1;
-                } else {
-                    dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
-                }
-            }
-        }
-        const parts = [];
-        let i = 0;
-        let j = 0;
-        while (i < n && j < m) {
-            if (left[i] === right[j]) {
-                parts.push({ type: "equal", text: left[i] });
-                i += 1;
-                j += 1;
-            } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-                parts.push({ type: "del", text: left[i] });
-                i += 1;
-            } else {
-                parts.push({ type: "ins", text: right[j] });
-                j += 1;
-            }
-        }
-        while (i < n) {
-            parts.push({ type: "del", text: left[i] });
-            i += 1;
-        }
-        while (j < m) {
-            parts.push({ type: "ins", text: right[j] });
-            j += 1;
-        }
-        return parts;
+        return JobCompare.diffCompareTokens
+            ? JobCompare.diffCompareTokens(leftText, rightText)
+            : null;
     }
 
     function appendCompareStringDiff(host, value, otherValue, side) {
@@ -6206,7 +6038,7 @@
         );
         if (!parts) {
             appendStructuredValue(host, text);
-            host.classList.add("is-changed");
+            markCompareSideChangedValue(host, side);
             return true;
         }
         const chip = document.createElement("span");
@@ -6268,7 +6100,8 @@
             arrayItems.forEach((chip) => chip.classList.add(markClass));
             return;
         }
-        host.classList.add(markClass);
+        // Nested object grids: avoid word-diff line-through on the whole host.
+        host.classList.add("is-changed-block", markClass);
     }
 
     function buildCompareInputRow(label, value, otherValue, changed, side) {
@@ -6449,7 +6282,9 @@
             return [];
         }
         try {
-            const response = await fetch("/api/assets/" + sourceId);
+            const response = await fetch("/api/assets/" + sourceId, {
+                signal: jobModalSignal()
+            });
             if (ticket !== openJobModalTicket) {
                 return null;
             }
@@ -6459,7 +6294,7 @@
             const detail = normalizeDetail(await response.json());
             return Array.isArray(detail.nodes) ? detail.nodes : [];
         } catch (error) {
-            if (ticket !== openJobModalTicket) {
+            if (ticket !== openJobModalTicket || (error && error.name === "AbortError")) {
                 return null;
             }
             console.warn("[compare] source nodes load failed", error);
@@ -6471,7 +6306,9 @@
         const savedId = cloudJobSavedAssetId(job);
         if (savedId) {
             try {
-                const response = await fetch("/api/assets/" + savedId);
+                const response = await fetch("/api/assets/" + savedId, {
+                    signal: jobModalSignal()
+                });
                 if (ticket !== openJobModalTicket) {
                     return null;
                 }
@@ -6483,7 +6320,7 @@
                     }
                 }
             } catch (error) {
-                if (ticket !== openJobModalTicket) {
+                if (ticket !== openJobModalTicket || (error && error.name === "AbortError")) {
                     return null;
                 }
                 console.warn("[compare] saved output nodes load failed", error);
@@ -6493,7 +6330,9 @@
             return [];
         }
         try {
-            const response = await fetch("/api/cloud-jobs/" + job.id + "/prompt");
+            const response = await fetch("/api/cloud-jobs/" + job.id + "/prompt", {
+                signal: jobModalSignal()
+            });
             if (ticket !== openJobModalTicket) {
                 return null;
             }
@@ -6506,7 +6345,7 @@
                 : null;
             return nodesFromPromptGraph(prompt);
         } catch (error) {
-            if (ticket !== openJobModalTicket) {
+            if (ticket !== openJobModalTicket || (error && error.name === "AbortError")) {
                 return null;
             }
             console.warn("[compare] job prompt nodes load failed", error);
@@ -6921,10 +6760,6 @@
         setDashboardMode("jobs", { manual: true });
     }
 
-    function closeJobsSheet() {
-        setDashboardMode("assets");
-    }
-
     function normalizeCloudJob(job) {
         const ingest = job && (job.ingestMeta || job.IngestMeta) || null;
         const outputs = Array.isArray(job && job.outputs)
@@ -7074,8 +6909,12 @@
         }
     }
 
-    function renderJobsSheet() {
+    function renderJobsSheet(options) {
         if (!jobsSheetList) {
+            return;
+        }
+        const progressOnly = Boolean(options && options.progressOnly);
+        if (progressOnly && tryPatchJobsSheetProgress()) {
             return;
         }
         jobsSheetList.replaceChildren();
@@ -7092,6 +6931,94 @@
         for (const job of jobsSheetItems) {
             jobsSheetList.append(buildJobsSheetItem(job));
         }
+    }
+
+    function tryPatchJobsSheetProgress() {
+        if (!jobsSheetList || !jobsSheetList.children.length) {
+            return false;
+        }
+        const existing = Array.from(jobsSheetList.querySelectorAll(".jobs-sheet-item[data-job-id]"));
+        if (existing.length !== jobsSheetItems.length) {
+            return false;
+        }
+        for (let i = 0; i < jobsSheetItems.length; i += 1) {
+            const job = jobsSheetItems[i];
+            const row = existing[i];
+            if (!row || Number(row.dataset.jobId) !== Number(job.id)) {
+                return false;
+            }
+            const wasLive = row.querySelector(".jobs-sheet-progress") != null;
+            const isLive = isCloudJobLive(job);
+            const wasSaved = row.classList.contains("is-saved");
+            const isSaved = Boolean(cloudJobSavedAssetId(job));
+            if (wasLive !== isLive || wasSaved !== isSaved) {
+                return false;
+            }
+            const statusEl = row.querySelector(".jobs-sheet-status");
+            if (!statusEl) {
+                return false;
+            }
+            statusEl.dataset.status = job.status || "unknown";
+            const ratio = cloudProgressRatio(job);
+            let statusLabel = job.status || "unknown";
+            if (isLive && job.progressMessage) {
+                statusLabel = job.progressMessage;
+            } else if (isLive && ratio != null) {
+                statusLabel = (job.status || "running") + " · " + Math.round(ratio * 100) + "%";
+            } else if (isCloudJobTerminalFailure(job.status) && job.errorMessage) {
+                statusLabel = job.errorMessage;
+            }
+            statusEl.textContent = statusLabel;
+            if (!isLive) {
+                continue;
+            }
+            const progress = row.querySelector(".jobs-sheet-progress");
+            if (!progress) {
+                return false;
+            }
+            progress.classList.toggle("is-indeterminate", ratio == null);
+            const overallFill = progress.querySelector(
+                '.jobs-sheet-progress-row[data-kind="overall"] .jobs-sheet-progress-fill'
+            );
+            const overallCaption = progress.querySelector(
+                '.jobs-sheet-progress-row[data-kind="overall"] .jobs-sheet-progress-caption'
+            );
+            if (overallFill) {
+                overallFill.style.width = ratio == null ? "35%" : (Math.round(ratio * 100) + "%");
+            }
+            if (overallCaption) {
+                overallCaption.textContent = ratio == null
+                    ? "Overall"
+                    : ("Overall " + Math.round(ratio * 100) + "%");
+            }
+            const stepFill = progress.querySelector(
+                '.jobs-sheet-progress-row[data-kind="step"] .jobs-sheet-progress-fill'
+            );
+            const stepCaption = progress.querySelector(
+                '.jobs-sheet-progress-row[data-kind="step"] .jobs-sheet-progress-caption'
+            );
+            const stepRatio = cloudStepProgressRatio(job);
+            if (stepFill && (stepRatio != null
+                || (job.progressStep != null && job.progressSteps != null && job.progressSteps > 0)
+                || (job.progressNodesDone != null && job.progressNodesTotal != null && job.progressNodesTotal > 0))) {
+                let nextRatio = stepRatio == null ? 0 : stepRatio;
+                let nextCaption = "Step";
+                if (job.progressStep != null && job.progressSteps != null) {
+                    nextCaption = (job.progressCurrentNodeClass
+                        ? (job.progressCurrentNodeClass + " ")
+                        : "")
+                        + job.progressStep + "/" + job.progressSteps;
+                } else if (job.progressNodesDone != null && job.progressNodesTotal != null) {
+                    nextCaption = "Nodes " + job.progressNodesDone + "/" + job.progressNodesTotal;
+                    nextRatio = Math.max(0, Math.min(1, job.progressNodesDone / job.progressNodesTotal));
+                }
+                stepFill.style.width = Math.round(nextRatio * 100) + "%";
+                if (stepCaption) {
+                    stepCaption.textContent = nextCaption;
+                }
+            }
+        }
+        return true;
     }
 
     function buildJobsSheetItem(job) {
@@ -7369,7 +7296,12 @@
         }
 
         let changed = false;
+        let membershipChanged = false;
         for (const job of live) {
+            // Avoid dual GET /api/cloud-jobs/{id} while Run's dedicated poller owns this job.
+            if (cloudPollJobId > 0 && Number(job.id) === Number(cloudPollJobId)) {
+                continue;
+            }
             try {
                 const response = await fetch("/api/cloud-jobs/" + job.id);
                 if (!response.ok) {
@@ -7379,8 +7311,14 @@
                 const next = normalizeCloudJob(await response.json());
                 const index = jobsSheetItems.findIndex((row) => row.id === next.id);
                 if (index >= 0) {
+                    const wasLive = isCloudJobLive(previous);
+                    const isLive = isCloudJobLive(next);
                     jobsSheetItems[index] = next;
                     changed = true;
+                    if (wasLive !== isLive
+                        || Boolean(cloudJobSavedAssetId(previous)) !== Boolean(cloudJobSavedAssetId(next))) {
+                        membershipChanged = true;
+                    }
                 }
                 maybeToastJobCompletion(previous, next);
             } catch (error) {
@@ -7389,13 +7327,19 @@
         }
 
         if (changed && isJobsDashboardActive()) {
-            renderJobsSheet();
+            renderJobsSheet({ progressOnly: !membershipChanged });
         }
-        if (changed && openJobModalJob && jobSheet && !jobSheet.hidden) {
-            const liveOpen = jobsSheetItems.find((row) => row.id === openJobModalJob.id);
-            if (liveOpen) {
-                openJobModalJob = liveOpen;
-                renderJobSheet(liveOpen);
+        if (changed && openJobModalJob && jobSheetOpen()) {
+            const updatedOpen = jobsSheetItems.find((row) => row.id === openJobModalJob.id);
+            // Remount only when THIS job's payload changed — never because another live job ticked.
+            if (updatedOpen && !cloudJobsEqualForModal(openJobModalJob, updatedOpen)) {
+                openJobModalJob = updatedOpen;
+                if (openJobModalPanel === "info") {
+                    renderJobInfoPanel(updatedOpen);
+                    renderJobInfoActions(updatedOpen);
+                } else {
+                    renderJobSheet(updatedOpen);
+                }
             }
         }
         scheduleJobsHistoryPoll();
@@ -8850,6 +8794,7 @@
         }
         cloudPollPaused = false;
         cloudPollResume = null;
+        cloudPollJobId = 0;
     }
 
     function bindPageLifetimeVisibility() {
@@ -8902,6 +8847,9 @@
     function appendJobsProgressRow(host, options) {
         const row = document.createElement("div");
         row.className = "jobs-sheet-progress-row" + (options.kind ? (" is-" + options.kind) : "");
+        if (options.kind) {
+            row.dataset.kind = options.kind;
+        }
         if (options.caption) {
             const caption = document.createElement("span");
             caption.className = "jobs-sheet-progress-caption";
@@ -9964,6 +9912,9 @@
 
     function pollCloudJob(job) {
         return new Promise((resolve) => {
+            cloudPollJobId = Number(job && job.id) || 0;
+            let transientFailures = 0;
+            let emptyOutputsSince = 0;
             const tick = async () => {
                 if (document.hidden) {
                     cloudPollPaused = true;
@@ -9973,15 +9924,22 @@
                 try {
                     const response = await fetch("/api/cloud-jobs/" + job.id);
                     if (!response.ok) {
-                        stopCloudPoll();
-                        openJobsSheet();
-                        showErrorToast(await errorMessage(response, "Cloud job status failed."), {
-                            title: "Run on Cloud"
-                        });
-                        resolve();
+                        transientFailures += 1;
+                        if (transientFailures >= 3) {
+                            stopCloudPoll();
+                            openJobsSheet();
+                            showErrorToast(await errorMessage(response, "Cloud job status failed."), {
+                                title: "Run on Cloud"
+                            });
+                            resolve();
+                            return;
+                        }
+                        cloudPollResume = { tick };
+                        cloudPollTimer = window.setTimeout(tick, 2000);
                         return;
                     }
 
+                    transientFailures = 0;
                     const previous = job;
                     job = normalizeCloudJob(await response.json());
                     upsertJobsSheetItem(job);
@@ -9989,6 +9947,19 @@
 
                     if (status === "succeeded") {
                         // Stay on Jobs — toast offers Preview. Do not auto-retry or auto-preview.
+                        // Keep polling briefly if outputs are still empty (server recovery window).
+                        const hasOutputs = Array.isArray(job.outputs)
+                            && job.outputs.some((o) => o && o.id);
+                        if (!hasOutputs) {
+                            if (!emptyOutputsSince) {
+                                emptyOutputsSince = Date.now();
+                            }
+                            if (Date.now() - emptyOutputsSince < 10 * 60 * 1000) {
+                                cloudPollResume = { tick };
+                                cloudPollTimer = window.setTimeout(tick, 2000);
+                                return;
+                            }
+                        }
                         stopCloudPoll();
                         openJobsSheet();
                         maybeToastJobCompletion(previous, job);
@@ -10009,10 +9980,16 @@
                     cloudPollResume = { tick };
                     cloudPollTimer = window.setTimeout(tick, 2000);
                 } catch (error) {
-                    stopCloudPoll();
-                    openJobsSheet();
-                    showErrorToast("Cloud job status failed.", { title: "Run on Cloud" });
-                    resolve();
+                    transientFailures += 1;
+                    if (transientFailures >= 3) {
+                        stopCloudPoll();
+                        openJobsSheet();
+                        showErrorToast("Cloud job status failed.", { title: "Run on Cloud" });
+                        resolve();
+                        return;
+                    }
+                    cloudPollResume = { tick };
+                    cloudPollTimer = window.setTimeout(tick, 2000);
                 }
             };
             cloudPollResume = { tick };
@@ -10155,38 +10132,11 @@
     }
 
     async function saveJobOutputFromAssets(jobId) {
-        if (previewBusy || jobsActionBusy || cloudRunBusy) {
+        if (previewBusy || jobsActionBusy || cloudRunBusy || previewing) {
             return;
         }
         const id = Number(jobId);
-        let job = (openJobModalJob && openJobModalJob.id === id)
-            ? openJobModalJob
-            : jobsSheetItems.find((row) => row.id === id) || null;
-        if (!job) {
-            try {
-                const response = await fetch("/api/cloud-jobs/" + id);
-                if (!response.ok) {
-                    showErrorToast(await errorMessage(response, "Could not load job."), {
-                        title: "Save failed"
-                    });
-                    return;
-                }
-                job = normalizeCloudJob(await response.json());
-                upsertJobsSheetItem(job);
-            } catch (error) {
-                showErrorToast("Could not load job.", { title: "Save failed" });
-                return;
-            }
-        }
-        if (!cloudJobCanPreview(job)) {
-            showInfoToast(
-                cloudJobSavedAssetId(job)
-                    ? "This output is already in the library."
-                    : "This job has no saveable output yet.",
-                { title: "Save Output To Library" }
-            );
-            return;
-        }
+        jobsActionBusy = true;
         clearJobAssetOutputActions();
         showBatchToast({
             kind: "cloud-save",
@@ -10195,13 +10145,40 @@
             indeterminate: true
         });
         try {
-            cloudPreviewMeta = {
+            let job = (openJobModalJob && openJobModalJob.id === id)
+                ? openJobModalJob
+                : jobsSheetItems.find((row) => row.id === id) || null;
+            if (!job) {
+                const response = await fetch("/api/cloud-jobs/" + id);
+                if (!response.ok) {
+                    hideBatchToastIf("cloud-save");
+                    showErrorToast(await errorMessage(response, "Could not load job."), {
+                        title: "Save failed"
+                    });
+                    return;
+                }
+                job = normalizeCloudJob(await response.json());
+                upsertJobsSheetItem(job);
+            }
+            if (!cloudJobCanPreview(job)) {
+                hideBatchToastIf("cloud-save");
+                showInfoToast(
+                    cloudJobSavedAssetId(job)
+                        ? "This output is already in the library."
+                        : "This job has no saveable output yet.",
+                    { title: "Save Output To Library" }
+                );
+                return;
+            }
+            const ingestSnapshot = {
                 tags: (job.ingestMeta && job.ingestMeta.tags) || [],
                 isNsfw: Boolean(job.ingestMeta && job.ingestMeta.isNsfw),
                 comment: (job.ingestMeta && job.ingestMeta.comment) || null
             };
+            const file = await downloadCloudJobOutputFile(job);
+            cloudPreviewMeta = ingestSnapshot;
             cloudPreviewJobId = Number(job.id) || 0;
-            previewFile = await downloadCloudJobOutputFile(job);
+            previewFile = file;
             previewing = true;
             await saveCloudPreviewToLibrary({ keepJobSheet: true });
         } catch (error) {
@@ -10214,6 +10191,8 @@
             if (openJobModalJob && openJobModalPanel === "assets") {
                 renderJobAssetOutputActions(openJobModalJob);
             }
+        } finally {
+            jobsActionBusy = false;
         }
     }
 

@@ -1267,8 +1267,7 @@ main {
     color: #c5d8ff;
 }
 
-.sidebar-payload .recipe-heading.recipe-job,
-.card .recipe-heading.recipe-job {
+.sidebar-payload .recipe-heading.recipe-job {
     border-left-color: var(--accent);
     color: var(--accent);
 }
@@ -1325,8 +1324,7 @@ main {
         #161a1d;
 }
 
-.sidebar-payload .recipe-card.recipe-job,
-.card .recipe-card.recipe-job {
+.sidebar-payload .recipe-card.recipe-job {
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.16), transparent 58%),
         #161a1d;
@@ -6426,6 +6424,20 @@ button:focus-visible {
 .job-compare-cell .recipe-value-host.diff-ins {
     border-radius: 8px;
     padding: 2px 4px;
+}
+
+.job-compare-cell .recipe-value-host.is-changed-block.diff-del,
+.job-compare-cell .recipe-value-host.is-changed-block.diff-ins {
+    text-decoration: none;
+    box-shadow: inset 0 0 0 1px rgba(214, 192, 122, 0.35);
+}
+
+.job-compare-cell .recipe-value-host.is-changed-block.diff-del {
+    background: rgba(226, 61, 74, 0.18);
+}
+
+.job-compare-cell .recipe-value-host.is-changed-block.diff-ins {
+    background: rgba(62, 158, 102, 0.18);
 }
 
 .job-compare-empty,

@@ -7,12 +7,6 @@ namespace Scribe.Server
 {
     public sealed class ComfyCloudService
     {
-        private static readonly HashSet<string> TerminalStatuses = new(StringComparer.OrdinalIgnoreCase)
-        {
-            // Failed / canceled / expired / error are final — never follow Cloud retries.
-            "succeeded", "failed", "canceled", "cancelled", "expired", "error"
-        };
-
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -433,13 +427,40 @@ namespace Scribe.Server
             var submitted = await _client.SubmitJobAsync(
                 baseUrl, apiKey, workflow, idempotencyKey, cancellationToken);
 
-            var localId = await _jobCommands.InsertAsync(
-                submitted.Id!,
-                assetId,
-                NormalizeStatus(submitted.Status) ?? "queued",
-                ingestMetaJson,
-                promptJson,
-                cancellationToken);
+            long localId;
+            try
+            {
+                localId = await _jobCommands.InsertAsync(
+                    submitted.Id!,
+                    assetId,
+                    NormalizeStatus(submitted.Status) ?? "queued",
+                    ingestMetaJson,
+                    promptJson,
+                    cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                // Cloud already accepted the job — best-effort cancel so we don't leave an
+                // untracked billed run when local persistence fails.
+                _logger.LogError(
+                    ex,
+                    "Local insert failed after Cloud accepted job {CloudJobId}; attempting cancel.",
+                    submitted.Id);
+                try
+                {
+                    await _client.CancelJobAsync(
+                        baseUrl, apiKey, submitted.Id!, CancellationToken.None);
+                }
+                catch (Exception cancelEx)
+                {
+                    _logger.LogWarning(
+                        cancelEx,
+                        "Could not cancel orphaned Cloud job {CloudJobId} after insert failure.",
+                        submitted.Id);
+                }
+
+                throw;
+            }
 
             _logger.LogInformation(
                 "Started Comfy Cloud job {CloudJobId} for asset {AssetId} (local {LocalId}, source {FileName}).",
@@ -610,8 +631,14 @@ namespace Scribe.Server
             CancellationToken cancellationToken)
         {
             var local = await _jobQueries.GetByIdAsync(localJobId, cancellationToken);
+            var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var needsOutputRecovery = ComfyCloudJobLogic.NeedsEmptyOutputsRecovery(
+                local.Status,
+                local.Outputs,
+                local.UpdatedAt,
+                nowMs);
 
-            if (IsTerminal(local.Status))
+            if (IsTerminal(local.Status) && !needsOutputRecovery)
             {
                 if (local.CreditsUsed is null
                     && string.Equals(local.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
@@ -765,23 +792,19 @@ namespace Scribe.Server
             string? contentType = null;
             if (!string.IsNullOrWhiteSpace(outputsJson))
             {
-                try
+                if (!ComfyCloudJobLogic.TryFindStoredOutput(
+                        outputsJson, outputId, JsonOptions, out var match)
+                    || match is null)
                 {
-                    var outputs = JsonSerializer.Deserialize<List<ComfyCloudOutputViewModel>>(
-                        outputsJson, JsonOptions) ?? [];
-                    var match = outputs.FirstOrDefault(o =>
-                        string.Equals(o.Id, outputId, StringComparison.OrdinalIgnoreCase));
-                    if (match is not null)
-                    {
-                        preferredUrl = match.Url;
-                        name = match.Name;
-                        contentType = match.ContentType;
-                    }
+                    throw new ServerException(
+                        ErrorCode.ComfyCloudJobFailed,
+                        "That output is not part of this job.",
+                        StatusCodes.Status404NotFound);
                 }
-                catch (JsonException)
-                {
-                    // Fall through; Cloud download still works with the output id.
-                }
+
+                preferredUrl = match.Url;
+                name = match.Name;
+                contentType = match.ContentType;
             }
 
             var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: true, cancellationToken);
@@ -1123,7 +1146,7 @@ namespace Scribe.Server
         {
             return (remote.Outputs ?? [])
                 .Where(o => !string.IsNullOrWhiteSpace(o.Id))
-                .Where(IsIngestibleOutput)
+                .Where(o => ComfyCloudJobLogic.IsIngestibleOutput(o.Type, o.ContentType))
                 .Select(o => new ComfyCloudOutputViewModel
                 {
                     Id = o.Id!,
@@ -1134,19 +1157,6 @@ namespace Scribe.Server
                     Url = o.Url
                 })
                 .ToList();
-        }
-
-        private static bool IsIngestibleOutput(ComfyCloudOutputDto output)
-        {
-            var type = (output.Type ?? string.Empty).Trim().ToLowerInvariant();
-            var mime = (output.ContentType ?? string.Empty).Trim().ToLowerInvariant();
-            if (type is "image" or "video")
-            {
-                return true;
-            }
-
-            return mime.StartsWith("image/", StringComparison.Ordinal)
-                || mime.StartsWith("video/", StringComparison.Ordinal);
         }
 
         /// <summary>
@@ -1363,9 +1373,7 @@ namespace Scribe.Server
         }
 
         private static bool IsTerminal(string? status)
-        {
-            return !string.IsNullOrWhiteSpace(status) && TerminalStatuses.Contains(status);
-        }
+            => ComfyCloudJobLogic.IsTerminal(status);
 
         private static bool IsFailed(string? status)
         {

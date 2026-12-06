@@ -63,29 +63,6 @@ namespace Scribe.Server
             return Convert.ToInt64(id);
         }
 
-        public async Task<string?> GetIngestMetaJsonAsync(long id, CancellationToken cancellationToken)
-        {
-            await using var connection = new SqliteConnection(_connectionString);
-            await connection.OpenAsync(cancellationToken);
-
-            await using var read = connection.CreateCommand();
-            read.CommandText = $"""
-                SELECT {TComfyCloudJobs_IngestMeta}
-                FROM {TComfyCloudJobs}
-                WHERE {TComfyCloudJobs_Id} = $id
-                """;
-            read.Parameters.AddWithValue("$id", id);
-
-            var value = await read.ExecuteScalarAsync(cancellationToken);
-            if (value is null || value is DBNull)
-            {
-                return null;
-            }
-
-            var text = Convert.ToString(value);
-            return string.IsNullOrWhiteSpace(text) ? null : text;
-        }
-
         public async Task<(string CloudJobId, long SourceAssetId, string? PromptJson)> GetPromptLookupAsync(
             long id,
             CancellationToken cancellationToken)
@@ -252,12 +229,44 @@ namespace Scribe.Server
             }
 
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            var ingestedJson = JsonSerializer.Serialize(assetIds.Distinct().ToArray());
 
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(cancellationToken);
+            await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.Transaction = tx;
+            read.CommandText = $"""
+                SELECT {TComfyCloudJobs_IngestedAssetIds}
+                FROM {TComfyCloudJobs}
+                WHERE {TComfyCloudJobs_Id} = $id
+                """;
+            read.Parameters.AddWithValue("$id", id);
+
+            var existingRaw = await read.ExecuteScalarAsync(cancellationToken);
+            if (existingRaw is null)
+            {
+                throw new ServerException(
+                    ErrorCode.ComfyCloudJobNotFound,
+                    "Cloud job is not found.",
+                    StatusCodes.Status404NotFound);
+            }
+
+            IEnumerable<long> existing = [];
+            if (existingRaw is not DBNull)
+            {
+                var text = Convert.ToString(existingRaw);
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    existing = JsonSerializer.Deserialize<List<long>>(text) ?? [];
+                }
+            }
+
+            var merged = ComfyCloudJobLogic.MergeIngestedIds(existing, assetIds);
+            var ingestedJson = JsonSerializer.Serialize(merged);
 
             await using var update = connection.CreateCommand();
+            update.Transaction = tx;
             update.CommandText = $"""
                 UPDATE {TComfyCloudJobs} SET
                     {TComfyCloudJobs_IngestedAssetIds} = $ingested,
@@ -276,6 +285,8 @@ namespace Scribe.Server
                     "Cloud job is not found.",
                     StatusCodes.Status404NotFound);
             }
+
+            await tx.CommitAsync(cancellationToken);
         }
 
         public async Task<(string CloudJobId, long SourceAssetId, string? OutputsJson)> GetOutputLookupAsync(

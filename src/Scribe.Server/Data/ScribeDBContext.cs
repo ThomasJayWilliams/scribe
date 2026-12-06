@@ -68,6 +68,10 @@ namespace Scribe.Server
                     ON {TAssetTags}({TAssetTags_AssetId});
                 CREATE INDEX IF NOT EXISTS IX_AssetNodes_AssetId
                     ON {TAssetNodes}({TAssetNodes_AssetId});
+                CREATE INDEX IF NOT EXISTS IX_ComfyCloudJobs_CreatedAt
+                    ON {TComfyCloudJobs}({TComfyCloudJobs_CreatedAt} DESC);
+                CREATE INDEX IF NOT EXISTS IX_ComfyCloudJobs_SourceAssetId
+                    ON {TComfyCloudJobs}({TComfyCloudJobs_SourceAssetId});
                 """;
             indexes.ExecuteNonQuery();
         }
