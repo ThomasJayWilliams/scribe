@@ -36,6 +36,11 @@
     /* Shared CTA type — keep family/weight/size identical app-wide (incl. Add Browse). */
     --cta-font: 750 0.84rem/1 "Segoe UI", sans-serif;
     --cta-letter-spacing: 0.04em;
+    /* Dismiss X sizes — companion CTAs in the same row must match these. */
+    --dismiss-size: 2.25rem;
+    --picker-dismiss-size: 46px;
+    --compact-head-control-size: 38px;
+    --picker-row-control-size: 40px;
 }
 
 /* Shared M3 inner-glow CTA — gold by default; tint with role vars/classes */
@@ -656,9 +661,9 @@ main {
     align-self: center;
     flex: none;
     box-sizing: border-box;
-    width: 2.25rem;
-    height: 2.25rem;
-    min-width: 2.25rem;
+    width: var(--dismiss-size);
+    height: var(--dismiss-size);
+    min-width: var(--dismiss-size);
     margin: 0;
     padding: 0;
     color: var(--cta-ink);
@@ -2776,16 +2781,18 @@ main {
     display: none !important;
 }
 
-/* Match close X height (38px); keep actions on the left. */
+/* Compact Info head: CTAs + close share --compact-head-control-size. */
 #workflow-view-dialog .job-work-head #workflow-view-run,
 #workflow-view-dialog .job-work-head #workflow-view-export,
+#workflow-view-dialog .job-work-head #workflow-view-add-project,
 #workflow-view-dialog .job-work-head #workflow-view-delete,
 #workflow-view-dialog .job-work-head #workflow-view-edit,
 #workflow-view-dialog .job-work-head #workflow-view-save,
 #workflow-view-dialog .job-work-head #workflow-view-discard {
     flex: 0 0 auto;
     align-self: center;
-    height: 38px;
+    height: var(--compact-head-control-size);
+    min-height: var(--compact-head-control-size);
     box-sizing: border-box;
     padding: 6px 12px;
     font-size: 0.78rem;
@@ -2800,9 +2807,9 @@ main {
 #workflow-view-dialog .job-work-head #workflow-view-close {
     flex: 0 0 auto;
     margin-left: auto;
-    width: 38px;
-    height: 38px;
-    min-width: 38px;
+    width: var(--compact-head-control-size);
+    height: var(--compact-head-control-size);
+    min-width: var(--compact-head-control-size);
 }
 
 #workflow-view-dialog .job-work-head #workflow-view-close > svg {
@@ -4284,17 +4291,19 @@ button:focus-visible {
 }
 
 #tag-picker-create {
+    box-sizing: border-box;
     flex: 0 0 auto;
     align-self: center;
-    height: 40px;
-    padding: 8px 14px;
+    height: var(--picker-row-control-size);
+    min-height: var(--picker-row-control-size);
+    padding: 0 14px;
 }
 
 .tag-picker .sidebar-x,
 .tag-list .sidebar-x {
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
+    width: var(--picker-row-control-size);
+    height: var(--picker-row-control-size);
+    min-width: var(--picker-row-control-size);
 }
 
 .tag-picker .sidebar-x > svg,
@@ -5997,13 +6006,25 @@ button:focus-visible {
 
 .picker-close {
     flex: 0 0 auto;
-    width: 46px;
-    height: 46px;
+    width: var(--picker-dismiss-size);
+    height: var(--picker-dismiss-size);
+    min-width: var(--picker-dismiss-size);
 }
 
 .picker-close > svg {
     width: 16px;
     height: 16px;
+}
+
+/* Sheet/toolbar CTAs that sit immediately before .picker-close (Tags Add, Projects New). */
+.toolbar-main > .app-cta:has(+ .picker-close) {
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    align-self: center;
+    height: var(--picker-dismiss-size);
+    min-height: var(--picker-dismiss-size);
+    padding-top: 0;
+    padding-bottom: 0;
 }
 
 .jobs-sheet-list {
@@ -6638,10 +6659,12 @@ button:focus-visible {
     display: none !important;
 }
 
-/* Match Blur NSFW switch + close X (46px picker-close). */
+/* Job sheet head: Info/Assets CTAs match picker-close (--picker-dismiss-size).
+   Workflow/Project View override their heads to --compact-head-control-size. */
+.job-work-head .job-info-actions .app-cta,
 .job-work-head .job-asset-output-actions .app-cta {
-    height: 46px;
-    min-height: 46px;
+    height: var(--picker-dismiss-size);
+    min-height: var(--picker-dismiss-size);
     box-sizing: border-box;
     padding: 0 14px;
     align-self: center;
@@ -7124,11 +7147,8 @@ button:focus-visible {
     padding: 16px 20px 20px;
 }
 
-#tag-sheet-create {
-    flex: 0 0 auto;
-    align-self: center;
-    height: 46px;
-}
+/* #tag-sheet-create / #project-sheet-create heights come from
+   .toolbar-main > .app-cta:has(+ .picker-close) → --picker-dismiss-size. */
 
 .tag-sheet-rename {
     box-sizing: border-box;
@@ -8833,7 +8853,8 @@ html.is-project-mode .toast.is-success .toast-card {
 #project-view-dialog .job-work-head #project-view-delete {
     flex: 0 0 auto;
     align-self: center;
-    height: 38px;
+    height: var(--compact-head-control-size);
+    min-height: var(--compact-head-control-size);
     box-sizing: border-box;
     padding: 6px 12px;
     font-size: 0.78rem;
@@ -8843,9 +8864,9 @@ html.is-project-mode .toast.is-success .toast-card {
 #project-view-dialog .job-work-head #project-view-close {
     flex: 0 0 auto;
     margin-left: auto;
-    width: 38px;
-    height: 38px;
-    min-width: 38px;
+    width: var(--compact-head-control-size);
+    height: var(--compact-head-control-size);
+    min-width: var(--compact-head-control-size);
 }
 
 #project-view-dialog .project-info-view {
