@@ -385,6 +385,134 @@ public class ProjectSchemaTests : IDisposable
     }
 
     [Fact]
+    public void NormalizeRole_AcceptsSourceOutput_RejectsOther()
+    {
+        Assert.Equal("Source", ProjectNames.NormalizeRole("source"));
+        Assert.Equal("Output", ProjectNames.NormalizeRole("OUTPUT"));
+        var ex = Assert.Throws<ServerException>(() => ProjectNames.NormalizeRole("All"));
+        Assert.Equal(ErrorCode.ProjectAssetRoleInvalid, ex.Code);
+    }
+
+    [Fact]
+    public void ValidateName_EnforcesLength()
+    {
+        var shortName = Assert.Throws<ServerException>(() => ProjectNames.Validate("abc"));
+        Assert.Equal(ErrorCode.ProjectNameInvalid, shortName.Code);
+        var longName = Assert.Throws<ServerException>(() =>
+            ProjectNames.Validate(new string('p', 51)));
+        Assert.Equal(ErrorCode.ProjectNameInvalid, longName.Code);
+        Assert.Equal("valid-name", ProjectNames.Validate("  valid-name  "));
+    }
+
+    [Fact]
+    public async Task UnlinkAsset_RemovesOnlyRequestedRole()
+    {
+        var project = await _commands.CreateAsync(
+            new ProjectCreateRequest { Name = "unlink-role" },
+            CancellationToken.None);
+        var assetId = await InsertStubAssetAsync("unlink-role-hash", "both.png");
+        await _commands.LinkAssetAsync(
+            project.Id,
+            new ProjectLinkAssetRequest { AssetId = assetId, Role = "Source" },
+            CancellationToken.None);
+        await _commands.LinkAssetAsync(
+            project.Id,
+            new ProjectLinkAssetRequest { AssetId = assetId, Role = "Output" },
+            CancellationToken.None);
+
+        await _commands.UnlinkAssetAsync(project.Id, assetId, "Source", CancellationToken.None);
+
+        var detail = await _queries.GetByIdAsync(project.Id, CancellationToken.None);
+        Assert.Equal(0, detail.SourceAssetCount);
+        Assert.Equal(1, detail.OutputAssetCount);
+        Assert.Equal(1, detail.AssetCount);
+    }
+
+    [Fact]
+    public async Task AssetList_OmittingRole_ReturnsAllMemberships()
+    {
+        var project = await _commands.CreateAsync(
+            new ProjectCreateRequest { Name = "all-roles" },
+            CancellationToken.None);
+        var sourceId = await InsertStubAssetAsync("all-src-hash", "s.png");
+        var outputId = await InsertStubAssetAsync("all-out-hash", "o.png");
+        await _commands.LinkAssetAsync(
+            project.Id,
+            new ProjectLinkAssetRequest { AssetId = sourceId, Role = "Source" },
+            CancellationToken.None);
+        await _commands.LinkAssetAsync(
+            project.Id,
+            new ProjectLinkAssetRequest { AssetId = outputId, Role = "Output" },
+            CancellationToken.None);
+
+        var all = await _assetQueries.GetShortAssetsAsync(new AssetShortGetRequest
+        {
+            PageNumber = 1,
+            PageSize = 50,
+            Filter = new AssetFilter { ProjectId = project.Id }
+        }, CancellationToken.None);
+
+        Assert.Contains(all.Items!, a => a.Id == sourceId);
+        Assert.Contains(all.Items!, a => a.Id == outputId);
+    }
+
+    [Fact]
+    public async Task AutoAttachJob_FromSourceAsset_LinksUnfinished()
+    {
+        var project = await _commands.CreateAsync(
+            new ProjectCreateRequest { Name = "asset-attach" },
+            CancellationToken.None);
+        var assetId = await InsertStubAssetAsync("asset-attach-hash", "src-run.png");
+        await _commands.LinkAssetAsync(
+            project.Id,
+            new ProjectLinkAssetRequest { AssetId = assetId, Role = "Source" },
+            CancellationToken.None);
+
+        var jobId = await _jobCommands.InsertAsync(
+            "cloud-job-asset-attach-1",
+            sourceAssetId: assetId,
+            status: "queued",
+            ingestMetaJson: null,
+            promptJson: ApiPrompt,
+            CancellationToken.None,
+            sourceWorkflowId: null);
+        await _commands.AutoAttachJobAsync(jobId, assetId, null, CancellationToken.None);
+
+        var jobs = await _jobQueries.ListRecentAsync(20, CancellationToken.None, project.Id);
+        Assert.Contains(jobs, j => j.Id == jobId);
+    }
+
+    [Fact]
+    public async Task List_FinishedFilter_ScopesRows()
+    {
+        var active = await _commands.CreateAsync(
+            new ProjectCreateRequest { Name = "list-active" },
+            CancellationToken.None);
+        var finished = await _commands.CreateAsync(
+            new ProjectCreateRequest { Name = "list-finished" },
+            CancellationToken.None);
+        await _commands.FinishAsync(finished.Id, CancellationToken.None);
+
+        var activeOnly = await _queries.ListAsync(new ProjectListRequest
+        {
+            Finished = false,
+            PageSize = 50,
+            PageNumber = 1
+        }, CancellationToken.None);
+        Assert.Contains(activeOnly.Items!, p => p.Id == active.Id);
+        Assert.DoesNotContain(activeOnly.Items!, p => p.Id == finished.Id);
+
+        var finishedOnly = await _queries.ListAsync(new ProjectListRequest
+        {
+            Finished = true,
+            PageSize = 50,
+            PageNumber = 1
+        }, CancellationToken.None);
+        Assert.Contains(finishedOnly.Items!, p => p.Id == finished.Id);
+        Assert.DoesNotContain(finishedOnly.Items!, p => p.Id == active.Id);
+    }
+
+    [Fact]
     public async Task Schema_ProjectsTables_Exist()
     {
         await using var connection = new SqliteConnection(
