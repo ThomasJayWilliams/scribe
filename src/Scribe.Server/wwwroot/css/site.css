@@ -3714,11 +3714,8 @@ button:focus-visible {
     cursor: pointer;
 }
 
-.jobs-sheet-item.is-picked {
-    border-color: rgba(214, 192, 122, 0.55);
-}
-
-.viewer.is-selecting .workflows-dashboard .jobs-sheet-item {
+.viewer.is-selecting .workflows-dashboard .jobs-sheet-item,
+.viewer.is-selecting .jobs-dashboard .jobs-sheet-item {
     padding-left: 44px;
 }
 
@@ -3732,6 +3729,7 @@ button:focus-visible {
 }
 
 .card.is-picked .card-check,
+.jobs-sheet-item.is-picked .card-check,
 .card-check[aria-pressed="true"] {
     color: var(--accent-ink);
     background: var(--accent);
@@ -3739,6 +3737,7 @@ button:focus-visible {
 }
 
 .card.is-picked .card-check::after,
+.jobs-sheet-item.is-picked .card-check::after,
 .card-check[aria-pressed="true"]::after {
     border-left-color: var(--accent-ink);
     border-bottom-color: var(--accent-ink);
@@ -6092,6 +6091,12 @@ button:focus-visible {
 
 .jobs-sheet-item.is-saved {
     border-color: rgba(143, 219, 154, 0.35);
+}
+
+/* Match Assets card selected chrome (must beat .is-saved border). */
+.jobs-sheet-item.is-picked {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .jobs-sheet-meta {
