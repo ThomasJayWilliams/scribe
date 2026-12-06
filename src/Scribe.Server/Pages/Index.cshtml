@@ -41,6 +41,7 @@
                             <button type="button" id="sidebar-publish" role="menuitem" disabled>Publish</button>
                             <button type="button" id="sidebar-cloud-load" role="menuitem" disabled>Load to Comfy</button>
                             <button type="button" id="sidebar-save-workflow" role="menuitem" disabled>Save to Workflows</button>
+                            <button type="button" id="sidebar-add-to-project" role="menuitem" disabled>Add to Project</button>
                         </div>
                     </div>
                     <button type="button" id="sidebar-cloud-run" hidden>Run on Cloud</button>
@@ -140,6 +141,10 @@
                     <img class="brand-mark" src="~/images/scribe-logo.png" asp-append-version="true" width="48" height="48" alt="" />
                     <span class="brand-name">Scribe</span>
                 </h1>
+                <div id="project-mode-bar" class="project-mode-bar" hidden>
+                    <span id="project-mode-name" class="project-mode-name"></span>
+                    <button type="button" id="project-mode-exit" class="app-cta project-mode-exit">Exit</button>
+                </div>
                 <div class="mode-switch" data-index="0" role="tablist" aria-label="Dashboard mode">
                     <span class="mode-slider" aria-hidden="true"></span>
                     <div class="mode-tab is-selected">
@@ -242,6 +247,34 @@
                 <div id="tags-panel" class="batch-panel" hidden>
                     <button type="button" id="batch-edit-toggle" aria-pressed="false">Batch Edit</button>
                     <button type="button" id="tags-open">Browse</button>
+                </div>
+                <button type="button" id="projects-open" aria-haspopup="dialog">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 7.5 H20 V18.5 H4 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                        <path d="M4 7.5 L9.5 4.5 H14.5 L20 7.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
+                    </svg>
+                    <span>Projects</span>
+                </button>
+                <div id="project-asset-role-panel" class="project-asset-role-panel" hidden>
+                    <span class="project-asset-role-caption">Asset role</span>
+                    <div id="project-asset-role-tabs" class="project-asset-role-tabs mode-switch" data-index="0" role="tablist" aria-label="Project asset role">
+                        <span class="mode-slider" aria-hidden="true"></span>
+                        <div class="mode-tab is-selected">
+                            <button type="button" id="project-role-source" class="mode-main is-selected" role="tab" aria-selected="true">
+                                <span class="mode-label">Source</span>
+                            </button>
+                        </div>
+                        <div class="mode-tab">
+                            <button type="button" id="project-role-all" class="mode-main" role="tab" aria-selected="false">
+                                <span class="mode-label">All</span>
+                            </button>
+                        </div>
+                        <div class="mode-tab">
+                            <button type="button" id="project-role-output" class="mode-main" role="tab" aria-selected="false">
+                                <span class="mode-label">Output</span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
                 <div id="nav-credits" class="nav-credits" hidden aria-live="polite">
                     <span class="nav-credits-caption">Comfy Cloud Credits</span>
@@ -367,6 +400,7 @@
                 <div id="workflow-info-actions" class="job-info-actions">
                     <button type="button" id="workflow-view-run" class="app-cta app-cta-green workflow-view-action" hidden>Run</button>
                     <button type="button" id="workflow-view-export" class="app-cta workflow-view-action">Export</button>
+                    <button type="button" id="workflow-view-add-project" class="app-cta workflow-view-action">Add to Project</button>
                     <button type="button" id="workflow-view-delete" class="app-cta app-cta-red workflow-view-action">Delete</button>
                 </div>
                 <button type="button" id="workflow-view-edit" class="app-cta workflow-view-action">Edit</button>
@@ -778,6 +812,138 @@
         <p id="cloud-asset-picker-empty" class="tag-picker-empty" hidden>No assets match.</p>
         <div class="cloud-asset-picker-foot">
             <button type="button" id="cloud-asset-picker-more" class="app-cta" hidden>Load more</button>
+        </div>
+    </div>
+</div>
+
+<div id="project-sheet" class="overlay tag-sheet project-sheet" hidden>
+    <div class="tag-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="project-sheet-title">
+        <div class="toolbar">
+            <div class="toolbar-main">
+                <h2 id="project-sheet-title" class="tag-sheet-title">Projects</h2>
+                <div class="search-line">
+                    <div class="search-field">
+                        <input id="project-sheet-search" type="search" maxlength="80" placeholder="Search..." aria-label="Search projects" />
+                        <span class="search-trail">
+                            <button type="button" class="app-x search-clear" aria-label="Clear search">
+                                <partial name="_DismissXIcon" />
+                            </button>
+                            <span id="project-sheet-count" class="find-count" hidden></span>
+                        </span>
+                    </div>
+                </div>
+                <button type="button" id="project-sheet-create" class="app-cta app-cta-green">New</button>
+                <button type="button" id="project-sheet-close" class="app-x picker-close" aria-label="Close">
+                    <partial name="_DismissXIcon" />
+                </button>
+            </div>
+        </div>
+        <div class="tag-sheet-body">
+            <div id="project-sheet-list" class="tag-sheet-list project-sheet-list"></div>
+            <p id="project-sheet-empty" class="jobs-sheet-empty" hidden>No projects yet. Create one to group assets and workflows.</p>
+        </div>
+    </div>
+</div>
+
+<div id="project-edit-dialog" class="overlay" hidden>
+    <form id="project-edit-form" class="dialog add-dialog" novalidate>
+        <section class="add-section">
+            <h3 id="project-edit-heading" class="add-heading">New project</h3>
+            <label>Name
+                <input id="project-edit-name" type="text" maxlength="50" minlength="5" autocomplete="off" spellcheck="false" aria-label="Project name" />
+            </label>
+            <label>Description
+                <textarea id="project-edit-description" rows="3" maxlength="500" autocomplete="off" spellcheck="true" aria-label="Project description"></textarea>
+            </label>
+            <p class="settings-hint">Name must be 5–50 characters and unique (case-insensitive).</p>
+        </section>
+        <div class="dialog-actions">
+            <button type="submit" id="project-edit-submit" class="app-cta app-cta-green">Save</button>
+            <button type="button" id="project-edit-cancel" class="app-cta app-cta-red">Cancel</button>
+        </div>
+    </form>
+</div>
+
+<div id="project-view-dialog" class="overlay job-sheet" hidden>
+    <div class="job-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="project-view-name">
+        <nav id="project-menu" class="job-menu" aria-label="Project">
+            <button type="button" class="job-nav is-static" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 7.5 H20 V18.5 H4 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                    <path d="M4 7.5 L9.5 4.5 H14.5 L20 7.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
+                </svg>
+                <span>Info</span>
+            </button>
+            <button type="button" id="project-server-status-open" class="server-status-chip" data-state="checking" aria-live="polite" title="Server status">
+                <span class="server-status-dot" aria-hidden="true"></span>
+                <span id="project-server-status-label">Checking…</span>
+            </button>
+        </nav>
+        <div class="job-work">
+            <div class="job-work-head">
+                <div id="project-info-actions" class="job-info-actions">
+                    <button type="button" id="project-view-open" class="app-cta app-cta-green">Open</button>
+                    <button type="button" id="project-view-finish" class="app-cta">Finish</button>
+                    <button type="button" id="project-view-unfreeze" class="app-cta" hidden>Unfreeze</button>
+                    <button type="button" id="project-view-delete" class="app-cta app-cta-red">Delete</button>
+                </div>
+                <!-- Edit sits beside actions; Open enters Project Mode -->
+                <button type="button" id="project-view-edit" class="app-cta">Edit</button>
+                <button type="button" id="project-view-close" class="app-x picker-close" aria-label="Close">
+                    <partial name="_DismissXIcon" />
+                </button>
+            </div>
+            <div class="job-work-body">
+                <section class="job-panel">
+                    <div class="project-info-view">
+                        <p id="project-view-name" class="workflow-view-name"></p>
+                        <p id="project-view-description" class="settings-hint"></p>
+                        <dl id="project-info-fields" class="sidebar-payload job-info-fields"></dl>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="project-delete-dialog" class="overlay" hidden>
+    <div class="dialog confirm-dialog" role="alertdialog" aria-labelledby="project-delete-title" aria-describedby="project-delete-text">
+        <h2 id="project-delete-title">Delete this project?</h2>
+        <p id="project-delete-text">The project and all membership links will be removed. Jobs are never deleted.</p>
+        <div class="project-delete-options">
+            <label class="blur-switch nsfw-switch">
+                <input id="project-delete-source-assets" type="checkbox" />
+                <span class="blur-switch-ui" aria-hidden="true"></span>
+                <span class="blur-switch-label">Delete<br>input assets</span>
+            </label>
+            <label class="blur-switch nsfw-switch">
+                <input id="project-delete-output-assets" type="checkbox" />
+                <span class="blur-switch-ui" aria-hidden="true"></span>
+                <span class="blur-switch-label">Delete<br>output assets</span>
+            </label>
+            <label class="blur-switch nsfw-switch">
+                <input id="project-delete-workflows" type="checkbox" />
+                <span class="blur-switch-ui" aria-hidden="true"></span>
+                <span class="blur-switch-label">Delete<br>workflows</span>
+            </label>
+        </div>
+        <div class="dialog-actions">
+            <button type="button" id="project-delete-confirm" class="app-cta app-cta-red">Delete</button>
+            <button type="button" id="project-delete-cancel" class="app-cta app-cta-red">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<div id="project-picker" class="overlay" hidden>
+    <div class="dialog add-dialog project-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="project-picker-title">
+        <section class="add-section">
+            <h3 id="project-picker-title" class="add-heading">Add to project</h3>
+            <p class="settings-hint">Only unfinished projects accept new members.</p>
+            <div id="project-picker-list" class="project-picker-list"></div>
+            <p id="project-picker-empty" class="jobs-sheet-empty" hidden>No unfinished projects available.</p>
+        </section>
+        <div class="dialog-actions">
+            <button type="button" id="project-picker-cancel" class="app-cta app-cta-red">Cancel</button>
         </div>
     </div>
 </div>

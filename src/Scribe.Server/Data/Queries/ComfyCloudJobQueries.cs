@@ -52,7 +52,8 @@ namespace Scribe.Server
 
         public async Task<IReadOnlyList<ComfyCloudJobViewModel>> ListRecentAsync(
             int limit,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            long? projectId = null)
         {
             var take = Math.Clamp(limit, 1, 200);
 
@@ -61,9 +62,22 @@ namespace Scribe.Server
 
             await using var read = connection.CreateCommand();
             // Slim list: skip OutputsJson / IngestMeta (open job fetches full detail).
+            var where = "";
+            if (projectId is > 0)
+            {
+                where = $"""
+                     WHERE EXISTS (
+                        SELECT 1 FROM {TProjectJobs} AS pj
+                        WHERE pj.{TProjectJobs_JobId} = j.{TComfyCloudJobs_Id}
+                          AND pj.{TProjectJobs_ProjectId} = $projectId)
+                    """;
+                read.Parameters.AddWithValue("$projectId", projectId.Value);
+            }
+
             read.CommandText = $"""
                 SELECT {JobListSelectColumns}
                 {JobFromClause}
+                {where}
                 ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC
                 LIMIT $limit
                 """;

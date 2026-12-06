@@ -21,6 +21,7 @@ namespace Scribe.Server
         private readonly ComfyCloudJobQueries _jobQueries;
         private readonly AssetQueries _assetQueries;
         private readonly WorkflowQueries _workflowQueries;
+        private readonly ProjectCommands _projectCommands;
         private readonly ExiftoolWrapper _exiftool;
         private readonly SeaweedFSClient _seaweed;
         private readonly ILogger<ComfyCloudService> _logger;
@@ -34,6 +35,7 @@ namespace Scribe.Server
             ComfyCloudJobQueries jobQueries,
             AssetQueries assetQueries,
             WorkflowQueries workflowQueries,
+            ProjectCommands projectCommands,
             ExiftoolWrapper exiftool,
             SeaweedFSClient seaweed,
             ILogger<ComfyCloudService> logger)
@@ -46,6 +48,7 @@ namespace Scribe.Server
             _jobQueries = jobQueries;
             _assetQueries = assetQueries;
             _workflowQueries = workflowQueries;
+            _projectCommands = projectCommands;
             _exiftool = exiftool;
             _seaweed = seaweed;
             _logger = logger;
@@ -515,6 +518,29 @@ namespace Scribe.Server
             }
 
             logSuccess(submitted.Id, localId);
+
+            // Auto-attach job to unfinished projects that already contain the source,
+            // and pin to explicit unfinished Project Mode when requested (links only).
+            try
+            {
+                await _projectCommands.AutoAttachJobAsync(
+                    localId,
+                    sourceAssetId,
+                    sourceWorkflowId,
+                    cancellationToken,
+                    request?.ProjectId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Project auto-attach failed for job {LocalId} (source asset {AssetId}, workflow {WorkflowId}, project {ProjectId}).",
+                    localId,
+                    sourceAssetId,
+                    sourceWorkflowId,
+                    request?.ProjectId);
+            }
+
             return await _jobQueries.GetByIdAsync(localId, cancellationToken);
         }
 
@@ -527,10 +553,11 @@ namespace Scribe.Server
 
         public async Task<IReadOnlyList<ComfyCloudJobViewModel>> ListRecentJobsAsync(
             int? limit,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            long? projectId = null)
         {
             var take = limit ?? 50;
-            var jobs = await _jobQueries.ListRecentAsync(take, cancellationToken);
+            var jobs = await _jobQueries.ListRecentAsync(take, cancellationToken, projectId);
             return await EnrichJobCreditsAsync(jobs, take, cancellationToken);
         }
 
@@ -569,6 +596,26 @@ namespace Scribe.Server
             // Ensure the job exists before writing.
             _ = await _jobQueries.GetByIdAsync(localJobId, cancellationToken);
             await _jobCommands.MarkIngestedAsync(localJobId, assetIds, cancellationToken);
+
+            // Attach saved outputs as Role=Output on unfinished projects that own this job,
+            // and pin to explicit unfinished Project Mode when requested (links only).
+            try
+            {
+                await _projectCommands.AutoAttachOutputAssetsAsync(
+                    localJobId,
+                    assetIds,
+                    cancellationToken,
+                    request?.ProjectId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Project output auto-attach failed for job {LocalId} (project {ProjectId}).",
+                    localJobId,
+                    request?.ProjectId);
+            }
+
             return await _jobQueries.GetByIdAsync(localJobId, cancellationToken);
         }
 

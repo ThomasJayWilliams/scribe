@@ -98,5 +98,28 @@ namespace Scribe.Server
         public const string TWorkflowTags = "WorkflowTags";
         public const string TWorkflowTags_WorkflowId = "WorkflowId";
         public const string TWorkflowTags_TagId = "TagId";
+
+        public const string TProjects = "Projects";
+        public const string TProjects_Id = "Id";
+        public const string TProjects_Name = "Name";
+        public const string TProjects_Description = "Description";
+        public const string TProjects_IsFinished = "IsFinished";
+        public const string TProjects_CreatedAt = "CreatedAt";
+        public const string TProjects_UpdatedAt = "UpdatedAt";
+
+        public const string TProjectAssets = "ProjectAssets";
+        public const string TProjectAssets_ProjectId = "ProjectId";
+        public const string TProjectAssets_AssetId = "AssetId";
+        public const string TProjectAssets_Role = "Role";
+        public const string ProjectAssetRole_Source = "Source";
+        public const string ProjectAssetRole_Output = "Output";
+
+        public const string TProjectWorkflows = "ProjectWorkflows";
+        public const string TProjectWorkflows_ProjectId = "ProjectId";
+        public const string TProjectWorkflows_WorkflowId = "WorkflowId";
+
+        public const string TProjectJobs = "ProjectJobs";
+        public const string TProjectJobs_ProjectId = "ProjectId";
+        public const string TProjectJobs_JobId = "JobId";
     }
 }

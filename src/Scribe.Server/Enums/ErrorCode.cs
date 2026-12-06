@@ -39,6 +39,13 @@
         WorkflowNameOccupied,
         WorkflowJsonInvalid,
         WorkflowHasNoPrompt,
-        WorkflowAddRequestBodyIsNull
+        WorkflowAddRequestBodyIsNull,
+        ProjectNotFound,
+        ProjectNameInvalid,
+        ProjectNameOccupied,
+        ProjectFinished,
+        ProjectAddRequestBodyIsNull,
+        ProjectAssetRoleInvalid,
+        ProjectMemberNotFound
     }
 }
