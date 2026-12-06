@@ -9,16 +9,17 @@ namespace Scribe.Server
     {
         private readonly string _connectionString;
         private readonly TagCommands _tagCommands;
-        private readonly ExiftoolWrapper _exiftool;
-        private readonly SeaweedFSClient _seaweed;
-        private readonly AssetQueries _assetQueries;
+        // Lazy: Create/list paths must not require ExifTool/Seaweed (Linux e2e / missing tools).
+        private readonly Lazy<ExiftoolWrapper> _exiftool;
+        private readonly Lazy<SeaweedFSClient> _seaweed;
+        private readonly Lazy<AssetQueries> _assetQueries;
 
         public WorkflowCommands(
             ScribeDBOptions options,
             TagCommands tagCommands,
-            ExiftoolWrapper exiftool,
-            SeaweedFSClient seaweed,
-            AssetQueries assetQueries)
+            Lazy<ExiftoolWrapper> exiftool,
+            Lazy<SeaweedFSClient> seaweed,
+            Lazy<AssetQueries> assetQueries)
         {
             _connectionString = SqliteHelper.BuildConnectionString(options.DatabasePath);
             _tagCommands = tagCommands;
@@ -334,13 +335,13 @@ namespace Scribe.Server
                 ? WorkflowJson.RandomName()
                 : WorkflowJson.ValidateName(request!.Name);
 
-            var (fileName, storageKey, _, _) = await _assetQueries.GetCloudFieldsAsync(
+            var (fileName, storageKey, _, _) = await _assetQueries.Value.GetCloudFieldsAsync(
                 assetId, cancellationToken);
 
             byte[] content;
             try
             {
-                content = await _seaweed.ReadAsync(storageKey, cancellationToken);
+                content = await _seaweed.Value.ReadAsync(storageKey, cancellationToken);
             }
             catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or IOException)
             {
@@ -354,8 +355,8 @@ namespace Scribe.Server
             string? workflowJson;
             try
             {
-                promptJson = await _exiftool.ReadPromptAsync(content, cancellationToken);
-                workflowJson = await _exiftool.ReadWorkflowAsync(content, cancellationToken);
+                promptJson = await _exiftool.Value.ReadPromptAsync(content, cancellationToken);
+                workflowJson = await _exiftool.Value.ReadWorkflowAsync(content, cancellationToken);
             }
             catch (InvalidOperationException)
             {

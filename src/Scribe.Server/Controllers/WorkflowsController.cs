@@ -9,12 +9,13 @@ namespace Scribe.Server
     {
         private readonly WorkflowCommands _commands;
         private readonly WorkflowQueries _queries;
-        private readonly ComfyCloudService _comfyCloud;
+        // Lazy: Create/list must not construct ComfyCloudService → ExifTool up-front.
+        private readonly Lazy<ComfyCloudService> _comfyCloud;
 
         public WorkflowsController(
             WorkflowCommands commands,
             WorkflowQueries queries,
-            ComfyCloudService comfyCloud)
+            Lazy<ComfyCloudService> comfyCloud)
         {
             _commands = commands;
             _queries = queries;
@@ -100,7 +101,7 @@ namespace Scribe.Server
             [FromRoute] long id,
             CancellationToken cancellationToken)
         {
-            return Ok(await _comfyCloud.GetWorkflowPromptAsync(id, cancellationToken));
+            return Ok(await _comfyCloud.Value.GetWorkflowPromptAsync(id, cancellationToken));
         }
 
         [HttpGet("workflows/{id:long}/export")]
@@ -129,7 +130,7 @@ namespace Scribe.Server
                 return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Workflow id is invalid."));
             }
 
-            return Ok(await _comfyCloud.StartRunFromWorkflowAsync(id, request, cancellationToken));
+            return Ok(await _comfyCloud.Value.StartRunFromWorkflowAsync(id, request, cancellationToken));
         }
 
         /// <summary>
