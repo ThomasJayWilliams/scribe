@@ -474,8 +474,9 @@ namespace Scribe.Server
                     {TAssets_ThumbnailStorageKey},
                     {TAssets_AssetStorageKey},
                     {TAssets_UploadDate},
+                    {TAssets_FileName},
                     {TAssets_Duration} IS NOT NULL AND
-                        {TAssets_Duration} > 0 AS IsVideo, 
+                        {TAssets_Duration} > 0 AS IsVideo,
                     COUNT(*) OVER() AS TotalCount
                 FROM {source}
                 ORDER BY {TAssets_UploadDate} DESC, {TAssets_Id} DESC
@@ -496,7 +497,7 @@ namespace Scribe.Server
             {
                 if (!totalCount.HasValue)
                 {
-                    totalCount = reader.GetInt32(6);
+                    totalCount = reader.GetInt32(7);
                 }
 
                 items.Add(new AssetShortViewModel
@@ -505,7 +506,8 @@ namespace Scribe.Server
                     IsNSFW = reader.GetInt16(1) > 0,
                     ThumbnailStorageKey = reader.GetString(2),
                     AssetStorageKey = reader.GetString(3),
-                    IsVideo = reader.GetInt16(5) > 0
+                    FileName = reader.IsDBNull(5) ? null : reader.GetString(5),
+                    IsVideo = reader.GetInt16(6) > 0
                 });
             }
 
@@ -522,7 +524,8 @@ namespace Scribe.Server
             {TAssets_ThumbnailStorageKey},
             {TAssets_AssetStorageKey},
             {TAssets_UploadDate},
-            {TAssets_Duration}
+            {TAssets_Duration},
+            {TAssets_FileName}
             """;
 
         /// <summary>
@@ -543,13 +546,15 @@ namespace Scribe.Server
                     WITH
                     FilteredByAssetFTS AS (
                         SELECT a.{TAssets_Id}, a.{TAssets_IsNSFW}, a.{TAssets_ThumbnailStorageKey},
-                            a.{TAssets_AssetStorageKey}, a.{TAssets_UploadDate}, a.{TAssets_Duration}
+                            a.{TAssets_AssetStorageKey}, a.{TAssets_UploadDate}, a.{TAssets_Duration},
+                            a.{TAssets_FileName}
                         FROM {TAssets} AS a
                         JOIN (SELECT {TFTSAssets_RowId} FROM {TFTSAssets} WHERE {TFTSAssets} MATCH $search) AS afts
                         ON afts.{TFTSAssets_RowId} = a.{TAssets_Id}),
                     FilteredByAssetNodeFTS AS (
                         SELECT DISTINCT a.{TAssets_Id}, a.{TAssets_IsNSFW}, a.{TAssets_ThumbnailStorageKey},
-                            a.{TAssets_AssetStorageKey}, a.{TAssets_UploadDate}, a.{TAssets_Duration}
+                            a.{TAssets_AssetStorageKey}, a.{TAssets_UploadDate}, a.{TAssets_Duration},
+                            a.{TAssets_FileName}
                         FROM {TAssets} AS a
                         JOIN {TAssetNodes} AS an
                         ON a.{TAssets_Id} = an.{TAssetNodes_AssetId}
@@ -557,7 +562,8 @@ namespace Scribe.Server
                         ON anfts.{TFTSAssetNodes_RowId} = an.{TAssetNodes_Id}),
                     FilteredByTag AS (
                         SELECT DISTINCT a.{TAssets_Id}, a.{TAssets_IsNSFW}, a.{TAssets_ThumbnailStorageKey},
-                            a.{TAssets_AssetStorageKey}, a.{TAssets_UploadDate}, a.{TAssets_Duration}
+                            a.{TAssets_AssetStorageKey}, a.{TAssets_UploadDate}, a.{TAssets_Duration},
+                            a.{TAssets_FileName}
                         FROM {TAssets} AS a
                         JOIN {TAssetTags} AS at
                         ON at.{TAssetTags_AssetId} = a.{TAssets_Id}

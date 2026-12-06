@@ -1463,6 +1463,7 @@
     function normalizeShort(item) {
         return {
             id: Number(item.id),
+            fileName: String(item.fileName || item.FileName || "").trim(),
             thumbnail: filerUrl(item.thumbnailStorageKey),
             assetUrl: filerUrl(item.assetStorageKey),
             thumbnailStorageKey: item.thumbnailStorageKey || "",
@@ -11455,7 +11456,7 @@
                 const short = normalizeShort(entry);
                 return {
                     id: short.id,
-                    fileName: entry.fileName || entry.FileName || ("Asset #" + short.id),
+                    fileName: short.fileName || ("#" + short.id),
                     thumbnail: short.thumbnail,
                     isVideo: short.isVideo,
                     nsfw: short.nsfw
@@ -11496,14 +11497,15 @@
         const card = document.createElement("div");
         card.className = "cloud-asset-picker-card";
         card.dataset.id = String(asset.id);
-        card.title = asset.fileName || ("Asset #" + asset.id);
+        const displayName = String(asset.fileName || "").trim() || ("#" + asset.id);
+        card.title = displayName;
 
         // Div host so the NSFW eye button is not nested inside another <button>.
         const pick = document.createElement("div");
         pick.className = "cloud-asset-picker-pick";
         pick.setAttribute("role", "button");
         pick.tabIndex = 0;
-        pick.setAttribute("aria-label", "Use " + (asset.fileName || ("asset #" + asset.id)));
+        pick.setAttribute("aria-label", "Use " + displayName);
 
         const thumb = document.createElement("div");
         thumb.className = "cloud-asset-picker-thumb";
@@ -11550,7 +11552,7 @@
 
         const label = document.createElement("span");
         label.className = "cloud-asset-picker-name";
-        label.textContent = asset.fileName || ("#" + asset.id);
+        label.textContent = displayName;
         pick.append(label);
 
         const selectAsset = async () => {

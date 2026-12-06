@@ -7976,25 +7976,37 @@ button:focus-visible {
 
 .cloud-asset-picker-card .reveal {
     position: absolute;
-    top: 50%;
-    left: 50%;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     z-index: 2;
     display: grid;
     place-items: center;
+    box-sizing: border-box;
     width: 36px;
+    min-width: 36px;
+    max-width: 36px;
     height: 36px;
+    min-height: 36px;
+    max-height: 36px;
+    margin: auto;
     padding: 0;
     color: var(--ink);
     background: rgba(12, 14, 16, 0.78);
     border: 1px solid var(--line);
     border-radius: 50%;
-    transform: translate(-50%, -50%);
+    box-shadow: none;
+    line-height: 0;
+    transform: none;
     cursor: pointer;
 }
 
 .cloud-asset-picker-card .reveal svg {
+    display: block;
     width: 18px;
     height: 18px;
+    margin: 0;
 }
 
 .cloud-asset-picker-fallback {
@@ -8008,6 +8020,9 @@ button:focus-visible {
 }
 
 .cloud-asset-picker-card .cloud-asset-picker-name {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
