@@ -6581,6 +6581,15 @@ button:focus-visible {
     display: none !important;
 }
 
+/* Match Blur NSFW switch + close X (46px picker-close). */
+.job-work-head .job-asset-output-actions .app-cta {
+    height: 46px;
+    min-height: 46px;
+    box-sizing: border-box;
+    padding: 0 14px;
+    align-self: center;
+}
+
 .job-compare-switch-host {
     display: flex;
     flex: 0 0 auto;
@@ -6595,6 +6604,7 @@ button:focus-visible {
     gap: 10px;
     margin: 0;
     padding: 8px 12px 8px 10px;
+    height: 46px;
     max-width: 15rem;
     border: 1px solid var(--line);
     border-left: 3px solid var(--accent);
