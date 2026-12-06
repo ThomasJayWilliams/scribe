@@ -5869,7 +5869,7 @@
         return detail;
     }
 
-    function renderJobInfoFields(job) {
+    function renderJobInfoPanel(job) {
         if (!jobInfoFields) {
             return;
         }
