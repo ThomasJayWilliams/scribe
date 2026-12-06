@@ -1226,7 +1226,7 @@
         batchEditToggle.addEventListener("click", () => {
             if (selectMode) {
                 leaveSelectMode();
-            } else {
+            } else if (!isProjectModeActive()) {
                 enterSelectMode();
             }
         });
@@ -3323,8 +3323,10 @@
             publishButton.disabled = !showPublish || editingNow || previewBusy;
         }
         if (sidebarSaveWorkflow) {
-            sidebarSaveWorkflow.hidden = false;
-            sidebarSaveWorkflow.disabled = !showSaveWorkflow || editingNow || previewBusy;
+            // Project Mode is read-only for member mutate CTAs (Save to Workflows creates).
+            const showSaveWf = showSaveWorkflow && !isProjectModeActive();
+            sidebarSaveWorkflow.hidden = !showSaveWf;
+            sidebarSaveWorkflow.disabled = !showSaveWf || editingNow || previewBusy;
         }
         if (sidebarAddToProject) {
             // Already scoped in Project Mode — no manual "Add to Project".
@@ -3394,6 +3396,8 @@
         for (const el of sidebar.querySelectorAll(".preview-action")) {
             el.hidden = !previewing || on;
         }
+        // Project Mode: assets are read-only — hide Edit / save preview; Delete (unlink) stays.
+        applyProjectModeAssetChrome();
         for (const button of sidebar.querySelectorAll(".sidebar-tools button")) {
             if (
                 button.classList.contains("sidebar-x")
@@ -3434,6 +3438,7 @@
         for (const el of sidebar.querySelectorAll(".preview-action")) {
             el.hidden = !on || editing;
         }
+        applyProjectModeAssetChrome();
         if (sidebarFind) {
             sidebarFind.disabled = on || editing;
             if (on) {
@@ -3449,7 +3454,7 @@
     }
 
     function enterEdit() {
-        if (!activeItem || editing || previewing) {
+        if (!activeItem || editing || previewing || isProjectModeActive()) {
             return;
         }
         editing = true;
@@ -4644,6 +4649,9 @@
     }
 
     function enterSelectMode() {
+        if (isProjectModeActive()) {
+            return;
+        }
         leaveBatchPick();
         closeSidebar();
         selectMode = true;
@@ -6405,14 +6413,17 @@
                 })();
             jobInfoActions.append(button);
         };
-        if (cloudJobCanCancel(job)) {
-            append("Cancel", "red", () => cancelCloudJobFromHistory(job.id));
-        }
-        if (job.hasPrompt) {
-            append("Rerun", "green", () => {
-                closeJobSheet();
-                rerunCloudJobFromHistory(job.id);
-            });
+        // Project Mode: jobs are read-only — no Cancel / Rerun. View/Open stay elsewhere.
+        if (!isProjectModeActive()) {
+            if (cloudJobCanCancel(job)) {
+                append("Cancel", "red", () => cancelCloudJobFromHistory(job.id));
+            }
+            if (job.hasPrompt) {
+                append("Rerun", "green", () => {
+                    closeJobSheet();
+                    rerunCloudJobFromHistory(job.id);
+                });
+            }
         }
         // Open Source / Open Saved Asset / Open Preview live on the Assets pane headers.
     }
@@ -6723,7 +6734,8 @@
         clearJobAssetOutputActions();
         if (!jobAssetOutputActions
             || openJobModalPanel !== "assets"
-            || !cloudJobCanPreview(job)) {
+            || !cloudJobCanPreview(job)
+            || isProjectModeActive()) {
             return;
         }
         const saveBtn = typeof Controls.createCtaButton === "function"
@@ -8445,16 +8457,17 @@
 
     function syncWorkflowEditChrome() {
         const editing = workflowEditing;
+        const projectRo = isProjectModeActive();
         if (workflowViewEdit) {
-            // Edit is Info-only; Nodes are read-only.
-            workflowViewEdit.hidden = editing || openWorkflowViewPanel !== "info";
+            // Edit is Info-only; Nodes are read-only. Project Mode hides Edit entirely.
+            workflowViewEdit.hidden = editing || projectRo || openWorkflowViewPanel !== "info";
         }
         if (workflowViewSave) {
-            workflowViewSave.hidden = !editing;
+            workflowViewSave.hidden = !editing || projectRo;
             workflowViewSave.disabled = workflowEditBusy;
         }
         if (workflowViewDiscard) {
-            workflowViewDiscard.hidden = !editing;
+            workflowViewDiscard.hidden = !editing || projectRo;
             workflowViewDiscard.disabled = workflowEditBusy;
         }
         // Run/Export/Delete live in the head with Edit — Info-only, hidden while editing.
@@ -8605,7 +8618,11 @@
     }
 
     function enterWorkflowEdit() {
-        if (!openWorkflowView || workflowEditing || workflowEditBusy || openWorkflowViewPanel !== "info") {
+        if (!openWorkflowView
+            || workflowEditing
+            || workflowEditBusy
+            || openWorkflowViewPanel !== "info"
+            || isProjectModeActive()) {
             return;
         }
         if (workflowEditName) {
@@ -9245,8 +9262,9 @@
         }
         if (isCloudJobLive(job)) {
             // Live rows: Cancel aligns with the title row; progress stays full-width below.
+            // Project Mode: jobs are read-only — no Cancel.
             row.classList.add("is-live");
-            if (cloudJobCanCancel(job)) {
+            if (cloudJobCanCancel(job) && !isProjectModeActive()) {
                 const cancelBtn = typeof Controls.createCtaButton === "function"
                     ? Controls.createCtaButton({
                         label: "Cancel",
@@ -12799,6 +12817,26 @@
         }
     }
 
+    function applyProjectModeAssetChrome() {
+        const ro = isProjectModeActive();
+        if (editButton) {
+            // Hide Edit in Project Mode; Delete (unlink) stays as a view-action.
+            if (ro) {
+                editButton.hidden = true;
+            }
+        }
+        if (previewSaveButton && ro) {
+            // Preview Save mutates the library — hide in Project Mode; Discard stays.
+            previewSaveButton.hidden = true;
+        }
+        if (batchEditToggle) {
+            batchEditToggle.hidden = ro;
+            if (ro && selectMode) {
+                leaveSelectMode();
+            }
+        }
+    }
+
     function syncProjectModeChrome() {
         const on = Boolean(activeProject && activeProject.id > 0);
         // Root class so CSS vars cascade into overlays / sheets / dialogs / toasts
@@ -12817,6 +12855,24 @@
             projectAssetRolePanel.hidden = !(on && dashboardMode === "assets");
         }
         syncProjectAssetRoleTabs();
+        // Refresh open member chrome so Edit/Save hide (or restore) on enter/exit.
+        if (!sidebar.hidden) {
+            setToolEditing(editing);
+            setToolPreviewing(previewing);
+            setComfySidebarActions(true);
+        } else {
+            applyProjectModeAssetChrome();
+        }
+        syncWorkflowEditChrome();
+        if (openJobModalJob) {
+            renderJobInfoActions(openJobModalJob);
+            if (openJobModalPanel === "assets") {
+                renderJobAssetOutputActions(openJobModalJob);
+            }
+        }
+        if (dashboardMode === "jobs" && jobsSheetItems && jobsSheetItems.length) {
+            renderJobsSheet();
+        }
     }
 
     function syncProjectAssetRoleTabs() {
@@ -12860,6 +12916,19 @@
         }
         activeProject = normalized;
         projectAssetRole = "Source";
+        // Drop any in-progress member edits before locking chrome read-only.
+        if (editing) {
+            exitEdit();
+        }
+        if (workflowEditing) {
+            discardWorkflowEdit();
+        }
+        if (selectMode) {
+            leaveSelectMode();
+        }
+        if (previewing && typeof discardCloudPreview === "function") {
+            discardCloudPreview();
+        }
         syncProjectModeChrome();
         closeProjectSheet();
         closeProjectView();
