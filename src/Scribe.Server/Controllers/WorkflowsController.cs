@@ -27,6 +27,7 @@ namespace Scribe.Server
         public async Task<IActionResult> ListAsync(
             [FromQuery] string? search,
             [FromQuery] long? tagId,
+            [FromQuery] long? projectId,
             [FromQuery] int? pageSize,
             [FromQuery] int? pageNumber,
             CancellationToken cancellationToken)
@@ -35,6 +36,7 @@ namespace Scribe.Server
             {
                 Search = search,
                 TagId = tagId,
+                ProjectId = projectId,
                 PageSize = pageSize is > 0 ? pageSize.Value : 50,
                 PageNumber = pageNumber is > 0 ? pageNumber.Value : 1
             };

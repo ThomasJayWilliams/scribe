@@ -30,6 +30,10 @@ namespace Scribe.Server
                 InitializeWorkflows(con);
                 InitializeWorkflowTags(con);
                 InitializeComfyCloudJobs(con);
+                InitializeProjects(con);
+                InitializeProjectAssets(con);
+                InitializeProjectWorkflows(con);
+                InitializeProjectJobs(con);
                 InitializeHotPathIndexes(con);
             }
             catch
@@ -82,6 +86,22 @@ namespace Scribe.Server
                     ON {TWorkflowTags}({TWorkflowTags_WorkflowId});
                 CREATE INDEX IF NOT EXISTS IX_Workflows_CreatedAt
                     ON {TWorkflows}({TWorkflows_CreatedAt} DESC);
+                CREATE INDEX IF NOT EXISTS IX_Projects_IsFinished
+                    ON {TProjects}({TProjects_IsFinished});
+                CREATE INDEX IF NOT EXISTS IX_Projects_CreatedAt
+                    ON {TProjects}({TProjects_CreatedAt} DESC);
+                CREATE INDEX IF NOT EXISTS IX_ProjectAssets_AssetId
+                    ON {TProjectAssets}({TProjectAssets_AssetId});
+                CREATE INDEX IF NOT EXISTS IX_ProjectAssets_ProjectId
+                    ON {TProjectAssets}({TProjectAssets_ProjectId});
+                CREATE INDEX IF NOT EXISTS IX_ProjectWorkflows_WorkflowId
+                    ON {TProjectWorkflows}({TProjectWorkflows_WorkflowId});
+                CREATE INDEX IF NOT EXISTS IX_ProjectWorkflows_ProjectId
+                    ON {TProjectWorkflows}({TProjectWorkflows_ProjectId});
+                CREATE INDEX IF NOT EXISTS IX_ProjectJobs_JobId
+                    ON {TProjectJobs}({TProjectJobs_JobId});
+                CREATE INDEX IF NOT EXISTS IX_ProjectJobs_ProjectId
+                    ON {TProjectJobs}({TProjectJobs_ProjectId});
                 """;
             indexes.ExecuteNonQuery();
         }
@@ -366,6 +386,62 @@ namespace Scribe.Server
                     {TWorkflowTags_WorkflowId} INTEGER NOT NULL REFERENCES {TWorkflows}({TWorkflows_Id}) ON DELETE CASCADE,
                     {TWorkflowTags_TagId} INTEGER NOT NULL REFERENCES {TTags}({TTags_Id}) ON DELETE CASCADE,
                     PRIMARY KEY ({TWorkflowTags_WorkflowId}, {TWorkflowTags_TagId})
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        private static void InitializeProjects(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TProjects} (
+                    {TProjects_Id} INTEGER PRIMARY KEY,
+                    {TProjects_Name} TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                    {TProjects_Description} TEXT NULL,
+                    {TProjects_IsFinished} INTEGER NOT NULL DEFAULT 0,
+                    {TProjects_CreatedAt} INTEGER NOT NULL,
+                    {TProjects_UpdatedAt} INTEGER NOT NULL
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        private static void InitializeProjectAssets(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TProjectAssets} (
+                    {TProjectAssets_ProjectId} INTEGER NOT NULL REFERENCES {TProjects}({TProjects_Id}) ON DELETE CASCADE,
+                    {TProjectAssets_AssetId} INTEGER NOT NULL REFERENCES {TAssets}({TAssets_Id}) ON DELETE CASCADE,
+                    {TProjectAssets_Role} TEXT NOT NULL,
+                    PRIMARY KEY ({TProjectAssets_ProjectId}, {TProjectAssets_AssetId}, {TProjectAssets_Role})
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        private static void InitializeProjectWorkflows(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TProjectWorkflows} (
+                    {TProjectWorkflows_ProjectId} INTEGER NOT NULL REFERENCES {TProjects}({TProjects_Id}) ON DELETE CASCADE,
+                    {TProjectWorkflows_WorkflowId} INTEGER NOT NULL REFERENCES {TWorkflows}({TWorkflows_Id}) ON DELETE CASCADE,
+                    PRIMARY KEY ({TProjectWorkflows_ProjectId}, {TProjectWorkflows_WorkflowId})
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        private static void InitializeProjectJobs(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TProjectJobs} (
+                    {TProjectJobs_ProjectId} INTEGER NOT NULL REFERENCES {TProjects}({TProjects_Id}) ON DELETE CASCADE,
+                    {TProjectJobs_JobId} INTEGER NOT NULL REFERENCES {TComfyCloudJobs}({TComfyCloudJobs_Id}) ON DELETE CASCADE,
+                    PRIMARY KEY ({TProjectJobs_ProjectId}, {TProjectJobs_JobId})
                 );
                 """;
             command.ExecuteNonQuery();

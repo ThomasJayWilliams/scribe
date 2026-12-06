@@ -140,9 +140,10 @@ namespace Scribe.Server
         [ProducesResponseType(typeof(IReadOnlyList<ComfyCloudJobViewModel>), StatusCodes.Status200OK)]
         public async Task<IActionResult> ListJobsAsync(
             [FromQuery] int? limit,
+            [FromQuery] long? projectId,
             CancellationToken cancellationToken)
         {
-            return Ok(await _service.ListRecentJobsAsync(limit, cancellationToken));
+            return Ok(await _service.ListRecentJobsAsync(limit, cancellationToken, projectId));
         }
 
         /// <summary>

@@ -621,6 +621,33 @@ namespace Scribe.Server
                     read.Parameters.AddWithValue("$tagId", request.Filter.TagId.Value);
                 }
 
+                if (request.Filter.ProjectId is > 0)
+                {
+                    if (!string.IsNullOrWhiteSpace(request.Filter.ProjectAssetRole))
+                    {
+                        var role = ProjectNames.NormalizeRole(request.Filter.ProjectAssetRole);
+                        filterClauses.Add($"""
+                            EXISTS (
+                                SELECT 1 FROM {TProjectAssets} AS pa
+                                WHERE pa.{TProjectAssets_AssetId} = Base.{TAssets_Id}
+                                  AND pa.{TProjectAssets_ProjectId} = $projectId
+                                  AND pa.{TProjectAssets_Role} = $projectAssetRole)
+                            """);
+                        read.Parameters.AddWithValue("$projectAssetRole", role);
+                    }
+                    else
+                    {
+                        filterClauses.Add($"""
+                            EXISTS (
+                                SELECT 1 FROM {TProjectAssets} AS pa
+                                WHERE pa.{TProjectAssets_AssetId} = Base.{TAssets_Id}
+                                  AND pa.{TProjectAssets_ProjectId} = $projectId)
+                            """);
+                    }
+
+                    read.Parameters.AddWithValue("$projectId", request.Filter.ProjectId.Value);
+                }
+
                 if (request.Filter.From.HasValue)
                 {
                     filterClauses.Add($"""{TAssets_UploadDate} >= $from""");

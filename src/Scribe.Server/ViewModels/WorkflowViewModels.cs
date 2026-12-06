@@ -51,6 +51,7 @@ namespace Scribe.Server
     {
         public string? Search { get; set; }
         public long? TagId { get; set; }
+        public long? ProjectId { get; set; }
         public int PageSize { get; set; } = 50;
         public int PageNumber { get; set; } = 1;
     }

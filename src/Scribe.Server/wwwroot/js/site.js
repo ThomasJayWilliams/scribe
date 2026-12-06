@@ -51,6 +51,52 @@
     const cloudLoadButton = document.querySelector("#sidebar-cloud-load");
     const cloudRunButton = document.querySelector("#sidebar-cloud-run");
     const sidebarSaveWorkflow = document.querySelector("#sidebar-save-workflow");
+    const sidebarAddToProject = document.querySelector("#sidebar-add-to-project");
+    const projectsOpen = document.querySelector("#projects-open");
+    const projectModeBar = document.querySelector("#project-mode-bar");
+    const projectModeName = document.querySelector("#project-mode-name");
+    const projectModeExit = document.querySelector("#project-mode-exit");
+    const projectAssetRoleTabs = document.querySelector("#project-asset-role-tabs");
+    const projectRoleSource = document.querySelector("#project-role-source");
+    const projectRoleOutput = document.querySelector("#project-role-output");
+    const projectRoleSourceTab = projectRoleSource ? projectRoleSource.closest(".mode-tab") : null;
+    const projectRoleOutputTab = projectRoleOutput ? projectRoleOutput.closest(".mode-tab") : null;
+    const projectSheet = document.querySelector("#project-sheet");
+    const projectSheetSearch = document.querySelector("#project-sheet-search");
+    const projectSheetCount = document.querySelector("#project-sheet-count");
+    const projectSheetCreate = document.querySelector("#project-sheet-create");
+    const projectSheetClose = document.querySelector("#project-sheet-close");
+    const projectSheetList = document.querySelector("#project-sheet-list");
+    const projectSheetEmpty = document.querySelector("#project-sheet-empty");
+    const projectEditDialog = document.querySelector("#project-edit-dialog");
+    const projectEditForm = document.querySelector("#project-edit-form");
+    const projectEditHeading = document.querySelector("#project-edit-heading");
+    const projectEditName = document.querySelector("#project-edit-name");
+    const projectEditDescription = document.querySelector("#project-edit-description");
+    const projectEditSubmit = document.querySelector("#project-edit-submit");
+    const projectEditCancel = document.querySelector("#project-edit-cancel");
+    const projectViewDialog = document.querySelector("#project-view-dialog");
+    const projectViewName = document.querySelector("#project-view-name");
+    const projectViewDescription = document.querySelector("#project-view-description");
+    const projectInfoFields = document.querySelector("#project-info-fields");
+    const projectViewOpen = document.querySelector("#project-view-open");
+    const projectViewFinish = document.querySelector("#project-view-finish");
+    const projectViewUnfreeze = document.querySelector("#project-view-unfreeze");
+    const projectViewDelete = document.querySelector("#project-view-delete");
+    const projectViewEdit = document.querySelector("#project-view-edit");
+    const projectViewClose = document.querySelector("#project-view-close");
+    const projectServerStatusOpen = document.querySelector("#project-server-status-open");
+    const projectServerStatusLabel = document.querySelector("#project-server-status-label");
+    const projectDeleteDialog = document.querySelector("#project-delete-dialog");
+    const projectDeleteSourceAssets = document.querySelector("#project-delete-source-assets");
+    const projectDeleteOutputAssets = document.querySelector("#project-delete-output-assets");
+    const projectDeleteWorkflows = document.querySelector("#project-delete-workflows");
+    const projectDeleteConfirm = document.querySelector("#project-delete-confirm");
+    const projectDeleteCancel = document.querySelector("#project-delete-cancel");
+    const projectPicker = document.querySelector("#project-picker");
+    const projectPickerList = document.querySelector("#project-picker-list");
+    const projectPickerEmpty = document.querySelector("#project-picker-empty");
+    const projectPickerCancel = document.querySelector("#project-picker-cancel");
     const cloudLoadDialog = document.querySelector("#cloud-load-dialog");
     const cloudLoadForm = document.querySelector("#cloud-load-form");
     const cloudLoadFilename = document.querySelector("#cloud-load-filename");
@@ -114,6 +160,7 @@
     const workflowPanels = Array.from(document.querySelectorAll("[data-workflow-panel].job-panel"));
     const workflowViewRun = document.querySelector("#workflow-view-run");
     const workflowViewExport = document.querySelector("#workflow-view-export");
+    const workflowViewAddProject = document.querySelector("#workflow-view-add-project");
     const workflowViewDelete = document.querySelector("#workflow-view-delete");
     const workflowViewEdit = document.querySelector("#workflow-view-edit");
     const workflowViewSave = document.querySelector("#workflow-view-save");
@@ -311,6 +358,15 @@
     let jobsHistoryPollPaused = false;
     let jobsActionBusy = false;
     let dashboardMode = "assets";
+    /** @type {{ id: number, name: string, description?: string|null, isFinished?: boolean } | null} */
+    let activeProject = null;
+    let projectAssetRole = "Source";
+    let projectSheetItems = [];
+    let projectSheetTicket = 0;
+    let projectEditId = 0;
+    let projectDeleteId = 0;
+    /** @type {{ kind: "asset"|"workflow", id: number } | null} */
+    let projectPickerTarget = null;
     let workflowsSheetItems = [];
     let workflowsSheetTicket = 0;
     let workflowsSheetBusy = false;
@@ -464,6 +520,18 @@
             [workflowUploadCancel, "red"],
             [workflowSaveSubmit, "green"],
             [workflowSaveCancel, "red"],
+            [projectSheetCreate, "green"],
+            [projectEditSubmit, "green"],
+            [projectEditCancel, "red"],
+            [projectViewOpen, "green"],
+            [projectViewFinish, "gold"],
+            [projectViewUnfreeze, "gold"],
+            [projectViewDelete, "red"],
+            [projectViewEdit, "gold"],
+            [projectModeExit, "gold"],
+            [projectDeleteConfirm, "red"],
+            [projectDeleteCancel, "red"],
+            [projectPickerCancel, "red"],
             [tagPickerSelect, "gold"],
             [selectRemoveTag, "gold"],
             [comfyCloudTest, "gold"],
@@ -475,6 +543,7 @@
             [editButton, "gold"],
             [workflowViewRun, "green"],
             [workflowViewExport, "gold"],
+            [workflowViewAddProject, "gold"],
             [workflowViewDelete, "red"],
             [workflowViewEdit, "gold"],
             [workflowViewSave, "green"],
@@ -1524,6 +1593,10 @@
         }
         if (tagFilter.value) {
             params.set("Filter.TagId", tagFilter.value);
+        }
+        if (activeProject && activeProject.id > 0) {
+            params.set("Filter.ProjectId", String(activeProject.id));
+            params.set("Filter.ProjectAssetRole", projectAssetRole === "Output" ? "Output" : "Source");
         }
         return "?" + params.toString();
     }
@@ -3214,6 +3287,11 @@
         if (sidebarSaveWorkflow) {
             sidebarSaveWorkflow.hidden = false;
             sidebarSaveWorkflow.disabled = !showSaveWorkflow || editingNow || previewBusy;
+        }
+        if (sidebarAddToProject) {
+            const showAddProject = Boolean(open && !previewing && activeItem && activeItem.id);
+            sidebarAddToProject.hidden = false;
+            sidebarAddToProject.disabled = !showAddProject || editingNow || previewBusy;
         }
         if (cloudLoadButton) {
             cloudLoadButton.hidden = false;
@@ -7608,6 +7686,10 @@
         if (manual || modeChanged) {
             refresh();
         }
+
+        if (typeof syncProjectModeChrome === "function") {
+            syncProjectModeChrome();
+        }
     }
 
     function clearDashboardSearchAndFilters() {
@@ -7712,6 +7794,9 @@
             // Same navbar Tag filter as Assets (Type / Hide NSFW do not apply to workflows).
             if (tagFilter && tagFilter.value) {
                 params.set("tagId", tagFilter.value);
+            }
+            if (activeProject && activeProject.id > 0) {
+                params.set("projectId", String(activeProject.id));
             }
             const response = await fetch("/api/workflows?" + params.toString());
             if (!response.ok) {
@@ -8216,6 +8301,10 @@
         if (workflowViewExport) {
             workflowViewExport.hidden = !showWorkflowActions;
             workflowViewExport.disabled = editing || workflowEditBusy;
+        }
+        if (workflowViewAddProject) {
+            workflowViewAddProject.hidden = !showWorkflowActions;
+            workflowViewAddProject.disabled = editing || workflowEditBusy;
         }
         if (workflowViewDelete) {
             workflowViewDelete.hidden = !showWorkflowActions;
@@ -8789,7 +8878,12 @@
         const ticket = ++jobsSheetTicket;
         jobsSheetBusy = true;
         try {
-            const response = await fetch("/api/cloud-jobs?limit=50");
+            const jobParams = new URLSearchParams();
+            jobParams.set("limit", "50");
+            if (activeProject && activeProject.id > 0) {
+                jobParams.set("projectId", String(activeProject.id));
+            }
+            const response = await fetch("/api/cloud-jobs?" + jobParams.toString());
             if (!response.ok) {
                 if (ticket !== jobsSheetTicket) {
                     return;
@@ -9505,6 +9599,13 @@
         if (workflowServerStatusOpen) {
             workflowServerStatusOpen.dataset.state = serverStatusState;
             workflowServerStatusOpen.title = "Server status: " + label;
+        }
+        if (projectServerStatusLabel) {
+            projectServerStatusLabel.textContent = label;
+        }
+        if (projectServerStatusOpen) {
+            projectServerStatusOpen.dataset.state = serverStatusState;
+            projectServerStatusOpen.title = "Server status: " + label;
         }
         if (serverSettingsStatus) {
             serverSettingsStatus.dataset.state = serverStatusState;
@@ -12444,6 +12545,782 @@
             setComfySidebarActions(!sidebar.hidden);
         }
     }
+
+
+    // —— Projects feature ——
+    function normalizeProject(row) {
+        return {
+            id: Number(row && (row.id ?? row.Id)) || 0,
+            name: String((row && (row.name ?? row.Name)) || "").trim(),
+            description: (row && (row.description ?? row.Description)) || null,
+            isFinished: Boolean(row && (row.isFinished ?? row.IsFinished)),
+            createdAt: Number(row && (row.createdAt ?? row.CreatedAt)) || 0,
+            updatedAt: Number(row && (row.updatedAt ?? row.UpdatedAt)) || 0,
+            assetCount: Number(row && (row.assetCount ?? row.AssetCount)) || 0,
+            workflowCount: Number(row && (row.workflowCount ?? row.WorkflowCount)) || 0,
+            jobCount: Number(row && (row.jobCount ?? row.JobCount)) || 0
+        };
+    }
+
+    function syncProjectModeChrome() {
+        const on = Boolean(activeProject && activeProject.id > 0);
+        viewer.classList.toggle("is-project-mode", on);
+        if (projectModeBar) {
+            projectModeBar.hidden = !on;
+        }
+        if (projectModeName) {
+            projectModeName.textContent = on ? activeProject.name : "";
+            projectModeName.title = on ? activeProject.name : "";
+        }
+        if (projectAssetRoleTabs) {
+            projectAssetRoleTabs.hidden = !(on && dashboardMode === "assets");
+        }
+        syncProjectAssetRoleTabs();
+    }
+
+    function syncProjectAssetRoleTabs() {
+        const sourceOn = projectAssetRole !== "Output";
+        if (projectRoleSource) {
+            projectRoleSource.classList.toggle("is-selected", sourceOn);
+            projectRoleSource.setAttribute("aria-selected", sourceOn ? "true" : "false");
+        }
+        if (projectRoleOutput) {
+            projectRoleOutput.classList.toggle("is-selected", !sourceOn);
+            projectRoleOutput.setAttribute("aria-selected", sourceOn ? "false" : "true");
+        }
+        if (projectRoleSourceTab) {
+            projectRoleSourceTab.classList.toggle("is-selected", sourceOn);
+        }
+        if (projectRoleOutputTab) {
+            projectRoleOutputTab.classList.toggle("is-selected", !sourceOn);
+        }
+        if (projectAssetRoleTabs) {
+            projectAssetRoleTabs.dataset.index = sourceOn ? "0" : "1";
+        }
+    }
+
+    function setProjectAssetRole(role, options) {
+        const next = role === "Output" ? "Output" : "Source";
+        const changed = next !== projectAssetRole;
+        projectAssetRole = next;
+        syncProjectAssetRoleTabs();
+        if (changed || (options && options.force)) {
+            if (dashboardMode === "assets" && activeProject) {
+                assetPage = 1;
+                refresh();
+            }
+        }
+    }
+
+    function enterProjectMode(project) {
+        const normalized = normalizeProject(project);
+        if (!(normalized.id > 0)) {
+            return;
+        }
+        activeProject = normalized;
+        projectAssetRole = "Source";
+        syncProjectModeChrome();
+        closeProjectSheet();
+        closeProjectView();
+        closeProjectEdit();
+        // Stay on current dashboard tab (sticky); only scope refreshes.
+        if (dashboardMode === "workflows") {
+            loadWorkflowsSheet();
+        } else if (dashboardMode === "jobs") {
+            loadJobsSheet();
+        } else {
+            assetPage = 1;
+            refresh();
+        }
+        showInfoToast("Scoped to " + normalized.name + ".", {
+            title: "Project Mode",
+            success: true
+        });
+    }
+
+    function exitProjectMode() {
+        if (!activeProject) {
+            syncProjectModeChrome();
+            return;
+        }
+        activeProject = null;
+        projectAssetRole = "Source";
+        syncProjectModeChrome();
+        if (dashboardMode === "workflows") {
+            loadWorkflowsSheet();
+        } else if (dashboardMode === "jobs") {
+            loadJobsSheet();
+        } else {
+            assetPage = 1;
+            refresh();
+        }
+        showInfoToast("Back to the full library.", { title: "Project Mode" });
+    }
+
+    function closeProjectSheet() {
+        if (projectSheet) {
+            projectSheet.hidden = true;
+        }
+    }
+
+    function closeProjectEdit() {
+        if (projectEditDialog) {
+            projectEditDialog.hidden = true;
+        }
+        projectEditId = 0;
+    }
+
+    function closeProjectView() {
+        if (projectViewDialog) {
+            projectViewDialog.hidden = true;
+        }
+    }
+
+    function closeProjectDelete() {
+        if (projectDeleteDialog) {
+            projectDeleteDialog.hidden = true;
+        }
+        projectDeleteId = 0;
+        if (projectDeleteSourceAssets) projectDeleteSourceAssets.checked = false;
+        if (projectDeleteOutputAssets) projectDeleteOutputAssets.checked = false;
+        if (projectDeleteWorkflows) projectDeleteWorkflows.checked = false;
+    }
+
+    function closeProjectPicker() {
+        if (projectPicker) {
+            projectPicker.hidden = true;
+        }
+        projectPickerTarget = null;
+        if (projectPickerList) {
+            projectPickerList.replaceChildren();
+        }
+    }
+
+    async function openProjectSheet() {
+        if (!projectSheet) {
+            return;
+        }
+        collapseLibraryMenuPanels();
+        projectSheet.hidden = false;
+        if (projectSheetSearch) {
+            projectSheetSearch.value = "";
+        }
+        await loadProjectSheet();
+    }
+
+    async function loadProjectSheet() {
+        if (!projectSheetList) {
+            return;
+        }
+        const ticket = ++projectSheetTicket;
+        const params = new URLSearchParams();
+        params.set("pageNumber", "1");
+        params.set("pageSize", "200");
+        const q = projectSheetSearch ? projectSheetSearch.value.trim() : "";
+        if (q) {
+            params.set("search", q);
+        }
+        try {
+            const response = await fetch("/api/projects?" + params.toString());
+            if (ticket !== projectSheetTicket) {
+                return;
+            }
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not load projects."), {
+                    title: "Projects"
+                });
+                return;
+            }
+            const payload = await response.json();
+            if (ticket !== projectSheetTicket) {
+                return;
+            }
+            const rows = Array.isArray(payload && payload.items)
+                ? payload.items
+                : (Array.isArray(payload && payload.Items) ? payload.Items : []);
+            projectSheetItems = rows.map(normalizeProject);
+            renderProjectSheet();
+            if (projectSheetCount) {
+                const total = Number(payload && (payload.totalCount ?? payload.TotalCount)) || rows.length;
+                projectSheetCount.hidden = !q;
+                projectSheetCount.textContent = q ? String(total) : "";
+            }
+        } catch (error) {
+            if (ticket !== projectSheetTicket) {
+                return;
+            }
+            showErrorToast("Could not load projects.", { title: "Projects" });
+        }
+    }
+
+    function renderProjectSheet() {
+        if (!projectSheetList) {
+            return;
+        }
+        projectSheetList.replaceChildren();
+        if (!projectSheetItems.length) {
+            if (projectSheetEmpty) {
+                projectSheetEmpty.hidden = false;
+            }
+            return;
+        }
+        if (projectSheetEmpty) {
+            projectSheetEmpty.hidden = true;
+        }
+        for (const project of projectSheetItems) {
+            projectSheetList.append(buildProjectSheetItem(project));
+        }
+    }
+
+    function buildProjectSheetItem(project) {
+        const row = document.createElement("div");
+        row.className = "project-sheet-item";
+        row.dataset.projectId = String(project.id);
+        const main = document.createElement("div");
+        main.className = "project-sheet-item-main";
+        const name = document.createElement("p");
+        name.className = "project-sheet-item-name";
+        name.textContent = project.name;
+        const meta = document.createElement("div");
+        meta.className = "project-sheet-item-meta";
+        const bits = [
+            project.isFinished ? "Finished" : "Active",
+            project.assetCount + " assets",
+            project.workflowCount + " workflows",
+            project.jobCount + " jobs"
+        ];
+        meta.textContent = bits.join(" · ");
+        main.append(name, meta);
+        const actions = document.createElement("div");
+        actions.className = "project-sheet-item-actions";
+        const openBtn = typeof Controls.createCtaButton === "function"
+            ? Controls.createCtaButton({
+                label: "Open",
+                tone: "green",
+                onClick: () => enterProjectMode(project)
+            })
+            : (() => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "app-cta app-cta-green";
+                button.textContent = "Open";
+                button.addEventListener("click", () => enterProjectMode(project));
+                return button;
+            })();
+        const viewBtn = typeof Controls.createCtaButton === "function"
+            ? Controls.createCtaButton({
+                label: "View",
+                tone: "gold",
+                onClick: () => openProjectView(project.id)
+            })
+            : (() => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "app-cta";
+                button.textContent = "View";
+                button.addEventListener("click", () => openProjectView(project.id));
+                return button;
+            })();
+        actions.append(openBtn, viewBtn);
+        row.append(main, actions);
+        return row;
+    }
+
+    function openProjectCreate() {
+        projectEditId = 0;
+        if (projectEditHeading) {
+            projectEditHeading.textContent = "New project";
+        }
+        if (projectEditName) {
+            projectEditName.value = "";
+        }
+        if (projectEditDescription) {
+            projectEditDescription.value = "";
+        }
+        if (projectEditDialog) {
+            projectEditDialog.hidden = false;
+        }
+        if (projectEditName) {
+            projectEditName.focus();
+        }
+    }
+
+    function openProjectEditFromView(detail) {
+        const project = normalizeProject(detail);
+        projectEditId = project.id;
+        if (projectEditHeading) {
+            projectEditHeading.textContent = "Edit project";
+        }
+        if (projectEditName) {
+            projectEditName.value = project.name;
+        }
+        if (projectEditDescription) {
+            projectEditDescription.value = project.description || "";
+        }
+        if (projectEditDialog) {
+            projectEditDialog.hidden = false;
+        }
+        if (projectEditName) {
+            projectEditName.focus();
+        }
+    }
+
+    async function submitProjectEdit(event) {
+        if (event) {
+            event.preventDefault();
+        }
+        const name = projectEditName ? projectEditName.value.trim() : "";
+        const description = projectEditDescription ? projectEditDescription.value : "";
+        if (name.length < 5 || name.length > 50) {
+            showErrorToast("Project name must be 5–50 characters.", { title: "Projects" });
+            return;
+        }
+        const body = JSON.stringify({ name, description });
+        const editing = projectEditId > 0;
+        try {
+            const response = await fetch(
+                editing ? "/api/projects/" + projectEditId : "/api/projects",
+                {
+                    method: editing ? "PUT" : "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body
+                }
+            );
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, editing ? "Could not update project." : "Could not create project."), {
+                    title: "Projects"
+                });
+                return;
+            }
+            let detail = null;
+            if (editing) {
+                const get = await fetch("/api/projects/" + projectEditId);
+                if (get.ok) {
+                    detail = normalizeProject(await get.json());
+                }
+            } else {
+                detail = normalizeProject(await response.json());
+            }
+            closeProjectEdit();
+            showInfoToast(editing ? "Project updated." : "Project created.", {
+                title: "Projects",
+                success: true
+            });
+            if (!projectSheet.hidden) {
+                await loadProjectSheet();
+            }
+            if (detail && !projectViewDialog.hidden) {
+                fillProjectView(detail);
+            }
+            if (activeProject && detail && activeProject.id === detail.id) {
+                activeProject = detail;
+                syncProjectModeChrome();
+            }
+        } catch (error) {
+            showErrorToast(editing ? "Could not update project." : "Could not create project.", {
+                title: "Projects"
+            });
+        }
+    }
+
+    async function openProjectView(id) {
+        if (!(id > 0) || !projectViewDialog) {
+            return;
+        }
+        try {
+            const response = await fetch("/api/projects/" + id);
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not open project."), {
+                    title: "Projects"
+                });
+                return;
+            }
+            fillProjectView(normalizeProject(await response.json()));
+            projectViewDialog.hidden = false;
+        } catch (error) {
+            showErrorToast("Could not open project.", { title: "Projects" });
+        }
+    }
+
+    function fillProjectView(project) {
+        if (projectViewName) {
+            projectViewName.textContent = project.name;
+        }
+        if (projectViewDescription) {
+            const text = String(project.description || "").trim();
+            projectViewDescription.hidden = !text;
+            projectViewDescription.textContent = text || "";
+        }
+        if (projectInfoFields) {
+            projectInfoFields.replaceChildren();
+            const rows = [
+                ["Status", project.isFinished ? "Finished" : "Active"],
+                ["Assets", String(project.assetCount)],
+                ["Workflows", String(project.workflowCount)],
+                ["Jobs", String(project.jobCount)]
+            ];
+            for (const [label, value] of rows) {
+                const dt = document.createElement("dt");
+                dt.textContent = label;
+                const dd = document.createElement("dd");
+                dd.textContent = value;
+                projectInfoFields.append(dt, dd);
+            }
+        }
+        if (projectViewFinish) {
+            projectViewFinish.hidden = project.isFinished;
+        }
+        if (projectViewUnfreeze) {
+            projectViewUnfreeze.hidden = !project.isFinished;
+        }
+        if (projectViewOpen) {
+            projectViewOpen.dataset.projectId = String(project.id);
+        }
+        if (projectViewEdit) {
+            projectViewEdit.dataset.projectId = String(project.id);
+        }
+        if (projectViewDelete) {
+            projectViewDelete.dataset.projectId = String(project.id);
+        }
+        if (projectViewFinish) {
+            projectViewFinish.dataset.projectId = String(project.id);
+        }
+        if (projectViewUnfreeze) {
+            projectViewUnfreeze.dataset.projectId = String(project.id);
+        }
+        projectViewDialog._project = project;
+    }
+
+    async function finishOrUnfreezeProject(finished) {
+        const project = projectViewDialog && projectViewDialog._project;
+        const id = project && project.id;
+        if (!(id > 0)) {
+            return;
+        }
+        const path = finished ? "/finish" : "/unfreeze";
+        try {
+            const response = await fetch("/api/projects/" + id + path, { method: "POST" });
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not update project."), {
+                    title: "Projects"
+                });
+                return;
+            }
+            const detail = normalizeProject(await response.json());
+            fillProjectView(detail);
+            if (activeProject && activeProject.id === detail.id) {
+                activeProject = detail;
+                syncProjectModeChrome();
+            }
+            if (!projectSheet.hidden) {
+                await loadProjectSheet();
+            }
+            showInfoToast(finished ? "Project finished." : "Project unfrozen.", {
+                title: "Projects",
+                success: true
+            });
+        } catch (error) {
+            showErrorToast("Could not update project.", { title: "Projects" });
+        }
+    }
+
+    function openProjectDelete(id) {
+        projectDeleteId = Number(id) || 0;
+        if (!(projectDeleteId > 0) || !projectDeleteDialog) {
+            return;
+        }
+        if (projectDeleteSourceAssets) projectDeleteSourceAssets.checked = false;
+        if (projectDeleteOutputAssets) projectDeleteOutputAssets.checked = false;
+        if (projectDeleteWorkflows) projectDeleteWorkflows.checked = false;
+        projectDeleteDialog.hidden = false;
+    }
+
+    async function confirmProjectDelete() {
+        const id = projectDeleteId;
+        if (!(id > 0)) {
+            closeProjectDelete();
+            return;
+        }
+        const body = {
+            deleteSourceAssets: Boolean(projectDeleteSourceAssets && projectDeleteSourceAssets.checked),
+            deleteOutputAssets: Boolean(projectDeleteOutputAssets && projectDeleteOutputAssets.checked),
+            deleteWorkflows: Boolean(projectDeleteWorkflows && projectDeleteWorkflows.checked)
+        };
+        if (projectDeleteConfirm) {
+            projectDeleteConfirm.disabled = true;
+        }
+        try {
+            const response = await fetch("/api/projects/" + id, {
+                method: "DELETE",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body)
+            });
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not delete project."), {
+                    title: "Projects"
+                });
+                return;
+            }
+            closeProjectDelete();
+            closeProjectView();
+            if (activeProject && activeProject.id === id) {
+                exitProjectMode();
+            }
+            showInfoToast("Project deleted.", { title: "Deleted", success: true });
+            if (!projectSheet.hidden) {
+                await loadProjectSheet();
+            }
+            if (dashboardMode === "assets") {
+                refresh();
+            } else if (dashboardMode === "workflows") {
+                loadWorkflowsSheet();
+            } else if (dashboardMode === "jobs") {
+                loadJobsSheet();
+            }
+        } catch (error) {
+            showErrorToast("Could not delete project.", { title: "Projects" });
+        } finally {
+            if (projectDeleteConfirm) {
+                projectDeleteConfirm.disabled = false;
+            }
+        }
+    }
+
+    async function openProjectPicker(kind, id) {
+        projectPickerTarget = { kind: kind, id: Number(id) || 0 };
+        if (!(projectPickerTarget.id > 0) || !projectPicker) {
+            return;
+        }
+        if (projectPickerList) {
+            projectPickerList.replaceChildren();
+        }
+        if (projectPickerEmpty) {
+            projectPickerEmpty.hidden = true;
+        }
+        projectPicker.hidden = false;
+        try {
+            const response = await fetch("/api/projects?finished=false&pageSize=200&pageNumber=1");
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not load projects."), {
+                    title: "Projects"
+                });
+                closeProjectPicker();
+                return;
+            }
+            const payload = await response.json();
+            const rows = Array.isArray(payload && payload.items)
+                ? payload.items
+                : (Array.isArray(payload && payload.Items) ? payload.Items : []);
+            const items = rows.map(normalizeProject).filter((p) => !p.isFinished);
+            if (!items.length) {
+                if (projectPickerEmpty) {
+                    projectPickerEmpty.hidden = false;
+                }
+                return;
+            }
+            for (const project of items) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "project-picker-item";
+                button.textContent = project.name;
+                button.addEventListener("click", () => linkToProject(project));
+                projectPickerList.append(button);
+            }
+        } catch (error) {
+            showErrorToast("Could not load projects.", { title: "Projects" });
+            closeProjectPicker();
+        }
+    }
+
+    async function linkToProject(project) {
+        const target = projectPickerTarget;
+        const projectId = project && project.id;
+        if (!(projectId > 0) || !target || !(target.id > 0)) {
+            closeProjectPicker();
+            return;
+        }
+        try {
+            let response;
+            if (target.kind === "workflow") {
+                response = await fetch("/api/projects/" + projectId + "/workflows", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ workflowId: target.id })
+                });
+            } else {
+                response = await fetch("/api/projects/" + projectId + "/assets", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ assetId: target.id, role: "Source" })
+                });
+            }
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not add to project."), {
+                    title: "Projects"
+                });
+                return;
+            }
+            closeProjectPicker();
+            showInfoToast("Added to " + project.name + ".", {
+                title: "Projects",
+                success: true
+            });
+            if (activeProject && activeProject.id === projectId) {
+                if (dashboardMode === "assets" && target.kind === "asset") {
+                    refresh({ keepOpen: true, keepId: true });
+                } else if (dashboardMode === "workflows" && target.kind === "workflow") {
+                    loadWorkflowsSheet();
+                }
+            }
+        } catch (error) {
+            showErrorToast("Could not add to project.", { title: "Projects" });
+        }
+    }
+
+    // Project UI event wiring
+    if (projectsOpen) {
+        projectsOpen.addEventListener("click", () => {
+            openProjectSheet();
+        });
+    }
+    if (projectSheetClose) {
+        projectSheetClose.addEventListener("click", () => closeProjectSheet());
+    }
+    if (projectSheet && typeof Controls.bindOverlayDismiss === "function") {
+        Controls.bindOverlayDismiss(projectSheet, closeProjectSheet);
+    } else if (projectSheet) {
+        projectSheet.addEventListener("click", (event) => {
+            if (event.target === projectSheet) {
+                closeProjectSheet();
+            }
+        });
+    }
+    if (projectSheetCreate) {
+        projectSheetCreate.addEventListener("click", () => openProjectCreate());
+    }
+    if (projectSheetSearch) {
+        projectSheetSearch.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                loadProjectSheet();
+            }
+        });
+        const clear = projectSheetSearch.closest(".search-field");
+        const clearBtn = clear ? clear.querySelector(".search-clear") : null;
+        if (clearBtn) {
+            clearBtn.addEventListener("click", () => {
+                projectSheetSearch.value = "";
+                loadProjectSheet();
+            });
+        }
+    }
+    if (projectEditForm) {
+        projectEditForm.addEventListener("submit", submitProjectEdit);
+    }
+    if (projectEditCancel) {
+        projectEditCancel.addEventListener("click", () => closeProjectEdit());
+    }
+    if (projectEditDialog) {
+        projectEditDialog.addEventListener("click", (event) => {
+            if (event.target === projectEditDialog) {
+                closeProjectEdit();
+            }
+        });
+    }
+    if (projectViewClose) {
+        projectViewClose.addEventListener("click", () => closeProjectView());
+    }
+    if (projectViewDialog) {
+        projectViewDialog.addEventListener("click", (event) => {
+            if (event.target === projectViewDialog) {
+                closeProjectView();
+            }
+        });
+    }
+    if (projectViewOpen) {
+        projectViewOpen.addEventListener("click", () => {
+            const project = projectViewDialog && projectViewDialog._project;
+            if (project) {
+                enterProjectMode(project);
+            }
+        });
+    }
+    if (projectViewEdit) {
+        projectViewEdit.addEventListener("click", () => {
+            const project = projectViewDialog && projectViewDialog._project;
+            if (project) {
+                openProjectEditFromView(project);
+            }
+        });
+    }
+    if (projectViewFinish) {
+        projectViewFinish.addEventListener("click", () => finishOrUnfreezeProject(true));
+    }
+    if (projectViewUnfreeze) {
+        projectViewUnfreeze.addEventListener("click", () => finishOrUnfreezeProject(false));
+    }
+    if (projectViewDelete) {
+        projectViewDelete.addEventListener("click", () => {
+            const project = projectViewDialog && projectViewDialog._project;
+            if (project) {
+                openProjectDelete(project.id);
+            }
+        });
+    }
+    if (projectServerStatusOpen) {
+        projectServerStatusOpen.addEventListener("click", () => openSettingsSheet("server"));
+    }
+    if (projectModeExit) {
+        projectModeExit.addEventListener("click", () => exitProjectMode());
+    }
+    if (projectRoleSource) {
+        projectRoleSource.addEventListener("click", () => setProjectAssetRole("Source"));
+    }
+    if (projectRoleOutput) {
+        projectRoleOutput.addEventListener("click", () => setProjectAssetRole("Output"));
+    }
+    if (projectDeleteCancel) {
+        projectDeleteCancel.addEventListener("click", () => closeProjectDelete());
+    }
+    if (projectDeleteConfirm) {
+        projectDeleteConfirm.addEventListener("click", () => confirmProjectDelete());
+    }
+    if (projectDeleteDialog) {
+        projectDeleteDialog.addEventListener("click", (event) => {
+            if (event.target === projectDeleteDialog) {
+                closeProjectDelete();
+            }
+        });
+    }
+    if (projectPickerCancel) {
+        projectPickerCancel.addEventListener("click", () => closeProjectPicker());
+    }
+    if (projectPicker) {
+        projectPicker.addEventListener("click", (event) => {
+            if (event.target === projectPicker) {
+                closeProjectPicker();
+            }
+        });
+    }
+    if (sidebarAddToProject) {
+        sidebarAddToProject.addEventListener("click", () => {
+            if (!activeItem || !(activeItem.id > 0)) {
+                return;
+            }
+            closeSidebarActions();
+            openProjectPicker("asset", activeItem.id);
+        });
+    }
+    if (workflowViewAddProject) {
+        workflowViewAddProject.addEventListener("click", () => {
+            if (!openWorkflowView || !(openWorkflowView.id > 0)) {
+                return;
+            }
+            openProjectPicker("workflow", openWorkflowView.id);
+        });
+    }
+
+    syncProjectModeChrome();
 
     async function errorMessage(response, fallback) {
         try {

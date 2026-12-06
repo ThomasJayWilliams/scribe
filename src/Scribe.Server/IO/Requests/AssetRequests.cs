@@ -51,5 +51,9 @@
         public MediaKind? MediaKind { get; set; } = null;
         public long? From { get; set; } = null;
         public long? To { get; set; } = null;
+        /// <summary>When set, only assets linked to this project (Project Mode).</summary>
+        public long? ProjectId { get; set; } = null;
+        /// <summary>Optional Source|Output role filter within a project.</summary>
+        public string? ProjectAssetRole { get; set; } = null;
     }
 }

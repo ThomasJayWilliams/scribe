@@ -63,6 +63,17 @@ namespace Scribe.Server
                 read.Parameters.AddWithValue("$tagId", request.TagId.Value);
             }
 
+            if (request.ProjectId is > 0)
+            {
+                where.Add($"""
+                    EXISTS (
+                        SELECT 1 FROM {TProjectWorkflows} AS pw
+                        WHERE pw.{TProjectWorkflows_WorkflowId} = w.{TWorkflows_Id}
+                          AND pw.{TProjectWorkflows_ProjectId} = $projectId)
+                    """);
+                read.Parameters.AddWithValue("$projectId", request.ProjectId.Value);
+            }
+
             if (where.Count > 0)
             {
                 sql.Append(" WHERE ").Append(string.Join(" AND ", where));
