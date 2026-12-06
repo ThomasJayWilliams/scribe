@@ -407,6 +407,14 @@
                 </svg>
                 <span>Assets</span>
             </button>
+            <button type="button" class="job-nav" data-job-panel="compare" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 5.5 H10.5 V18.5 H5 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                    <path d="M13.5 5.5 H19 V18.5 H13.5 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                    <path d="M11.25 9.5 H12.75 M11.25 12 H12.75 M11.25 14.5 H12.75" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                </svg>
+                <span>Compare</span>
+            </button>
         </nav>
         <div class="job-work">
             <div class="job-work-head">
@@ -432,6 +440,17 @@
                             <div id="job-asset-output" class="job-asset-media"></div>
                         </div>
                     </div>
+                </section>
+                <section id="job-panel-compare" class="job-panel" data-job-panel="compare" hidden>
+                    <div class="job-compare-head">
+                        <h3 class="job-panel-title">Compare</h3>
+                        <div id="job-compare-switch-host" class="job-compare-switch-host"></div>
+                    </div>
+                    <div class="job-compare-labels" aria-hidden="true">
+                        <p class="job-asset-label">Source</p>
+                        <p class="job-asset-label">Output</p>
+                    </div>
+                    <div id="job-compare-stack" class="job-compare-stack" aria-live="polite"></div>
                 </section>
             </div>
         </div>

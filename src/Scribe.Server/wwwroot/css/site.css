@@ -6038,6 +6038,178 @@ button:focus-visible {
     text-align: center;
 }
 
+.job-compare-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 18px;
+    margin: 0 0 14px;
+}
+
+.job-compare-head .job-panel-title {
+    margin: 0;
+}
+
+.job-compare-switch-host {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+}
+
+.job-compare-switch-host .blur-switch {
+    position: relative;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 8px 12px 8px 10px;
+    max-width: 15rem;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    border-radius: 12px;
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.16), transparent 62%),
+        #161a1d;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    color: var(--accent);
+    cursor: pointer;
+    user-select: none;
+    box-sizing: border-box;
+}
+
+.job-compare-switch-host .blur-switch:not(:has(input:checked)) {
+    border-left-color: var(--line);
+    color: var(--muted, #9aa3ad);
+    background:
+        linear-gradient(160deg, rgba(255, 255, 255, 0.04), transparent 62%),
+        #161a1d;
+}
+
+.job-compare-switch-host .blur-switch-label {
+    order: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.15;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: inherit;
+}
+
+.job-compare-labels {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin: 0 0 10px;
+}
+
+.job-compare-labels .job-asset-label {
+    margin: 0;
+}
+
+.job-compare-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+
+.job-compare-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    align-items: stretch;
+}
+
+.job-compare-cell {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.job-compare-cell .comfy-node {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    height: 100%;
+    padding: 10px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.1), transparent 58%),
+        #121618;
+}
+
+.job-compare-cell .comfy-node.is-changed {
+    border-color: rgba(214, 192, 122, 0.45);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.18), transparent 58%),
+        #14181c;
+}
+
+.job-compare-cell .comfy-node-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--accent);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.job-compare-cell .comfy-node-id {
+    margin-left: auto;
+    color: var(--muted, #9aa3ad);
+    font: 600 0.72rem/1 "Segoe UI", sans-serif;
+    letter-spacing: 0.03em;
+    text-transform: none;
+}
+
+.job-compare-cell .recipe-grid {
+    margin: 0;
+}
+
+.job-compare-cell .recipe-grid > li.is-changed {
+    border-radius: 8px;
+    background: rgba(214, 192, 122, 0.16);
+    box-shadow: inset 0 0 0 1px rgba(214, 192, 122, 0.35);
+}
+
+.job-compare-cell .recipe-grid > li.is-changed > .recipe-key,
+.job-compare-cell .recipe-grid > li.is-changed > .recipe-value-host {
+    color: var(--accent);
+}
+
+.job-compare-empty,
+.job-compare-placeholder {
+    margin: 0;
+    padding: 18px 14px;
+    color: var(--muted, #9aa3ad);
+    font: 500 0.95rem/1.4 "Segoe UI", sans-serif;
+    text-align: center;
+    border: 1px dashed rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    background: rgba(18, 22, 26, 0.55);
+}
+
+.job-compare-placeholder {
+    flex: 1 1 auto;
+    display: grid;
+    place-items: center;
+    min-height: 4.5rem;
+}
+
 @media (max-width: 900px) {
     .job-menu {
         flex-basis: 11rem;
@@ -6055,6 +6227,15 @@ button:focus-visible {
 
     .job-asset-media {
         min-height: 220px;
+    }
+
+    .job-compare-labels,
+    .job-compare-row {
+        grid-template-columns: 1fr;
+    }
+
+    .job-compare-labels .job-asset-label:last-child {
+        margin-top: 6px;
     }
 }
 

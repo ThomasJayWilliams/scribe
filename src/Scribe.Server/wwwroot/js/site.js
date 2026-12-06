@@ -153,6 +153,8 @@
     const jobInfoActions = document.querySelector("#job-info-actions");
     const jobAssetSource = document.querySelector("#job-asset-source");
     const jobAssetOutput = document.querySelector("#job-asset-output");
+    const jobCompareSwitchHost = document.querySelector("#job-compare-switch-host");
+    const jobCompareStack = document.querySelector("#job-compare-stack");
     const jobNavButtons = Array.from(document.querySelectorAll(".job-nav"));
     const jobPanels = Array.from(document.querySelectorAll(".job-panel"));
     const jobsSheetEmpty = document.querySelector("#jobs-sheet-empty");
@@ -257,6 +259,10 @@
     let openJobModalJob = null;
     let openJobModalPanel = "info";
     let openJobModalTicket = 0;
+    let jobCompareOnlyChanged = true;
+    let jobCompareSwitchWired = false;
+    let jobComparePairsCache = null;
+    let jobCompareCacheKey = "";
     let sidebarLinkedJobId = 0;
     let sidebarLinkedJobTicket = 0;
     // Match GET /api/cloud-jobs?limit=50; keep client history from growing past that.
@@ -5088,7 +5094,8 @@
     }
 
     function selectJobPanel(panelId) {
-        const selected = panelId === "assets" ? "assets" : "info";
+        const raw = String(panelId || "info");
+        const selected = raw === "assets" || raw === "compare" ? raw : "info";
         openJobModalPanel = selected;
         for (const button of jobNavButtons) {
             button.setAttribute(
@@ -5101,6 +5108,9 @@
         }
         if (selected === "assets" && openJobModalJob) {
             renderJobAssetsPanel(openJobModalJob);
+        }
+        if (selected === "compare" && openJobModalJob) {
+            renderJobComparePanel(openJobModalJob);
         }
     }
 
@@ -5119,6 +5129,11 @@
         }
         clearJobAssetMedia(jobAssetSource);
         clearJobAssetMedia(jobAssetOutput);
+        if (jobCompareStack) {
+            jobCompareStack.replaceChildren();
+        }
+        jobComparePairsCache = null;
+        jobCompareCacheKey = "";
         selectJobPanel("info");
     }
 
@@ -5185,6 +5200,9 @@
         renderJobInfoActions(job);
         if (openJobModalPanel === "assets") {
             renderJobAssetsPanel(job);
+        }
+        if (openJobModalPanel === "compare") {
+            renderJobComparePanel(job);
         }
     }
 
@@ -5528,6 +5546,486 @@
             fileType: output.type,
             alt: output.name || "Output"
         });
+    }
+
+    function ensureJobCompareSwitch() {
+        if (!jobCompareSwitchHost || jobCompareSwitchWired) {
+            return;
+        }
+        jobCompareSwitchHost.replaceChildren();
+        if (typeof Controls.createSwitch !== "function") {
+            return;
+        }
+        const switchEl = Controls.createSwitch({
+            id: "job-compare-only-changed",
+            checked: jobCompareOnlyChanged,
+            labelHtml: "Display Only<br>Changed Nodes",
+            ariaLabel: "Display only changed nodes",
+            onChange: (checked) => {
+                jobCompareOnlyChanged = Boolean(checked);
+                if (jobComparePairsCache
+                    && openJobModalJob
+                    && openJobModalPanel === "compare") {
+                    renderComparePairs(jobComparePairsCache);
+                    return;
+                }
+                if (openJobModalJob && openJobModalPanel === "compare") {
+                    renderJobComparePanel(openJobModalJob);
+                }
+            }
+        });
+        jobCompareSwitchHost.append(switchEl);
+        jobCompareSwitchWired = true;
+    }
+
+    function nodesFromPromptGraph(prompt) {
+        if (!prompt || typeof prompt !== "object" || Array.isArray(prompt)) {
+            return [];
+        }
+        const nodes = [];
+        for (const [nodeId, node] of Object.entries(prompt)) {
+            if (!node || typeof node !== "object" || Array.isArray(node)) {
+                continue;
+            }
+            const classType = String(node.class_type || node.classType || "").trim();
+            const metaTitle = node._meta && typeof node._meta === "object"
+                ? String(node._meta.title || "").trim()
+                : "";
+            nodes.push({
+                comfyUIId: String(nodeId),
+                classType: classType,
+                title: metaTitle || classType || String(nodeId),
+                inputs: node.inputs != null ? node.inputs : null
+            });
+        }
+        return nodes;
+    }
+
+    function normalizeCompareNode(node) {
+        if (!node || typeof node !== "object") {
+            return null;
+        }
+        const classType = String(node.classType || node.class_type || "").trim();
+        const title = String(node.title || "").trim() || classType || String(node.comfyUIId || "");
+        return {
+            comfyUIId: node.comfyUIId != null && node.comfyUIId !== ""
+                ? String(node.comfyUIId)
+                : "",
+            classType: classType,
+            title: title,
+            inputs: normalizeNodeInputs(node.inputs)
+        };
+    }
+
+    function compareValuesEqual(left, right) {
+        if (Object.is(left, right)) {
+            return true;
+        }
+        if (left == null || right == null) {
+            return left === right;
+        }
+        if (typeof left !== typeof right) {
+            return false;
+        }
+        if (typeof left !== "object") {
+            return left === right;
+        }
+        try {
+            return JSON.stringify(left) === JSON.stringify(right);
+        } catch (error) {
+            return String(left) === String(right);
+        }
+    }
+
+    function titleRoleToken(title) {
+        const text = String(title || "").toLowerCase();
+        if (/\b(positive|pos)\b/.test(text) || /\+\s*$/.test(text) || text.includes("(positive)")) {
+            return "positive";
+        }
+        if (/\b(negative|neg)\b/.test(text) || text.includes("(negative)")) {
+            return "negative";
+        }
+        return "";
+    }
+
+    function buildNodeProducerRoles(nodes) {
+        const rolesByProducer = new Map();
+        for (const node of nodes) {
+            const inputs = node.inputs && typeof node.inputs === "object" && !Array.isArray(node.inputs)
+                ? node.inputs
+                : null;
+            if (!inputs) {
+                continue;
+            }
+            for (const [inputName, value] of Object.entries(inputs)) {
+                if (!isCloudLinkRef(value)) {
+                    continue;
+                }
+                const producerId = String(value[0]);
+                const role = String(inputName || "").trim().toLowerCase();
+                if (!role) {
+                    continue;
+                }
+                let set = rolesByProducer.get(producerId);
+                if (!set) {
+                    set = new Set();
+                    rolesByProducer.set(producerId, set);
+                }
+                set.add(role);
+            }
+        }
+        return rolesByProducer;
+    }
+
+    function annotateCompareNodes(nodes) {
+        const list = (Array.isArray(nodes) ? nodes : [])
+            .map(normalizeCompareNode)
+            .filter(Boolean);
+        const producerRoles = buildNodeProducerRoles(list);
+        return list.map((node, index) => {
+            const id = node.comfyUIId || ("idx:" + index);
+            const titleRole = titleRoleToken(node.title);
+            const linkRoles = Array.from(producerRoles.get(id) || []).sort();
+            let graphRole = "";
+            if (linkRoles.includes("positive") && !linkRoles.includes("negative")) {
+                graphRole = "positive";
+            } else if (linkRoles.includes("negative") && !linkRoles.includes("positive")) {
+                graphRole = "negative";
+            } else if (linkRoles.length) {
+                graphRole = linkRoles.join(",");
+            }
+            const role = titleRole || graphRole || "";
+            return {
+                ...node,
+                _index: index,
+                _idKey: id,
+                _classKey: normalizeClassTypeKey(node.classType),
+                _titleKey: String(node.title || "").trim().toLowerCase(),
+                _role: role,
+                _roleKey: (normalizeClassTypeKey(node.classType) || "_") + "|" + (role || "_")
+            };
+        });
+    }
+
+    function takeBestMatch(candidates, predicate) {
+        for (let i = 0; i < candidates.length; i += 1) {
+            if (predicate(candidates[i])) {
+                return candidates.splice(i, 1)[0];
+            }
+        }
+        return null;
+    }
+
+    function matchCompareNodePairs(sourceNodes, outputNodes) {
+        const sources = annotateCompareNodes(sourceNodes);
+        const outputs = annotateCompareNodes(outputNodes);
+        const remaining = outputs.slice();
+        const pairs = [];
+        const usedOutput = new Set();
+
+        const claim = (source, output) => {
+            if (output) {
+                usedOutput.add(output._index);
+            }
+            pairs.push({ source: source || null, output: output || null });
+        };
+
+        for (const source of sources) {
+            let match = null;
+            if (source.comfyUIId) {
+                match = takeBestMatch(
+                    remaining,
+                    (row) => row.comfyUIId === source.comfyUIId
+                        && row._classKey === source._classKey
+                );
+            }
+            if (!match && source._titleKey && source._classKey) {
+                match = takeBestMatch(
+                    remaining,
+                    (row) => row._classKey === source._classKey
+                        && row._titleKey === source._titleKey
+                        && (!source._role || !row._role || row._role === source._role)
+                );
+            }
+            if (!match && source._classKey) {
+                match = takeBestMatch(
+                    remaining,
+                    (row) => row._roleKey === source._roleKey
+                );
+            }
+            if (!match && source._classKey && source._role) {
+                match = takeBestMatch(
+                    remaining,
+                    (row) => row._classKey === source._classKey
+                        && row._role === source._role
+                );
+            }
+            if (!match && source._classKey && !source._role) {
+                match = takeBestMatch(
+                    remaining,
+                    (row) => row._classKey === source._classKey && !row._role
+                );
+            }
+            claim(source, match);
+        }
+
+        for (const output of remaining) {
+            if (!usedOutput.has(output._index)) {
+                pairs.push({ source: null, output: output });
+            }
+        }
+        return pairs;
+    }
+
+    function changedInputKeys(sourceNode, outputNode) {
+        const left = sourceNode && sourceNode.inputs
+            && typeof sourceNode.inputs === "object"
+            && !Array.isArray(sourceNode.inputs)
+            ? sourceNode.inputs
+            : {};
+        const right = outputNode && outputNode.inputs
+            && typeof outputNode.inputs === "object"
+            && !Array.isArray(outputNode.inputs)
+            ? outputNode.inputs
+            : {};
+        const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+        const changed = new Set();
+        for (const key of keys) {
+            if (!compareValuesEqual(left[key], right[key])) {
+                changed.add(key);
+            }
+        }
+        return changed;
+    }
+
+    function pairHasChanges(pair) {
+        if (!pair.source || !pair.output) {
+            return true;
+        }
+        if (pair.source.classType !== pair.output.classType
+            || pair.source.title !== pair.output.title
+            || String(pair.source.comfyUIId || "") !== String(pair.output.comfyUIId || "")) {
+            return true;
+        }
+        return changedInputKeys(pair.source, pair.output).size > 0;
+    }
+
+    function buildCompareNodeCard(node, changedKeys, options) {
+        const opts = options || {};
+        if (!node) {
+            const empty = document.createElement("p");
+            empty.className = "job-compare-placeholder";
+            empty.textContent = opts.missingLabel || "—";
+            return empty;
+        }
+        const section = document.createElement("section");
+        section.className = "comfy-node" + (opts.changed ? " is-changed" : "");
+        const heading = document.createElement("h4");
+        heading.className = "comfy-node-title";
+        const titleText = document.createElement("span");
+        titleText.className = "comfy-node-title-text";
+        titleText.textContent = node.title || node.classType || node.comfyUIId || "Node";
+        heading.append(titleText);
+        if (node.comfyUIId) {
+            const idLabel = document.createElement("span");
+            idLabel.className = "comfy-node-id";
+            idLabel.textContent = "#" + node.comfyUIId;
+            heading.append(idLabel);
+        }
+        const grid = document.createElement("ul");
+        grid.className = "recipe-grid";
+        const rows = [];
+        if (node.classType) {
+            rows.push({ label: "class_type", value: node.classType, key: "class_type" });
+        }
+        const inputs = node.inputs && typeof node.inputs === "object" && !Array.isArray(node.inputs)
+            ? node.inputs
+            : null;
+        if (inputs) {
+            for (const [key, value] of Object.entries(inputs)) {
+                rows.push({ label: key, value: value, key: key });
+            }
+        } else if (node.inputs != null && node.inputs !== "") {
+            rows.push({ label: "inputs", value: node.inputs, key: "inputs" });
+        }
+        for (const row of rows) {
+            if (row.value == null && row.value !== 0) {
+                continue;
+            }
+            const item = buildNodeInputRow(row.label, row.value);
+            if (changedKeys && changedKeys.has(row.key)) {
+                item.classList.add("is-changed");
+            }
+            grid.append(item);
+        }
+        if (!grid.children.length) {
+            const none = document.createElement("p");
+            none.className = "job-compare-placeholder";
+            none.textContent = "No inputs";
+            section.append(heading, none);
+            return section;
+        }
+        section.append(heading, grid);
+        return section;
+    }
+
+    function renderComparePairs(pairs) {
+        if (!jobCompareStack) {
+            return;
+        }
+        jobCompareStack.replaceChildren();
+        const visible = jobCompareOnlyChanged
+            ? pairs.filter(pairHasChanges)
+            : pairs.slice();
+        if (!visible.length) {
+            const empty = document.createElement("p");
+            empty.className = "job-compare-empty";
+            empty.textContent = pairs.length
+                ? "No changed nodes."
+                : "No workflow nodes to compare.";
+            jobCompareStack.append(empty);
+            return;
+        }
+        for (const pair of visible) {
+            const changed = pairHasChanges(pair);
+            const keys = changedInputKeys(pair.source, pair.output);
+            if (pair.source && pair.output) {
+                if (pair.source.classType !== pair.output.classType) {
+                    keys.add("class_type");
+                }
+            } else {
+                keys.add("class_type");
+                const only = pair.source || pair.output;
+                const inputs = only && only.inputs
+                    && typeof only.inputs === "object"
+                    && !Array.isArray(only.inputs)
+                    ? only.inputs
+                    : null;
+                if (inputs) {
+                    for (const key of Object.keys(inputs)) {
+                        keys.add(key);
+                    }
+                }
+            }
+            const row = document.createElement("div");
+            row.className = "job-compare-row";
+            const left = document.createElement("div");
+            left.className = "job-compare-cell";
+            left.append(buildCompareNodeCard(pair.source, keys, {
+                changed: Boolean(pair.source) && changed,
+                missingLabel: "No source node"
+            }));
+            const right = document.createElement("div");
+            right.className = "job-compare-cell";
+            right.append(buildCompareNodeCard(pair.output, keys, {
+                changed: Boolean(pair.output) && changed,
+                missingLabel: "No output node"
+            }));
+            row.append(left, right);
+            jobCompareStack.append(row);
+        }
+    }
+
+    async function loadJobCompareSourceNodes(job, ticket) {
+        const sourceId = Number(job && job.sourceAssetId) || 0;
+        if (sourceId <= 0) {
+            return [];
+        }
+        const response = await fetch("/api/assets/" + sourceId);
+        if (ticket !== openJobModalTicket) {
+            return null;
+        }
+        if (!response.ok) {
+            return [];
+        }
+        const detail = normalizeDetail(await response.json());
+        return Array.isArray(detail.nodes) ? detail.nodes : [];
+    }
+
+    async function loadJobCompareOutputNodes(job, ticket) {
+        const savedId = cloudJobSavedAssetId(job);
+        if (savedId) {
+            const response = await fetch("/api/assets/" + savedId);
+            if (ticket !== openJobModalTicket) {
+                return null;
+            }
+            if (response.ok) {
+                const detail = normalizeDetail(await response.json());
+                const nodes = Array.isArray(detail.nodes) ? detail.nodes : [];
+                if (nodes.length) {
+                    return nodes;
+                }
+            }
+        }
+        if (!(job && job.hasPrompt) || !(job && job.id)) {
+            return [];
+        }
+        const response = await fetch("/api/cloud-jobs/" + job.id + "/prompt");
+        if (ticket !== openJobModalTicket) {
+            return null;
+        }
+        if (!response.ok) {
+            return [];
+        }
+        const data = await response.json();
+        const prompt = data && data.prompt && typeof data.prompt === "object"
+            ? data.prompt
+            : null;
+        return nodesFromPromptGraph(prompt);
+    }
+
+    function jobCompareDataKey(job) {
+        return [
+            Number(job && job.id) || 0,
+            Number(job && job.sourceAssetId) || 0,
+            cloudJobSavedAssetId(job) || 0,
+            job && job.hasPrompt ? 1 : 0,
+            String((job && job.status) || "")
+        ].join(":");
+    }
+
+    async function renderJobComparePanel(job) {
+        if (!jobCompareStack) {
+            return;
+        }
+        ensureJobCompareSwitch();
+        const ticket = openJobModalTicket;
+        const cacheKey = jobCompareDataKey(job);
+        if (jobComparePairsCache && jobCompareCacheKey === cacheKey) {
+            renderComparePairs(jobComparePairsCache);
+            return;
+        }
+        jobCompareStack.replaceChildren();
+        const loading = document.createElement("p");
+        loading.className = "job-compare-empty";
+        loading.textContent = "Loading nodes…";
+        jobCompareStack.append(loading);
+        try {
+            const [sourceNodes, outputNodes] = await Promise.all([
+                loadJobCompareSourceNodes(job, ticket),
+                loadJobCompareOutputNodes(job, ticket)
+            ]);
+            if (ticket !== openJobModalTicket
+                || sourceNodes == null
+                || outputNodes == null) {
+                return;
+            }
+            const pairs = matchCompareNodePairs(sourceNodes, outputNodes);
+            jobComparePairsCache = pairs;
+            jobCompareCacheKey = cacheKey;
+            renderComparePairs(pairs);
+        } catch (error) {
+            if (ticket !== openJobModalTicket) {
+                return;
+            }
+            jobComparePairsCache = null;
+            jobCompareCacheKey = "";
+            jobCompareStack.replaceChildren();
+            const failed = document.createElement("p");
+            failed.className = "job-compare-empty";
+            failed.textContent = "Could not load nodes to compare.";
+            jobCompareStack.append(failed);
+        }
     }
 
     function setSidebarJobPill(jobId) {
