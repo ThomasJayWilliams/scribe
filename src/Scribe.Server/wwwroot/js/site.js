@@ -8787,6 +8787,28 @@
         }
         main.append(nameRow, meta);
         if (isCloudJobLive(job)) {
+            // Live rows: Cancel sits above the progress lines so bars can span full width.
+            row.classList.add("is-live");
+            if (cloudJobCanCancel(job)) {
+                const actions = document.createElement("div");
+                actions.className = "jobs-sheet-actions";
+                const cancelBtn = typeof Controls.createCtaButton === "function"
+                    ? Controls.createCtaButton({
+                        label: "Cancel",
+                        tone: "red",
+                        onClick: () => cancelCloudJobFromHistory(job.id)
+                    })
+                    : (() => {
+                        const button = document.createElement("button");
+                        button.type = "button";
+                        button.className = "app-cta app-cta-red";
+                        button.textContent = "Cancel";
+                        button.addEventListener("click", () => cancelCloudJobFromHistory(job.id));
+                        return button;
+                    })();
+                actions.append(cancelBtn);
+                main.append(actions);
+            }
             const progress = document.createElement("div");
             progress.className = "jobs-sheet-progress";
             if (ratio == null) {
@@ -8828,45 +8850,28 @@
                 });
             }
             main.append(progress);
+            row.append(main);
+            return row;
         }
         row.append(main);
 
         const actions = document.createElement("div");
         actions.className = "jobs-sheet-actions";
-        if (!isCloudJobLive(job)) {
-            const viewBtn = typeof Controls.createCtaButton === "function"
-                ? Controls.createCtaButton({
-                    label: "View",
-                    tone: "gold",
-                    onClick: () => openJobSheet(job.id)
-                })
-                : (() => {
-                    const button = document.createElement("button");
-                    button.type = "button";
-                    button.className = "app-cta";
-                    button.textContent = "View";
-                    button.addEventListener("click", () => openJobSheet(job.id));
-                    return button;
-                })();
-            actions.append(viewBtn);
-        }
-        if (cloudJobCanCancel(job)) {
-            const cancelBtn = typeof Controls.createCtaButton === "function"
-                ? Controls.createCtaButton({
-                    label: "Cancel",
-                    tone: "red",
-                    onClick: () => cancelCloudJobFromHistory(job.id)
-                })
-                : (() => {
-                    const button = document.createElement("button");
-                    button.type = "button";
-                    button.className = "app-cta app-cta-red";
-                    button.textContent = "Cancel";
-                    button.addEventListener("click", () => cancelCloudJobFromHistory(job.id));
-                    return button;
-                })();
-            actions.append(cancelBtn);
-        }
+        const viewBtn = typeof Controls.createCtaButton === "function"
+            ? Controls.createCtaButton({
+                label: "View",
+                tone: "gold",
+                onClick: () => openJobSheet(job.id)
+            })
+            : (() => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "app-cta";
+                button.textContent = "View";
+                button.addEventListener("click", () => openJobSheet(job.id));
+                return button;
+            })();
+        actions.append(viewBtn);
         row.append(actions);
         return row;
     }

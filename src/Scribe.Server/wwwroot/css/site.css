@@ -5980,6 +5980,21 @@ button:focus-visible {
     border-radius: 12px;
 }
 
+/* Running jobs: single column so Cancel + progress span the full row width. */
+.jobs-sheet-item.is-live {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+}
+
+.jobs-sheet-item.is-live .jobs-sheet-actions {
+    margin-top: 2px;
+    justify-content: flex-end;
+}
+
+.jobs-sheet-item.is-live .jobs-sheet-progress {
+    margin-top: 2px;
+}
+
 .jobs-sheet-item .jobs-sheet-tags {
     display: flex;
     flex-wrap: wrap;
