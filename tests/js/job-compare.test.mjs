@@ -33,6 +33,24 @@ test("pairHasChanges ignores classType casing alone", () => {
     assert.equal(JobCompare.pairHasChanges(pair), false);
 });
 
+test("changedInputKeys returns Set of differing input keys", () => {
+    assert.equal(typeof JobCompare.changedInputKeys, "function");
+    const keys = JobCompare.changedInputKeys(
+        { inputs: { seed: 1, text: "a", steps: 20 } },
+        { inputs: { seed: 2, text: "a", cfg: 7 } }
+    );
+    assert.ok(keys instanceof Set);
+    assert.deepEqual([...keys].sort(), ["cfg", "seed", "steps"]);
+    assert.equal(
+        JobCompare.changedInputKeys(
+            { inputs: { seed: 1 } },
+            { inputs: { seed: 1 } }
+        ).size,
+        0
+    );
+    assert.equal(JobCompare.changedInputKeys(null, null).size, 0);
+});
+
 test("diffCompareTokens returns null for empty sides", () => {
     assert.equal(JobCompare.diffCompareTokens("", "hello"), null);
     assert.equal(JobCompare.diffCompareTokens("hello", ""), null);

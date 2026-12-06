@@ -6023,6 +6023,12 @@
             : true;
     }
 
+    function changedInputKeys(sourceNode, outputNode) {
+        return JobCompare.changedInputKeys
+            ? JobCompare.changedInputKeys(sourceNode, outputNode)
+            : new Set();
+    }
+
     function diffCompareTokens(leftText, rightText) {
         return JobCompare.diffCompareTokens
             ? JobCompare.diffCompareTokens(leftText, rightText)
