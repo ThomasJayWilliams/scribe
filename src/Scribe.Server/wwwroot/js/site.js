@@ -7600,6 +7600,12 @@
 
         const main = document.createElement("div");
         main.className = "jobs-sheet-main";
+        const nameRow = document.createElement("div");
+        nameRow.className = "jobs-sheet-name-row";
+        const name = document.createElement("p");
+        name.className = "jobs-sheet-name";
+        name.textContent = workflow.name || ("Workflow #" + workflow.id);
+        nameRow.append(name);
         const tagEntries = (workflow.tags || [])
             .map((tag) => {
                 const text = String(tag && (tag.name || tag.Name) || "").trim();
@@ -7620,14 +7626,8 @@
             for (const entry of tagEntries) {
                 tags.append(createTag(entry, false));
             }
-            main.append(tags);
+            nameRow.append(tags);
         }
-        const nameRow = document.createElement("div");
-        nameRow.className = "jobs-sheet-name-row";
-        const name = document.createElement("p");
-        name.className = "jobs-sheet-name";
-        name.textContent = workflow.name || ("Workflow #" + workflow.id);
-        nameRow.append(name);
         const meta = document.createElement("div");
         meta.className = "jobs-sheet-meta";
         const flags = document.createElement("span");
