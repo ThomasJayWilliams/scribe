@@ -421,8 +421,9 @@
     const jobAssetsBlurSwitchHost = document.querySelector("#job-assets-blur-switch-host");
     const jobCompareSwitchHost = document.querySelector("#job-compare-switch-host");
     const jobCompareStack = document.querySelector("#job-compare-stack");
-    const jobNavButtons = Array.from(document.querySelectorAll(".job-nav"));
-    const jobPanels = Array.from(document.querySelectorAll(".job-panel"));
+    // Scope to #job-sheet only — Pipeline/Workflow View also reuse .job-nav / .job-panel.
+    const jobNavButtons = Array.from(document.querySelectorAll("#job-sheet .job-nav"));
+    const jobPanels = Array.from(document.querySelectorAll("#job-sheet .job-panel"));
     const jobServerStatusOpen = document.querySelector("#job-server-status-open");
     const jobServerStatusLabel = document.querySelector("#job-server-status-label");
     const jobsSheetEmpty = document.querySelector("#jobs-sheet-empty");
@@ -12844,6 +12845,8 @@
             const job = run.currentJob ?? run.CurrentJob;
             activePipelineRunId = pipelineId;
             activePipelineRunJobId = Number(job && (job.id ?? job.Id)) || 0;
+            activePipelineRunPause = Boolean(pipelineWizardPause)
+                || Boolean(run.pauseAfterEachStage ?? run.PauseAfterEachStage);
             // Reveal Progress before opening View so idle-hide sync does not clear this run.
             showPipelineProgressPanel(pipelineId, { switchTo: true });
             // Ensure Pipeline View is open on this pipeline (Progress stays selected).
@@ -14477,6 +14480,8 @@
     let pipelineProgressTicket = 0;
     let activePipelineRunJobId = 0;
     let activePipelineRunId = 0;
+    /** Per-active-run: Pause after each stage (from Run toggle / server). */
+    let activePipelineRunPause = false;
     let pipelinePollTimer = 0;
     let pipelineContinueBusy = false;
 
@@ -14565,6 +14570,7 @@
         pipelineProgressTicket += 1;
         activePipelineRunId = 0;
         activePipelineRunJobId = 0;
+        activePipelineRunPause = false;
         if (pipelineViewProgressNav) {
             pipelineViewProgressNav.hidden = true;
         }
@@ -15686,7 +15692,12 @@
         }
         const status = String((run.status ?? run.Status) || "");
         const canContinue = Boolean(run.canContinue ?? run.CanContinue);
-        const pause = Boolean(run.pauseAfterEachStage ?? run.PauseAfterEachStage);
+        const pause = Boolean(run.pauseAfterEachStage ?? run.PauseAfterEachStage)
+            || activePipelineRunPause
+            || pipelineWizardPause;
+        if (pause) {
+            activePipelineRunPause = true;
+        }
         const pipelineId = Number(run.pipelineId ?? run.PipelineId)
             || (openPipelineView && openPipelineView.id)
             || activePipelineRunId
@@ -15705,6 +15716,7 @@
             if (pipelineId > 0) {
                 setPipelinePaused(pipelineId, false);
             }
+            activePipelineRunPause = false;
             // Hide Progress when the run ends (completed / failed / cancelled).
             hidePipelineProgressPanel({ switchToInfo: true });
             return;
@@ -15739,7 +15751,10 @@
 
         // Paused pill on Pipelines list while waiting for Continue.
         if (pipelineId > 0) {
-            setPipelinePaused(pipelineId, status === "paused" && canContinue);
+            setPipelinePaused(
+                pipelineId,
+                canContinue && (status === "paused" || pause)
+            );
         }
 
         void syncPipelineProgressJobs(run);
@@ -15877,41 +15892,41 @@
                 applyPipelineRunUi(run);
                 const status = String(run.status ?? run.Status ?? "");
                 const canContinue = Boolean(run.canContinue ?? run.CanContinue);
-                const pause = Boolean(run.pauseAfterEachStage ?? run.PauseAfterEachStage);
                 const job = run.currentJob ?? run.CurrentJob;
+                const pauseFromRun = Boolean(run.pauseAfterEachStage ?? run.PauseAfterEachStage)
+                    || Boolean(job && (job.pipelinePauseAfterEachStage ?? job.PipelinePauseAfterEachStage));
+                // Honor Run toggle for this chain even if a progress payload omits the flag.
+                if (pauseFromRun) {
+                    activePipelineRunPause = true;
+                }
+                const pause = activePipelineRunPause || pauseFromRun || pipelineWizardPause;
                 const jobStatus = String(job && (job.status ?? job.Status) || "");
 
-                if (jobStatus === "succeeded" && canContinue && !pause && !pipelineContinueBusy) {
-                    await continuePipelineRun();
-                    return;
-                }
-                if (jobStatus === "succeeded" && canContinue && pause) {
+                // Paused gate: wait for Continue — never auto-advance or auto-open outputs.
+                if (status === "paused"
+                    || (jobStatus === "succeeded" && canContinue && pause)) {
+                    stopPipelinePoll();
                     setPipelinePaused(pipelineId, true);
+                    activePipelineRunPause = true;
                     showPipelineProgressPanel(pipelineId, { switchTo: false });
                     showInfoToast("Stage ready — Continue or Cancel pipeline.", {
                         title: "Pipelines"
                     });
-                    try {
-                        await openCloudJobPreview(normalizeJob(job));
-                    } catch (previewError) {
-                        // Preview is best-effort at pause gate.
-                    }
+                    return;
+                }
+                if (jobStatus === "succeeded" && canContinue && !pause && !pipelineContinueBusy) {
+                    await continuePipelineRun();
                     return;
                 }
                 if (status === "completed" || status === "failed" || status === "cancelled") {
                     stopPipelinePoll();
                     pipelineRunStageDrafts = null;
                     setPipelinePaused(pipelineId, false);
+                    activePipelineRunPause = false;
                     hidePipelineProgressPanel({ switchToInfo: true });
                     if (status === "completed") {
+                        // User opens job View / sidebar themselves — no auto Preview.
                         showInfoToast("Pipeline completed.", { title: "Pipelines", success: true });
-                        if (job) {
-                            try {
-                                await openCloudJobPreview(normalizeJob(job));
-                            } catch (previewError) {
-                                // ignore
-                            }
-                        }
                     }
                     return;
                 }
@@ -16117,6 +16132,7 @@
             stopPipelinePoll();
             pipelineRunStageDrafts = null;
             setPipelinePaused(pipelineId, false);
+            activePipelineRunPause = false;
             hidePipelineProgressPanel({ switchToInfo: true });
             showInfoToast("Pipeline cancelled. Completed stages remain in Jobs.", {
                 title: "Pipelines"

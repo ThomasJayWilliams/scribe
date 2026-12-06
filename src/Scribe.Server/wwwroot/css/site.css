@@ -9213,6 +9213,15 @@ html.is-project-mode .toast.is-success .toast-card {
     min-width: 0;
 }
 
+/* Keep close X top-right on Progress (Info actions are hidden there). */
+#pipeline-view-dialog .job-work-head #pipeline-view-close {
+    flex: 0 0 auto;
+    margin-left: auto;
+    width: var(--compact-head-control-size);
+    height: var(--compact-head-control-size);
+    min-width: var(--compact-head-control-size);
+}
+
 #pipeline-view-dialog .pipeline-run-pause-host {
     flex: 0 0 auto;
 }

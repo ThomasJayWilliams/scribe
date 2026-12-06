@@ -1,3 +1,4 @@
+using System;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using static Scribe.Server.DataConstants;
@@ -278,7 +279,9 @@ namespace Scribe.Server
                 SourceWorkflowName = reader.IsDBNull(19) ? null : reader.GetString(19),
                 PipelineId = reader.IsDBNull(20) ? null : reader.GetInt64(20),
                 PipelineStageOrder = reader.IsDBNull(21) ? null : reader.GetInt32(21),
-                PipelinePauseAfterEachStage = reader.IsDBNull(22) ? null : reader.GetInt16(22) > 0
+                PipelinePauseAfterEachStage = reader.IsDBNull(22)
+                    ? null
+                    : Convert.ToInt64(reader.GetValue(22)) > 0
             };
         }
 
@@ -341,7 +344,9 @@ namespace Scribe.Server
                 SourceWorkflowName = reader.IsDBNull(21) ? null : reader.GetString(21),
                 PipelineId = reader.IsDBNull(22) ? null : reader.GetInt64(22),
                 PipelineStageOrder = reader.IsDBNull(23) ? null : reader.GetInt32(23),
-                PipelinePauseAfterEachStage = reader.IsDBNull(24) ? null : reader.GetInt16(24) > 0
+                PipelinePauseAfterEachStage = reader.IsDBNull(24)
+                    ? null
+                    : Convert.ToInt64(reader.GetValue(24)) > 0
             };
         }
     }
