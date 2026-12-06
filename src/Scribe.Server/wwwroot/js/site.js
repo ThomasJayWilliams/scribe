@@ -16033,10 +16033,31 @@
         }
         pipelineContinueBusy = true;
         setPipelinePaused(pipelineId, false);
+        const pipeName = (openPipelineView && openPipelineView.name) || "Pipeline";
+        showBatchToast({
+            kind: "pipeline-continue",
+            title: "Starting next stage…",
+            detail: pipeName,
+            indeterminate: true
+        });
         const body = { afterJobId: afterJobId };
         if (isProjectModeActive() && activeProject && activeProject.id > 0 && !activeProject.isFinished) {
             body.projectId = activeProject.id;
         }
+        const settleContinueOk = () => {
+            settleBatchToast({
+                kind: "pipeline-continue",
+                state: "success",
+                title: "Next stage started",
+                detail: pipeName,
+                ratio: 1,
+                pctText: "100%"
+            });
+        };
+        const failContinueToast = async (message) => {
+            hideBatchToastIf("pipeline-continue");
+            showErrorToast(message || "Could not continue pipeline.", { title: "Pipelines" });
+        };
         try {
             // Attach next stage’s wizard Prompt/bindings when still in memory.
             let nextStageOrder = -1;
@@ -16075,11 +16096,10 @@
             if (!response.ok) {
                 // Duplicate Continue / race: next stage may already exist — adopt it.
                 if (await recoverContinuedPipelineRun(pipelineId, afterJobId)) {
+                    settleContinueOk();
                     return;
                 }
-                showErrorToast(await errorMessage(response, "Could not continue pipeline."), {
-                    title: "Pipelines"
-                });
+                await failContinueToast(await errorMessage(response, "Could not continue pipeline."));
                 return;
             }
             let run;
@@ -16087,24 +16107,29 @@
                 run = await response.json();
             } catch (parseError) {
                 if (await recoverContinuedPipelineRun(pipelineId, afterJobId)) {
+                    settleContinueOk();
                     return;
                 }
-                showErrorToast("Could not continue pipeline.", { title: "Pipelines" });
+                await failContinueToast("Could not continue pipeline.");
                 return;
             }
             if (!applyContinuedPipelineRun(pipelineId, run)) {
                 if (await recoverContinuedPipelineRun(pipelineId, afterJobId)) {
+                    settleContinueOk();
                     return;
                 }
-                showErrorToast("Could not continue pipeline.", { title: "Pipelines" });
+                await failContinueToast("Could not continue pipeline.");
+                return;
             }
+            settleContinueOk();
         } catch (error) {
             // Request may have succeeded server-side (handoff is slow) while the client
             // saw a network/parse failure — recover before toasting.
             if (await recoverContinuedPipelineRun(pipelineId, afterJobId)) {
+                settleContinueOk();
                 return;
             }
-            showErrorToast("Could not continue pipeline.", { title: "Pipelines" });
+            await failContinueToast("Could not continue pipeline.");
         } finally {
             pipelineContinueBusy = false;
         }
