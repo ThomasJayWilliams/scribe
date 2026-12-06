@@ -1,0 +1,40 @@
+import { expect, test } from "@playwright/test";
+import { goWorkflows, waitForAppReady } from "./helpers/app";
+
+const SAMPLE_PROMPT = {
+  "1": {
+    class_type: "CLIPTextEncode",
+    inputs: { text: "playwright workflow prompt" },
+    _meta: { title: "Positive" },
+  },
+};
+
+test.describe("Workflows library", () => {
+  test("API create appears in Workflows sheet and View opens", async ({ page, request }) => {
+    const name = `pw-wf-${Date.now().toString(36)}`;
+    const create = await request.post("/api/workflows", {
+      data: {
+        name,
+        prompt: SAMPLE_PROMPT,
+      },
+    });
+    expect(create.ok(), await create.text()).toBeTruthy();
+    const created = await create.json();
+    const id = Number(created.id ?? created.Id);
+    expect(id).toBeGreaterThan(0);
+
+    await waitForAppReady(page);
+    await goWorkflows(page);
+
+    const row = page.locator(`.jobs-sheet-item[data-workflow-id="${id}"]`);
+    await expect(row).toBeVisible({ timeout: 30_000 });
+    await expect(row.locator(".jobs-sheet-name")).toContainText(name);
+
+    await row.getByRole("button", { name: "View" }).click();
+    await expect(page.locator("#workflow-view-dialog")).toBeVisible();
+    await expect(page.locator("#workflow-view-name")).toContainText(name);
+    await expect(page.locator("#workflow-view-flags")).toContainText("Has Prompt");
+    await page.locator("#workflow-view-close").click();
+    await expect(page.locator("#workflow-view-dialog")).toBeHidden();
+  });
+});

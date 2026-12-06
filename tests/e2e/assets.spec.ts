@@ -51,8 +51,10 @@ test.describe("Assets gallery / sidebar / Add / tags / search / NSFW", () => {
     await page.locator("#sidebar-close").click();
     await expect(page.locator("#sidebar")).toBeHidden();
 
-    // Add modal open/cancel (no upload in this path).
+    // Add ▾ → Assets opens upload modal (no upload in this path).
     await page.locator("#upload-open").click();
+    await expect(page.locator("#upload-panel")).toBeVisible();
+    await page.locator("#upload-open-assets").click();
     await expect(page.locator("#upload-dialog")).toBeVisible();
     await expect(page.locator("#upload-browse")).toBeVisible();
     await expect(page.locator("#upload-nsfw")).toBeVisible();

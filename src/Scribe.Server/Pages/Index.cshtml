@@ -32,6 +32,7 @@
                     <button type="button" id="sidebar-publish" hidden>Publish</button>
                     <button type="button" id="sidebar-cloud-load" hidden>Load to Comfy</button>
                     <button type="button" id="sidebar-cloud-run" hidden>Run on Cloud</button>
+                    <button type="button" id="sidebar-save-workflow" class="app-cta app-cta-green" hidden>Save workflow</button>
                     <span class="find-line search-field">
                         <input id="sidebar-find" class="sidebar-find" type="search" placeholder="Search..." aria-label="Search" />
                         <span class="search-trail">
@@ -62,7 +63,29 @@
                 </svg>
             </button>
         </div>
-        <dl id="sidebar-payload" class="sidebar-payload"></dl>
+        <div id="sidebar-payload-tabs" class="sidebar-payload-tabs mode-switch" data-index="0" role="tablist" aria-label="Sidebar sections" hidden>
+            <span class="mode-slider" aria-hidden="true"></span>
+            <div class="mode-tab is-selected">
+                <button type="button" id="sidebar-tab-metadata" class="mode-main is-selected" role="tab" aria-selected="true" data-sidebar-tab="metadata">
+                    <span class="mode-label">Metadata</span>
+                </button>
+            </div>
+            <div class="mode-tab">
+                <button type="button" id="sidebar-tab-workflow" class="mode-main" role="tab" aria-selected="false" data-sidebar-tab="workflow">
+                    <span class="mode-label">Workflow</span>
+                </button>
+            </div>
+            <div class="mode-tab">
+                <button type="button" id="sidebar-tab-links" class="mode-main" role="tab" aria-selected="false" data-sidebar-tab="links">
+                    <span class="mode-label">Links</span>
+                </button>
+            </div>
+        </div>
+        <div id="sidebar-payload" class="sidebar-payload" data-active-tab="metadata">
+            <dl id="sidebar-panel-metadata" class="sidebar-payload-panel" data-sidebar-tab="metadata"></dl>
+            <dl id="sidebar-panel-workflow" class="sidebar-payload-panel" data-sidebar-tab="workflow" hidden></dl>
+            <dl id="sidebar-panel-links" class="sidebar-payload-panel" data-sidebar-tab="links" hidden></dl>
+        </div>
         <form id="edit-form" hidden novalidate>
             <section class="edit-section">
                 <h3 class="recipe-heading">Tags</h3>
@@ -112,6 +135,11 @@
                         </button>
                     </div>
                     <div class="mode-tab">
+                        <button type="button" id="mode-workflows" class="mode-main" role="tab" aria-selected="false">
+                            <span class="mode-label">Workflows</span>
+                        </button>
+                    </div>
+                    <div class="mode-tab">
                         <button type="button" id="mode-jobs" class="mode-main" role="tab" aria-selected="false">
                             <span class="mode-label">Jobs</span>
                         </button>
@@ -147,12 +175,16 @@
         </div>
         <div class="library-body">
             <nav id="library-menu" class="library-menu" aria-label="Library">
-                <button type="button" id="upload-open">
+                <button type="button" id="upload-open" aria-expanded="false" aria-controls="upload-panel">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M12 5 V19 M5 12 H19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
                     </svg>
                     <span>Add</span>
                 </button>
+                <div id="upload-panel" class="batch-panel" hidden>
+                    <button type="button" id="upload-open-assets">Assets</button>
+                    <button type="button" id="upload-open-workflows">Workflows</button>
+                </div>
                 <button type="button" id="batch-toggle" aria-expanded="false" aria-controls="batch-panel">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <rect x="7" y="7" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.75" />
@@ -238,6 +270,10 @@
                         </div>
                     </div>
                 </div>
+                <div id="workflows-dashboard" class="workflows-dashboard" hidden>
+                    <div id="workflows-sheet-list" class="jobs-sheet-list" aria-live="polite"></div>
+                    <p id="workflows-sheet-empty" class="jobs-sheet-empty" hidden>No workflows yet. Add JSON from the Add menu.</p>
+                </div>
                 <div id="jobs-dashboard" class="jobs-dashboard" hidden>
                     <div id="jobs-credits-bar" class="jobs-credits-bar" hidden>
                         <span class="jobs-credits-label">Comfy credits</span>
@@ -257,6 +293,70 @@
         <partial name="_DismissXIcon" />
     </button>
     <img id="lightbox-image" alt="" draggable="false" />
+</div>
+
+<div id="workflow-upload-dialog" class="overlay" hidden>
+    <form id="workflow-upload-form" class="dialog add-dialog" novalidate>
+        <section class="add-section">
+            <h3 class="add-heading">Workflows</h3>
+            <div id="workflow-upload-drop" class="upload-drop">
+                <input id="workflow-upload-file" type="file" accept="application/json,.json" multiple />
+                <div class="upload-drop-copy">
+                    <button type="button" id="workflow-upload-browse">Choose JSON</button>
+                    <span id="workflow-upload-drop-hint">or drop .json here (Prompt, UI Workflow, or Scribe envelope)</span>
+                </div>
+            </div>
+            <ul id="workflow-upload-queue" class="upload-queue" hidden></ul>
+        </section>
+        <section class="add-section" id="workflow-upload-name-section">
+            <h3 class="add-heading">Name</h3>
+            <label>Name
+                <input id="workflow-upload-name" type="text" maxlength="50" minlength="5" autocomplete="off" spellcheck="false" aria-label="Workflow name" />
+            </label>
+            <p class="settings-hint">Required for a single file (5–50 characters). Batch uploads get server names.</p>
+        </section>
+        <section class="add-section">
+            <h3 class="add-heading">Tags</h3>
+            <div class="tag-editor-host" data-tone="asset" data-browse-only="true"></div>
+        </section>
+        <div class="dialog-actions">
+            <button type="submit" id="workflow-upload-submit" class="app-cta app-cta-green">Add</button>
+            <button type="button" id="workflow-upload-cancel" class="app-cta app-cta-red">Cancel</button>
+        </div>
+    </form>
+</div>
+
+<div id="workflow-view-dialog" class="overlay" hidden>
+    <div class="dialog add-dialog workflow-view-dialog" role="dialog" aria-modal="true" aria-labelledby="workflow-view-title">
+        <section class="add-section">
+            <h3 id="workflow-view-title" class="add-heading">Workflow</h3>
+            <p id="workflow-view-name" class="workflow-view-name"></p>
+            <div id="workflow-view-tags" class="tags"></div>
+            <p id="workflow-view-flags" class="settings-hint"></p>
+        </section>
+        <div class="dialog-actions">
+            <button type="button" id="workflow-view-run" class="app-cta" hidden>Run</button>
+            <button type="button" id="workflow-view-export" class="app-cta">Export</button>
+            <button type="button" id="workflow-view-delete" class="app-cta app-cta-red">Delete</button>
+            <button type="button" id="workflow-view-close" class="app-cta">Close</button>
+        </div>
+    </div>
+</div>
+
+<div id="workflow-save-dialog" class="overlay" hidden>
+    <form id="workflow-save-form" class="dialog add-dialog" novalidate>
+        <section class="add-section">
+            <h3 class="add-heading">Save workflow</h3>
+            <label>Name
+                <input id="workflow-save-name" type="text" maxlength="50" minlength="5" autocomplete="off" spellcheck="false" aria-label="Workflow name" />
+            </label>
+            <p class="settings-hint">Saves Prompt (and Workflow when present) from this asset. Name must be 5–50 characters.</p>
+        </section>
+        <div class="dialog-actions">
+            <button type="submit" id="workflow-save-submit" class="app-cta app-cta-green">Save</button>
+            <button type="button" id="workflow-save-cancel" class="app-cta app-cta-red">Cancel</button>
+        </div>
+    </form>
 </div>
 
 <div id="upload-dialog" class="overlay" hidden>
@@ -433,11 +533,11 @@
                 </section>
                 <section id="job-panel-assets" class="job-panel" data-job-panel="assets" hidden>
                     <div id="job-assets-compare" class="job-assets-compare" aria-live="polite">
-                        <div class="job-asset-pane">
+                        <div class="job-asset-pane is-source">
                             <p class="job-asset-label">Source</p>
                             <div id="job-asset-source" class="job-asset-media"></div>
                         </div>
-                        <div class="job-asset-pane">
+                        <div class="job-asset-pane is-output">
                             <p class="job-asset-label">Output</p>
                             <div id="job-asset-output" class="job-asset-media"></div>
                         </div>

@@ -145,5 +145,29 @@ namespace Scribe.Server
         {
             return Ok(await _commands.SaveFromAssetAsync(id, request, cancellationToken));
         }
+
+        /// <summary>
+        /// Latest workflow saved from this asset (Links tab), or 404 when none.
+        /// </summary>
+        [HttpGet("assets/{id:long}/workflows")]
+        [ProducesResponseType(typeof(WorkflowShortViewModel), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetLatestForAssetAsync(
+            [FromRoute] long id,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(id))
+            {
+                return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Asset id is invalid."));
+            }
+
+            var latest = await _queries.FindLatestBySourceAssetIdAsync(id, cancellationToken);
+            if (latest is null)
+            {
+                return NotFound();
+            }
+
+            return Ok(latest);
+        }
     }
 }
