@@ -1815,6 +1815,11 @@
             activeItem = detail;
             revealed = revealedIds.has(revealKey(detail.id));
             presentMedia(sidebarMedia, detail);
+            // Opening from top-bar search results: mirror the committed query into
+            // sidebar find so the same client-side highlight/filter runs as typing there.
+            if (!jobContext && appliedSearch && sidebarFind) {
+                sidebarFind.value = appliedSearch;
+            }
             fillPayload(detail);
             applyBlur();
             setSidebarOpen(true);
