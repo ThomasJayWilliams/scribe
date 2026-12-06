@@ -22,6 +22,8 @@ namespace Scribe.Server
         private readonly AssetQueries _assetQueries;
         private readonly WorkflowQueries _workflowQueries;
         private readonly ProjectCommands _projectCommands;
+        private readonly PipelineCommands _pipelineCommands;
+        private readonly PipelineQueries _pipelineQueries;
         private readonly ExiftoolWrapper _exiftool;
         private readonly SeaweedFSClient _seaweed;
         private readonly ILogger<ComfyCloudService> _logger;
@@ -36,6 +38,8 @@ namespace Scribe.Server
             AssetQueries assetQueries,
             WorkflowQueries workflowQueries,
             ProjectCommands projectCommands,
+            PipelineCommands pipelineCommands,
+            PipelineQueries pipelineQueries,
             ExiftoolWrapper exiftool,
             SeaweedFSClient seaweed,
             ILogger<ComfyCloudService> logger)
@@ -49,6 +53,8 @@ namespace Scribe.Server
             _assetQueries = assetQueries;
             _workflowQueries = workflowQueries;
             _projectCommands = projectCommands;
+            _pipelineCommands = pipelineCommands;
+            _pipelineQueries = pipelineQueries;
             _exiftool = exiftool;
             _seaweed = seaweed;
             _logger = logger;
@@ -412,6 +418,8 @@ namespace Scribe.Server
                 idempotencyKey: $"scribe-{assetId}-{Guid.NewGuid():N}",
                 sourceAssetId: assetId,
                 sourceWorkflowId: null,
+                pipelineId: null,
+                pipelineStageOrder: null,
                 logSuccess: (cloudJobId, localId) => _logger.LogInformation(
                     "Started Comfy Cloud job {CloudJobId} for asset {AssetId} (local {LocalId}, source {FileName}).",
                     cloudJobId,
@@ -436,12 +444,254 @@ namespace Scribe.Server
                 idempotencyKey: $"scribe-wf-{workflowId}-{Guid.NewGuid():N}",
                 sourceAssetId: null,
                 sourceWorkflowId: workflowId,
+                pipelineId: null,
+                pipelineStageOrder: null,
                 logSuccess: (cloudJobId, localId) => _logger.LogInformation(
                     "Started Comfy Cloud job {CloudJobId} for workflow {WorkflowId} (local {LocalId}).",
                     cloudJobId,
                     workflowId,
                     localId),
                 cancellationToken);
+        }
+
+        /// <summary>
+        /// Start a pipeline at stage 0. Confirmed schema: chain identity is the stage job
+        /// (PipelineId + PipelineStageOrder) — no PipelineRuns table. Client polls the job
+        /// and calls Continue with afterJobId (or auto-continues when pause is off).
+        /// </summary>
+        public async Task<PipelineRunViewModel> StartPipelineRunAsync(
+            long pipelineId,
+            PipelineStartRunRequest? request,
+            CancellationToken cancellationToken)
+        {
+            var pipeline = await _pipelineQueries.GetByIdAsync(pipelineId, cancellationToken);
+            if (pipeline.Stages.Count == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.PipelineStagesInvalid,
+                    "Pipeline has no stages.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            // Validate pins before starting stage 0.
+            var validate = await _pipelineCommands.ValidateAsync(
+                pipelineId, stagesOverride: null, cancellationToken);
+            if (!validate.Ok)
+            {
+                throw new ServerException(
+                    ErrorCode.PipelineHandoffInvalid,
+                    validate.Errors.FirstOrDefault() ?? "Pipeline handoff pins are invalid.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var stage0 = pipeline.Stages[0];
+            var startRequest = new ComfyCloudStartJobRequest
+            {
+                Workflow = request?.Workflow ?? default,
+                Inputs = request?.Inputs,
+                Tags = request?.Tags,
+                IsNsfw = request?.IsNsfw ?? false,
+                Comment = request?.Comment,
+                ProjectId = request?.ProjectId
+            };
+
+            var job = await StartRunCoreAsync(
+                startRequest,
+                loadDefaultPrompt: ct => LoadWorkflowPromptAsync(stage0.WorkflowId, ct),
+                idempotencyKey: $"scribe-pipe-{pipelineId}-0-{Guid.NewGuid():N}",
+                sourceAssetId: null,
+                sourceWorkflowId: stage0.WorkflowId,
+                pipelineId: pipelineId,
+                pipelineStageOrder: 0,
+                logSuccess: (cloudJobId, localId) => _logger.LogInformation(
+                    "Started pipeline {PipelineId} stage 0 as Cloud job {CloudJobId} (local {LocalId}).",
+                    pipelineId,
+                    cloudJobId,
+                    localId),
+                cancellationToken);
+
+            try
+            {
+                await _projectCommands.AutoAttachJobFromPipelineAsync(
+                    job.Id, pipelineId, cancellationToken, request?.ProjectId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Pipeline project auto-attach failed for job {JobId} pipeline {PipelineId}.",
+                    job.Id,
+                    pipelineId);
+            }
+
+            return await _pipelineQueries.GetRunFromJobAsync(
+                job, cancellationToken, _jobQueries.GetByIdAsync);
+        }
+
+        /// <summary>
+        /// After a stage succeeds: apply HandoffJson pins and start the next stage job.
+        /// Chain key is <paramref name="request"/>.AfterJobId (confirmed: no PipelineRuns).
+        /// </summary>
+        public async Task<PipelineRunViewModel> ContinuePipelineRunAsync(
+            long pipelineId,
+            PipelineContinueRunRequest? request,
+            CancellationToken cancellationToken)
+        {
+            if (request is null || request.AfterJobId <= 0)
+            {
+                throw new ServerException(
+                    ErrorCode.IdIsInvalid,
+                    "afterJobId is required to continue a pipeline.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var previousJob = await RefreshJobAsync(request.AfterJobId, cancellationToken);
+            if (previousJob.PipelineId != pipelineId
+                || previousJob.PipelineStageOrder is not >= 0)
+            {
+                throw new ServerException(
+                    ErrorCode.PipelineRunNotActive,
+                    "Job is not a stage of this pipeline.",
+                    StatusCodes.Status409Conflict);
+            }
+
+            if (!string.Equals(previousJob.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ServerException(
+                    ErrorCode.PipelineRunNotActive,
+                    "Continue requires the previous stage job to have succeeded.",
+                    StatusCodes.Status409Conflict);
+            }
+
+            var pipeline = await _pipelineQueries.GetByIdAsync(pipelineId, cancellationToken);
+            var nextOrder = previousJob.PipelineStageOrder.Value + 1;
+            if (nextOrder >= pipeline.Stages.Count)
+            {
+                return await _pipelineQueries.GetRunFromJobAsync(
+                    previousJob, cancellationToken, _jobQueries.GetByIdAsync);
+            }
+
+            var nextStage = pipeline.Stages[nextOrder];
+            var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: true, cancellationToken);
+            var nextPrompt = await LoadWorkflowPromptAsync(nextStage.WorkflowId, cancellationToken);
+
+            nextPrompt = await ApplyPipelineHandoffAsync(
+                baseUrl,
+                apiKey,
+                previousJob,
+                nextPrompt,
+                nextStage.HandoffPins,
+                request.OutputId,
+                cancellationToken);
+
+            var startRequest = new ComfyCloudStartJobRequest
+            {
+                Workflow = nextPrompt,
+                Tags = request.Tags,
+                IsNsfw = request.IsNsfw,
+                Comment = request.Comment,
+                ProjectId = request.ProjectId
+            };
+
+            var job = await StartRunCoreAsync(
+                startRequest,
+                loadDefaultPrompt: _ => Task.FromResult(nextPrompt),
+                idempotencyKey: $"scribe-pipe-{pipelineId}-{nextOrder}-{Guid.NewGuid():N}",
+                sourceAssetId: null,
+                sourceWorkflowId: nextStage.WorkflowId,
+                pipelineId: pipelineId,
+                pipelineStageOrder: nextOrder,
+                logSuccess: (cloudJobId, localId) => _logger.LogInformation(
+                    "Continued pipeline {PipelineId} stage {Stage} as Cloud job {CloudJobId} (local {LocalId}).",
+                    pipelineId,
+                    nextOrder,
+                    cloudJobId,
+                    localId),
+                cancellationToken);
+
+            try
+            {
+                await _projectCommands.AutoAttachJobFromPipelineAsync(
+                    job.Id, pipelineId, cancellationToken, request.ProjectId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Pipeline project auto-attach failed for continue job {JobId}.",
+                    job.Id);
+            }
+
+            return await _pipelineQueries.GetRunFromJobAsync(
+                job, cancellationToken, _jobQueries.GetByIdAsync);
+        }
+
+        /// <summary>
+        /// Cancel mid-chain: cancel the Cloud job if still running. Later stages are not started
+        /// (client stops calling Continue). Completed stage jobs remain in history.
+        /// </summary>
+        public async Task<PipelineRunViewModel> CancelPipelineRunAsync(
+            long pipelineId,
+            PipelineCancelRunRequest? request,
+            CancellationToken cancellationToken)
+        {
+            if (request is null || request.JobId <= 0)
+            {
+                throw new ServerException(
+                    ErrorCode.IdIsInvalid,
+                    "jobId is required to cancel a pipeline chain.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var job = await _jobQueries.GetByIdAsync(request.JobId, cancellationToken);
+            if (job.PipelineId != pipelineId)
+            {
+                throw new ServerException(
+                    ErrorCode.PipelineRunNotActive,
+                    "Job is not a stage of this pipeline.",
+                    StatusCodes.Status409Conflict);
+            }
+
+            if (!ComfyCloudJobLogic.IsTerminal(job.Status))
+            {
+                try
+                {
+                    job = await CancelJobAsync(job.Id, cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Could not cancel Cloud job {JobId} while cancelling pipeline {PipelineId}.",
+                        job.Id,
+                        pipelineId);
+                    throw new ServerException(
+                        ErrorCode.PipelineRunCancelled,
+                        "Could not cancel the active pipeline stage job.",
+                        StatusCodes.Status502BadGateway);
+                }
+            }
+
+            return await _pipelineQueries.GetRunFromJobAsync(
+                job, cancellationToken, _jobQueries.GetByIdAsync);
+        }
+
+        public async Task<PipelineRunViewModel> GetPipelineProgressAsync(
+            long pipelineId,
+            long jobId,
+            CancellationToken cancellationToken)
+        {
+            var job = await RefreshJobAsync(jobId, cancellationToken);
+            if (job.PipelineId != pipelineId)
+            {
+                throw new ServerException(
+                    ErrorCode.PipelineRunNotActive,
+                    "Job is not a stage of this pipeline.",
+                    StatusCodes.Status409Conflict);
+            }
+
+            return await _pipelineQueries.GetRunFromJobAsync(
+                job, cancellationToken, _jobQueries.GetByIdAsync);
         }
 
         /// <summary>
@@ -453,6 +703,8 @@ namespace Scribe.Server
             string idempotencyKey,
             long? sourceAssetId,
             long? sourceWorkflowId,
+            long? pipelineId,
+            int? pipelineStageOrder,
             Action<string?, long> logSuccess,
             CancellationToken cancellationToken)
         {
@@ -491,7 +743,9 @@ namespace Scribe.Server
                     ingestMetaJson,
                     promptJson,
                     cancellationToken,
-                    sourceWorkflowId: sourceWorkflowId);
+                    sourceWorkflowId: sourceWorkflowId,
+                    pipelineId: pipelineId,
+                    pipelineStageOrder: pipelineStageOrder);
             }
             catch (Exception ex)
             {
@@ -542,6 +796,114 @@ namespace Scribe.Server
             }
 
             return await _jobQueries.GetByIdAsync(localId, cancellationToken);
+        }
+
+        /// <summary>
+        /// Apply stage HandoffJson pins: download previous job output, upload to Comfy,
+        /// bind as core/ASSET on each to.nodeId (slot → input widget name).
+        /// </summary>
+        private async Task<JsonElement> ApplyPipelineHandoffAsync(
+            string baseUrl,
+            string? apiKey,
+            ComfyCloudJobViewModel previousJob,
+            JsonElement nextPrompt,
+            IReadOnlyList<PipelineHandoffPin> pins,
+            string? preferredOutputId,
+            CancellationToken cancellationToken)
+        {
+            if (pins.Count == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.PipelineHandoffInvalid,
+                    "Next stage has no handoff pins.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var outputs = previousJob.Outputs ?? [];
+            if (outputs.Count == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.PipelineHandoffInvalid,
+                    "Previous stage job has no outputs to hand off.",
+                    StatusCodes.Status409Conflict);
+            }
+
+            var output = !string.IsNullOrWhiteSpace(preferredOutputId)
+                ? outputs.FirstOrDefault(o =>
+                    string.Equals(o.Id, preferredOutputId, StringComparison.OrdinalIgnoreCase))
+                : outputs[0];
+            if (output is null || string.IsNullOrWhiteSpace(output.Id))
+            {
+                throw new ServerException(
+                    ErrorCode.PipelineHandoffInvalid,
+                    "Requested previous-stage output was not found.",
+                    StatusCodes.Status404NotFound);
+            }
+
+            var (bytes, contentType, fileName) = await GetOutputContentAsync(
+                previousJob.Id, output.Id, cancellationToken);
+
+            var comfyAsset = await _client.UploadAssetAsync(
+                baseUrl, apiKey, bytes, contentType, fileName, cancellationToken);
+
+            var info = new JsonObject
+            {
+                ["id"] = comfyAsset.Id
+            };
+            if (!string.IsNullOrWhiteSpace(comfyAsset.Hash))
+            {
+                info["hash"] = comfyAsset.Hash;
+            }
+
+            info["file_path"] = string.IsNullOrWhiteSpace(comfyAsset.FilePath)
+                ? fileName
+                : comfyAsset.FilePath;
+
+            var assetRef = new JsonObject
+            {
+                ["__type"] = "core/ASSET",
+                ["info"] = info
+            };
+
+            JsonObject root;
+            try
+            {
+                root = JsonNode.Parse(nextPrompt.GetRawText()) as JsonObject
+                    ?? throw new JsonException("Prompt root is not an object.");
+            }
+            catch (JsonException)
+            {
+                throw new ServerException(
+                    ErrorCode.PipelineHandoffInvalid,
+                    "Next stage Prompt is not valid JSON.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            // Multi-output index naming deferred — v1 reuses the same primary output for all pins.
+            foreach (var pin in pins)
+            {
+                if (root[pin.To.NodeId] is not JsonObject node)
+                {
+                    throw new ServerException(
+                        ErrorCode.PipelineHandoffInvalid,
+                        $"Next stage Prompt has no node '{pin.To.NodeId}'.",
+                        StatusCodes.Status400BadRequest);
+                }
+
+                if (node["inputs"] is not JsonObject inputs)
+                {
+                    throw new ServerException(
+                        ErrorCode.PipelineHandoffInvalid,
+                        $"Node '{pin.To.NodeId}' has no inputs object.",
+                        StatusCodes.Status400BadRequest);
+                }
+
+                using var nodeDoc = JsonDocument.Parse(node.ToJsonString());
+                var inputName = PipelineHandoff.ResolveInputName(nodeDoc.RootElement, pin.To.Slot);
+                inputs[inputName] = assetRef.DeepClone();
+            }
+
+            return JsonSerializer.SerializeToElement(root);
         }
 
         public async Task<WorkflowPromptViewModel> GetWorkflowPromptAsync(

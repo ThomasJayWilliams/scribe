@@ -165,6 +165,10 @@ namespace Scribe.Server
                 () => sp.GetRequiredService<AssetCommands>()));
             builder.Services.AddSingleton(sp => new Lazy<WorkflowCommands>(
                 () => sp.GetRequiredService<WorkflowCommands>()));
+            builder.Services.AddSingleton<PipelineQueries>();
+            builder.Services.AddSingleton<PipelineCommands>();
+            builder.Services.AddSingleton(sp => new Lazy<PipelineCommands>(
+                () => sp.GetRequiredService<PipelineCommands>()));
             builder.Services.AddSingleton<ProjectQueries>();
             builder.Services.AddSingleton<ProjectCommands>();
             builder.Services.AddSingleton<AppSettingsCommands>();

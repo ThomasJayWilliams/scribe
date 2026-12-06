@@ -162,7 +162,9 @@ namespace Scribe.Server
             a.{TAssets_MIMEType},
             a.{TAssets_FileType},
             j.{TComfyCloudJobs_SourceWorkflowId},
-            w.{TWorkflows_Name}
+            w.{TWorkflows_Name},
+            j.{TComfyCloudJobs_PipelineId},
+            j.{TComfyCloudJobs_PipelineStageOrder}
             """;
 
         /// <summary>
@@ -194,7 +196,9 @@ namespace Scribe.Server
             a.{TAssets_MIMEType},
             a.{TAssets_FileType},
             j.{TComfyCloudJobs_SourceWorkflowId},
-            w.{TWorkflows_Name}
+            w.{TWorkflows_Name},
+            j.{TComfyCloudJobs_PipelineId},
+            j.{TComfyCloudJobs_PipelineStageOrder}
             """;
 
         private static ComfyCloudJobViewModel MapList(SqliteDataReader reader)
@@ -232,7 +236,9 @@ namespace Scribe.Server
                 SourceMimeType = reader.IsDBNull(16) ? null : reader.GetString(16),
                 SourceFileType = reader.IsDBNull(17) ? null : reader.GetString(17),
                 SourceWorkflowId = reader.IsDBNull(18) ? null : reader.GetInt64(18),
-                SourceWorkflowName = reader.IsDBNull(19) ? null : reader.GetString(19)
+                SourceWorkflowName = reader.IsDBNull(19) ? null : reader.GetString(19),
+                PipelineId = reader.IsDBNull(20) ? null : reader.GetInt64(20),
+                PipelineStageOrder = reader.IsDBNull(21) ? null : reader.GetInt32(21)
             };
         }
 
@@ -292,7 +298,9 @@ namespace Scribe.Server
                 SourceMimeType = reader.IsDBNull(18) ? null : reader.GetString(18),
                 SourceFileType = reader.IsDBNull(19) ? null : reader.GetString(19),
                 SourceWorkflowId = reader.IsDBNull(20) ? null : reader.GetInt64(20),
-                SourceWorkflowName = reader.IsDBNull(21) ? null : reader.GetString(21)
+                SourceWorkflowName = reader.IsDBNull(21) ? null : reader.GetString(21),
+                PipelineId = reader.IsDBNull(22) ? null : reader.GetInt64(22),
+                PipelineStageOrder = reader.IsDBNull(23) ? null : reader.GetInt32(23)
             };
         }
     }

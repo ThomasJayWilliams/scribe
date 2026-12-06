@@ -255,6 +255,14 @@
                     </svg>
                     <span>Projects</span>
                 </button>
+                <button type="button" id="pipelines-open" aria-haspopup="dialog">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M5 7 H10 V12 H5 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                        <path d="M14 12 H19 V17 H14 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                        <path d="M10 9.5 H14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                    </svg>
+                    <span>Pipelines</span>
+                </button>
                 <div id="project-asset-role-panel" class="project-asset-role-panel" hidden>
                     <span class="project-asset-role-caption">Asset role</span>
                     <div id="project-asset-role-tabs" class="project-asset-role-tabs mode-switch" data-index="0" role="tablist" aria-label="Project asset role">
@@ -926,6 +934,11 @@
                 <span class="blur-switch-ui" aria-hidden="true"></span>
                 <span class="blur-switch-label">Delete<br>workflows</span>
             </label>
+            <label class="blur-switch nsfw-switch">
+                <input id="project-delete-pipelines" type="checkbox" />
+                <span class="blur-switch-ui" aria-hidden="true"></span>
+                <span class="blur-switch-label">Delete<br>pipelines</span>
+            </label>
         </div>
         <div class="dialog-actions">
             <button type="button" id="project-delete-confirm" class="app-cta app-cta-red">Delete</button>
@@ -944,6 +957,123 @@
         </section>
         <div class="dialog-actions">
             <button type="button" id="project-picker-cancel" class="app-cta app-cta-red">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<div id="pipeline-sheet" class="overlay tag-sheet project-sheet" hidden>
+    <div class="tag-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="pipeline-sheet-title">
+        <div class="toolbar">
+            <div class="toolbar-main">
+                <h2 id="pipeline-sheet-title" class="tag-sheet-title">Pipelines</h2>
+                <div class="search-line">
+                    <div class="search-field">
+                        <input id="pipeline-sheet-search" type="search" maxlength="80" placeholder="Search..." aria-label="Search pipelines" />
+                        <span class="search-trail">
+                            <button type="button" class="app-x search-clear" aria-label="Clear search">
+                                <partial name="_DismissXIcon" />
+                            </button>
+                            <span id="pipeline-sheet-count" class="find-count" hidden></span>
+                        </span>
+                    </div>
+                </div>
+                <button type="button" id="pipeline-sheet-create" class="app-cta app-cta-green">New</button>
+                <button type="button" id="pipeline-sheet-close" class="app-x picker-close" aria-label="Close">
+                    <partial name="_DismissXIcon" />
+                </button>
+            </div>
+        </div>
+        <div class="tag-sheet-body">
+            <div id="pipeline-sheet-list" class="tag-sheet-list project-sheet-list"></div>
+            <p id="pipeline-sheet-empty" class="jobs-sheet-empty" hidden>No pipelines yet. Create one to chain workflows.</p>
+        </div>
+    </div>
+</div>
+
+<div id="pipeline-setup" class="overlay" hidden>
+    <div class="dialog add-dialog pipeline-setup-dialog" role="dialog" aria-modal="true" aria-labelledby="pipeline-setup-title">
+        <div class="pipeline-setup-head">
+            <h3 id="pipeline-setup-title" class="add-heading">New pipeline</h3>
+            <button type="button" id="pipeline-setup-close" class="app-x picker-close" aria-label="Close">
+                <partial name="_DismissXIcon" />
+            </button>
+        </div>
+        <p class="settings-hint">Setup only — Run is a separate action. Pin output→input between stages manually.</p>
+        <div class="pipeline-setup-steps" aria-label="Setup steps">
+            <span id="pipeline-setup-step-label-1" class="pipeline-setup-step is-active">1 · Info &amp; stages</span>
+            <span id="pipeline-setup-step-label-2" class="pipeline-setup-step">2 · Handoff pins</span>
+        </div>
+        <section id="pipeline-setup-step-1" class="add-section pipeline-setup-panel">
+            <label>Name
+                <input id="pipeline-setup-name" type="text" maxlength="50" minlength="5" autocomplete="off" spellcheck="false" aria-label="Pipeline name" />
+            </label>
+            <label>Description
+                <textarea id="pipeline-setup-description" rows="2" maxlength="500" autocomplete="off" spellcheck="true" aria-label="Pipeline description"></textarea>
+            </label>
+            <label class="blur-switch nsfw-switch">
+                <input id="pipeline-setup-pause" type="checkbox" />
+                <span class="blur-switch-ui" aria-hidden="true"></span>
+                <span class="blur-switch-label">Pause after each stage</span>
+            </label>
+            <div class="pipeline-setup-stages-head">
+                <h4 class="recipe-heading">Stages</h4>
+                <button type="button" id="pipeline-setup-add-stage" class="app-cta">Add stage</button>
+            </div>
+            <div id="pipeline-setup-stages" class="pipeline-setup-stages"></div>
+        </section>
+        <section id="pipeline-setup-step-2" class="add-section pipeline-setup-panel" hidden>
+            <div id="pipeline-setup-pins" class="pipeline-setup-pins"></div>
+            <p id="pipeline-setup-pins-empty" class="settings-hint" hidden>Add at least two stages to configure handoff pins.</p>
+        </section>
+        <div class="dialog-actions">
+            <button type="button" id="pipeline-setup-back" class="app-cta" hidden>Back</button>
+            <button type="button" id="pipeline-setup-next" class="app-cta">Next</button>
+            <button type="button" id="pipeline-setup-save" class="app-cta app-cta-green" hidden>Save</button>
+            <button type="button" id="pipeline-setup-cancel" class="app-cta app-cta-red">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<div id="pipeline-view-dialog" class="overlay job-sheet" hidden>
+    <div class="job-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="pipeline-view-name">
+        <nav class="job-menu" aria-label="Pipeline">
+            <button type="button" class="job-nav is-static" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 7 H10 V12 H5 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                    <path d="M14 12 H19 V17 H14 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                    <path d="M10 9.5 H14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                </svg>
+                <span>Info</span>
+            </button>
+        </nav>
+        <div class="job-work">
+            <div class="job-work-head">
+                <div id="pipeline-info-actions" class="job-info-actions">
+                    <button type="button" id="pipeline-view-run" class="app-cta app-cta-green">Run</button>
+                    <button type="button" id="pipeline-view-edit" class="app-cta">Edit</button>
+                    <button type="button" id="pipeline-view-delete" class="app-cta app-cta-red">Delete</button>
+                </div>
+                <button type="button" id="pipeline-view-close" class="app-x picker-close" aria-label="Close">
+                    <partial name="_DismissXIcon" />
+                </button>
+            </div>
+            <div class="job-work-body">
+                <section class="job-panel">
+                    <div class="project-info-view">
+                        <p id="pipeline-view-name" class="workflow-view-name"></p>
+                        <p id="pipeline-view-description" class="settings-hint"></p>
+                        <dl id="pipeline-info-fields" class="sidebar-payload job-info-fields"></dl>
+                        <div id="pipeline-view-stages" class="pipeline-view-stages"></div>
+                        <div id="pipeline-run-bar" class="pipeline-run-bar" hidden>
+                            <p id="pipeline-run-status" class="settings-hint"></p>
+                            <div class="pipeline-run-actions">
+                                <button type="button" id="pipeline-run-continue" class="app-cta app-cta-green" hidden>Continue</button>
+                                <button type="button" id="pipeline-run-cancel" class="app-cta app-cta-red" hidden>Cancel pipeline</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
         </div>
     </div>
 </div>

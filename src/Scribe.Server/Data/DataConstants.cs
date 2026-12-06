@@ -121,5 +121,28 @@ namespace Scribe.Server
         public const string TProjectJobs = "ProjectJobs";
         public const string TProjectJobs_ProjectId = "ProjectId";
         public const string TProjectJobs_JobId = "JobId";
+
+        public const string TPipelines = "Pipelines";
+        public const string TPipelines_Id = "Id";
+        public const string TPipelines_Name = "Name";
+        public const string TPipelines_Description = "Description";
+        public const string TPipelines_PauseAfterEachStage = "PauseAfterEachStage";
+        public const string TPipelines_CreatedAt = "CreatedAt";
+        public const string TPipelines_UpdatedAt = "UpdatedAt";
+
+        public const string TPipelineStages = "PipelineStages";
+        public const string TPipelineStages_PipelineId = "PipelineId";
+        public const string TPipelineStages_StageOrder = "StageOrder";
+        public const string TPipelineStages_WorkflowId = "WorkflowId";
+        public const string TPipelineStages_HandoffJson = "HandoffJson";
+
+        public const string TProjectPipelines = "ProjectPipelines";
+        public const string TProjectPipelines_ProjectId = "ProjectId";
+        public const string TProjectPipelines_PipelineId = "PipelineId";
+
+        // Confirmed schema (Jerry): ComfyCloudJobs.PipelineId + PipelineStageOrder only —
+        // no PipelineRuns table; chain identity is the prior stage job id (afterJobId).
+        public const string TComfyCloudJobs_PipelineId = "PipelineId";
+        public const string TComfyCloudJobs_PipelineStageOrder = "PipelineStageOrder";
     }
 }

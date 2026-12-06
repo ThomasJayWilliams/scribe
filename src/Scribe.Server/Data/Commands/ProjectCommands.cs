@@ -9,17 +9,20 @@ namespace Scribe.Server
         private readonly ProjectQueries _queries;
         private readonly Lazy<AssetCommands> _assetCommands;
         private readonly Lazy<WorkflowCommands> _workflowCommands;
+        private readonly Lazy<PipelineCommands> _pipelineCommands;
 
         public ProjectCommands(
             ScribeDBOptions options,
             ProjectQueries queries,
             Lazy<AssetCommands> assetCommands,
-            Lazy<WorkflowCommands> workflowCommands)
+            Lazy<WorkflowCommands> workflowCommands,
+            Lazy<PipelineCommands> pipelineCommands)
         {
             _connectionString = SqliteHelper.BuildConnectionString(options.DatabasePath);
             _queries = queries;
             _assetCommands = assetCommands;
             _workflowCommands = workflowCommands;
+            _pipelineCommands = pipelineCommands;
         }
 
         public async Task<ProjectViewModel> CreateAsync(
@@ -191,6 +194,7 @@ namespace Scribe.Server
             long[] sourceAssetIds = [];
             long[] outputAssetIds = [];
             long[] workflowIds = [];
+            long[] pipelineIds = [];
 
             await using (var connection = new SqliteConnection(_connectionString))
             {
@@ -212,6 +216,11 @@ namespace Scribe.Server
                 if (request.DeleteWorkflows)
                 {
                     workflowIds = await ReadLinkedWorkflowIdsAsync(connection, id, cancellationToken);
+                }
+
+                if (request.DeletePipelines)
+                {
+                    pipelineIds = await ReadLinkedPipelineIdsAsync(connection, id, cancellationToken);
                 }
 
                 await using var delete = connection.CreateCommand();
@@ -254,6 +263,18 @@ namespace Scribe.Server
                     await _workflowCommands.Value.DeleteBatchAsync(workflowIds, cancellationToken);
                 }
                 catch (ServerException ex) when (ex.Code == ErrorCode.WorkflowNotFound)
+                {
+                    // Already removed elsewhere — fine.
+                }
+            }
+
+            if (pipelineIds.Length > 0)
+            {
+                try
+                {
+                    await _pipelineCommands.Value.DeleteBatchAsync(pipelineIds, cancellationToken);
+                }
+                catch (ServerException ex) when (ex.Code == ErrorCode.PipelineNotFound)
                 {
                     // Already removed elsewhere — fine.
                 }
@@ -415,6 +436,127 @@ namespace Scribe.Server
             }
 
             await TouchAsync(connection, projectId, cancellationToken);
+        }
+
+        public async Task LinkPipelineAsync(
+            long projectId,
+            ProjectLinkPipelineRequest? request,
+            CancellationToken cancellationToken)
+        {
+            if (request is null || request.PipelineId <= 0)
+            {
+                throw new ServerException(
+                    ErrorCode.IdIsInvalid,
+                    "Pipeline id is invalid.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+            await EnsureActiveAsync(connection, projectId, cancellationToken);
+            await EnsurePipelineExistsAsync(connection, request.PipelineId, cancellationToken);
+
+            await using var insert = connection.CreateCommand();
+            insert.CommandText = $"""
+                INSERT OR IGNORE INTO {TProjectPipelines} (
+                    {TProjectPipelines_ProjectId},
+                    {TProjectPipelines_PipelineId}
+                ) VALUES ($projectId, $pipelineId)
+                """;
+            insert.Parameters.AddWithValue("$projectId", projectId);
+            insert.Parameters.AddWithValue("$pipelineId", request.PipelineId);
+            await insert.ExecuteNonQueryAsync(cancellationToken);
+            await TouchAsync(connection, projectId, cancellationToken);
+        }
+
+        public async Task UnlinkPipelineAsync(
+            long projectId,
+            long pipelineId,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(projectId) || pipelineId <= 0)
+            {
+                throw new ServerException(
+                    ErrorCode.IdIsInvalid,
+                    "Project or pipeline id is invalid.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+            await EnsureExistsAsync(connection, projectId, cancellationToken);
+
+            await using var delete = connection.CreateCommand();
+            delete.CommandText = $"""
+                DELETE FROM {TProjectPipelines}
+                WHERE {TProjectPipelines_ProjectId} = $projectId
+                  AND {TProjectPipelines_PipelineId} = $pipelineId
+                """;
+            delete.Parameters.AddWithValue("$projectId", projectId);
+            delete.Parameters.AddWithValue("$pipelineId", pipelineId);
+            var rows = await delete.ExecuteNonQueryAsync(cancellationToken);
+            if (rows == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.ProjectMemberNotFound,
+                    "Pipeline is not linked to this project.",
+                    StatusCodes.Status404NotFound);
+            }
+
+            await TouchAsync(connection, projectId, cancellationToken);
+        }
+
+        /// <summary>
+        /// Attach a pipeline stage job to unfinished projects that already contain the pipeline,
+        /// and pin to explicit unfinished Project Mode when requested (links only).
+        /// </summary>
+        public async Task AutoAttachJobFromPipelineAsync(
+            long jobId,
+            long pipelineId,
+            CancellationToken cancellationToken,
+            long? projectId = null)
+        {
+            if (jobId <= 0 || pipelineId <= 0)
+            {
+                return;
+            }
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var insert = connection.CreateCommand();
+            insert.CommandText = $"""
+                INSERT OR IGNORE INTO {TProjectJobs} (
+                    {TProjectJobs_ProjectId},
+                    {TProjectJobs_JobId}
+                )
+                SELECT pp.{TProjectPipelines_ProjectId}, $jobId
+                FROM {TProjectPipelines} AS pp
+                JOIN {TProjects} AS p ON p.{TProjects_Id} = pp.{TProjectPipelines_ProjectId}
+                WHERE pp.{TProjectPipelines_PipelineId} = $pipelineId
+                  AND p.{TProjects_IsFinished} = 0
+                """;
+            insert.Parameters.AddWithValue("$jobId", jobId);
+            insert.Parameters.AddWithValue("$pipelineId", pipelineId);
+            await insert.ExecuteNonQueryAsync(cancellationToken);
+
+            if (projectId is > 0)
+            {
+                await using var pin = connection.CreateCommand();
+                pin.CommandText = $"""
+                    INSERT OR IGNORE INTO {TProjectJobs} (
+                        {TProjectJobs_ProjectId},
+                        {TProjectJobs_JobId}
+                    )
+                    SELECT p.{TProjects_Id}, $jobId
+                    FROM {TProjects} AS p
+                    WHERE p.{TProjects_Id} = $projectId
+                      AND p.{TProjects_IsFinished} = 0
+                    """;
+                pin.Parameters.AddWithValue("$projectId", projectId.Value);
+                pin.Parameters.AddWithValue("$jobId", jobId);
+                await pin.ExecuteNonQueryAsync(cancellationToken);
+            }
         }
 
         /// <summary>
@@ -725,6 +867,26 @@ namespace Scribe.Server
             }
         }
 
+        private static async Task EnsurePipelineExistsAsync(
+            SqliteConnection connection,
+            long pipelineId,
+            CancellationToken cancellationToken)
+        {
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT 1 FROM {TPipelines} WHERE {TPipelines_Id} = $id
+                """;
+            read.Parameters.AddWithValue("$id", pipelineId);
+            var found = await read.ExecuteScalarAsync(cancellationToken);
+            if (found is null || found is DBNull)
+            {
+                throw new ServerException(
+                    ErrorCode.PipelineNotFound,
+                    "Pipeline is not found.",
+                    StatusCodes.Status404NotFound);
+            }
+        }
+
         private static async Task TouchAsync(
             SqliteConnection connection,
             long id,
@@ -777,6 +939,29 @@ namespace Scribe.Server
                 SELECT {TProjectWorkflows_WorkflowId}
                 FROM {TProjectWorkflows}
                 WHERE {TProjectWorkflows_ProjectId} = $projectId
+                """;
+            read.Parameters.AddWithValue("$projectId", projectId);
+
+            var ids = new List<long>();
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                ids.Add(reader.GetInt64(0));
+            }
+
+            return ids.ToArray();
+        }
+
+        private static async Task<long[]> ReadLinkedPipelineIdsAsync(
+            SqliteConnection connection,
+            long projectId,
+            CancellationToken cancellationToken)
+        {
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TProjectPipelines_PipelineId}
+                FROM {TProjectPipelines}
+                WHERE {TProjectPipelines_ProjectId} = $projectId
                 """;
             read.Parameters.AddWithValue("$projectId", projectId);
 

@@ -140,5 +140,28 @@ namespace Scribe.Server
             await _commands.UnlinkWorkflowAsync(id, workflowId, cancellationToken);
             return NoContent();
         }
+
+        [HttpPost("projects/{id:long}/pipelines")]
+        [Consumes("application/json")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public async Task<IActionResult> LinkPipelineAsync(
+            [FromRoute] long id,
+            [FromBody] ProjectLinkPipelineRequest request,
+            CancellationToken cancellationToken)
+        {
+            await _commands.LinkPipelineAsync(id, request, cancellationToken);
+            return Ok();
+        }
+
+        [HttpDelete("projects/{id:long}/pipelines/{pipelineId:long}")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        public async Task<IActionResult> UnlinkPipelineAsync(
+            [FromRoute] long id,
+            [FromRoute] long pipelineId,
+            CancellationToken cancellationToken)
+        {
+            await _commands.UnlinkPipelineAsync(id, pipelineId, cancellationToken);
+            return NoContent();
+        }
     }
 }

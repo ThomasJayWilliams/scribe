@@ -46,6 +46,14 @@
         ProjectFinished,
         ProjectAddRequestBodyIsNull,
         ProjectAssetRoleInvalid,
-        ProjectMemberNotFound
+        ProjectMemberNotFound,
+        PipelineNotFound,
+        PipelineNameInvalid,
+        PipelineNameOccupied,
+        PipelineAddRequestBodyIsNull,
+        PipelineStagesInvalid,
+        PipelineHandoffInvalid,
+        PipelineRunNotActive,
+        PipelineRunCancelled
     }
 }
