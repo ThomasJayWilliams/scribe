@@ -44,9 +44,8 @@ test.describe("Projects library", () => {
 
     // Sticky dashboard tabs: still on Assets; Jobs remains a manual switch.
     await expect(page.locator("#mode-assets")).toHaveAttribute("aria-selected", "true");
-    // Project Mode: entire Tags navbar item (Browse included) is hidden.
-    await expect(page.locator("#tags-toggle")).toBeHidden();
-    await expect(page.locator("#tags-panel")).toBeHidden();
+    // Project Mode: Tags Browse stays available; entity Edit is tags-only.
+    await expect(page.locator("#tags-toggle")).toBeVisible();
 
     await page.locator("#project-mode-exit").click();
     await expect(page.locator("html")).not.toHaveClass(/is-project-mode/);

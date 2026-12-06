@@ -1228,7 +1228,7 @@
         batchEditToggle.addEventListener("click", () => {
             if (selectMode) {
                 leaveSelectMode();
-            } else if (!isProjectModeActive()) {
+            } else {
                 enterSelectMode();
             }
         });
@@ -1279,9 +1279,6 @@
     bindOverlayBackdropClose(cloudLoadDialog, closeCloudLoadDialog);
     if (tagsToggle && tagsPanel) {
         tagsToggle.addEventListener("click", () => {
-            if (isProjectModeActive()) {
-                return;
-            }
             const willOpen = tagsPanel.hidden;
             tagsPanel.hidden = !willOpen;
             tagsToggle.setAttribute("aria-expanded", willOpen ? "true" : "false");
@@ -3409,8 +3406,8 @@
         for (const el of sidebar.querySelectorAll(".preview-action")) {
             el.hidden = !previewing || on;
         }
-        // Project Mode: assets are read-only — hide Edit / save preview; Delete (unlink) stays.
         applyProjectModeAssetChrome();
+        syncProjectModeTagsOnlyEdit();
         for (const button of sidebar.querySelectorAll(".sidebar-tools button")) {
             if (
                 button.classList.contains("sidebar-x")
@@ -3467,7 +3464,7 @@
     }
 
     function enterEdit() {
-        if (!activeItem || editing || previewing || isProjectModeActive()) {
+        if (!activeItem || editing || previewing) {
             return;
         }
         editing = true;
@@ -3572,22 +3569,29 @@
         if (!activeItem || !editing) {
             return;
         }
-        const comment = readComment(editComment.value);
-        if (comment.error) {
-            showErrorToast(comment.error, { title: "Cannot save" });
-            return;
+        const tagsOnly = isProjectModeActive();
+        let commentValue = activeItem.comment || null;
+        let isNsfw = Boolean(activeItem.nsfw);
+        if (!tagsOnly) {
+            const comment = readComment(editComment.value);
+            if (comment.error) {
+                showErrorToast(comment.error, { title: "Cannot save" });
+                return;
+            }
+            commentValue = comment.comment;
+            isNsfw = editNsfw.checked;
         }
         saveButton.disabled = true;
         showBatchToast({
             kind: "save",
             title: "Saving…",
-            detail: "Updating asset details",
+            detail: tagsOnly ? "Updating tags" : "Updating asset details",
             indeterminate: true
         });
         try {
             const body = {
-                comment: comment.comment,
-                isNSFW: editNsfw.checked,
+                comment: commentValue,
+                isNSFW: isNsfw,
                 tags: tagsOf(editForm)
             };
             const response = await fetch("/api/assets/" + activeItem.id, {
@@ -4662,9 +4666,6 @@
     }
 
     function enterSelectMode() {
-        if (isProjectModeActive()) {
-            return;
-        }
         leaveBatchPick();
         closeSidebar();
         selectMode = true;
@@ -4676,6 +4677,14 @@
         if (tagsPanel && tagsToggle) {
             tagsPanel.hidden = false;
             tagsToggle.setAttribute("aria-expanded", "true");
+        }
+        // Project Mode: tag bulk only — NSFW entity fields stay read-only.
+        const nsfwOff = isProjectModeActive();
+        if (selectNsfwOn) {
+            selectNsfwOn.hidden = nsfwOff;
+        }
+        if (selectNsfwOff) {
+            selectNsfwOff.hidden = nsfwOff;
         }
         for (const card of cards.querySelectorAll(".card")) {
             const check = card.querySelector(".card-check");
@@ -4697,6 +4706,12 @@
         viewer.classList.remove("is-selecting");
         if (batchEditToggle) {
             batchEditToggle.setAttribute("aria-pressed", "false");
+        }
+        if (selectNsfwOn) {
+            selectNsfwOn.hidden = false;
+        }
+        if (selectNsfwOff) {
+            selectNsfwOff.hidden = false;
         }
         for (const card of cards.querySelectorAll(".card")) {
             const check = card.querySelector(".card-check");
@@ -4936,7 +4951,8 @@
     }
 
     async function applyBulkNsfw(value) {
-        if (!selectMode || selectedIds.size === 0 || selectBusy) {
+        // Project Mode keeps NSFW entity fields read-only (tags-only).
+        if (!selectMode || selectedIds.size === 0 || selectBusy || isProjectModeActive()) {
             return;
         }
         const ids = [...selectedIds];
@@ -5860,9 +5876,6 @@
     }
 
     function openTagSheet() {
-        if (isProjectModeActive()) {
-            return;
-        }
         leaveBatchPick();
         leaveSelectMode();
         tagSheetSearch.value = "";
@@ -8473,17 +8486,16 @@
 
     function syncWorkflowEditChrome() {
         const editing = workflowEditing;
-        const projectRo = isProjectModeActive();
         if (workflowViewEdit) {
-            // Edit is Info-only; Nodes are read-only. Project Mode hides Edit entirely.
-            workflowViewEdit.hidden = editing || projectRo || openWorkflowViewPanel !== "info";
+            // Edit is Info-only; Nodes stay read-only. Project Mode Edit is tags-only.
+            workflowViewEdit.hidden = editing || openWorkflowViewPanel !== "info";
         }
         if (workflowViewSave) {
-            workflowViewSave.hidden = !editing || projectRo;
+            workflowViewSave.hidden = !editing;
             workflowViewSave.disabled = workflowEditBusy;
         }
         if (workflowViewDiscard) {
-            workflowViewDiscard.hidden = !editing || projectRo;
+            workflowViewDiscard.hidden = !editing;
             workflowViewDiscard.disabled = workflowEditBusy;
         }
         // Run/Export/Delete live in the head with Edit — Info-only, hidden while editing.
@@ -8513,6 +8525,7 @@
         if (workflowEditForm) {
             workflowEditForm.hidden = !(editing && openWorkflowViewPanel === "info");
         }
+        syncProjectModeTagsOnlyEdit();
         syncWorkflowViewTagsVisibility();
     }
 
@@ -8637,8 +8650,7 @@
         if (!openWorkflowView
             || workflowEditing
             || workflowEditBusy
-            || openWorkflowViewPanel !== "info"
-            || isProjectModeActive()) {
+            || openWorkflowViewPanel !== "info") {
             return;
         }
         if (workflowEditName) {
@@ -8646,7 +8658,14 @@
         }
         loadEditorTags(workflowEditForm, openWorkflowView);
         setWorkflowEditing(true);
-        if (workflowEditName) {
+        if (isProjectModeActive()) {
+            // Tags-only: keep focus in the tag editor, not the locked name field.
+            const tagInput = workflowEditForm
+                && workflowEditForm.querySelector(".tag-editor-field input");
+            if (tagInput) {
+                tagInput.focus();
+            }
+        } else if (workflowEditName) {
             workflowEditName.focus();
             workflowEditName.select();
         }
@@ -8671,7 +8690,10 @@
         if (!(id > 0)) {
             return;
         }
-        const name = String(workflowEditName && workflowEditName.value || "").trim();
+        const tagsOnly = isProjectModeActive();
+        const name = tagsOnly
+            ? String(openWorkflowView.name || "").trim()
+            : String(workflowEditName && workflowEditName.value || "").trim();
         if (name.length < 5 || name.length > 50) {
             showErrorToast("Workflow name must be 5–50 characters.", { title: "Edit workflow" });
             return;
@@ -8685,7 +8707,7 @@
         syncWorkflowEditChrome();
         showBatchToast({
             kind: "workflow-edit",
-            title: "Saving workflow…",
+            title: tagsOnly ? "Saving tags…" : "Saving workflow…",
             detail: name,
             indeterminate: true
         });
@@ -12865,33 +12887,38 @@
         }
     }
 
-    function applyProjectModeAssetChrome() {
-        const ro = isProjectModeActive();
-        if (editButton) {
-            // Hide Edit in Project Mode; Delete (unlink) stays as a view-action.
-            if (ro) {
-                editButton.hidden = true;
+    function syncProjectModeTagsOnlyEdit() {
+        const tagsOnly = isProjectModeActive();
+        if (editForm) {
+            editForm.classList.toggle("is-tags-only", tagsOnly && editing);
+            for (const section of editForm.querySelectorAll(".edit-section")) {
+                const heading = section.querySelector(".recipe-heading");
+                const label = heading ? String(heading.textContent || "").trim().toLowerCase() : "";
+                // Keep Tags; hide Comment / NSFW while Project Mode Edit is tags-only.
+                section.hidden = Boolean(tagsOnly && editing && label && label !== "tags");
             }
         }
+        if (workflowEditForm) {
+            workflowEditForm.classList.toggle("is-tags-only", tagsOnly && workflowEditing);
+        }
+        if (workflowEditName) {
+            const nameLabel = workflowEditName.closest("label");
+            if (nameLabel) {
+                nameLabel.hidden = Boolean(tagsOnly && workflowEditing);
+            }
+            workflowEditName.disabled = Boolean(tagsOnly && workflowEditing);
+        }
+    }
+
+    function applyProjectModeAssetChrome() {
+        const ro = isProjectModeActive();
+        // Edit stays available for tags-only saves; Delete (unlink) stays too.
         if (previewSaveButton && ro && activeProject && activeProject.isFinished) {
             // Finished Project Mode blocks creates; unfinished Save auto-links as Output.
             previewSaveButton.hidden = true;
         }
-        if (batchEditToggle) {
-            batchEditToggle.hidden = ro;
-            if (ro && selectMode) {
-                leaveSelectMode();
-            }
-        }
-        // Entire Tags navbar item (toggle + Browse / Batch Edit panel) off in Project Mode.
         if (tagsToggle) {
-            tagsToggle.hidden = ro;
-            if (ro) {
-                tagsToggle.setAttribute("aria-expanded", "false");
-            }
-        }
-        if (tagsPanel && ro) {
-            tagsPanel.hidden = true;
+            tagsToggle.hidden = false;
         }
     }
 
@@ -12912,11 +12939,8 @@
         if (projectAssetRolePanel) {
             projectAssetRolePanel.hidden = !(on && dashboardMode === "assets");
         }
-        if (on && tagSheet && !tagSheet.hidden && typeof closeTagSheet === "function") {
-            closeTagSheet();
-        }
         syncProjectAssetRoleTabs();
-        // Refresh open member chrome so Edit/Save hide (or restore) on enter/exit.
+        // Refresh open member chrome (tags-only Edit + create CTA rules).
         if (!sidebar.hidden) {
             setToolEditing(editing);
             setToolPreviewing(previewing);
@@ -12925,6 +12949,7 @@
             applyProjectModeAssetChrome();
         }
         syncWorkflowEditChrome();
+        syncProjectModeTagsOnlyEdit();
         if (openJobModalJob) {
             renderJobInfoActions(openJobModalJob);
             if (openJobModalPanel === "assets") {
@@ -12978,7 +13003,7 @@
         }
         activeProject = normalized;
         projectAssetRole = "Source";
-        // Drop any in-progress member edits before locking chrome read-only.
+        // Drop in-progress edits; Project Mode re-entry is tags-only for Edit.
         if (editing) {
             exitEdit();
         }

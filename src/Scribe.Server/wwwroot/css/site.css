@@ -930,6 +930,12 @@ main {
     display: none !important;
 }
 
+/* Project Mode Edit is tags-only — name / comment / NSFW stay out of the form. */
+#edit-form.is-tags-only .edit-section[hidden],
+#workflow-edit-form.is-tags-only > label[hidden] {
+    display: none !important;
+}
+
 .edit-section .recipe-heading {
     display: flex;
     align-items: center;
