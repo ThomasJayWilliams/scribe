@@ -5102,6 +5102,7 @@
         }
         if (selected !== "assets") {
             clearJobAssetOutputActions();
+            hideBatchToastIf("job-assets-output");
         }
         if (jobCompareSwitchHost) {
             jobCompareSwitchHost.hidden = selected !== "compare";
@@ -5133,6 +5134,7 @@
         clearJobAssetMedia(jobAssetSource);
         clearJobAssetMedia(jobAssetOutput);
         clearJobAssetOutputActions();
+        hideBatchToastIf("job-assets-output");
         if (jobCompareStack) {
             jobCompareStack.replaceChildren();
         }
@@ -5633,6 +5635,33 @@
         }
     }
 
+    function beginJobAssetsOutputLoadToast(label) {
+        showBatchToast({
+            kind: "job-assets-output",
+            title: "Loading output…",
+            detail: label || "Fetching output image",
+            indeterminate: true
+        });
+    }
+
+    function endJobAssetsOutputLoadToast(ticket, ok) {
+        if (ticket !== openJobModalTicket) {
+            return;
+        }
+        if (ok) {
+            hideBatchToastIf("job-assets-output");
+            return;
+        }
+        settleBatchToast({
+            kind: "job-assets-output",
+            state: "error",
+            title: "Output unavailable",
+            detail: "Could not load the output image.",
+            ratio: 1,
+            pctText: ""
+        });
+    }
+
     function clearJobAssetOutputActions() {
         if (!jobAssetOutputActions) {
             return;
@@ -5716,6 +5745,7 @@
         const savedId = cloudJobSavedAssetId(job);
         if (savedId) {
             setJobAssetLoading(jobAssetOutput, "Loading output…");
+            beginJobAssetsOutputLoadToast("Library asset #" + savedId);
             try {
                 const response = await fetch("/api/assets/" + savedId);
                 if (ticket !== openJobModalTicket) {
@@ -5733,16 +5763,22 @@
                         assetId: detail.id || savedId,
                         showLoader: true,
                         loaderLabel: "Loading output…",
-                        empty: "Output unavailable"
+                        empty: "Output unavailable",
+                        onSettled: (result) => endJobAssetsOutputLoadToast(
+                            ticket,
+                            Boolean(result && result.ok)
+                        )
                     });
                 } else {
                     setJobAssetEmpty(jobAssetOutput, "Output unavailable");
+                    endJobAssetsOutputLoadToast(ticket, false);
                 }
             } catch (error) {
                 if (ticket !== openJobModalTicket) {
                     return;
                 }
                 setJobAssetEmpty(jobAssetOutput, "Output unavailable");
+                endJobAssetsOutputLoadToast(ticket, false);
             }
             return;
         }
@@ -5751,6 +5787,7 @@
             ? job.outputs.find((o) => o && o.id)
             : null;
         if (!output) {
+            hideBatchToastIf("job-assets-output");
             setJobAssetEmpty(
                 jobAssetOutput,
                 isCloudJobLive(job) ? "Output pending…" : "No output yet"
@@ -5758,6 +5795,7 @@
             return;
         }
         const outputNsfw = Boolean(job.ingestMeta && job.ingestMeta.isNsfw);
+        beginJobAssetsOutputLoadToast(output.name || ("Output " + output.id));
         presentJobMedia(jobAssetOutput, {
             url: "/api/cloud-jobs/" + job.id + "/outputs/"
                 + encodeURIComponent(output.id) + "/content",
@@ -5768,7 +5806,11 @@
             revealId: "job-output:" + job.id + ":" + output.id,
             showLoader: true,
             loaderLabel: "Loading output…",
-            empty: "Output unavailable"
+            empty: "Output unavailable",
+            onSettled: (result) => endJobAssetsOutputLoadToast(
+                ticket,
+                Boolean(result && result.ok)
+            )
         });
         if (ticket === openJobModalTicket) {
             renderJobAssetOutputActions(job);
@@ -5940,6 +5982,10 @@
         return rolesByProducer;
     }
 
+    function normalizeClassTypeKey(value) {
+        return String(value || "").trim().toLowerCase();
+    }
+
     function annotateCompareNodes(nodes) {
         const list = (Array.isArray(nodes) ? nodes : [])
             .map(normalizeCompareNode)
@@ -5958,14 +6004,15 @@
                 graphRole = linkRoles.join(",");
             }
             const role = titleRole || graphRole || "";
+            const classKey = normalizeClassTypeKey(node.classType);
             return {
                 ...node,
                 _index: index,
                 _idKey: id,
-                _classKey: normalizeClassTypeKey(node.classType),
+                _classKey: classKey,
                 _titleKey: String(node.title || "").trim().toLowerCase(),
                 _role: role,
-                _roleKey: (normalizeClassTypeKey(node.classType) || "_") + "|" + (role || "_")
+                _roleKey: (classKey || "_") + "|" + (role || "_")
             };
         });
     }
