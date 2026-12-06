@@ -6291,6 +6291,12 @@ button:focus-visible {
     padding: 0;
 }
 
+/* Job View opened from Pipeline Progress (or any later .job-sheet sibling) must
+   stack above Pipeline/Workflow/Project View — same idea as Runner (.cloud-wizard = 60). */
+#job-sheet {
+    z-index: 55;
+}
+
 .job-sheet-panel {
     position: relative;
     display: flex;
