@@ -507,3 +507,8 @@ packaging/.tools-cache/
 # Six Labors ImageSharp commercial license (do not commit)
 sixlabors.lic
 **/sixlabors.lic
+
+# Playwright e2e (opt-in harness under tests/e2e)
+tests/e2e/.fixtures/
+tests/e2e/playwright-report/
+tests/e2e/blob-report/
