@@ -1214,7 +1214,6 @@
     if (jobServerStatusOpen) {
         jobServerStatusOpen.addEventListener("click", () => openSettingsSheet("server"));
     }
-    // workflow-server-status-open is wired with the workflow modal handlers above.
     if (serverStatusRefresh) {
         serverStatusRefresh.addEventListener("click", () => refreshServerStatus({
             force: true,
