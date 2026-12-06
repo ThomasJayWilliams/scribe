@@ -214,9 +214,8 @@
     const jobServerStatusOpen = document.querySelector("#job-server-status-open");
     const jobServerStatusLabel = document.querySelector("#job-server-status-label");
     const jobsSheetEmpty = document.querySelector("#jobs-sheet-empty");
-    const jobsCreditsBar = document.querySelector("#jobs-credits-bar");
-    const jobsCreditsValue = document.querySelector("#jobs-credits-value");
-    const jobsCreditsRefresh = document.querySelector("#jobs-credits-refresh");
+    const navCredits = document.querySelector("#nav-credits");
+    const navCreditsValue = document.querySelector("#nav-credits-value");
     const searchLine = document.querySelector(".toolbar-main > .search-line");
     const settingsOpen = document.querySelector("#settings-open");
     const settingsSheet = document.querySelector("#settings-sheet");
@@ -468,7 +467,6 @@
             [selectRemoveTag, "gold"],
             [comfyCloudTest, "gold"],
             [comfyCloudCreditsRefresh, "gold"],
-            [jobsCreditsRefresh, "gold"],
             [serverStatusRefresh, "gold"],
             [cloudWizardBack, "gold"],
             [cloudWizardNext, "gold"],
@@ -575,9 +573,6 @@
     }
     if (comfyCloudCreditsRefresh) {
         comfyCloudCreditsRefresh.addEventListener("click", () => refreshComfyCredits({ force: true }));
-    }
-    if (jobsCreditsRefresh) {
-        jobsCreditsRefresh.addEventListener("click", () => refreshComfyCredits({ force: true }));
     }
     if (comfyCloudBaseInput) {
         comfyCloudBaseInput.addEventListener("keydown", (event) => {
@@ -9498,18 +9493,13 @@
 
         setComfyCreditsText(label);
 
-        if (jobsCreditsValue) {
-            jobsCreditsValue.textContent = comfyCreditsAvailable && comfyCreditsRemaining != null
+        if (navCreditsValue) {
+            navCreditsValue.textContent = comfyCreditsAvailable && comfyCreditsRemaining != null
                 ? formatComfyCredits(comfyCreditsRemaining)
                 : (comfyCreditsMessage || "—");
         }
-        if (jobsCreditsBar) {
-            const showBar = Boolean(comfyCloudConfigured);
-            jobsCreditsBar.hidden = !showBar;
-        }
-        if (jobsCreditsRefresh) {
-            jobsCreditsRefresh.hidden = !comfyCloudConfigured;
-            jobsCreditsRefresh.disabled = comfyCreditsBusy;
+        if (navCredits) {
+            navCredits.hidden = !comfyCloudConfigured;
         }
         if (comfyCloudCreditsRefresh) {
             comfyCloudCreditsRefresh.disabled = comfyCreditsBusy || !comfyCloudConfigured;
@@ -9556,8 +9546,8 @@
         renderComfyCreditsUi();
         if (force) {
             setComfyCreditsText("Checking credits…");
-            if (jobsCreditsValue) {
-                jobsCreditsValue.textContent = "…";
+            if (navCreditsValue) {
+                navCreditsValue.textContent = "…";
             }
         }
 

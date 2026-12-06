@@ -2063,48 +2063,50 @@ main {
     display: none !important;
 }
 
+.workflows-dashboard,
 .jobs-dashboard {
     gap: 10px;
-    padding: 4px 0 20px;
+    padding: 12px 20px 28px;
     overflow: auto;
-}
-
-.jobs-credits-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px 14px;
-    margin: 0 4px 2px;
-    padding: 8px 12px;
-    border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--panel) 88%, transparent);
-}
-
-.jobs-credits-bar[hidden] {
-    display: none !important;
-}
-
-.jobs-credits-label {
-    color: var(--muted);
-    font: 600 0.82rem/1.2 "Segoe UI", sans-serif;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-}
-
-.jobs-credits-value {
-    color: var(--ink);
-    font: 700 1rem/1.2 "Segoe UI", sans-serif;
-}
-
-.jobs-credits-bar .app-cta {
-    margin-left: auto;
 }
 
 .jobs-sheet-credits {
     color: var(--muted);
     font: 600 0.82rem/1.2 "Segoe UI", sans-serif;
     white-space: nowrap;
+}
+
+.library-menu .nav-credits {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0 12px 4px;
+    padding: 10px 12px;
+    color: var(--muted);
+    background: rgba(0, 0, 0, 0.18);
+    border: 1px solid rgba(214, 192, 122, 0.22);
+    border-radius: 10px;
+}
+
+.library-menu .nav-credits:not([hidden]) {
+    margin-top: auto;
+}
+
+.library-menu .nav-credits[hidden] {
+    display: none !important;
+}
+
+.library-menu .nav-credits-caption {
+    color: var(--muted);
+    font: 600 0.72rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.library-menu .nav-credits-value {
+    color: var(--ink);
+    font: 700 1rem/1.2 "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums;
 }
 
 .filter-panel[hidden] {
@@ -2222,6 +2224,10 @@ main {
 
 .library-menu #settings-open {
     margin-top: auto;
+}
+
+.library-menu .nav-credits:not([hidden]) + #settings-open {
+    margin-top: 0;
 }
 
 .library-menu #server-status-open.server-status-chip,
