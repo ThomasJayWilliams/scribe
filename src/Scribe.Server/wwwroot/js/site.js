@@ -5368,11 +5368,31 @@
         }
         if (job.ingestMeta) {
             const tags = Array.isArray(job.ingestMeta.tags) ? job.ingestMeta.tags : [];
-            renderJobInfoField(
-                jobInfoFields,
-                "Ingest tags",
-                tags.length ? tags.join(", ") : "—"
-            );
+            const tagLabel = document.createElement("p");
+            tagLabel.className = "job-info-label";
+            tagLabel.textContent = "Ingest tags";
+            const tagValue = document.createElement("div");
+            tagValue.className = "job-info-value";
+            const tagNames = tags
+                .map((raw) => String(raw || "").trim())
+                .filter(Boolean);
+            if (!tagNames.length) {
+                tagValue.textContent = "—";
+            } else {
+                tagValue.classList.add("tags");
+                for (const name of tagNames) {
+                    const known = tagCatalog.find(
+                        (entry) => String(entry && entry.name || "").toLowerCase() === name.toLowerCase()
+                    );
+                    tagValue.append(createTag({
+                        text: known && known.name ? String(known.name) : name,
+                        kind: "custom",
+                        color: (known && known.color) || "",
+                        id: known && known.id
+                    }, false));
+                }
+            }
+            jobInfoFields.append(tagLabel, tagValue);
             renderJobInfoField(
                 jobInfoFields,
                 "Ingest NSFW",
