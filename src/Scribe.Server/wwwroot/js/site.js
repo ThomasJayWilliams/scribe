@@ -11086,17 +11086,29 @@
             section.className = "cloud-wizard-node comfy-node";
             const heading = document.createElement("h4");
             heading.className = "comfy-node-title cloud-wizard-node-title";
+            const meta = node._meta && typeof node._meta === "object" && !Array.isArray(node._meta)
+                ? node._meta
+                : null;
+            const metaTitle = String((meta && (meta.title || meta.Title)) || node.title || "").trim();
+            const classType = String(node.class_type || node.classType || "").trim();
             const titleText = document.createElement("span");
             titleText.className = "comfy-node-title-text";
-            titleText.textContent = String(node.class_type || "Node");
+            // Prefer the graph title (_meta.title) as the main header; classType is fallback.
+            titleText.textContent = metaTitle || classType || "Node";
+            heading.append(titleText);
+            if (metaTitle && classType && metaTitle !== classType) {
+                const typeLabel = document.createElement("span");
+                typeLabel.className = "cloud-wizard-node-id";
+                typeLabel.textContent = classType;
+                heading.append(typeLabel);
+            }
             const idLabel = document.createElement("span");
             idLabel.className = "cloud-wizard-node-id";
             idLabel.textContent = "#" + nodeId;
-            heading.append(titleText, idLabel);
+            heading.append(idLabel);
 
             const grid = document.createElement("ul");
             grid.className = "recipe-grid cloud-wizard-grid";
-            const classType = String(node.class_type || "");
             for (const [key, value, additional] of visibleEntries) {
                 grid.append(buildCloudWizardInputRow(key, value, (next) => {
                     inputs[key] = next;
