@@ -7,6 +7,8 @@
     --line: #343c41;
     --accent: #d6c07a;
     --accent-ink: #1d1808;
+    /* Gold outline for sections / cards / list rows (visibility). */
+    --section-border: rgba(214, 192, 122, 0.5);
     --lora: #7ec8c3;
     --lora-ink: #102226;
     --model: rgb(179, 157, 219);
@@ -954,7 +956,7 @@ main {
     box-sizing: border-box;
     padding: 12px;
     overflow: hidden;
-    border: 1px solid var(--line);
+    border: 1px solid var(--section-border);
     border-radius: 12px;
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.14), transparent 58%),
@@ -1406,7 +1408,7 @@ main {
     max-width: 100%;
     overflow: hidden;
     white-space: normal;
-    border: 1px solid var(--line);
+    border: 1px solid var(--section-border);
     border-radius: 12px;
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.14), transparent 58%),
@@ -1679,7 +1681,7 @@ main {
     max-width: 100%;
     padding: 10px;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--section-border);
     border-radius: 10px;
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.1), transparent 58%),
@@ -3647,7 +3649,7 @@ button:focus-visible {
     padding: 0;
     overflow: hidden;
     background: var(--panel);
-    border: 1px solid var(--line);
+    border: 1px solid var(--section-border);
     border-radius: 12px;
 }
 
@@ -4857,7 +4859,7 @@ button:focus-visible {
     gap: 12px;
     margin: 0;
     padding: 12px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--section-border);
     border-radius: 12px;
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.14), transparent 58%),
@@ -6004,7 +6006,7 @@ button:focus-visible {
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.08), transparent 58%),
         #161a1d;
-    border: 1px solid var(--line);
+    border: 1px solid var(--section-border);
     border-radius: 12px;
 }
 
@@ -6681,7 +6683,7 @@ button:focus-visible {
     height: 100%;
     padding: 10px;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--section-border);
     border-radius: 10px;
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.1), transparent 58%),
@@ -7130,7 +7132,7 @@ button:focus-visible {
     min-width: 10.5rem;
     max-width: 100%;
     padding: 12px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--section-border);
     border-radius: 12px;
     background: var(--panel);
 }
@@ -7609,7 +7611,7 @@ button:focus-visible {
     overflow: hidden;
     break-inside: avoid;
     page-break-inside: avoid;
-    border: 1px solid rgba(214, 192, 122, 0.55);
+    border: 1px solid var(--section-border);
     border-radius: 10px;
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.1), transparent 58%),
