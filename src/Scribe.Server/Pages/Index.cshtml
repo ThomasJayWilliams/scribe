@@ -339,8 +339,8 @@
     </form>
 </div>
 
-<div id="workflow-view-dialog" class="overlay workflow-sheet" hidden>
-    <div class="job-sheet-panel workflow-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="workflow-work-title">
+<div id="workflow-view-dialog" class="overlay job-sheet" hidden>
+    <div class="job-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="workflow-work-title">
         <nav id="workflow-menu" class="job-menu" aria-label="Workflow">
             <button type="button" class="job-nav" data-workflow-panel="info" aria-pressed="true">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -362,23 +362,16 @@
                 <span class="server-status-dot" aria-hidden="true"></span>
                 <span id="workflow-server-status-label">Checking…</span>
             </button>
-            <div class="workflow-menu-actions">
-                <button type="button" id="workflow-view-run" class="app-cta" hidden>Run</button>
-                <button type="button" id="workflow-view-export" class="app-cta">Export</button>
-                <button type="button" id="workflow-view-delete" class="app-cta app-cta-red">Delete</button>
-            </div>
         </nav>
         <div class="job-work">
             <div class="job-work-head">
                 <h3 id="workflow-work-title" class="job-panel-title">Info</h3>
-                <div class="workflow-work-head-actions">
-                    <button type="button" id="workflow-view-edit" class="app-cta workflow-view-action">Edit</button>
-                    <button type="button" id="workflow-view-save" class="app-cta app-cta-green workflow-edit-action" hidden>Save</button>
-                    <button type="button" id="workflow-view-discard" class="app-cta app-cta-red workflow-edit-action" hidden>Discard</button>
-                    <button type="button" id="workflow-view-close" class="app-x picker-close" aria-label="Close">
-                        <partial name="_DismissXIcon" />
-                    </button>
-                </div>
+                <button type="button" id="workflow-view-edit" class="app-cta workflow-view-action">Edit</button>
+                <button type="button" id="workflow-view-save" class="app-cta app-cta-green workflow-edit-action" hidden>Save</button>
+                <button type="button" id="workflow-view-discard" class="app-cta app-cta-red workflow-edit-action" hidden>Discard</button>
+                <button type="button" id="workflow-view-close" class="app-x picker-close" aria-label="Close">
+                    <partial name="_DismissXIcon" />
+                </button>
             </div>
             <div class="job-work-body">
                 <section id="workflow-panel-info" class="job-panel" data-workflow-panel="info">
@@ -399,6 +392,11 @@
                             </div>
                         </section>
                     </form>
+                    <div id="workflow-info-actions" class="job-info-actions">
+                        <button type="button" id="workflow-view-run" class="app-cta" hidden>Run</button>
+                        <button type="button" id="workflow-view-export" class="app-cta">Export</button>
+                        <button type="button" id="workflow-view-delete" class="app-cta app-cta-red">Delete</button>
+                    </div>
                 </section>
                 <section id="workflow-panel-nodes" class="job-panel" data-workflow-panel="nodes" hidden>
                     <dl id="workflow-nodes-payload" class="sidebar-payload workflow-nodes-payload"></dl>

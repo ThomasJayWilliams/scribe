@@ -105,6 +105,7 @@
     const workflowViewTags = document.querySelector("#workflow-view-tags");
     const workflowViewFlags = document.querySelector("#workflow-view-flags");
     const workflowInfoView = document.querySelector("#workflow-info-view");
+    const workflowInfoActions = document.querySelector("#workflow-info-actions");
     const workflowInfoFields = document.querySelector("#workflow-info-fields");
     const workflowEditForm = document.querySelector("#workflow-edit-form");
     const workflowEditName = document.querySelector("#workflow-edit-name");
@@ -7557,17 +7558,9 @@
 
     function buildWorkflowsSheetItem(workflow) {
         const row = document.createElement("article");
-        row.className = "jobs-sheet-item";
+        row.className = "jobs-sheet-item is-workflow";
         row.dataset.workflowId = String(workflow.id);
         row.dataset.id = String(workflow.id);
-
-        const thumbHost = document.createElement("div");
-        thumbHost.className = "jobs-sheet-thumb-frame";
-        const thumb = document.createElement("div");
-        thumb.className = "jobs-sheet-thumb is-placeholder";
-        thumb.textContent = "WF";
-        thumbHost.append(thumb);
-        row.append(thumbHost);
 
         const main = document.createElement("div");
         main.className = "jobs-sheet-main";
@@ -7593,14 +7586,26 @@
         time.className = "jobs-sheet-time";
         time.textContent = formatUploadDate(workflow.updatedAt || workflow.createdAt);
         meta.append(flags, time);
-        const tagNames = (workflow.tags || [])
-            .map((tag) => String(tag && (tag.name || tag.Name) || "").trim())
-            .filter(Boolean)
-            .slice(0, 3);
-        if (tagNames.length) {
-            const tags = document.createElement("span");
-            tags.className = "jobs-sheet-credits";
-            tags.textContent = tagNames.join(", ");
+        const tagEntries = (workflow.tags || [])
+            .map((tag) => {
+                const text = String(tag && (tag.name || tag.Name) || "").trim();
+                if (!text) {
+                    return null;
+                }
+                return {
+                    text: text,
+                    kind: "custom",
+                    color: tag && (tag.color || tag.Color) || "",
+                    id: tag && (tag.id || tag.Id)
+                };
+            })
+            .filter(Boolean);
+        if (tagEntries.length) {
+            const tags = document.createElement("div");
+            tags.className = "tags jobs-sheet-tags";
+            for (const entry of tagEntries) {
+                tags.append(createTag(entry, false));
+            }
             meta.append(tags);
         }
         main.append(nameRow, meta);
@@ -7984,6 +7989,9 @@
         }
         if (workflowViewDelete) {
             workflowViewDelete.disabled = editing || workflowEditBusy;
+        }
+        if (workflowInfoActions) {
+            workflowInfoActions.hidden = editing;
         }
         if (workflowInfoView) {
             workflowInfoView.hidden = editing && openWorkflowViewPanel === "info";

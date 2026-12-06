@@ -26,16 +26,22 @@ test.describe("Workflows library", () => {
     await waitForAppReady(page);
     await goWorkflows(page);
 
-    const row = page.locator(`.jobs-sheet-item[data-workflow-id="${id}"]`);
+    const row = page.locator(`.jobs-sheet-item.is-workflow[data-workflow-id="${id}"]`);
     await expect(row).toBeVisible({ timeout: 30_000 });
     await expect(row.locator(".jobs-sheet-name")).toContainText(name);
+    await expect(row.locator(".jobs-sheet-thumb")).toHaveCount(0);
 
     await row.getByRole("button", { name: "View" }).click();
-    await expect(page.locator("#workflow-view-dialog")).toBeVisible();
+    const workflowDialog = page.locator("#workflow-view-dialog");
+    await expect(workflowDialog).toBeVisible();
+    await expect(workflowDialog).toHaveClass(/job-sheet/);
     await expect(page.locator("#workflow-view-name")).toContainText(name);
     await expect(page.locator("#workflow-info-fields")).toContainText("Yes");
     await expect(page.locator("#workflow-server-status-open")).toBeVisible();
+    await expect(page.locator("#workflow-menu .server-status-chip")).toHaveCount(1);
+    await expect(page.locator("#workflow-menu > :last-child")).toHaveAttribute("id", "workflow-server-status-open");
     await expect(page.locator("#workflow-view-edit")).toBeVisible();
+    await expect(page.locator("#workflow-info-actions")).toBeVisible();
     await expect(page.locator('[data-workflow-panel="nodes"].job-nav')).toBeVisible();
     await page.locator('[data-workflow-panel="nodes"].job-nav').click();
     await expect(page.locator("#workflow-panel-nodes")).toBeVisible();
