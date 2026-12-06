@@ -30,7 +30,6 @@ namespace Scribe.Server
                 SELECT p.{TPipelines_Id},
                     p.{TPipelines_Name},
                     p.{TPipelines_Description},
-                    p.{TPipelines_PauseAfterEachStage},
                     p.{TPipelines_CreatedAt},
                     p.{TPipelines_UpdatedAt},
                     (SELECT COUNT(*) FROM {TPipelineStages} AS s
@@ -83,12 +82,11 @@ namespace Scribe.Server
                     Id = reader.GetInt64(0),
                     Name = reader.GetString(1),
                     Description = reader.IsDBNull(2) ? null : reader.GetString(2),
-                    PauseAfterEachStage = reader.GetInt16(3) > 0,
-                    CreatedAt = reader.GetInt64(4),
-                    UpdatedAt = reader.GetInt64(5),
-                    StageCount = reader.GetInt32(6)
+                    CreatedAt = reader.GetInt64(3),
+                    UpdatedAt = reader.GetInt64(4),
+                    StageCount = reader.GetInt32(5)
                 });
-                totalCount = reader.GetInt32(7);
+                totalCount = reader.GetInt32(6);
             }
 
             return new PagedResponse<PipelineShortViewModel>
@@ -116,7 +114,6 @@ namespace Scribe.Server
                 SELECT p.{TPipelines_Id},
                     p.{TPipelines_Name},
                     p.{TPipelines_Description},
-                    p.{TPipelines_PauseAfterEachStage},
                     p.{TPipelines_CreatedAt},
                     p.{TPipelines_UpdatedAt}
                 FROM {TPipelines} AS p
@@ -138,9 +135,8 @@ namespace Scribe.Server
                 Id = reader.GetInt64(0),
                 Name = reader.GetString(1),
                 Description = reader.IsDBNull(2) ? null : reader.GetString(2),
-                PauseAfterEachStage = reader.GetInt16(3) > 0,
-                CreatedAt = reader.GetInt64(4),
-                UpdatedAt = reader.GetInt64(5)
+                CreatedAt = reader.GetInt64(3),
+                UpdatedAt = reader.GetInt64(4)
             };
             await reader.CloseAsync();
 
@@ -220,6 +216,7 @@ namespace Scribe.Server
             }
 
             var currentOrder = currentJob.PipelineStageOrder.Value;
+            var pauseAfterEachStage = currentJob.PipelinePauseAfterEachStage == true;
             var chainStatus = "running";
             var canContinue = false;
             if (string.Equals(currentJob.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
@@ -231,7 +228,7 @@ namespace Scribe.Server
                 else
                 {
                     canContinue = true;
-                    chainStatus = pipeline.PauseAfterEachStage ? "paused" : "running";
+                    chainStatus = pauseAfterEachStage ? "paused" : "running";
                 }
             }
             else if (ComfyCloudJobLogic.IsTerminal(currentJob.Status))
@@ -252,7 +249,7 @@ namespace Scribe.Server
             {
                 PipelineId = pipeline.Id,
                 PipelineName = pipeline.Name,
-                PauseAfterEachStage = pipeline.PauseAfterEachStage,
+                PauseAfterEachStage = pauseAfterEachStage,
                 StageCount = pipeline.Stages.Count,
                 CurrentStageOrder = currentOrder,
                 Status = chainStatus,

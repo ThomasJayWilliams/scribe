@@ -104,7 +104,19 @@ public class PipelineSchemaTests : IDisposable
 
         Assert.Contains("PipelineId", columns);
         Assert.Contains("PipelineStageOrder", columns);
+        Assert.Contains("PipelinePauseAfterEachStage", columns);
         Assert.DoesNotContain("PipelineRunId", columns);
+
+        await using var pipes = connection.CreateCommand();
+        pipes.CommandText = "PRAGMA table_info(Pipelines)";
+        var pipeColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using var pipeReader = await pipes.ExecuteReaderAsync();
+        while (await pipeReader.ReadAsync())
+        {
+            pipeColumns.Add(pipeReader.GetString(1));
+        }
+
+        Assert.DoesNotContain("PauseAfterEachStage", pipeColumns);
     }
 
     [Fact]
@@ -114,7 +126,6 @@ public class PipelineSchemaTests : IDisposable
         var request = TwoStageRequest("unique-pipe-name", a.Id, b.Id);
         var first = await _commands.CreateAsync(request, CancellationToken.None);
         Assert.Equal("unique-pipe-name", first.Name);
-        Assert.False(first.PauseAfterEachStage);
         Assert.Equal(2, first.Stages.Count);
 
         var ex = await Assert.ThrowsAsync<ServerException>(() =>
@@ -138,10 +149,9 @@ public class PipelineSchemaTests : IDisposable
     {
         var (a, b) = await CreateTwoWorkflowsAsync("hand-wf-a", "hand-wf-b");
         var created = await _commands.CreateAsync(
-            TwoStageRequest("handoff-json-pipe", a.Id, b.Id, pause: true),
+            TwoStageRequest("handoff-json-pipe", a.Id, b.Id),
             CancellationToken.None);
 
-        Assert.True(created.PauseAfterEachStage);
         Assert.Empty(created.Stages[0].HandoffPins);
         Assert.Single(created.Stages[1].HandoffPins);
         Assert.Equal("9", created.Stages[1].HandoffPins[0].From.NodeId);
@@ -405,13 +415,11 @@ public class PipelineSchemaTests : IDisposable
     private static PipelineCreateRequest TwoStageRequest(
         string name,
         long workflowA,
-        long workflowB,
-        bool pause = false)
+        long workflowB)
     {
         return new PipelineCreateRequest
         {
             Name = name,
-            PauseAfterEachStage = pause,
             Stages =
             [
                 new PipelineStageWriteModel { WorkflowId = workflowA },

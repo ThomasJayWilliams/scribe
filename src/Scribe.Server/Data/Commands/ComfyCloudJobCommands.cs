@@ -22,7 +22,8 @@ namespace Scribe.Server
             CancellationToken cancellationToken,
             long? sourceWorkflowId = null,
             long? pipelineId = null,
-            int? pipelineStageOrder = null)
+            int? pipelineStageOrder = null,
+            bool? pipelinePauseAfterEachStage = null)
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
@@ -37,6 +38,7 @@ namespace Scribe.Server
                     {TComfyCloudJobs_SourceWorkflowId},
                     {TComfyCloudJobs_PipelineId},
                     {TComfyCloudJobs_PipelineStageOrder},
+                    {TComfyCloudJobs_PipelinePauseAfterEachStage},
                     {TComfyCloudJobs_Status},
                     {TComfyCloudJobs_CreatedAt},
                     {TComfyCloudJobs_UpdatedAt},
@@ -48,6 +50,7 @@ namespace Scribe.Server
                     $sourceWorkflowId,
                     $pipelineId,
                     $pipelineStageOrder,
+                    $pipelinePause,
                     $status,
                     $createdAt,
                     $updatedAt,
@@ -69,6 +72,11 @@ namespace Scribe.Server
             insert.Parameters.AddWithValue(
                 "$pipelineStageOrder",
                 pipelineStageOrder is >= 0 ? pipelineStageOrder.Value : DBNull.Value);
+            insert.Parameters.AddWithValue(
+                "$pipelinePause",
+                pipelineId is > 0
+                    ? (pipelinePauseAfterEachStage == true ? 1 : 0)
+                    : DBNull.Value);
             insert.Parameters.AddWithValue("$status", status);
             insert.Parameters.AddWithValue("$createdAt", now);
             insert.Parameters.AddWithValue("$updatedAt", now);

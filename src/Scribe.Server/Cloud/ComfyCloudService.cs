@@ -420,6 +420,7 @@ namespace Scribe.Server
                 sourceWorkflowId: null,
                 pipelineId: null,
                 pipelineStageOrder: null,
+                pipelinePauseAfterEachStage: null,
                 logSuccess: (cloudJobId, localId) => _logger.LogInformation(
                     "Started Comfy Cloud job {CloudJobId} for asset {AssetId} (local {LocalId}, source {FileName}).",
                     cloudJobId,
@@ -446,6 +447,7 @@ namespace Scribe.Server
                 sourceWorkflowId: workflowId,
                 pipelineId: null,
                 pipelineStageOrder: null,
+                pipelinePauseAfterEachStage: null,
                 logSuccess: (cloudJobId, localId) => _logger.LogInformation(
                     "Started Comfy Cloud job {CloudJobId} for workflow {WorkflowId} (local {LocalId}).",
                     cloudJobId,
@@ -503,6 +505,7 @@ namespace Scribe.Server
                 sourceWorkflowId: stage0.WorkflowId,
                 pipelineId: pipelineId,
                 pipelineStageOrder: 0,
+                pipelinePauseAfterEachStage: request?.PauseAfterEachStage == true,
                 logSuccess: (cloudJobId, localId) => _logger.LogInformation(
                     "Started pipeline {PipelineId} stage 0 as Cloud job {CloudJobId} (local {LocalId}).",
                     pipelineId,
@@ -601,6 +604,8 @@ namespace Scribe.Server
                 sourceWorkflowId: nextStage.WorkflowId,
                 pipelineId: pipelineId,
                 pipelineStageOrder: nextOrder,
+                // Copy per-run pause flag from the prior stage job (not a Pipeline column).
+                pipelinePauseAfterEachStage: previousJob.PipelinePauseAfterEachStage == true,
                 logSuccess: (cloudJobId, localId) => _logger.LogInformation(
                     "Continued pipeline {PipelineId} stage {Stage} as Cloud job {CloudJobId} (local {LocalId}).",
                     pipelineId,
@@ -705,6 +710,7 @@ namespace Scribe.Server
             long? sourceWorkflowId,
             long? pipelineId,
             int? pipelineStageOrder,
+            bool? pipelinePauseAfterEachStage,
             Action<string?, long> logSuccess,
             CancellationToken cancellationToken)
         {
@@ -745,7 +751,8 @@ namespace Scribe.Server
                     cancellationToken,
                     sourceWorkflowId: sourceWorkflowId,
                     pipelineId: pipelineId,
-                    pipelineStageOrder: pipelineStageOrder);
+                    pipelineStageOrder: pipelineStageOrder,
+                    pipelinePauseAfterEachStage: pipelinePauseAfterEachStage);
             }
             catch (Exception ex)
             {

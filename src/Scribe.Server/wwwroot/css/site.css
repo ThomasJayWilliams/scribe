@@ -9039,7 +9039,8 @@ html.is-project-mode .toast.is-success .toast-card {
     white-space: nowrap;
 }
 
-/* Match toolbar / filter-panel selects — gold border glow, not native UA chrome */
+/* Shared gold select/slot control — every wizard dropdown (stage + From/To pins) */
+.pipeline-setup-dialog select,
 .pipeline-setup-dialog .pipeline-setup-select,
 .pipeline-setup-dialog .pipeline-setup-slot {
     box-sizing: border-box;
@@ -9048,6 +9049,7 @@ html.is-project-mode .toast.is-success .toast-card {
     height: 40px;
     padding: 8px 10px;
     color: var(--ink);
+    color-scheme: dark;
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.14), transparent 58%),
         #101416;
@@ -9059,8 +9061,10 @@ html.is-project-mode .toast.is-success .toast-card {
     font: inherit;
 }
 
+.pipeline-setup-dialog select,
 .pipeline-setup-dialog .pipeline-setup-select {
     -webkit-appearance: none;
+    -moz-appearance: none;
     appearance: none;
     padding-right: 2.2rem;
     background-image:
@@ -9082,6 +9086,7 @@ html.is-project-mode .toast.is-success .toast-card {
     cursor: pointer;
 }
 
+.pipeline-setup-dialog select:hover,
 .pipeline-setup-dialog .pipeline-setup-select:hover,
 .pipeline-setup-dialog .pipeline-setup-slot:hover {
     border-color: rgba(214, 192, 122, 0.62);
@@ -9090,6 +9095,7 @@ html.is-project-mode .toast.is-success .toast-card {
         0 0 14px rgba(214, 192, 122, 0.22);
 }
 
+.pipeline-setup-dialog select:focus,
 .pipeline-setup-dialog .pipeline-setup-select:focus,
 .pipeline-setup-dialog .pipeline-setup-slot:focus {
     outline: 2px solid var(--accent);
@@ -9097,9 +9103,14 @@ html.is-project-mode .toast.is-success .toast-card {
     border-color: rgba(214, 192, 122, 0.72);
 }
 
+.pipeline-setup-dialog select option,
 .pipeline-setup-dialog .pipeline-setup-select option {
     color: var(--ink);
     background: #101416;
+}
+
+.pipeline-run-pause-switch {
+    margin-right: 0.35rem;
 }
 
 .pipeline-setup-pin-block {

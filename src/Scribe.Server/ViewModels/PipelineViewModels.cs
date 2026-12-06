@@ -8,7 +8,6 @@ namespace Scribe.Server
         public long Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public string? Description { get; set; }
-        public bool PauseAfterEachStage { get; set; }
         public long CreatedAt { get; set; }
         public long UpdatedAt { get; set; }
         public IReadOnlyList<PipelineStageViewModel> Stages { get; set; } = [];
@@ -19,7 +18,6 @@ namespace Scribe.Server
         public long Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public string? Description { get; set; }
-        public bool PauseAfterEachStage { get; set; }
         public long CreatedAt { get; set; }
         public long UpdatedAt { get; set; }
         public int StageCount { get; set; }
@@ -83,7 +81,6 @@ namespace Scribe.Server
     {
         public string? Name { get; set; }
         public string? Description { get; set; }
-        public bool PauseAfterEachStage { get; set; }
         public List<PipelineStageWriteModel>? Stages { get; set; }
     }
 
@@ -91,7 +88,6 @@ namespace Scribe.Server
     {
         public string? Name { get; set; }
         public string? Description { get; set; }
-        public bool? PauseAfterEachStage { get; set; }
         public List<PipelineStageWriteModel>? Stages { get; set; }
     }
 
@@ -112,11 +108,13 @@ namespace Scribe.Server
     /// <summary>
     /// Progress for a sequential pipeline chain keyed by the latest stage job
     /// (confirmed schema: no PipelineRuns table — use job PipelineId + StageOrder).
+    /// PauseAfterEachStage comes from the run/start (stored on the stage job).
     /// </summary>
     public sealed class PipelineRunViewModel
     {
         public long PipelineId { get; set; }
         public string? PipelineName { get; set; }
+        /// <summary>Per-run flag from start; not a Pipeline column.</summary>
         public bool PauseAfterEachStage { get; set; }
         public int StageCount { get; set; }
         public int CurrentStageOrder { get; set; }
@@ -139,6 +137,12 @@ namespace Scribe.Server
 
     public sealed class PipelineStartRunRequest
     {
+        /// <summary>
+        /// Per-run: after each stage job finishes, wait for Continue (wizard Run option).
+        /// Not stored on the Pipeline entity.
+        /// </summary>
+        public bool PauseAfterEachStage { get; set; }
+
         /// <summary>
         /// Optional bindings for stage 0 (library assets → first workflow inputs).
         /// </summary>

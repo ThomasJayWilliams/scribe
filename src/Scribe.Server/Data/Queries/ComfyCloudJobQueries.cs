@@ -164,7 +164,8 @@ namespace Scribe.Server
             j.{TComfyCloudJobs_SourceWorkflowId},
             w.{TWorkflows_Name},
             j.{TComfyCloudJobs_PipelineId},
-            j.{TComfyCloudJobs_PipelineStageOrder}
+            j.{TComfyCloudJobs_PipelineStageOrder},
+            j.{TComfyCloudJobs_PipelinePauseAfterEachStage}
             """;
 
         /// <summary>
@@ -198,7 +199,8 @@ namespace Scribe.Server
             j.{TComfyCloudJobs_SourceWorkflowId},
             w.{TWorkflows_Name},
             j.{TComfyCloudJobs_PipelineId},
-            j.{TComfyCloudJobs_PipelineStageOrder}
+            j.{TComfyCloudJobs_PipelineStageOrder},
+            j.{TComfyCloudJobs_PipelinePauseAfterEachStage}
             """;
 
         private static ComfyCloudJobViewModel MapList(SqliteDataReader reader)
@@ -238,7 +240,8 @@ namespace Scribe.Server
                 SourceWorkflowId = reader.IsDBNull(18) ? null : reader.GetInt64(18),
                 SourceWorkflowName = reader.IsDBNull(19) ? null : reader.GetString(19),
                 PipelineId = reader.IsDBNull(20) ? null : reader.GetInt64(20),
-                PipelineStageOrder = reader.IsDBNull(21) ? null : reader.GetInt32(21)
+                PipelineStageOrder = reader.IsDBNull(21) ? null : reader.GetInt32(21),
+                PipelinePauseAfterEachStage = reader.IsDBNull(22) ? null : reader.GetInt16(22) > 0
             };
         }
 
@@ -300,7 +303,8 @@ namespace Scribe.Server
                 SourceWorkflowId = reader.IsDBNull(20) ? null : reader.GetInt64(20),
                 SourceWorkflowName = reader.IsDBNull(21) ? null : reader.GetString(21),
                 PipelineId = reader.IsDBNull(22) ? null : reader.GetInt64(22),
-                PipelineStageOrder = reader.IsDBNull(23) ? null : reader.GetInt32(23)
+                PipelineStageOrder = reader.IsDBNull(23) ? null : reader.GetInt32(23),
+                PipelinePauseAfterEachStage = reader.IsDBNull(24) ? null : reader.GetInt16(24) > 0
             };
         }
     }

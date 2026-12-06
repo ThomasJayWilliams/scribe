@@ -330,6 +330,7 @@ namespace Scribe.Server
                     {TComfyCloudJobs_SourceWorkflowId} INTEGER NULL REFERENCES {TWorkflows}({TWorkflows_Id}) ON DELETE SET NULL,
                     {TComfyCloudJobs_PipelineId} INTEGER NULL REFERENCES {TPipelines}({TPipelines_Id}) ON DELETE SET NULL,
                     {TComfyCloudJobs_PipelineStageOrder} INTEGER NULL,
+                    {TComfyCloudJobs_PipelinePauseAfterEachStage} INTEGER NULL,
                     {TComfyCloudJobs_Status} TEXT NOT NULL,
                     {TComfyCloudJobs_Progress} REAL NULL,
                     {TComfyCloudJobs_ProgressMessage} TEXT NULL,
@@ -471,7 +472,6 @@ namespace Scribe.Server
                     {TPipelines_Id} INTEGER PRIMARY KEY,
                     {TPipelines_Name} TEXT NOT NULL COLLATE NOCASE UNIQUE,
                     {TPipelines_Description} TEXT NULL,
-                    {TPipelines_PauseAfterEachStage} INTEGER NOT NULL DEFAULT 0,
                     {TPipelines_CreatedAt} INTEGER NOT NULL,
                     {TPipelines_UpdatedAt} INTEGER NOT NULL
                 );

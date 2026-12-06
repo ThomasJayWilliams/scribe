@@ -182,6 +182,10 @@ namespace Scribe.Server
         public long? PipelineId { get; init; }
         /// <summary>0-based stage order within the pipeline chain.</summary>
         public int? PipelineStageOrder { get; init; }
+        /// <summary>
+        /// Per-run PauseAfterEachStage from pipeline start (null when not a pipeline job).
+        /// </summary>
+        public bool? PipelinePauseAfterEachStage { get; init; }
         public string Status { get; init; } = string.Empty;
         /// <summary>Overall Cloud progress fraction 0–1 (<c>progress.value</c>).</summary>
         public double? Progress { get; init; }

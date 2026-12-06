@@ -47,13 +47,11 @@ namespace Scribe.Server
                     INSERT INTO {TPipelines} (
                         {TPipelines_Name},
                         {TPipelines_Description},
-                        {TPipelines_PauseAfterEachStage},
                         {TPipelines_CreatedAt},
                         {TPipelines_UpdatedAt}
                     ) VALUES (
                         $name,
                         $description,
-                        $pause,
                         $createdAt,
                         $updatedAt
                     )
@@ -63,7 +61,6 @@ namespace Scribe.Server
                 insert.Parameters.AddWithValue(
                     "$description",
                     description is null ? DBNull.Value : description);
-                insert.Parameters.AddWithValue("$pause", request.PauseAfterEachStage ? 1 : 0);
                 insert.Parameters.AddWithValue("$createdAt", now);
                 insert.Parameters.AddWithValue("$updatedAt", now);
 
@@ -124,7 +121,7 @@ namespace Scribe.Server
 
             await using var update = connection.CreateCommand();
             update.Transaction = tx;
-            if (name is null && request.PauseAfterEachStage is null)
+            if (name is null)
             {
                 update.CommandText = $"""
                     UPDATE {TPipelines} SET
@@ -132,28 +129,6 @@ namespace Scribe.Server
                         {TPipelines_UpdatedAt} = $updatedAt
                     WHERE {TPipelines_Id} = $id
                     """;
-            }
-            else if (name is null)
-            {
-                update.CommandText = $"""
-                    UPDATE {TPipelines} SET
-                        {TPipelines_Description} = $description,
-                        {TPipelines_PauseAfterEachStage} = $pause,
-                        {TPipelines_UpdatedAt} = $updatedAt
-                    WHERE {TPipelines_Id} = $id
-                    """;
-                update.Parameters.AddWithValue("$pause", request.PauseAfterEachStage!.Value ? 1 : 0);
-            }
-            else if (request.PauseAfterEachStage is null)
-            {
-                update.CommandText = $"""
-                    UPDATE {TPipelines} SET
-                        {TPipelines_Name} = $name,
-                        {TPipelines_Description} = $description,
-                        {TPipelines_UpdatedAt} = $updatedAt
-                    WHERE {TPipelines_Id} = $id
-                    """;
-                update.Parameters.AddWithValue("$name", name);
             }
             else
             {
@@ -161,12 +136,10 @@ namespace Scribe.Server
                     UPDATE {TPipelines} SET
                         {TPipelines_Name} = $name,
                         {TPipelines_Description} = $description,
-                        {TPipelines_PauseAfterEachStage} = $pause,
                         {TPipelines_UpdatedAt} = $updatedAt
                     WHERE {TPipelines_Id} = $id
                     """;
                 update.Parameters.AddWithValue("$name", name);
-                update.Parameters.AddWithValue("$pause", request.PauseAfterEachStage.Value ? 1 : 0);
             }
 
             update.Parameters.AddWithValue("$id", id);

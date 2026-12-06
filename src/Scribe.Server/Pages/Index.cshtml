@@ -1010,11 +1010,6 @@
             <label>Description
                 <textarea id="pipeline-setup-description" rows="2" maxlength="500" autocomplete="off" spellcheck="true" aria-label="Pipeline description"></textarea>
             </label>
-            <label class="blur-switch nsfw-switch">
-                <input id="pipeline-setup-pause" type="checkbox" />
-                <span class="blur-switch-ui" aria-hidden="true"></span>
-                <span class="blur-switch-label">Pause after each stage</span>
-            </label>
             <div class="pipeline-setup-stages-head">
                 <h4 class="recipe-heading">Stages</h4>
                 <button type="button" id="pipeline-setup-add-stage" class="app-cta">Add stage</button>
@@ -1049,6 +1044,11 @@
         <div class="job-work">
             <div class="job-work-head">
                 <div id="pipeline-info-actions" class="job-info-actions">
+                    <label class="blur-switch nsfw-switch pipeline-run-pause-switch">
+                        <input id="pipeline-run-pause" type="checkbox" />
+                        <span class="blur-switch-ui" aria-hidden="true"></span>
+                        <span class="blur-switch-label">Pause after each stage</span>
+                    </label>
                     <button type="button" id="pipeline-view-run" class="app-cta app-cta-green">Run</button>
                     <button type="button" id="pipeline-view-edit" class="app-cta">Edit</button>
                     <button type="button" id="pipeline-view-delete" class="app-cta app-cta-red">Delete</button>

@@ -110,7 +110,6 @@
     const pipelineSetupClose = document.querySelector("#pipeline-setup-close");
     const pipelineSetupName = document.querySelector("#pipeline-setup-name");
     const pipelineSetupDescription = document.querySelector("#pipeline-setup-description");
-    const pipelineSetupPause = document.querySelector("#pipeline-setup-pause");
     const pipelineSetupAddStage = document.querySelector("#pipeline-setup-add-stage");
     const pipelineSetupStages = document.querySelector("#pipeline-setup-stages");
     const pipelineSetupStep1 = document.querySelector("#pipeline-setup-step-1");
@@ -129,6 +128,7 @@
     const pipelineInfoFields = document.querySelector("#pipeline-info-fields");
     const pipelineViewStages = document.querySelector("#pipeline-view-stages");
     const pipelineViewRun = document.querySelector("#pipeline-view-run");
+    const pipelineRunPause = document.querySelector("#pipeline-run-pause");
     const pipelineViewEdit = document.querySelector("#pipeline-view-edit");
     const pipelineViewDelete = document.querySelector("#pipeline-view-delete");
     const pipelineViewClose = document.querySelector("#pipeline-view-close");
@@ -13871,8 +13871,9 @@
     syncProjectModeChrome();
 
     // —— Pipelines feature ——
-    // Setup wizard configures stages / HandoffJson pins / PauseAfterEachStage and never starts jobs.
-    // Run is a separate action; pause Continue/Cancel uses afterJobId (no PipelineRuns table).
+    // Setup wizard configures stages / HandoffJson pins and never starts jobs.
+    // PauseAfterEachStage is per Run (toggle beside Run); stored on stage jobs.
+    // Continue/Cancel uses afterJobId (no PipelineRuns table).
     let pipelineSheetItems = [];
     let pipelineSheetTicket = 0;
     let pipelineSetupId = 0;
@@ -13898,7 +13899,6 @@
             id: Number(row && (row.id ?? row.Id)) || 0,
             name: String((row && (row.name ?? row.Name)) || "").trim(),
             description: (row && (row.description ?? row.Description)) || null,
-            pauseAfterEachStage: Boolean(row && (row.pauseAfterEachStage ?? row.PauseAfterEachStage)),
             createdAt: Number(row && (row.createdAt ?? row.CreatedAt)) || 0,
             updatedAt: Number(row && (row.updatedAt ?? row.UpdatedAt)) || 0,
             stageCount: Number(row && (row.stageCount ?? row.StageCount)) || stages.length,
@@ -14049,10 +14049,7 @@
         name.textContent = pipeline.name;
         const meta = document.createElement("div");
         meta.className = "project-sheet-item-meta";
-        meta.textContent = [
-            pipeline.stageCount + " stages",
-            pipeline.pauseAfterEachStage ? "Pause on" : "Pause off"
-        ].join(" · ");
+        meta.textContent = pipeline.stageCount + " stages";
         main.append(name, meta);
         const actions = document.createElement("div");
         actions.className = "project-sheet-item-actions";
@@ -14125,9 +14122,6 @@
                 if (pipelineSetupDescription) {
                     pipelineSetupDescription.value = detail.description || "";
                 }
-                if (pipelineSetupPause) {
-                    pipelineSetupPause.checked = detail.pauseAfterEachStage;
-                }
                 pipelineSetupStageDrafts = detail.stages.map((s) => ({
                     workflowId: s.workflowId,
                     handoffPins: s.handoffPins.slice()
@@ -14142,9 +14136,6 @@
             }
             if (pipelineSetupDescription) {
                 pipelineSetupDescription.value = "";
-            }
-            if (pipelineSetupPause) {
-                pipelineSetupPause.checked = false;
             }
             pipelineSetupStageDrafts = [
                 { workflowId: 0, handoffPins: [] },
@@ -14404,7 +14395,6 @@
     function collectPipelineSetupBody() {
         const name = pipelineSetupName ? pipelineSetupName.value.trim() : "";
         const description = pipelineSetupDescription ? pipelineSetupDescription.value : "";
-        const pauseAfterEachStage = Boolean(pipelineSetupPause && pipelineSetupPause.checked);
         const stages = pipelineSetupStageDrafts.map((draft, index) => ({
             workflowId: draft.workflowId,
             handoffPins: index === 0
@@ -14414,7 +14404,7 @@
                     to: { nodeId: pin.to.nodeId, slot: pin.to.slot || 0 }
                 }))
         }));
-        return { name, description, pauseAfterEachStage, stages };
+        return { name, description, stages };
     }
 
     async function savePipelineSetup() {
@@ -14499,8 +14489,10 @@
             pipelineInfoFields.replaceChildren();
             appendInfoSection(pipelineInfoFields, "Pipeline", "recipe-file", (grid) => {
                 appendInfoFieldRow(grid, "Stages", String(pipeline.stageCount || pipeline.stages.length));
-                appendInfoFieldRow(grid, "Pause after each stage", pipeline.pauseAfterEachStage ? "On" : "Off");
             });
+        }
+        if (pipelineRunPause) {
+            pipelineRunPause.checked = false;
         }
         if (pipelineViewStages) {
             pipelineViewStages.replaceChildren();
@@ -14543,7 +14535,9 @@
         if (!openPipelineView || !(openPipelineView.id > 0)) {
             return;
         }
-        const body = {};
+        const body = {
+            pauseAfterEachStage: Boolean(pipelineRunPause && pipelineRunPause.checked)
+        };
         if (isProjectModeActive() && activeProject && activeProject.id > 0 && !activeProject.isFinished) {
             body.projectId = activeProject.id;
         }

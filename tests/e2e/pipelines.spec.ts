@@ -32,7 +32,6 @@ test.describe("Pipelines library", () => {
     const create = await request.post("/api/pipelines", {
       data: {
         name,
-        pauseAfterEachStage: true,
         stages: [
           { workflowId: wfA },
           {
@@ -64,6 +63,7 @@ test.describe("Pipelines library", () => {
     await expect(view).toBeVisible();
     await expect(view.locator("#pipeline-view-name")).toContainText(name);
     await expect(view.locator("#pipeline-view-run")).toBeVisible();
+    await expect(view.locator("#pipeline-run-pause")).toBeVisible();
     await expect(view.locator("#pipeline-view-stages .pipeline-view-stage")).toHaveCount(2);
 
     // Setup wizard opens without starting a job (Save path only).
