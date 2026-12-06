@@ -128,7 +128,10 @@
     const pipelineInfoFields = document.querySelector("#pipeline-info-fields");
     const pipelineViewStages = document.querySelector("#pipeline-view-stages");
     const pipelineViewRun = document.querySelector("#pipeline-view-run");
-    const pipelineRunPause = document.querySelector("#pipeline-run-pause");
+    const pipelineRunPauseHost = document.querySelector("#pipeline-run-pause-host");
+    /** @type {HTMLInputElement|null} */
+    let pipelineRunPause = null;
+    let pipelineRunPauseWired = false;
     const pipelineViewEdit = document.querySelector("#pipeline-view-edit");
     const pipelineViewDelete = document.querySelector("#pipeline-view-delete");
     const pipelineViewClose = document.querySelector("#pipeline-view-close");
@@ -14551,6 +14554,29 @@
         }
     }
 
+    function ensurePipelineRunPauseSwitch() {
+        if (!pipelineRunPauseHost || pipelineRunPauseWired) {
+            if (pipelineRunPauseHost && !pipelineRunPause) {
+                pipelineRunPause = pipelineRunPauseHost.querySelector("input[type='checkbox']");
+            }
+            return;
+        }
+        pipelineRunPauseHost.replaceChildren();
+        if (typeof Controls.createSwitch !== "function") {
+            return;
+        }
+        const switchEl = Controls.createSwitch({
+            id: "pipeline-run-pause",
+            checked: false,
+            labelHtml: "Pause after<br>each stage",
+            ariaLabel: "Pause after each stage",
+            className: "pipeline-run-pause-switch"
+        });
+        pipelineRunPauseHost.append(switchEl);
+        pipelineRunPause = switchEl._input || switchEl.querySelector("input[type='checkbox']");
+        pipelineRunPauseWired = true;
+    }
+
     async function openPipelineViewDialog(id) {
         try {
             const response = await fetch("/api/pipelines/" + id);
@@ -14585,6 +14611,7 @@
                 appendInfoFieldRow(grid, "Stages", String(pipeline.stageCount || pipeline.stages.length));
             });
         }
+        ensurePipelineRunPauseSwitch();
         if (pipelineRunPause) {
             pipelineRunPause.checked = false;
         }

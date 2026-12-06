@@ -9111,8 +9111,28 @@ html.is-project-mode .toast.is-success .toast-card {
     background: #101416;
 }
 
-.pipeline-run-pause-switch {
-    margin-right: 0.35rem;
+/* Pipeline View head — shared createSwitch host (same chrome as Job Compare). */
+#pipeline-view-dialog .job-work-head .job-info-actions {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+}
+
+#pipeline-view-dialog .pipeline-run-pause-host {
+    flex: 0 0 auto;
+}
+
+#pipeline-view-dialog .pipeline-run-pause-host .blur-switch {
+    max-width: none;
+    height: auto;
+    min-height: var(--compact-head-control-size, 46px);
+}
+
+#pipeline-view-dialog .pipeline-run-pause-host .blur-switch-label {
+    white-space: normal;
 }
 
 /* Handoff pin sheet — clear Giver | Receiver link cards */
