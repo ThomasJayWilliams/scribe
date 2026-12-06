@@ -8726,9 +8726,21 @@ button:focus-visible {
     padding: 0 0.75rem;
 }
 
-.project-asset-role-tabs {
+/* Two-option Source|Output — do not inherit the 3-column dashboard mode-switch. */
+.project-asset-role-tabs.mode-switch {
+    display: grid;
+    flex: 0 0 auto;
+    align-self: flex-start;
+    width: 12.5rem;
+    min-width: 11rem;
+    max-width: 13.5rem;
     margin: 0 0 0.85rem;
-    max-width: 18rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.project-asset-role-tabs.mode-switch .mode-slider {
+    /* padding 4+4 + one gap 4 = 12 */
+    width: calc((100% - 12px) / 2);
 }
 
 .project-asset-role-tabs[hidden] {
