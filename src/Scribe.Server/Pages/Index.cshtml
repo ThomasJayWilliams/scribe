@@ -358,6 +358,10 @@
                 </svg>
                 <span>Nodes</span>
             </button>
+            <button type="button" id="workflow-server-status-open" class="server-status-chip" data-state="checking" aria-live="polite" title="Server status">
+                <span class="server-status-dot" aria-hidden="true"></span>
+                <span id="workflow-server-status-label">Checking…</span>
+            </button>
             <div class="workflow-menu-actions">
                 <button type="button" id="workflow-view-run" class="app-cta" hidden>Run</button>
                 <button type="button" id="workflow-view-export" class="app-cta">Export</button>
@@ -367,19 +371,39 @@
         <div class="job-work">
             <div class="job-work-head">
                 <h3 id="workflow-work-title" class="job-panel-title">Info</h3>
-                <button type="button" id="workflow-view-close" class="app-x picker-close" aria-label="Close">
-                    <partial name="_DismissXIcon" />
-                </button>
+                <div class="workflow-work-head-actions">
+                    <button type="button" id="workflow-view-edit" class="app-cta workflow-view-action">Edit</button>
+                    <button type="button" id="workflow-view-save" class="app-cta app-cta-green workflow-edit-action" hidden>Save</button>
+                    <button type="button" id="workflow-view-discard" class="app-cta app-cta-red workflow-edit-action" hidden>Discard</button>
+                    <button type="button" id="workflow-view-close" class="app-x picker-close" aria-label="Close">
+                        <partial name="_DismissXIcon" />
+                    </button>
+                </div>
             </div>
             <div class="job-work-body">
                 <section id="workflow-panel-info" class="job-panel" data-workflow-panel="info">
-                    <p id="workflow-view-name" class="workflow-view-name"></p>
-                    <div id="workflow-view-tags" class="tags"></div>
-                    <div id="workflow-info-fields" class="job-info-fields"></div>
-                    <p id="workflow-view-flags" class="settings-hint" hidden></p>
+                    <div id="workflow-info-view" class="workflow-info-view">
+                        <p id="workflow-view-name" class="workflow-view-name"></p>
+                        <div id="workflow-view-tags" class="tags"></div>
+                        <div id="workflow-info-fields" class="job-info-fields"></div>
+                        <p id="workflow-view-flags" class="settings-hint" hidden></p>
+                    </div>
+                    <form id="workflow-edit-form" class="workflow-edit-form" hidden novalidate>
+                        <label class="workflow-edit-name-label">Name
+                            <input id="workflow-edit-name" type="text" maxlength="50" minlength="5" autocomplete="off" spellcheck="false" aria-label="Workflow name" />
+                        </label>
+                        <section class="edit-section">
+                            <h3 class="recipe-heading">Tags</h3>
+                            <div class="recipe-card">
+                                <div class="tag-editor-host" data-tone="asset"></div>
+                            </div>
+                        </section>
+                    </form>
                 </section>
                 <section id="workflow-panel-nodes" class="job-panel" data-workflow-panel="nodes" hidden>
                     <dl id="workflow-nodes-payload" class="sidebar-payload workflow-nodes-payload"></dl>
+                    <div id="workflow-nodes-edit" class="workflow-nodes-edit cloud-wizard-nodes" hidden></div>
+                    <p id="workflow-nodes-edit-empty" class="settings-hint" hidden>No editable Prompt nodes.</p>
                 </section>
             </div>
         </div>
@@ -588,8 +612,8 @@
                 </section>
                 <section id="job-panel-compare" class="job-panel" data-job-panel="compare" hidden>
                     <div class="job-compare-labels" aria-hidden="true">
-                        <p class="job-asset-label">Source</p>
-                        <p class="job-asset-label">Output</p>
+                        <p id="job-compare-label-source" class="job-asset-label">Source</p>
+                        <p id="job-compare-label-output" class="job-asset-label">Output</p>
                     </div>
                     <div id="job-compare-stack" class="job-compare-stack" aria-live="polite"></div>
                 </section>

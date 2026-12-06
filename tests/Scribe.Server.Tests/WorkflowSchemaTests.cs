@@ -151,6 +151,33 @@ public class WorkflowSchemaTests : IDisposable
     }
 
     [Fact]
+    public async Task Update_RenamesTagsAndPrompt()
+    {
+        var created = await _commands.CreateAsync(new WorkflowCreateRequest
+        {
+            Name = "edit-before-name",
+            Prompt = JsonDocument.Parse(ApiPrompt).RootElement.Clone(),
+            Tags = ["wf-edit-a"]
+        }, CancellationToken.None);
+
+        var editedPrompt = """{"1":{"class_type":"CLIPTextEncode","inputs":{"text":"edited prompt text"}}}""";
+        await _commands.UpdateAsync(created.Id, new WorkflowUpdateRequest
+        {
+            Name = "edit-after-name",
+            Prompt = JsonDocument.Parse(editedPrompt).RootElement.Clone(),
+            Tags = ["wf-edit-b", "wf-edit-c"]
+        }, CancellationToken.None);
+
+        var detail = await _queries.GetByIdAsync(created.Id, CancellationToken.None);
+        Assert.Equal("edit-after-name", detail.Name);
+        Assert.Contains("edited prompt text", detail.Prompt);
+        Assert.Equal(2, detail.Tags.Count);
+        Assert.Contains(detail.Tags, t => t.Name == "wf-edit-b");
+        Assert.Contains(detail.Tags, t => t.Name == "wf-edit-c");
+        Assert.DoesNotContain(detail.Tags, t => t.Name == "wf-edit-a");
+    }
+
+    [Fact]
     public async Task DeleteBatch_RemovesSelectedWorkflows()
     {
         var a = await _commands.CreateAsync(new WorkflowCreateRequest
