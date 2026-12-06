@@ -1,6 +1,5 @@
 using System.Threading;
 using FFMpegCore;
-using FluentValidation;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace Scribe.Server
@@ -11,7 +10,6 @@ namespace Scribe.Server
 
         public static void Main(string[] args)
         {
-            ValidatorOptions.Global.LanguageManager.Enabled = false;
             StartupLogBuffer.Shared.Info("Scribe", "Scribe starting…");
 
             var openBrowser = ShouldOpenBrowser(args);
@@ -159,9 +157,6 @@ namespace Scribe.Server
             builder.Services.AddSingleton<ComfyCloudJobCommands>();
             builder.Services.AddSingleton<ComfyCloudJobQueries>();
             builder.Services.AddScoped<ComfyCloudService>();
-
-            builder.Services.AddTransient<TagAddUpdateRequestValidator>();
-            builder.Services.AddTransient<TagGetRequestValidator>();
 
             builder.Services.AddScoped<GlobalExceptionFilter>();
 

@@ -1,6 +1,4 @@
-﻿using FluentValidation;
-
-namespace Scribe.Server
+﻿namespace Scribe.Server
 {
     public static class ExceptionExtensions
     {
@@ -17,16 +15,6 @@ namespace Scribe.Server
         public static JsonError ToJsonError(this ServerException ex)
         {
             return new JsonError(ex.Code, ex.Message);
-        }
-
-        public static IEnumerable<JsonError> ToJsonErrors(this ValidationException ex)
-        {
-            return ex.Errors.Select(e =>
-            {
-                _ = Enum.TryParse<ErrorCode>(e.ErrorCode, out var code);
-
-                return new JsonError(code, e.ErrorMessage);
-            });
         }
     }
 }

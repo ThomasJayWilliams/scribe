@@ -1,4 +1,3 @@
-using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Scribe.Server;
@@ -10,18 +9,10 @@ public sealed class TagsController : ControllerBase
     private readonly TagCommands _tagCommands;
     private readonly TagQueries _tagQueries;
 
-    private readonly TagAddUpdateRequestValidator _tagAddUpdateValidator;
-    private readonly TagGetRequestValidator _tagGetValidator;
-
-    public TagsController(TagCommands tagCommands,
-        TagQueries tagQueries,
-        TagAddUpdateRequestValidator tagAddValidator,
-        TagGetRequestValidator tagGetValidator)
+    public TagsController(TagCommands tagCommands, TagQueries tagQueries)
     {
         _tagCommands = tagCommands;
         _tagQueries = tagQueries;
-        _tagAddUpdateValidator = tagAddValidator;
-        _tagGetValidator = tagGetValidator;
     }
 
     [HttpGet]
@@ -34,11 +25,9 @@ public sealed class TagsController : ControllerBase
         var request = new TagGetRequest
         {
             Name = search,
-            PageNumber = pageNumber ?? 1,
-            PageSize = pageSize ?? 50
+            PageNumber = pageNumber is > 0 ? pageNumber.Value : 1,
+            PageSize = pageSize is > 0 ? pageSize.Value : 50
         };
-
-        await _tagGetValidator.ValidateAndThrowAsync(request);
 
         var tags = await _tagQueries.GetAsync(request, cancellationToken);
 
@@ -55,11 +44,6 @@ public sealed class TagsController : ControllerBase
             throw new ServerException(ErrorCode.TagAddRequestBodyIsNull, "Request body is null.", StatusCodes.Status400BadRequest);
         }
 
-        foreach (var tagName in tagNames)
-        {
-            await _tagAddUpdateValidator.ValidateAndThrowAsync(tagName);
-        }
-
         var result = await _tagCommands.InsertManyTagsAsync(tagNames, cancellationToken);
 
         return Ok(result);
@@ -73,9 +57,7 @@ public sealed class TagsController : ControllerBase
             throw new ServerException(ErrorCode.TagAddRequestBodyIsNull, "Request body is null.", StatusCodes.Status400BadRequest);
         }
 
-        await _tagAddUpdateValidator.ValidateAndThrowAsync(tagName);
-
-        var result = await _tagCommands.InsertTagAsync(tagName, cancellationToken);
+        var result = await _tagCommands.InsertTagAsync(tagName.Trim(), cancellationToken);
 
         return Ok(result);
     }
@@ -95,8 +77,7 @@ public sealed class TagsController : ControllerBase
             throw new ServerException(ErrorCode.IdIsInvalid, "Tag id is invalid.", StatusCodes.Status400BadRequest);
         }
 
-        await _tagAddUpdateValidator.ValidateAndThrowAsync(tagName);
-        await _tagCommands.UpdateTagAsync(id, tagName, cancellationToken);
+        await _tagCommands.UpdateTagAsync(id, tagName.Trim(), cancellationToken);
 
         return Ok();
     }

@@ -7,6 +7,7 @@
         TagNameIsOccupied,
         TagAddRequestBodyIsNull,
         TagUpdateRequestBodyIsNull,
+        // Unused — kept so numeric wire codes stay stable for the SPA.
         TagNameIsEmpty,
         TagNameIsTooShort,
         TagNameIsTooLong,
