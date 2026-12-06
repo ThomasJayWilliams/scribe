@@ -595,11 +595,17 @@
                 <section id="job-panel-assets" class="job-panel" data-job-panel="assets" hidden>
                     <div id="job-assets-compare" class="job-assets-compare" aria-live="polite">
                         <div class="job-asset-pane is-source">
-                            <p class="job-asset-label">Source</p>
+                            <div class="job-asset-pane-head">
+                                <div id="job-asset-source-actions" class="job-asset-pane-actions"></div>
+                                <p class="job-asset-label">Source</p>
+                            </div>
                             <div id="job-asset-source" class="job-asset-media"></div>
                         </div>
                         <div class="job-asset-pane is-output">
-                            <p class="job-asset-label">Output</p>
+                            <div class="job-asset-pane-head">
+                                <div id="job-asset-output-open-actions" class="job-asset-pane-actions"></div>
+                                <p class="job-asset-label">Output</p>
+                            </div>
                             <div id="job-asset-output" class="job-asset-media"></div>
                         </div>
                     </div>

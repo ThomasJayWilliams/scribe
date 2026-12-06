@@ -204,6 +204,8 @@
     const jobInfoActions = document.querySelector("#job-info-actions");
     const jobAssetSource = document.querySelector("#job-asset-source");
     const jobAssetOutput = document.querySelector("#job-asset-output");
+    const jobAssetSourceActions = document.querySelector("#job-asset-source-actions");
+    const jobAssetOutputOpenActions = document.querySelector("#job-asset-output-open-actions");
     const jobAssetOutputActions = document.querySelector("#job-asset-output-actions");
     const jobAssetsBlurSwitchHost = document.querySelector("#job-assets-blur-switch-host");
     const jobCompareSwitchHost = document.querySelector("#job-compare-switch-host");
@@ -5668,6 +5670,7 @@
                 jobAssetsMediaGen += 1;
             }
             clearJobAssetOutputActions();
+            clearJobAssetPaneOpenActions();
             hideBatchToastIf("job-assets-output");
         }
         if (jobCompareSwitchHost) {
@@ -5700,6 +5703,7 @@
         clearJobAssetMedia(jobAssetSource);
         clearJobAssetMedia(jobAssetOutput);
         clearJobAssetOutputActions();
+        clearJobAssetPaneOpenActions();
         hideBatchToastIf("job-assets-output");
         if (jobCompareStack) {
             jobCompareStack.replaceChildren();
@@ -6072,22 +6076,7 @@
                 rerunCloudJobFromHistory(job.id);
             });
         }
-        const savedId = cloudJobSavedAssetId(job);
-        if (savedId) {
-            append("Open saved asset", "gold", () => {
-                openSavedJobAsset(savedId);
-            });
-        } else if (cloudJobCanPreview(job)) {
-            append("Open Preview", "gold", () => {
-                closeJobSheet();
-                openJobPreviewFromHistory(job.id);
-            });
-        }
-        if (!isWorkflowSourcedJob(job) && job.sourceAssetId > 0) {
-            append("Open source", "gold", () => {
-                openJobSourceAsset(job.sourceAssetId);
-            });
-        }
+        // Open Source / Open Saved Asset / Open Preview live on the Assets pane headers.
     }
 
     function scribeLogoSrc() {
@@ -6338,6 +6327,60 @@
         jobAssetOutputActions.hidden = true;
     }
 
+    function clearJobAssetPaneOpenActions() {
+        if (jobAssetSourceActions) {
+            jobAssetSourceActions.replaceChildren();
+            jobAssetSourceActions.hidden = true;
+        }
+        if (jobAssetOutputOpenActions) {
+            jobAssetOutputOpenActions.replaceChildren();
+            jobAssetOutputOpenActions.hidden = true;
+        }
+    }
+
+    function appendJobAssetPaneAction(host, label, onClick) {
+        if (!host) {
+            return;
+        }
+        const button = typeof Controls.createCtaButton === "function"
+            ? Controls.createCtaButton({ label: label, tone: "gold", onClick: onClick })
+            : (() => {
+                const el = document.createElement("button");
+                el.type = "button";
+                el.className = "app-cta";
+                el.textContent = label;
+                el.addEventListener("click", onClick);
+                return el;
+            })();
+        host.append(button);
+        host.hidden = false;
+    }
+
+    function renderJobAssetPaneOpenActions(job) {
+        clearJobAssetPaneOpenActions();
+        if (openJobModalPanel !== "assets" || !job) {
+            return;
+        }
+        // Source pane: Open Source only when a library source asset is present.
+        if (!isWorkflowSourcedJob(job) && job.sourceAssetId > 0) {
+            appendJobAssetPaneAction(jobAssetSourceActions, "Open Source", () => {
+                openJobSourceAsset(job.sourceAssetId);
+            });
+        }
+        // Output pane: Open Saved Asset, else Open Preview when Cloud output is available.
+        const savedId = cloudJobSavedAssetId(job);
+        if (savedId) {
+            appendJobAssetPaneAction(jobAssetOutputOpenActions, "Open Saved Asset", () => {
+                openSavedJobAsset(savedId);
+            });
+        } else if (cloudJobCanPreview(job)) {
+            appendJobAssetPaneAction(jobAssetOutputOpenActions, "Open Preview", () => {
+                closeJobSheet();
+                openJobPreviewFromHistory(job.id);
+            });
+        }
+    }
+
     function renderJobAssetOutputActions(job) {
         clearJobAssetOutputActions();
         if (!jobAssetOutputActions
@@ -6370,6 +6413,7 @@
         const ticket = openJobModalTicket;
         const mediaGen = ++jobAssetsMediaGen;
         clearJobAssetOutputActions();
+        renderJobAssetPaneOpenActions(job);
         // Workflow-sourced jobs never couple to a library source asset (even when the
         // workflow was Save-from-asset). Assets pane is output-only.
         const workflowSourced = isWorkflowSourcedJob(job);
@@ -7756,14 +7800,38 @@
         return row;
     }
 
+    function workflowNameFromJsonFileName(fileName) {
+        let base = String(fileName || "").replace(/\.json$/i, "").trim();
+        if (!base) {
+            return "";
+        }
+        if (base.length > 50) {
+            base = base.slice(0, 50);
+        }
+        if (base.length < 5) {
+            // Clamp to min 5 so Add can succeed without retyping short stems.
+            base = (base + "-----").slice(0, 5);
+        }
+        return base;
+    }
+
     function syncWorkflowUploadNameVisibility() {
         const multi = workflowUploadFiles.length >= 2;
         if (workflowUploadNameSection) {
             workflowUploadNameSection.hidden = multi;
         }
-        if (workflowUploadName && multi) {
-            workflowUploadName.value = "";
+        if (!workflowUploadName) {
+            return;
         }
+        if (multi || !workflowUploadFiles.length) {
+            // Batch keeps server RandomName(); clear the single-name field.
+            workflowUploadName.value = "";
+            return;
+        }
+        // Single file: autofill from filename (strip .json, clamp 5–50).
+        workflowUploadName.value = workflowNameFromJsonFileName(
+            workflowUploadFiles[0] && workflowUploadFiles[0].name
+        );
     }
 
     function renderWorkflowUploadQueue() {
