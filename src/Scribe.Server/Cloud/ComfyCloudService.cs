@@ -460,6 +460,21 @@ namespace Scribe.Server
             return await EnrichJobCreditsAsync(jobs, take, cancellationToken);
         }
 
+        /// <summary>
+        /// Latest stored Cloud job linked to a library asset (source or ingested output).
+        /// </summary>
+        public async Task<ComfyCloudJobViewModel?> FindJobForAssetAsync(
+            long assetId,
+            CancellationToken cancellationToken)
+        {
+            if (assetId <= 0)
+            {
+                return null;
+            }
+
+            return await _jobQueries.FindLatestForAssetAsync(assetId, cancellationToken);
+        }
+
         public async Task<ComfyCloudJobViewModel> MarkJobIngestedAsync(
             long localJobId,
             ComfyCloudJobIngestedRequest? request,
@@ -592,7 +607,9 @@ namespace Scribe.Server
                     outputsJson,
                     creditsUsed);
 
-                return await _jobQueries.GetByIdAsync(local.Id, cancellationToken);
+                return AttachLiveProgress(
+                    await _jobQueries.GetByIdAsync(local.Id, cancellationToken),
+                    remote.Progress);
             }
 
             if (IsFailed(status))
@@ -608,7 +625,9 @@ namespace Scribe.Server
                     ingestedAssetIds: null,
                     cancellationToken);
 
-                return await _jobQueries.GetByIdAsync(local.Id, cancellationToken);
+                return AttachLiveProgress(
+                    await _jobQueries.GetByIdAsync(local.Id, cancellationToken),
+                    remote.Progress);
             }
 
             await _jobCommands.UpdateStatusAsync(
@@ -620,7 +639,33 @@ namespace Scribe.Server
                 ingestedAssetIds: null,
                 cancellationToken);
 
-            return await _jobQueries.GetByIdAsync(local.Id, cancellationToken);
+            return AttachLiveProgress(
+                await _jobQueries.GetByIdAsync(local.Id, cancellationToken),
+                remote.Progress);
+        }
+
+        /// <summary>
+        /// Attach Cloud live progress detail (step/steps/nodes) onto the persisted job VM.
+        /// These fields are not stored in SQLite — only overall <c>Progress</c>/<c>ProgressMessage</c> are.
+        /// </summary>
+        private static ComfyCloudJobViewModel AttachLiveProgress(
+            ComfyCloudJobViewModel job,
+            ComfyCloudProgressDto? progress)
+        {
+            if (progress is null)
+            {
+                return job;
+            }
+
+            return job with
+            {
+                ProgressStep = progress.Step,
+                ProgressSteps = progress.Steps,
+                ProgressNodesDone = progress.NodesDone,
+                ProgressNodesTotal = progress.NodesTotal,
+                ProgressCurrentNode = progress.CurrentNode,
+                ProgressCurrentNodeClass = progress.CurrentNodeClass
+            };
         }
 
         /// <summary>
@@ -1265,14 +1310,24 @@ namespace Scribe.Server
                 return job.Progress.Message;
             }
 
+            var nodeClass = job.Progress?.CurrentNodeClass;
+            if (job.Progress?.Step is int step
+                && job.Progress.Steps is int steps
+                && steps > 0)
+            {
+                return string.IsNullOrWhiteSpace(nodeClass)
+                    ? $"{step}/{steps}"
+                    : $"{nodeClass} {step}/{steps}";
+            }
+
             if (job.Progress?.NodesDone is int done && job.Progress.NodesTotal is int total && total > 0)
             {
                 return $"Nodes {done}/{total}";
             }
 
-            if (!string.IsNullOrWhiteSpace(job.Progress?.CurrentNodeClass))
+            if (!string.IsNullOrWhiteSpace(nodeClass))
             {
-                return job.Progress.CurrentNodeClass;
+                return nodeClass;
             }
 
             return job.Status;

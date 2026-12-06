@@ -146,6 +146,32 @@ namespace Scribe.Server
         }
 
         /// <summary>
+        /// Latest stored Cloud job linked to a library asset (source or ingested output).
+        /// </summary>
+        [HttpGet("assets/{id:long}/cloud-job")]
+        [ProducesResponseType(typeof(ComfyCloudJobViewModel), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetLinkedJobForAssetAsync(
+            [FromRoute] long id,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(id))
+            {
+                return BadRequest(new JsonError(ErrorCode.IdIsInvalid, "Asset id is invalid."));
+            }
+
+            var job = await _service.FindJobForAssetAsync(id, cancellationToken);
+            if (job is null)
+            {
+                return NotFound(new JsonError(
+                    ErrorCode.ComfyCloudJobNotFound,
+                    "No Cloud job is linked to this asset."));
+            }
+
+            return Ok(job);
+        }
+
+        /// <summary>
         /// Poll a Scribe-tracked Cloud job: refresh from Cloud. On success, returns outputs for Preview
         /// (does not auto-ingest into the library).
         /// </summary>

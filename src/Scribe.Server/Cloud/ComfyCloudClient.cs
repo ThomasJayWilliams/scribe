@@ -1513,22 +1513,44 @@ namespace Scribe.Server
         public ComfyCloudErrorDto? Error { get; set; }
     }
 
+    /// <summary>
+    /// Cloud <c>progress</c> object from <c>GET /api/v2/jobs/{id}</c> (snake_case wire).
+    /// </summary>
     public sealed class ComfyCloudProgressDto
     {
         public double? Value { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("nodes_done")]
         public int? NodesDone { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("nodes_total")]
         public int? NodesTotal { get; set; }
-        public string? Message { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("current_node")]
+        public string? CurrentNode { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("current_node_class")]
         public string? CurrentNodeClass { get; set; }
+
+        public int? Step { get; set; }
+        public int? Steps { get; set; }
+        public string? Message { get; set; }
     }
 
     public sealed class ComfyCloudOutputDto
     {
+        [System.Text.Json.Serialization.JsonPropertyName("node_id")]
         public string? NodeId { get; set; }
+
         public string? Name { get; set; }
         public string? Type { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("content_type")]
         public string? ContentType { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("size_bytes")]
         public long? SizeBytes { get; set; }
+
         public string? Id { get; set; }
         public string? Hash { get; set; }
         public string? Url { get; set; }

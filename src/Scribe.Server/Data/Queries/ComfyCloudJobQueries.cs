@@ -27,27 +27,7 @@ namespace Scribe.Server
             // Keep the full statement in one raw string — concatenating raw strings drops the
             // trailing newline before """ and glued "...SourceAssetIdWHERE j..." (near "j").
             read.CommandText = $"""
-                SELECT j.{TComfyCloudJobs_Id},
-                    j.{TComfyCloudJobs_CloudJobId},
-                    j.{TComfyCloudJobs_SourceAssetId},
-                    j.{TComfyCloudJobs_Status},
-                    j.{TComfyCloudJobs_Progress},
-                    j.{TComfyCloudJobs_ProgressMessage},
-                    j.{TComfyCloudJobs_ErrorMessage},
-                    j.{TComfyCloudJobs_CreatedAt},
-                    j.{TComfyCloudJobs_UpdatedAt},
-                    j.{TComfyCloudJobs_IngestedAssetIds},
-                    j.{TComfyCloudJobs_OutputsJson},
-                    j.{TComfyCloudJobs_IngestMeta},
-                    CASE
-                        WHEN j.{TComfyCloudJobs_PromptJson} IS NOT NULL
-                            AND length(trim(j.{TComfyCloudJobs_PromptJson})) > 0
-                        THEN 1 ELSE 0
-                    END,
-                    a.{TAssets_FileName},
-                    a.{TAssets_ThumbnailStorageKey},
-                    a.{TAssets_IsNSFW},
-                    j.{TComfyCloudJobs_CreditsUsed}
+                SELECT {JobSelectColumns}
                 FROM {TComfyCloudJobs} AS j
                 LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
                 WHERE j.{TComfyCloudJobs_Id} = $id
@@ -77,27 +57,7 @@ namespace Scribe.Server
 
             await using var read = connection.CreateCommand();
             read.CommandText = $"""
-                SELECT j.{TComfyCloudJobs_Id},
-                    j.{TComfyCloudJobs_CloudJobId},
-                    j.{TComfyCloudJobs_SourceAssetId},
-                    j.{TComfyCloudJobs_Status},
-                    j.{TComfyCloudJobs_Progress},
-                    j.{TComfyCloudJobs_ProgressMessage},
-                    j.{TComfyCloudJobs_ErrorMessage},
-                    j.{TComfyCloudJobs_CreatedAt},
-                    j.{TComfyCloudJobs_UpdatedAt},
-                    j.{TComfyCloudJobs_IngestedAssetIds},
-                    j.{TComfyCloudJobs_OutputsJson},
-                    j.{TComfyCloudJobs_IngestMeta},
-                    CASE
-                        WHEN j.{TComfyCloudJobs_PromptJson} IS NOT NULL
-                            AND length(trim(j.{TComfyCloudJobs_PromptJson})) > 0
-                        THEN 1 ELSE 0
-                    END,
-                    a.{TAssets_FileName},
-                    a.{TAssets_ThumbnailStorageKey},
-                    a.{TAssets_IsNSFW},
-                    j.{TComfyCloudJobs_CreditsUsed}
+                SELECT {JobSelectColumns}
                 FROM {TComfyCloudJobs} AS j
                 LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
                 ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC
@@ -114,6 +74,76 @@ namespace Scribe.Server
 
             return jobs;
         }
+
+        /// <summary>
+        /// Latest stored Cloud job linked to a library asset as source or ingested output.
+        /// </summary>
+        public async Task<ComfyCloudJobViewModel?> FindLatestForAssetAsync(
+            long assetId,
+            CancellationToken cancellationToken)
+        {
+            if (assetId <= 0)
+            {
+                return null;
+            }
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {JobSelectColumns}
+                FROM {TComfyCloudJobs} AS j
+                LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
+                WHERE j.{TComfyCloudJobs_SourceAssetId} = $assetId
+                   OR (
+                        j.{TComfyCloudJobs_IngestedAssetIds} IS NOT NULL
+                        AND EXISTS (
+                            SELECT 1
+                            FROM json_each(j.{TComfyCloudJobs_IngestedAssetIds}) AS ingested
+                            WHERE ingested.value = $assetId
+                        )
+                   )
+                ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC
+                LIMIT 1
+                """;
+            read.Parameters.AddWithValue("$assetId", assetId);
+
+            using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                return null;
+            }
+
+            return Map(reader);
+        }
+
+        private static readonly string JobSelectColumns = $"""
+            j.{TComfyCloudJobs_Id},
+            j.{TComfyCloudJobs_CloudJobId},
+            j.{TComfyCloudJobs_SourceAssetId},
+            j.{TComfyCloudJobs_Status},
+            j.{TComfyCloudJobs_Progress},
+            j.{TComfyCloudJobs_ProgressMessage},
+            j.{TComfyCloudJobs_ErrorMessage},
+            j.{TComfyCloudJobs_CreatedAt},
+            j.{TComfyCloudJobs_UpdatedAt},
+            j.{TComfyCloudJobs_IngestedAssetIds},
+            j.{TComfyCloudJobs_OutputsJson},
+            j.{TComfyCloudJobs_IngestMeta},
+            CASE
+                WHEN j.{TComfyCloudJobs_PromptJson} IS NOT NULL
+                    AND length(trim(j.{TComfyCloudJobs_PromptJson})) > 0
+                THEN 1 ELSE 0
+            END,
+            a.{TAssets_FileName},
+            a.{TAssets_ThumbnailStorageKey},
+            a.{TAssets_IsNSFW},
+            j.{TComfyCloudJobs_CreditsUsed},
+            a.{TAssets_AssetStorageKey},
+            a.{TAssets_MIMEType},
+            a.{TAssets_FileType}
+            """;
 
         private static ComfyCloudJobViewModel Map(SqliteDataReader reader)
         {
@@ -166,7 +196,10 @@ namespace Scribe.Server
                 SourceFileName = reader.IsDBNull(13) ? null : reader.GetString(13),
                 SourceThumbnailStorageKey = reader.IsDBNull(14) ? null : reader.GetString(14),
                 SourceIsNsfw = !reader.IsDBNull(15) && reader.GetInt16(15) > 0,
-                CreditsUsed = reader.IsDBNull(16) ? null : reader.GetDouble(16)
+                CreditsUsed = reader.IsDBNull(16) ? null : reader.GetDouble(16),
+                SourceAssetStorageKey = reader.IsDBNull(17) ? null : reader.GetString(17),
+                SourceMimeType = reader.IsDBNull(18) ? null : reader.GetString(18),
+                SourceFileType = reader.IsDBNull(19) ? null : reader.GetString(19)
             };
         }
     }

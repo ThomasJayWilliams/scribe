@@ -160,8 +160,21 @@ namespace Scribe.Server
         public string CloudJobId { get; init; } = string.Empty;
         public long SourceAssetId { get; init; }
         public string Status { get; init; } = string.Empty;
+        /// <summary>Overall Cloud progress fraction 0–1 (<c>progress.value</c>).</summary>
         public double? Progress { get; init; }
         public string? ProgressMessage { get; init; }
+        /// <summary>Current-node sampler step (<c>progress.step</c>); live refresh only.</summary>
+        public int? ProgressStep { get; init; }
+        /// <summary>Current-node sampler steps (<c>progress.steps</c>); live refresh only.</summary>
+        public int? ProgressSteps { get; init; }
+        /// <summary>Nodes completed (<c>progress.nodes_done</c>); live refresh only.</summary>
+        public int? ProgressNodesDone { get; init; }
+        /// <summary>Nodes total (<c>progress.nodes_total</c>); live refresh only.</summary>
+        public int? ProgressNodesTotal { get; init; }
+        /// <summary>Current node id (<c>progress.current_node</c>); live refresh only.</summary>
+        public string? ProgressCurrentNode { get; init; }
+        /// <summary>Current node class (<c>progress.current_node_class</c>); live refresh only.</summary>
+        public string? ProgressCurrentNodeClass { get; init; }
         public string? ErrorMessage { get; init; }
         public long CreatedAt { get; init; }
         public long UpdatedAt { get; init; }
@@ -173,8 +186,14 @@ namespace Scribe.Server
         public bool HasPrompt { get; init; }
         /// <summary>Source asset file name when still in the library.</summary>
         public string? SourceFileName { get; init; }
+        /// <summary>Source asset Seaweed key when still in the library.</summary>
+        public string? SourceAssetStorageKey { get; init; }
         /// <summary>Source asset thumbnail Seaweed key when still in the library.</summary>
         public string? SourceThumbnailStorageKey { get; init; }
+        /// <summary>Source asset MIME when still in the library.</summary>
+        public string? SourceMimeType { get; init; }
+        /// <summary>Source asset file type (<c>image</c>/<c>video</c>) when still in the library.</summary>
+        public string? SourceFileType { get; init; }
         /// <summary>True when the source library asset is marked NSFW (for Jobs blur).</summary>
         public bool SourceIsNsfw { get; init; }
         /// <summary>
