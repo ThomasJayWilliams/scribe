@@ -21,6 +21,8 @@ namespace Scribe.Server
         public long CreatedAt { get; set; }
         public long UpdatedAt { get; set; }
         public int StageCount { get; set; }
+        /// <summary>Ordered workflow names for each stage (list-row subtitle).</summary>
+        public IReadOnlyList<string> StageWorkflowNames { get; set; } = [];
     }
 
     public sealed class PipelineStageViewModel

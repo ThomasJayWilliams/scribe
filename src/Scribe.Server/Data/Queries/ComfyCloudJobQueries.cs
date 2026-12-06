@@ -94,6 +94,43 @@ namespace Scribe.Server
         }
 
         /// <summary>
+        /// Latest job for a pipeline stage order (used to make Continue idempotent).
+        /// </summary>
+        public async Task<ComfyCloudJobViewModel?> FindLatestForPipelineStageAsync(
+            long pipelineId,
+            int stageOrder,
+            CancellationToken cancellationToken)
+        {
+            if (pipelineId <= 0 || stageOrder < 0)
+            {
+                return null;
+            }
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {JobDetailSelectColumns}
+                {JobFromClause}
+                WHERE j.{TComfyCloudJobs_PipelineId} = $pipelineId
+                  AND j.{TComfyCloudJobs_PipelineStageOrder} = $stageOrder
+                ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC, j.{TComfyCloudJobs_Id} DESC
+                LIMIT 1
+                """;
+            read.Parameters.AddWithValue("$pipelineId", pipelineId);
+            read.Parameters.AddWithValue("$stageOrder", stageOrder);
+
+            using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                return null;
+            }
+
+            return MapDetail(reader);
+        }
+
+        /// <summary>
         /// Latest stored Cloud job linked to a library asset as source or ingested output.
         /// </summary>
         public async Task<ComfyCloudJobViewModel?> FindLatestForAssetAsync(

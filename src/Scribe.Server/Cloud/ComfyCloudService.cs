@@ -574,6 +574,17 @@ namespace Scribe.Server
                     previousJob, cancellationToken, _jobQueries.GetByIdAsync);
             }
 
+            // Idempotent Continue: double-click / retry / raced poll must not spawn a second
+            // next-stage job or toast failure after the first Continue already succeeded.
+            var existingNext = await _jobQueries.FindLatestForPipelineStageAsync(
+                pipelineId, nextOrder, cancellationToken);
+            if (existingNext is not null && existingNext.CreatedAt >= previousJob.CreatedAt)
+            {
+                var freshExisting = await RefreshJobAsync(existingNext.Id, cancellationToken);
+                return await _pipelineQueries.GetRunFromJobAsync(
+                    freshExisting, cancellationToken, _jobQueries.GetByIdAsync);
+            }
+
             var nextStage = pipeline.Stages[nextOrder];
             var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: true, cancellationToken);
 

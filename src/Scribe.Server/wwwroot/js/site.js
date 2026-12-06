@@ -13741,16 +13741,6 @@
     }
 
     function buildProjectSheetItem(project) {
-        const row = document.createElement("div");
-        row.className = "project-sheet-item";
-        row.dataset.projectId = String(project.id);
-        const main = document.createElement("div");
-        main.className = "project-sheet-item-main";
-        const name = document.createElement("p");
-        name.className = "project-sheet-item-name";
-        name.textContent = project.name;
-        const meta = document.createElement("div");
-        meta.className = "project-sheet-item-meta";
         const bits = [
             project.isFinished ? "Finished" : "Active",
             project.assetCount + " assets",
@@ -13758,38 +13748,55 @@
             project.pipelineCount + " pipelines",
             project.jobCount + " jobs"
         ];
-        meta.textContent = bits.join(" · ");
-        main.append(name, meta);
+        if (typeof Controls.createSheetListItem === "function") {
+            return Controls.createSheetListItem({
+                name: project.name,
+                dataset: { projectId: project.id },
+                meta: bits.join(" · "),
+                actions: [
+                    {
+                        label: "Open",
+                        tone: "green",
+                        onClick: () => enterProjectMode(project)
+                    },
+                    {
+                        label: "View",
+                        tone: "gold",
+                        onClick: () => openProjectView(project.id)
+                    }
+                ]
+            });
+        }
+        const row = document.createElement("article");
+        row.className = "jobs-sheet-item";
+        row.dataset.projectId = String(project.id);
+        const main = document.createElement("div");
+        main.className = "jobs-sheet-main";
+        const nameRow = document.createElement("div");
+        nameRow.className = "jobs-sheet-name-row";
+        const name = document.createElement("p");
+        name.className = "jobs-sheet-name";
+        name.textContent = project.name;
+        nameRow.append(name);
+        const meta = document.createElement("div");
+        meta.className = "jobs-sheet-meta";
+        const status = document.createElement("span");
+        status.className = "jobs-sheet-status";
+        status.textContent = bits.join(" · ");
+        meta.append(status);
+        main.append(nameRow, meta);
         const actions = document.createElement("div");
-        actions.className = "project-sheet-item-actions";
-        const openBtn = typeof Controls.createCtaButton === "function"
-            ? Controls.createCtaButton({
-                label: "Open",
-                tone: "green",
-                onClick: () => enterProjectMode(project)
-            })
-            : (() => {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.className = "app-cta app-cta-green";
-                button.textContent = "Open";
-                button.addEventListener("click", () => enterProjectMode(project));
-                return button;
-            })();
-        const viewBtn = typeof Controls.createCtaButton === "function"
-            ? Controls.createCtaButton({
-                label: "View",
-                tone: "gold",
-                onClick: () => openProjectView(project.id)
-            })
-            : (() => {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.className = "app-cta";
-                button.textContent = "View";
-                button.addEventListener("click", () => openProjectView(project.id));
-                return button;
-            })();
+        actions.className = "jobs-sheet-actions";
+        const openBtn = document.createElement("button");
+        openBtn.type = "button";
+        openBtn.className = "app-cta app-cta-green";
+        openBtn.textContent = "Open";
+        openBtn.addEventListener("click", () => enterProjectMode(project));
+        const viewBtn = document.createElement("button");
+        viewBtn.type = "button";
+        viewBtn.className = "app-cta";
+        viewBtn.textContent = "View";
+        viewBtn.addEventListener("click", () => openProjectView(project.id));
         actions.append(openBtn, viewBtn);
         row.append(main, actions);
         return row;
@@ -14308,6 +14315,7 @@
     let openPipelineView = null;
     let activePipelineRunJobId = 0;
     let pipelinePollTimer = 0;
+    let pipelineContinueBusy = false;
 
     function normalizePipeline(row) {
         const stagesRaw = (row && (row.stages ?? row.Stages)) || [];
@@ -14327,6 +14335,13 @@
             createdAt: Number(row && (row.createdAt ?? row.CreatedAt)) || 0,
             updatedAt: Number(row && (row.updatedAt ?? row.UpdatedAt)) || 0,
             stageCount: Number(row && (row.stageCount ?? row.StageCount)) || stages.length,
+            stageWorkflowNames: (() => {
+                const raw = (row && (row.stageWorkflowNames ?? row.StageWorkflowNames)) || [];
+                if (!Array.isArray(raw)) {
+                    return [];
+                }
+                return raw.map((name) => String(name || "").trim());
+            })(),
             stages: stages
         };
     }
@@ -14463,35 +14478,79 @@
         }
     }
 
+    function pipelineStageChainLabel(pipeline) {
+        const names = Array.isArray(pipeline.stageWorkflowNames)
+            ? pipeline.stageWorkflowNames.map((n) => String(n || "").trim()).filter(Boolean)
+            : [];
+        if (names.length) {
+            return names.join(" → ");
+        }
+        const fromStages = Array.isArray(pipeline.stages)
+            ? pipeline.stages
+                .slice()
+                .sort((a, b) => (a.stageOrder || 0) - (b.stageOrder || 0))
+                .map((s) => String(s.workflowName || "").trim())
+                .filter(Boolean)
+            : [];
+        return fromStages.length ? fromStages.join(" → ") : "";
+    }
+
     function buildPipelineSheetItem(pipeline) {
-        const row = document.createElement("div");
-        row.className = "project-sheet-item";
+        const stageCount = Number(pipeline.stageCount) || 0;
+        const chain = pipelineStageChainLabel(pipeline);
+        const meta = [
+            {
+                text: stageCount === 1 ? "1 stage" : (stageCount + " stages"),
+                className: "jobs-sheet-status"
+            }
+        ];
+        if (chain) {
+            meta.push({
+                text: chain,
+                className: "jobs-sheet-stage-chain"
+            });
+        }
+        if (typeof Controls.createSheetListItem === "function") {
+            return Controls.createSheetListItem({
+                name: pipeline.name,
+                dataset: { pipelineId: pipeline.id },
+                meta: meta,
+                actions: [
+                    {
+                        label: "View",
+                        tone: "gold",
+                        onClick: () => openPipelineViewDialog(pipeline.id)
+                    }
+                ]
+            });
+        }
+        const row = document.createElement("article");
+        row.className = "jobs-sheet-item";
         row.dataset.pipelineId = String(pipeline.id);
         const main = document.createElement("div");
-        main.className = "project-sheet-item-main";
+        main.className = "jobs-sheet-main";
+        const nameRow = document.createElement("div");
+        nameRow.className = "jobs-sheet-name-row";
         const name = document.createElement("p");
-        name.className = "project-sheet-item-name";
+        name.className = "jobs-sheet-name";
         name.textContent = pipeline.name;
-        const meta = document.createElement("div");
-        meta.className = "project-sheet-item-meta";
-        meta.textContent = pipeline.stageCount + " stages";
-        main.append(name, meta);
+        nameRow.append(name);
+        const metaEl = document.createElement("div");
+        metaEl.className = "jobs-sheet-meta";
+        for (const bit of meta) {
+            const span = document.createElement("span");
+            span.className = bit.className;
+            span.textContent = bit.text;
+            metaEl.append(span);
+        }
+        main.append(nameRow, metaEl);
         const actions = document.createElement("div");
-        actions.className = "project-sheet-item-actions";
-        const viewBtn = typeof Controls.createCtaButton === "function"
-            ? Controls.createCtaButton({
-                label: "View",
-                tone: "gold",
-                onClick: () => openPipelineViewDialog(pipeline.id)
-            })
-            : (() => {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.className = "app-cta";
-                button.textContent = "View";
-                button.addEventListener("click", () => openPipelineViewDialog(pipeline.id));
-                return button;
-            })();
+        actions.className = "jobs-sheet-actions";
+        const viewBtn = document.createElement("button");
+        viewBtn.type = "button";
+        viewBtn.className = "app-cta";
+        viewBtn.textContent = "View";
+        viewBtn.addEventListener("click", () => openPipelineViewDialog(pipeline.id));
         actions.append(viewBtn);
         row.append(main, actions);
         return row;
@@ -15239,7 +15298,7 @@
                 const job = run.currentJob ?? run.CurrentJob;
                 const jobStatus = String(job && (job.status ?? job.Status) || "");
 
-                if (jobStatus === "succeeded" && canContinue && !pause) {
+                if (jobStatus === "succeeded" && canContinue && !pause && !pipelineContinueBusy) {
                     await continuePipelineRun();
                     return;
                 }
@@ -15299,11 +15358,79 @@
         return job;
     }
 
+    function applyContinuedPipelineRun(pipelineId, run) {
+        applyPipelineRunUi(run);
+        const job = run && (run.currentJob ?? run.CurrentJob);
+        const nextJobId = Number(job && (job.id ?? job.Id)) || 0;
+        if (nextJobId > 0) {
+            activePipelineRunJobId = nextJobId;
+        }
+        if (pipelineId > 0 && activePipelineRunJobId > 0) {
+            pollPipelineProgress(pipelineId, activePipelineRunJobId);
+        }
+        return nextJobId > 0;
+    }
+
+    /**
+     * After Continue, progress keyed by the prior stage still reports canContinue.
+     * Detect an already-created next-stage job via run.stages[].jobId and adopt it
+     * so a raced/retried Continue that already succeeded does not toast failure.
+     */
+    async function recoverContinuedPipelineRun(pipelineId, afterJobId) {
+        if (!(pipelineId > 0) || !(afterJobId > 0)) {
+            return false;
+        }
+        try {
+            const progress = await fetch(
+                "/api/pipelines/" + pipelineId
+                    + "/progress?jobId=" + encodeURIComponent(afterJobId)
+            );
+            if (!progress.ok) {
+                return false;
+            }
+            const run = await progress.json();
+            const currentOrder = Number(run.currentStageOrder ?? run.CurrentStageOrder);
+            if (!Number.isFinite(currentOrder)) {
+                return false;
+            }
+            const stages = Array.isArray(run.stages)
+                ? run.stages
+                : (Array.isArray(run.Stages) ? run.Stages : []);
+            let nextJobId = 0;
+            for (const stage of stages) {
+                const order = Number(stage && (stage.stageOrder ?? stage.StageOrder));
+                const jobId = Number(stage && (stage.jobId ?? stage.JobId)) || 0;
+                if (order === currentOrder + 1 && jobId > 0) {
+                    nextJobId = jobId;
+                    break;
+                }
+            }
+            if (!(nextJobId > 0) || nextJobId === afterJobId) {
+                return false;
+            }
+            const nextProgress = await fetch(
+                "/api/pipelines/" + pipelineId
+                    + "/progress?jobId=" + encodeURIComponent(nextJobId)
+            );
+            if (!nextProgress.ok) {
+                activePipelineRunJobId = nextJobId;
+                pollPipelineProgress(pipelineId, nextJobId);
+                return true;
+            }
+            return applyContinuedPipelineRun(pipelineId, await nextProgress.json());
+        } catch (recoverError) {
+            return false;
+        }
+    }
+
     async function continuePipelineRun() {
-        if (!openPipelineView || !(openPipelineView.id > 0) || !(activePipelineRunJobId > 0)) {
+        const pipelineId = openPipelineView && openPipelineView.id;
+        const afterJobId = activePipelineRunJobId;
+        if (!(pipelineId > 0) || !(afterJobId > 0) || pipelineContinueBusy) {
             return;
         }
-        const body = { afterJobId: activePipelineRunJobId };
+        pipelineContinueBusy = true;
+        const body = { afterJobId: afterJobId };
         if (isProjectModeActive() && activeProject && activeProject.id > 0 && !activeProject.isFinished) {
             body.projectId = activeProject.id;
         }
@@ -15312,8 +15439,8 @@
             let nextStageOrder = -1;
             try {
                 const progress = await fetch(
-                    "/api/pipelines/" + openPipelineView.id
-                        + "/progress?jobId=" + encodeURIComponent(activePipelineRunJobId)
+                    "/api/pipelines/" + pipelineId
+                        + "/progress?jobId=" + encodeURIComponent(afterJobId)
                 );
                 if (progress.ok) {
                     const run = await progress.json();
@@ -15337,24 +15464,46 @@
                 }
             }
 
-            const response = await fetch("/api/pipelines/" + openPipelineView.id + "/continue", {
+            const response = await fetch("/api/pipelines/" + pipelineId + "/continue", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(body)
             });
             if (!response.ok) {
+                // Duplicate Continue / race: next stage may already exist — adopt it.
+                if (await recoverContinuedPipelineRun(pipelineId, afterJobId)) {
+                    return;
+                }
                 showErrorToast(await errorMessage(response, "Could not continue pipeline."), {
                     title: "Pipelines"
                 });
                 return;
             }
-            const run = await response.json();
-            applyPipelineRunUi(run);
-            const job = run.currentJob ?? run.CurrentJob;
-            activePipelineRunJobId = Number(job && (job.id ?? job.Id)) || 0;
-            pollPipelineProgress(openPipelineView.id, activePipelineRunJobId);
+            let run;
+            try {
+                run = await response.json();
+            } catch (parseError) {
+                if (await recoverContinuedPipelineRun(pipelineId, afterJobId)) {
+                    return;
+                }
+                showErrorToast("Could not continue pipeline.", { title: "Pipelines" });
+                return;
+            }
+            if (!applyContinuedPipelineRun(pipelineId, run)) {
+                if (await recoverContinuedPipelineRun(pipelineId, afterJobId)) {
+                    return;
+                }
+                showErrorToast("Could not continue pipeline.", { title: "Pipelines" });
+            }
         } catch (error) {
+            // Request may have succeeded server-side (handoff is slow) while the client
+            // saw a network/parse failure — recover before toasting.
+            if (await recoverContinuedPipelineRun(pipelineId, afterJobId)) {
+                return;
+            }
             showErrorToast("Could not continue pipeline.", { title: "Pipelines" });
+        } finally {
+            pipelineContinueBusy = false;
         }
     }
 

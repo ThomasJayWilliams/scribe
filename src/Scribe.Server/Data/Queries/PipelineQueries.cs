@@ -34,6 +34,15 @@ namespace Scribe.Server
                     p.{TPipelines_UpdatedAt},
                     (SELECT COUNT(*) FROM {TPipelineStages} AS s
                         WHERE s.{TPipelineStages_PipelineId} = p.{TPipelines_Id}) AS StageCount,
+                    (SELECT GROUP_CONCAT(stageNames.WorkflowName, char(31))
+                        FROM (
+                            SELECT IFNULL(w.{TWorkflows_Name}, '') AS WorkflowName
+                            FROM {TPipelineStages} AS s
+                            LEFT JOIN {TWorkflows} AS w
+                                ON w.{TWorkflows_Id} = s.{TPipelineStages_WorkflowId}
+                            WHERE s.{TPipelineStages_PipelineId} = p.{TPipelines_Id}
+                            ORDER BY s.{TPipelineStages_StageOrder} ASC
+                        ) AS stageNames) AS StageWorkflowNames,
                     COUNT(*) OVER() AS TotalCount
                 FROM {TPipelines} AS p
                 """);
@@ -77,6 +86,7 @@ namespace Scribe.Server
             await using var reader = await read.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
+                var namesCsv = reader.IsDBNull(6) ? null : reader.GetString(6);
                 items.Add(new PipelineShortViewModel
                 {
                     Id = reader.GetInt64(0),
@@ -84,9 +94,10 @@ namespace Scribe.Server
                     Description = reader.IsDBNull(2) ? null : reader.GetString(2),
                     CreatedAt = reader.GetInt64(3),
                     UpdatedAt = reader.GetInt64(4),
-                    StageCount = reader.GetInt32(5)
+                    StageCount = reader.GetInt32(5),
+                    StageWorkflowNames = SplitStageWorkflowNames(namesCsv)
                 });
-                totalCount = reader.GetInt32(6);
+                totalCount = reader.GetInt32(7);
             }
 
             return new PagedResponse<PipelineShortViewModel>
@@ -94,6 +105,16 @@ namespace Scribe.Server
                 Items = items,
                 TotalCount = totalCount
             };
+        }
+
+        private static IReadOnlyList<string> SplitStageWorkflowNames(string? csv)
+        {
+            if (string.IsNullOrEmpty(csv))
+            {
+                return [];
+            }
+
+            return csv.Split('\u001f', StringSplitOptions.None);
         }
 
         public async Task<PipelineViewModel> GetByIdAsync(long id, CancellationToken cancellationToken)

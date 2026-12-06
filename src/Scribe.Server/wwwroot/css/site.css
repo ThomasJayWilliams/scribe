@@ -8971,38 +8971,27 @@ html.is-project-mode .toast.is-success .toast-card {
     margin: 0;
 }
 
-.project-sheet-list .project-sheet-item {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 0.75rem;
-    align-items: center;
+/* Projects / Pipelines sheets reuse .jobs-sheet-item via Controls.createSheetListItem.
+   Keep list full-width inside the tag-sheet flex wrap host. */
+.project-sheet-list.jobs-sheet-list {
+    flex-wrap: nowrap;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+}
+
+.project-sheet-list .jobs-sheet-item {
+    flex: 0 0 auto;
     width: 100%;
-    padding: 0.85rem 1rem;
-    border-bottom: 1px solid var(--line);
 }
 
-.project-sheet-item-main {
-    display: grid;
-    gap: 0.25rem;
+/* Pipeline stage workflow chain — wraps instead of crowding the View CTA. */
+.jobs-sheet-stage-chain {
+    flex: 1 1 12rem;
     min-width: 0;
-}
-
-.project-sheet-item-name {
-    margin: 0;
-    color: var(--ink);
-    font: 700 1rem/1.2 "Segoe UI", sans-serif;
-}
-
-.project-sheet-item-meta {
-    color: var(--muted);
-    font: 500 0.82rem/1.3 "Segoe UI", sans-serif;
-}
-
-.project-sheet-item-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem;
-    justify-content: flex-end;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
 }
 
 .project-delete-options {
