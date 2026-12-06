@@ -5198,12 +5198,22 @@
             }
         }
         if (cloudAssetPickerGrid) {
-            for (const image of cloudAssetPickerGrid.querySelectorAll("img[data-nsfw]")) {
+            for (const frame of cloudAssetPickerGrid.querySelectorAll(".cloud-asset-picker-thumb")) {
+                const image = frame.querySelector("img[data-nsfw]");
+                const eye = frame.querySelector(".reveal");
+                if (!image) {
+                    continue;
+                }
                 const censor = image.dataset.nsfw === "true";
-                const host = image.closest("[data-id]");
+                const host = frame.closest("[data-id]");
                 const id = host && host.dataset.id;
                 const shown = id && revealedIds.has(revealKey(id));
                 image.classList.toggle("is-blurred", censor && blurOn && !shown);
+                if (eye) {
+                    eye.hidden = !(censor && blurOn);
+                    eye.setAttribute("aria-pressed", shown ? "true" : "false");
+                    eye.setAttribute("aria-label", shown ? "Blur this asset" : "Show this asset");
+                }
             }
         }
         if (activeItem && sidebarMedia.querySelector("img, video")) {
@@ -11255,6 +11265,15 @@
         return value == null ? "" : String(value);
     }
 
+    function formatAssetPixelSize(width, height) {
+        const w = Number(width) || 0;
+        const h = Number(height) || 0;
+        if (w <= 0 || h <= 0) {
+            return "";
+        }
+        return w + "×" + h;
+    }
+
     function appendCloudWizardAssetField(host, value, assign, options) {
         const nodeId = String(options.nodeId || "");
         const inputKey = String(options.inputKey || "");
@@ -11265,7 +11284,7 @@
         const wrap = document.createElement("div");
         wrap.className = "cloud-wizard-asset-field";
 
-        // One main host: either filename row or pick card (never both), so borders can't cut through.
+        // One main host: either filename field or pick card (never both).
         const main = document.createElement("div");
         main.className = "cloud-wizard-asset-main";
 
@@ -11274,22 +11293,15 @@
         const libraryBtn = document.createElement("button");
         libraryBtn.type = "button";
         libraryBtn.className = "app-cta";
-        libraryBtn.textContent = "Library";
-        const clearBtn = document.createElement("button");
-        clearBtn.type = "button";
-        clearBtn.className = "app-cta app-cta-red";
-        clearBtn.textContent = "Keep existing";
-        clearBtn.hidden = true;
-        actions.append(libraryBtn, clearBtn);
+        libraryBtn.textContent = "Select from assets";
+        actions.append(libraryBtn);
 
         const paint = () => {
             const binding = cloudWizardInputBindings.get(bindKey);
             main.replaceChildren();
             if (binding) {
-                wrap.classList.remove("is-filename");
                 wrap.classList.add("is-picked");
                 main.className = "cloud-wizard-asset-main cloud-wizard-asset-pick";
-                clearBtn.hidden = false;
                 libraryBtn.textContent = "Change";
                 if (binding.thumbnail) {
                     const img = document.createElement("img");
@@ -11307,17 +11319,19 @@
                 const name = document.createElement("span");
                 name.className = "cloud-wizard-asset-pick-name";
                 name.textContent = binding.fileName || ("Asset #" + binding.assetId);
-                const note = document.createElement("span");
-                note.className = "cloud-wizard-asset-pick-note";
-                note.textContent = "From library → Comfy input";
-                meta.append(name, note);
+                meta.append(name);
+                const sizeText = formatAssetPixelSize(binding.width, binding.height);
+                if (sizeText) {
+                    const size = document.createElement("span");
+                    size.className = "cloud-wizard-asset-pick-note";
+                    size.textContent = sizeText;
+                    meta.append(size);
+                }
                 main.append(meta);
             } else {
-                wrap.classList.add("is-filename");
                 wrap.classList.remove("is-picked");
                 main.className = "cloud-wizard-asset-main";
-                clearBtn.hidden = true;
-                libraryBtn.textContent = "Library";
+                libraryBtn.textContent = "Select from assets";
                 main.append(buildCloudWizardScalarField(keptValue, (next) => {
                     keptValue = next == null ? "" : String(next);
                     assign(keptValue);
@@ -11337,7 +11351,9 @@
                         assetId: Number(asset.id),
                         fileName: asset.fileName || ("Asset #" + asset.id),
                         thumbnail: asset.thumbnail || "",
-                        isVideo: Boolean(asset.isVideo)
+                        isVideo: Boolean(asset.isVideo),
+                        width: Number(asset.width) || 0,
+                        height: Number(asset.height) || 0
                     });
                     // Keep Prompt widget as a readable name until server binds core/ASSET.
                     keptValue = asset.fileName || keptValue;
@@ -11347,12 +11363,7 @@
             });
         });
 
-        clearBtn.addEventListener("click", () => {
-            cloudWizardInputBindings.delete(bindKey);
-            assign(keptValue);
-            paint();
-        });
-
+        // Filename field above; Select/Change CTA bottom-left under it.
         wrap.append(main, actions);
         host.append(wrap);
         paint();
@@ -11487,36 +11498,65 @@
         card.dataset.id = String(asset.id);
         card.title = asset.fileName || ("Asset #" + asset.id);
 
-        const pick = document.createElement("button");
-        pick.type = "button";
+        // Div host so the NSFW eye button is not nested inside another <button>.
+        const pick = document.createElement("div");
         pick.className = "cloud-asset-picker-pick";
+        pick.setAttribute("role", "button");
+        pick.tabIndex = 0;
         pick.setAttribute("aria-label", "Use " + (asset.fileName || ("asset #" + asset.id)));
 
+        const thumb = document.createElement("div");
+        thumb.className = "cloud-asset-picker-thumb";
+        const censor = Boolean(asset.nsfw);
+        const reveal = revealKey(asset.id);
+        const shown = censor && revealedIds.has(reveal);
         if (asset.thumbnail) {
             const img = document.createElement("img");
             img.alt = "";
             img.src = asset.thumbnail;
-            img.dataset.nsfw = asset.nsfw ? "true" : "false";
-            if (asset.nsfw && nsfwBlurInput && nsfwBlurInput.checked
-                && !revealedIds.has(revealKey(asset.id))) {
+            img.dataset.nsfw = censor ? "true" : "false";
+            if (censor && nsfwBlurInput && nsfwBlurInput.checked && !shown) {
                 img.classList.add("is-blurred");
             }
-            pick.append(img);
+            thumb.append(img);
         } else {
             const fallback = document.createElement("div");
             fallback.className = "cloud-asset-picker-fallback";
             fallback.textContent = asset.isVideo ? "Video" : "Image";
-            pick.append(fallback);
+            thumb.append(fallback);
         }
+        if (censor) {
+            const eye = document.createElement("button");
+            eye.type = "button";
+            eye.className = "reveal";
+            eye.hidden = !(nsfwBlurInput && nsfwBlurInput.checked);
+            eye.setAttribute("aria-pressed", shown ? "true" : "false");
+            eye.setAttribute("aria-label", shown ? "Blur this asset" : "Show this asset");
+            eye.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="12" r="3" fill="currentColor" /><path class="reveal-slash" d="M4 20 L20 4" fill="none" stroke="currentColor" stroke-width="2" /></svg>';
+            eye.addEventListener("click", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                const next = !revealedIds.has(reveal);
+                if (next) {
+                    revealedIds.add(reveal);
+                } else {
+                    revealedIds.delete(reveal);
+                }
+                applyBlur();
+            });
+            thumb.append(eye);
+        }
+        pick.append(thumb);
+
         const label = document.createElement("span");
         label.className = "cloud-asset-picker-name";
         label.textContent = asset.fileName || ("#" + asset.id);
         pick.append(label);
 
-        pick.addEventListener("click", async () => {
+        const selectAsset = async () => {
             const target = cloudAssetPickerTarget;
             let picked = asset;
-            // Short list has no fileName — enrich once on pick for the Runner binding label.
+            // Short list has no fileName/size — enrich once on pick for the Runner binding label.
             try {
                 const response = await fetch("/api/assets/" + asset.id);
                 if (response.ok) {
@@ -11526,7 +11566,9 @@
                         fileName: detail.fileName || asset.fileName || ("Asset #" + asset.id),
                         thumbnail: detail.thumbnail || asset.thumbnail || "",
                         isVideo: detail.isVideo,
-                        nsfw: detail.nsfw
+                        nsfw: detail.nsfw,
+                        width: detail.width || 0,
+                        height: detail.height || 0
                     };
                 }
             } catch (error) {
@@ -11536,6 +11578,19 @@
             if (target && typeof target.onPick === "function") {
                 target.onPick(picked);
             }
+        };
+        pick.addEventListener("click", (event) => {
+            if (event.target.closest(".reveal")) {
+                return;
+            }
+            selectAsset();
+        });
+        pick.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter" && event.key !== " ") {
+                return;
+            }
+            event.preventDefault();
+            selectAsset();
         });
 
         const view = window.ScribeControls && typeof window.ScribeControls.createCtaButton === "function"

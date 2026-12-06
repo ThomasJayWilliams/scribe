@@ -7820,30 +7820,8 @@ button:focus-visible {
     min-width: 0;
 }
 
-/* Filename + Library share one row so an empty value is not a tall bar above the CTA. */
-.cloud-wizard-asset-field.is-filename {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-}
-
-.cloud-wizard-asset-field.is-filename .cloud-wizard-asset-main {
-    flex: 1 1 12rem;
-    min-width: 0;
-}
-
-.cloud-wizard-asset-field.is-filename .cloud-wizard-asset-actions {
-    flex: 0 0 auto;
-}
-
 .cloud-wizard-asset-field .cloud-wizard-field {
     width: 100%;
-}
-
-.cloud-wizard-asset-field.is-filename .cloud-wizard-field {
-    width: auto;
-    flex: 1 1 auto;
-    min-width: 0;
 }
 
 .cloud-wizard-asset-actions {
@@ -7851,6 +7829,7 @@ button:focus-visible {
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
+    justify-content: flex-start;
 }
 
 .cloud-wizard-asset-actions .app-cta {
@@ -7971,10 +7950,20 @@ button:focus-visible {
     cursor: pointer;
 }
 
+.cloud-asset-picker-thumb {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 8px;
+    background: #0a0c0e;
+}
+
 .cloud-asset-picker-card img,
 .cloud-asset-picker-card .cloud-asset-picker-fallback {
     width: 100%;
-    aspect-ratio: 1;
+    height: 100%;
+    aspect-ratio: auto;
     object-fit: cover;
     border-radius: 8px;
     background: #0a0c0e;
@@ -7983,6 +7972,29 @@ button:focus-visible {
 .cloud-asset-picker-card img.is-blurred {
     filter: blur(14px);
     transform: scale(1.12);
+}
+
+.cloud-asset-picker-card .reveal {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    color: var(--ink);
+    background: rgba(12, 14, 16, 0.78);
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+}
+
+.cloud-asset-picker-card .reveal svg {
+    width: 18px;
+    height: 18px;
 }
 
 .cloud-asset-picker-fallback {
