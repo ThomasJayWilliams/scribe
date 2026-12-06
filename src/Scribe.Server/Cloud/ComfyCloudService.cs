@@ -519,23 +519,26 @@ namespace Scribe.Server
 
             logSuccess(submitted.Id, localId);
 
-            // Auto-attach job to unfinished projects that already contain the source.
+            // Auto-attach job to unfinished projects that already contain the source,
+            // and pin to explicit unfinished Project Mode when requested (links only).
             try
             {
                 await _projectCommands.AutoAttachJobAsync(
                     localId,
                     sourceAssetId,
                     sourceWorkflowId,
-                    cancellationToken);
+                    cancellationToken,
+                    request?.ProjectId);
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(
                     ex,
-                    "Project auto-attach failed for job {LocalId} (source asset {AssetId}, workflow {WorkflowId}).",
+                    "Project auto-attach failed for job {LocalId} (source asset {AssetId}, workflow {WorkflowId}, project {ProjectId}).",
                     localId,
                     sourceAssetId,
-                    sourceWorkflowId);
+                    sourceWorkflowId,
+                    request?.ProjectId);
             }
 
             return await _jobQueries.GetByIdAsync(localId, cancellationToken);
@@ -594,20 +597,23 @@ namespace Scribe.Server
             _ = await _jobQueries.GetByIdAsync(localJobId, cancellationToken);
             await _jobCommands.MarkIngestedAsync(localJobId, assetIds, cancellationToken);
 
-            // Attach saved outputs as Role=Output on unfinished projects that own this job.
+            // Attach saved outputs as Role=Output on unfinished projects that own this job,
+            // and pin to explicit unfinished Project Mode when requested (links only).
             try
             {
                 await _projectCommands.AutoAttachOutputAssetsAsync(
                     localJobId,
                     assetIds,
-                    cancellationToken);
+                    cancellationToken,
+                    request?.ProjectId);
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(
                     ex,
-                    "Project output auto-attach failed for job {LocalId}.",
-                    localJobId);
+                    "Project output auto-attach failed for job {LocalId} (project {ProjectId}).",
+                    localJobId,
+                    request?.ProjectId);
             }
 
             return await _jobQueries.GetByIdAsync(localJobId, cancellationToken);

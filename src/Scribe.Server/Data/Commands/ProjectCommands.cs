@@ -419,20 +419,24 @@ namespace Scribe.Server
 
         /// <summary>
         /// Indexed join: attach a new job to unfinished projects that already contain
-        /// the source workflow or source asset.
+        /// the source workflow or source asset. When <paramref name="projectId"/> is set
+        /// (unfinished Project Mode), also pin the job to that project (link only).
         /// </summary>
         public async Task AutoAttachJobAsync(
             long jobId,
             long? sourceAssetId,
             long? sourceWorkflowId,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            long? projectId = null)
         {
             if (jobId <= 0)
             {
                 return;
             }
 
-            if (sourceAssetId is not > 0 && sourceWorkflowId is not > 0)
+            var hasSource = sourceAssetId is > 0 || sourceWorkflowId is > 0;
+            var hasProject = projectId is > 0;
+            if (!hasSource && !hasProject)
             {
                 return;
             }
@@ -440,74 +444,98 @@ namespace Scribe.Server
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(cancellationToken);
 
-            await using var insert = connection.CreateCommand();
-            if (sourceWorkflowId is > 0 && sourceAssetId is > 0)
+            if (hasSource)
             {
-                insert.CommandText = $"""
-                    INSERT OR IGNORE INTO {TProjectJobs} (
-                        {TProjectJobs_ProjectId},
-                        {TProjectJobs_JobId}
-                    )
-                    SELECT DISTINCT p.{TProjects_Id}, $jobId
-                    FROM {TProjects} AS p
-                    WHERE p.{TProjects_IsFinished} = 0
-                      AND (
-                        EXISTS (
-                            SELECT 1 FROM {TProjectWorkflows} AS pw
-                            WHERE pw.{TProjectWorkflows_ProjectId} = p.{TProjects_Id}
-                              AND pw.{TProjectWorkflows_WorkflowId} = $workflowId)
-                        OR EXISTS (
-                            SELECT 1 FROM {TProjectAssets} AS pa
-                            WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}
-                              AND pa.{TProjectAssets_AssetId} = $assetId)
-                      )
-                    """;
-                insert.Parameters.AddWithValue("$workflowId", sourceWorkflowId.Value);
-                insert.Parameters.AddWithValue("$assetId", sourceAssetId.Value);
-            }
-            else if (sourceWorkflowId is > 0)
-            {
-                insert.CommandText = $"""
-                    INSERT OR IGNORE INTO {TProjectJobs} (
-                        {TProjectJobs_ProjectId},
-                        {TProjectJobs_JobId}
-                    )
-                    SELECT pw.{TProjectWorkflows_ProjectId}, $jobId
-                    FROM {TProjectWorkflows} AS pw
-                    JOIN {TProjects} AS p ON p.{TProjects_Id} = pw.{TProjectWorkflows_ProjectId}
-                    WHERE pw.{TProjectWorkflows_WorkflowId} = $workflowId
-                      AND p.{TProjects_IsFinished} = 0
-                    """;
-                insert.Parameters.AddWithValue("$workflowId", sourceWorkflowId.Value);
-            }
-            else
-            {
-                insert.CommandText = $"""
-                    INSERT OR IGNORE INTO {TProjectJobs} (
-                        {TProjectJobs_ProjectId},
-                        {TProjectJobs_JobId}
-                    )
-                    SELECT pa.{TProjectAssets_ProjectId}, $jobId
-                    FROM {TProjectAssets} AS pa
-                    JOIN {TProjects} AS p ON p.{TProjects_Id} = pa.{TProjectAssets_ProjectId}
-                    WHERE pa.{TProjectAssets_AssetId} = $assetId
-                      AND p.{TProjects_IsFinished} = 0
-                    """;
-                insert.Parameters.AddWithValue("$assetId", sourceAssetId!.Value);
+                await using var insert = connection.CreateCommand();
+                if (sourceWorkflowId is > 0 && sourceAssetId is > 0)
+                {
+                    insert.CommandText = $"""
+                        INSERT OR IGNORE INTO {TProjectJobs} (
+                            {TProjectJobs_ProjectId},
+                            {TProjectJobs_JobId}
+                        )
+                        SELECT DISTINCT p.{TProjects_Id}, $jobId
+                        FROM {TProjects} AS p
+                        WHERE p.{TProjects_IsFinished} = 0
+                          AND (
+                            EXISTS (
+                                SELECT 1 FROM {TProjectWorkflows} AS pw
+                                WHERE pw.{TProjectWorkflows_ProjectId} = p.{TProjects_Id}
+                                  AND pw.{TProjectWorkflows_WorkflowId} = $workflowId)
+                            OR EXISTS (
+                                SELECT 1 FROM {TProjectAssets} AS pa
+                                WHERE pa.{TProjectAssets_ProjectId} = p.{TProjects_Id}
+                                  AND pa.{TProjectAssets_AssetId} = $assetId)
+                          )
+                        """;
+                    insert.Parameters.AddWithValue("$workflowId", sourceWorkflowId.Value);
+                    insert.Parameters.AddWithValue("$assetId", sourceAssetId.Value);
+                }
+                else if (sourceWorkflowId is > 0)
+                {
+                    insert.CommandText = $"""
+                        INSERT OR IGNORE INTO {TProjectJobs} (
+                            {TProjectJobs_ProjectId},
+                            {TProjectJobs_JobId}
+                        )
+                        SELECT pw.{TProjectWorkflows_ProjectId}, $jobId
+                        FROM {TProjectWorkflows} AS pw
+                        JOIN {TProjects} AS p ON p.{TProjects_Id} = pw.{TProjectWorkflows_ProjectId}
+                        WHERE pw.{TProjectWorkflows_WorkflowId} = $workflowId
+                          AND p.{TProjects_IsFinished} = 0
+                        """;
+                    insert.Parameters.AddWithValue("$workflowId", sourceWorkflowId.Value);
+                }
+                else
+                {
+                    insert.CommandText = $"""
+                        INSERT OR IGNORE INTO {TProjectJobs} (
+                            {TProjectJobs_ProjectId},
+                            {TProjectJobs_JobId}
+                        )
+                        SELECT pa.{TProjectAssets_ProjectId}, $jobId
+                        FROM {TProjectAssets} AS pa
+                        JOIN {TProjects} AS p ON p.{TProjects_Id} = pa.{TProjectAssets_ProjectId}
+                        WHERE pa.{TProjectAssets_AssetId} = $assetId
+                          AND p.{TProjects_IsFinished} = 0
+                        """;
+                    insert.Parameters.AddWithValue("$assetId", sourceAssetId!.Value);
+                }
+
+                insert.Parameters.AddWithValue("$jobId", jobId);
+                await insert.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            insert.Parameters.AddWithValue("$jobId", jobId);
-            await insert.ExecuteNonQueryAsync(cancellationToken);
+            if (hasProject)
+            {
+                // Explicit unfinished Project Mode pin (junction only).
+                await using var pin = connection.CreateCommand();
+                pin.CommandText = $"""
+                    INSERT OR IGNORE INTO {TProjectJobs} (
+                        {TProjectJobs_ProjectId},
+                        {TProjectJobs_JobId}
+                    )
+                    SELECT p.{TProjects_Id}, $jobId
+                    FROM {TProjects} AS p
+                    WHERE p.{TProjects_Id} = $projectId
+                      AND p.{TProjects_IsFinished} = 0
+                    """;
+                pin.Parameters.AddWithValue("$projectId", projectId!.Value);
+                pin.Parameters.AddWithValue("$jobId", jobId);
+                await pin.ExecuteNonQueryAsync(cancellationToken);
+            }
         }
 
         /// <summary>
         /// Attach saved job outputs as Role=Output to unfinished projects that already
-        /// contain this job (via auto-attach at start) or the job's source membership.
+        /// contain this job (via auto-attach at start). When <paramref name="projectId"/>
+        /// is set (unfinished Project Mode), also pin outputs there (links only).
         /// </summary>
         public async Task AutoAttachOutputAssetsAsync(
             long jobId,
             IReadOnlyList<long> assetIds,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            long? projectId = null)
         {
             if (jobId <= 0 || assetIds is null || assetIds.Count == 0)
             {
@@ -542,6 +570,26 @@ namespace Scribe.Server
                 insert.Parameters.AddWithValue("$role", ProjectAssetRole_Output);
                 insert.Parameters.AddWithValue("$jobId", jobId);
                 await insert.ExecuteNonQueryAsync(cancellationToken);
+
+                if (projectId is > 0)
+                {
+                    await using var pin = connection.CreateCommand();
+                    pin.CommandText = $"""
+                        INSERT OR IGNORE INTO {TProjectAssets} (
+                            {TProjectAssets_ProjectId},
+                            {TProjectAssets_AssetId},
+                            {TProjectAssets_Role}
+                        )
+                        SELECT p.{TProjects_Id}, $assetId, $role
+                        FROM {TProjects} AS p
+                        WHERE p.{TProjects_Id} = $projectId
+                          AND p.{TProjects_IsFinished} = 0
+                        """;
+                    pin.Parameters.AddWithValue("$assetId", assetId);
+                    pin.Parameters.AddWithValue("$role", ProjectAssetRole_Output);
+                    pin.Parameters.AddWithValue("$projectId", projectId.Value);
+                    await pin.ExecuteNonQueryAsync(cancellationToken);
+                }
             }
         }
 

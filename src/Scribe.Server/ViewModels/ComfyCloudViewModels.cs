@@ -89,6 +89,11 @@ namespace Scribe.Server
         public string[]? Tags { get; set; }
         public bool IsNsfw { get; set; }
         public string? Comment { get; set; }
+
+        /// <summary>
+        /// Optional unfinished Project Mode id — link the new job (junction only).
+        /// </summary>
+        public long? ProjectId { get; set; }
     }
 
     public sealed record ComfyCloudIngestMeta
@@ -111,6 +116,11 @@ namespace Scribe.Server
     public sealed class ComfyCloudJobIngestedRequest
     {
         public long[]? AssetIds { get; set; }
+
+        /// <summary>
+        /// Optional unfinished Project Mode id — also link saved outputs there (Role=Output).
+        /// </summary>
+        public long? ProjectId { get; set; }
     }
 
     /// <summary>

@@ -166,6 +166,38 @@ public class ProjectSchemaTests : IDisposable
     }
 
     [Fact]
+    public async Task AutoAttachJob_ExplicitProjectId_PinsUnfinishedOnly()
+    {
+        var active = await _commands.CreateAsync(
+            new ProjectCreateRequest { Name = "pin-active" },
+            CancellationToken.None);
+        var finished = await _commands.CreateAsync(
+            new ProjectCreateRequest { Name = "pin-finished" },
+            CancellationToken.None);
+        await _commands.FinishAsync(finished.Id, CancellationToken.None);
+
+        var jobId = await _jobCommands.InsertAsync(
+            "cloud-job-pin-1",
+            sourceAssetId: null,
+            status: "queued",
+            ingestMetaJson: null,
+            promptJson: ApiPrompt,
+            CancellationToken.None,
+            sourceWorkflowId: null);
+
+        await _commands.AutoAttachJobAsync(
+            jobId, null, null, CancellationToken.None, active.Id);
+        await _commands.AutoAttachJobAsync(
+            jobId, null, null, CancellationToken.None, finished.Id);
+
+        var activeJobs = await _jobQueries.ListRecentAsync(20, CancellationToken.None, active.Id);
+        Assert.Contains(activeJobs, j => j.Id == jobId);
+
+        var finishedJobs = await _jobQueries.ListRecentAsync(20, CancellationToken.None, finished.Id);
+        Assert.DoesNotContain(finishedJobs, j => j.Id == jobId);
+    }
+
+    [Fact]
     public async Task AutoAttachOutputAssets_LinksRoleOutput()
     {
         var project = await _commands.CreateAsync(
@@ -218,6 +250,40 @@ public class ProjectSchemaTests : IDisposable
             }
         }, CancellationToken.None);
         Assert.DoesNotContain(asSource.Items!, a => a.Id == assetId);
+    }
+
+    [Fact]
+    public async Task AutoAttachOutputAssets_ExplicitProjectId_PinsOutput()
+    {
+        var project = await _commands.CreateAsync(
+            new ProjectCreateRequest { Name = "output-pin" },
+            CancellationToken.None);
+
+        var jobId = await _jobCommands.InsertAsync(
+            "cloud-job-output-pin-1",
+            sourceAssetId: null,
+            status: "succeeded",
+            ingestMetaJson: null,
+            promptJson: ApiPrompt,
+            CancellationToken.None,
+            sourceWorkflowId: null);
+
+        var assetId = await InsertStubAssetAsync("output-pin-hash", "out-pin.png");
+        await _commands.AutoAttachOutputAssetsAsync(
+            jobId, [assetId], CancellationToken.None, project.Id);
+
+        var listed = await _assetQueries.GetShortAssetsAsync(new AssetShortGetRequest
+        {
+            PageNumber = 1,
+            PageSize = 50,
+            Filter = new AssetFilter
+            {
+                ProjectId = project.Id,
+                ProjectAssetRole = "Output"
+            }
+        }, CancellationToken.None);
+
+        Assert.Contains(listed.Items!, a => a.Id == assetId);
     }
 
     [Fact]

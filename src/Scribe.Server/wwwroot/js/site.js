@@ -3323,8 +3323,9 @@
             publishButton.disabled = !showPublish || editingNow || previewBusy;
         }
         if (sidebarSaveWorkflow) {
-            // Project Mode is read-only for member mutate CTAs (Save to Workflows creates).
-            const showSaveWf = showSaveWorkflow && !isProjectModeActive();
+            // Creates are allowed in unfinished Project Mode (auto-linked); finished blocks Add.
+            const showSaveWf = showSaveWorkflow
+                && !(isProjectModeActive() && activeProject && activeProject.isFinished);
             sidebarSaveWorkflow.hidden = !showSaveWf;
             sidebarSaveWorkflow.disabled = !showSaveWf || editingNow || previewBusy;
         }
@@ -6735,7 +6736,7 @@
         if (!jobAssetOutputActions
             || openJobModalPanel !== "assets"
             || !cloudJobCanPreview(job)
-            || isProjectModeActive()) {
+            || (isProjectModeActive() && activeProject && activeProject.isFinished)) {
             return;
         }
         const saveBtn = typeof Controls.createCtaButton === "function"
@@ -8848,6 +8849,9 @@
         if (!workflowSaveDialog || !activeItem || !hasPromptMeta(activeItem)) {
             return;
         }
+        if (typeof projectModeBlocksAdd === "function" && projectModeBlocksAdd()) {
+            return;
+        }
         if (workflowSaveName) {
             const base = String(activeItem.fileName || "workflow").replace(/\.[^.]+$/, "");
             const candidate = (base || "workflow").slice(0, 50);
@@ -8909,6 +8913,10 @@
                 title: "Workflow saved",
                 detail: "Saved as “" + (saved.name || name) + "”."
             });
+            // Unfinished Project Mode: link the new workflow (junction only).
+            if (typeof autoLinkNewMembersToActiveProject === "function" && saved && saved.id) {
+                await autoLinkNewMembersToActiveProject("workflow", [saved.id]);
+            }
             // No Links backlink — save-from-asset is fire-and-forget.
             if (isWorkflowsDashboardActive()) {
                 loadWorkflowsSheet();
@@ -12130,6 +12138,10 @@
             isNsfw: cloudPreviewMeta.isNsfw,
             comment: cloudPreviewMeta.comment
         };
+        // Unfinished Project Mode: pin the new job to this project (link only).
+        if (activeProject && activeProject.id > 0 && !activeProject.isFinished) {
+            body.projectId = activeProject.id;
+        }
         const uploadCount = inputs.length;
 
         cloudRunBusy = true;
@@ -12362,10 +12374,15 @@
             return null;
         }
         try {
+            const payload = { assetIds: [libraryId] };
+            // Unfinished Project Mode: also pin Output links to this project.
+            if (activeProject && activeProject.id > 0 && !activeProject.isFinished) {
+                payload.projectId = activeProject.id;
+            }
             const response = await fetch("/api/cloud-jobs/" + localJobId + "/ingested", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ assetIds: [libraryId] })
+                body: JSON.stringify(payload)
             });
             if (!response.ok) {
                 return null;
@@ -12504,6 +12521,11 @@
                 const existingId = Number(result.existingAssetId) || 0;
                 if (existingId) {
                     await markCloudJobIngested(linkedJobId, existingId);
+                    if (typeof autoLinkNewMembersToActiveProject === "function") {
+                        await autoLinkNewMembersToActiveProject("asset", [existingId], {
+                            role: "Output"
+                        });
+                    }
                 }
                 settleBatchToast({
                     kind: "cloud-save",
@@ -12532,6 +12554,12 @@
             const savedId = result && result.asset && result.asset.id;
             if (savedId) {
                 await markCloudJobIngested(linkedJobId, savedId);
+                // Unfinished Project Mode: Output link (junction only; backend may also pin).
+                if (typeof autoLinkNewMembersToActiveProject === "function") {
+                    await autoLinkNewMembersToActiveProject("asset", [savedId], {
+                        role: "Output"
+                    });
+                }
             }
             settleBatchToast({
                 kind: "cloud-save",
@@ -12781,7 +12809,7 @@
         return true;
     }
 
-    async function autoLinkNewMembersToActiveProject(kind, ids) {
+    async function autoLinkNewMembersToActiveProject(kind, ids, options) {
         if (!activeProject || !(activeProject.id > 0) || activeProject.isFinished) {
             return;
         }
@@ -12790,6 +12818,7 @@
         if (!unique.length) {
             return;
         }
+        const role = options && options.role === "Output" ? "Output" : "Source";
         // Link-only: POST junction rows; never mutate asset/workflow fields.
         for (const id of unique) {
             try {
@@ -12804,7 +12833,7 @@
                     response = await fetch("/api/projects/" + projectId + "/assets", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ assetId: id, role: "Source" })
+                        body: JSON.stringify({ assetId: id, role: role })
                     });
                 }
                 if (!response.ok && response.status !== 409) {
@@ -12825,8 +12854,8 @@
                 editButton.hidden = true;
             }
         }
-        if (previewSaveButton && ro) {
-            // Preview Save mutates the library — hide in Project Mode; Discard stays.
+        if (previewSaveButton && ro && activeProject && activeProject.isFinished) {
+            // Finished Project Mode blocks creates; unfinished Save auto-links as Output.
             previewSaveButton.hidden = true;
         }
         if (batchEditToggle) {
