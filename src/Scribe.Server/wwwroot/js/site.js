@@ -5102,7 +5102,6 @@
         }
         if (selected !== "assets") {
             clearJobAssetOutputActions();
-            hideBatchToastIf("job-assets-output");
         }
         if (jobCompareSwitchHost) {
             jobCompareSwitchHost.hidden = selected !== "compare";
@@ -5134,7 +5133,6 @@
         clearJobAssetMedia(jobAssetSource);
         clearJobAssetMedia(jobAssetOutput);
         clearJobAssetOutputActions();
-        hideBatchToastIf("job-assets-output");
         if (jobCompareStack) {
             jobCompareStack.replaceChildren();
         }
@@ -5432,12 +5430,17 @@
         }
     }
 
+    function scribeLogoSrc() {
+        const mark = document.querySelector("img.brand-mark");
+        return (mark && mark.getAttribute("src")) || "/images/scribe-logo.png";
+    }
+
     function clearJobAssetMedia(host) {
         if (!host) {
             return;
         }
         host.replaceChildren();
-        host.classList.remove("is-blurred");
+        host.classList.remove("is-blurred", "is-loading");
         delete host.dataset.nsfw;
         delete host.dataset.revealId;
     }
@@ -5453,6 +5456,29 @@
         host.append(empty);
     }
 
+    function setJobAssetLoading(host, label) {
+        clearJobAssetMedia(host);
+        if (!host) {
+            return;
+        }
+        host.classList.add("is-loading");
+        const mark = document.createElement("div");
+        mark.className = "load-mark is-compact job-asset-load-mark";
+        mark.setAttribute("role", "status");
+        const ring = document.createElement("span");
+        ring.className = "load-mark-ring";
+        ring.setAttribute("aria-hidden", "true");
+        const logo = document.createElement("img");
+        logo.src = scribeLogoSrc();
+        logo.alt = "";
+        ring.append(logo);
+        const text = document.createElement("span");
+        text.className = "load-mark-text";
+        text.textContent = label || "Loading…";
+        mark.append(ring, text);
+        host.append(mark);
+    }
+
     function jobAssetRevealId(options) {
         const assetId = Number(options && options.assetId) || 0;
         if (assetId > 0) {
@@ -5463,7 +5489,8 @@
     }
 
     function syncJobAssetBlur(host) {
-        if (!host || !host.querySelector("img, video")) {
+        // Only real media counts — ignore the S-logo inside .load-mark.
+        if (!host || !host.querySelector(":scope > img, :scope > video")) {
             return;
         }
         const censor = host.dataset.nsfw === "true";
@@ -5479,8 +5506,44 @@
         }
     }
 
+    function appendJobAssetReveal(host, revealId) {
+        if (!host) {
+            return;
+        }
+        const eye = document.createElement("button");
+        eye.type = "button";
+        eye.className = "reveal";
+        eye.hidden = !jobAssetsNsfwBlur;
+        eye.setAttribute("aria-pressed", "false");
+        eye.setAttribute("aria-label", "Show this asset");
+        eye.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="12" r="3" fill="currentColor" /><path class="reveal-slash" d="M4 20 L20 4" fill="none" stroke="currentColor" stroke-width="2" /></svg>';
+        eye.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!revealId) {
+                return;
+            }
+            const next = !revealedIds.has(revealId);
+            if (next) {
+                revealedIds.add(revealId);
+            } else {
+                revealedIds.delete(revealId);
+            }
+            if (activeItem && revealId === revealKey(activeItem.id)) {
+                revealed = next;
+            }
+            applyBlur();
+        });
+        host.append(eye);
+    }
+
     function presentJobMedia(host, options) {
-        clearJobAssetMedia(host);
+        const showLoader = Boolean(options && options.showLoader);
+        if (showLoader) {
+            setJobAssetLoading(host, (options && options.loaderLabel) || "Loading…");
+        } else {
+            clearJobAssetMedia(host);
+        }
         if (!host) {
             if (typeof (options && options.onSettled) === "function") {
                 options.onSettled({ ok: false, reason: "missing-host" });
@@ -5506,6 +5569,24 @@
                 return;
             }
             settled = true;
+            const loader = host.querySelector(":scope > .load-mark");
+            if (loader) {
+                loader.remove();
+            }
+            host.classList.remove("is-loading");
+            if (result && result.ok) {
+                const media = host.querySelector(":scope > img, :scope > video");
+                if (media) {
+                    media.hidden = false;
+                }
+                // NSFW eye only after the media has actually loaded.
+                if (censor && !host.querySelector(":scope > .reveal")) {
+                    appendJobAssetReveal(host, revealId);
+                }
+                syncJobAssetBlur(host);
+            } else if (showLoader) {
+                setJobAssetEmpty(host, (options && options.empty) || "Output unavailable");
+            }
             if (typeof (options && options.onSettled) === "function") {
                 options.onSettled(result);
             }
@@ -5518,6 +5599,7 @@
             const video = document.createElement("video");
             video.controls = true;
             video.playsInline = true;
+            video.hidden = showLoader;
             video.addEventListener("loadeddata", () => settle({ ok: true, kind: "video" }), { once: true });
             video.addEventListener("error", () => settle({ ok: false, reason: "media-error" }), { once: true });
             video.src = url;
@@ -5528,6 +5610,7 @@
         } else {
             const image = document.createElement("img");
             image.alt = (options && options.alt) || "Job media";
+            image.hidden = showLoader;
             image.addEventListener("load", () => settle({ ok: true, kind: "image" }), { once: true });
             image.addEventListener("error", () => settle({ ok: false, reason: "media-error" }), { once: true });
             image.src = url;
@@ -5542,61 +5625,12 @@
                 settle({ ok: true, kind: "image" });
             }
         }
-        if (censor) {
-            const eye = document.createElement("button");
-            eye.type = "button";
-            eye.className = "reveal";
-            eye.hidden = !jobAssetsNsfwBlur;
-            eye.setAttribute("aria-pressed", "false");
-            eye.setAttribute("aria-label", "Show this asset");
-            eye.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="12" r="3" fill="currentColor" /><path class="reveal-slash" d="M4 20 L20 4" fill="none" stroke="currentColor" stroke-width="2" /></svg>';
-            eye.addEventListener("click", (event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                if (!revealId) {
-                    return;
-                }
-                const next = !revealedIds.has(revealId);
-                if (next) {
-                    revealedIds.add(revealId);
-                } else {
-                    revealedIds.delete(revealId);
-                }
-                if (activeItem && revealId === revealKey(activeItem.id)) {
-                    revealed = next;
-                }
-                applyBlur();
-            });
-            host.append(eye);
+        // Source / non-loader path: show NSFW eye immediately with the media.
+        // settle() may already have attached it when the image was cached.
+        if (!showLoader && censor && !host.querySelector(":scope > .reveal")) {
+            appendJobAssetReveal(host, revealId);
+            syncJobAssetBlur(host);
         }
-        syncJobAssetBlur(host);
-    }
-
-    function beginJobAssetsOutputLoadToast(label) {
-        showBatchToast({
-            kind: "job-assets-output",
-            title: "Loading output…",
-            detail: label || "Fetching output image",
-            indeterminate: true
-        });
-    }
-
-    function endJobAssetsOutputLoadToast(ticket, ok) {
-        if (ticket !== openJobModalTicket) {
-            return;
-        }
-        if (ok) {
-            hideBatchToastIf("job-assets-output");
-            return;
-        }
-        settleBatchToast({
-            kind: "job-assets-output",
-            state: "error",
-            title: "Output unavailable",
-            detail: "Could not load the output image.",
-            ratio: 1,
-            pctText: ""
-        });
     }
 
     function clearJobAssetOutputActions() {
@@ -5681,8 +5715,7 @@
 
         const savedId = cloudJobSavedAssetId(job);
         if (savedId) {
-            setJobAssetEmpty(jobAssetOutput, "Loading output…");
-            beginJobAssetsOutputLoadToast("Library asset #" + savedId);
+            setJobAssetLoading(jobAssetOutput, "Loading output…");
             try {
                 const response = await fetch("/api/assets/" + savedId);
                 if (ticket !== openJobModalTicket) {
@@ -5698,21 +5731,18 @@
                         alt: detail.fileName || "Output",
                         nsfw: Boolean(detail.nsfw),
                         assetId: detail.id || savedId,
-                        onSettled: (result) => endJobAssetsOutputLoadToast(
-                            ticket,
-                            Boolean(result && result.ok)
-                        )
+                        showLoader: true,
+                        loaderLabel: "Loading output…",
+                        empty: "Output unavailable"
                     });
                 } else {
                     setJobAssetEmpty(jobAssetOutput, "Output unavailable");
-                    endJobAssetsOutputLoadToast(ticket, false);
                 }
             } catch (error) {
                 if (ticket !== openJobModalTicket) {
                     return;
                 }
                 setJobAssetEmpty(jobAssetOutput, "Output unavailable");
-                endJobAssetsOutputLoadToast(ticket, false);
             }
             return;
         }
@@ -5721,7 +5751,6 @@
             ? job.outputs.find((o) => o && o.id)
             : null;
         if (!output) {
-            hideBatchToastIf("job-assets-output");
             setJobAssetEmpty(
                 jobAssetOutput,
                 isCloudJobLive(job) ? "Output pending…" : "No output yet"
@@ -5729,7 +5758,6 @@
             return;
         }
         const outputNsfw = Boolean(job.ingestMeta && job.ingestMeta.isNsfw);
-        beginJobAssetsOutputLoadToast(output.name || ("Output " + output.id));
         presentJobMedia(jobAssetOutput, {
             url: "/api/cloud-jobs/" + job.id + "/outputs/"
                 + encodeURIComponent(output.id) + "/content",
@@ -5738,10 +5766,9 @@
             alt: output.name || "Output",
             nsfw: outputNsfw,
             revealId: "job-output:" + job.id + ":" + output.id,
-            onSettled: (result) => endJobAssetsOutputLoadToast(
-                ticket,
-                Boolean(result && result.ok)
-            )
+            showLoader: true,
+            loaderLabel: "Loading output…",
+            empty: "Output unavailable"
         });
         if (ticket === openJobModalTicket) {
             renderJobAssetOutputActions(job);
@@ -5815,10 +5842,6 @@
         if (!prompt || typeof prompt !== "object" || Array.isArray(prompt)) {
             return [];
         }
-        // UI Workflow shape accidentally stored/served as Prompt → parse nodes[].
-        if (Array.isArray(prompt.nodes) && (Array.isArray(prompt.links) || prompt.version != null)) {
-            return nodesFromUiWorkflowGraph(prompt);
-        }
         const nodes = [];
         for (const [nodeId, node] of Object.entries(prompt)) {
             if (!node || typeof node !== "object" || Array.isArray(node)) {
@@ -5833,65 +5856,6 @@
                 classType: classType,
                 title: metaTitle || classType || String(nodeId),
                 inputs: node.inputs != null ? node.inputs : null
-            });
-        }
-        return nodes;
-    }
-
-    function nodesFromUiWorkflowGraph(workflow) {
-        if (!workflow || typeof workflow !== "object") {
-            return [];
-        }
-        const list = Array.isArray(workflow.nodes) ? workflow.nodes : [];
-        const nodes = [];
-        for (const node of list) {
-            if (!node || typeof node !== "object") {
-                continue;
-            }
-            const classType = String(node.type || node.class_type || node.classType || "").trim();
-            const title = String(
-                (node.title != null && node.title !== "" ? node.title : "")
-                || (node.properties && node.properties["Node name for S&R"])
-                || classType
-                || node.id
-                || ""
-            ).trim();
-            let inputs = null;
-            if (node.inputs && typeof node.inputs === "object" && !Array.isArray(node.inputs)) {
-                inputs = node.inputs;
-            } else if (Array.isArray(node.widgets_values) && node.widgets_values.length) {
-                inputs = { widgets_values: node.widgets_values };
-            } else if (Array.isArray(node.inputs) && node.inputs.length) {
-                const mapped = {};
-                for (const entry of node.inputs) {
-                    if (!entry || typeof entry !== "object") {
-                        continue;
-                    }
-                    const name = String(entry.name || entry.label || "").trim();
-                    if (!name) {
-                        continue;
-                    }
-                    if (Object.prototype.hasOwnProperty.call(entry, "widget")
-                        || entry.link == null) {
-                        mapped[name] = entry.widget != null
-                            ? entry.widget
-                            : (entry.value != null ? entry.value : null);
-                    } else if (Array.isArray(entry.link) || typeof entry.link === "number") {
-                        mapped[name] = ["link", entry.link];
-                    }
-                }
-                if (Object.keys(mapped).length) {
-                    inputs = mapped;
-                }
-            }
-            if (!classType && !title && !inputs) {
-                continue;
-            }
-            nodes.push({
-                comfyUIId: node.id != null && node.id !== "" ? String(node.id) : "",
-                classType: classType,
-                title: title || classType || String(node.id || "Node"),
-                inputs: inputs
             });
         }
         return nodes;
@@ -5914,11 +5878,11 @@
     }
 
     function compareValuesEqual(left, right) {
-        if (Object.is(left, right)) {
+        if (left === right) {
             return true;
         }
         if (left == null || right == null) {
-            return left === right;
+            return left == null && right == null;
         }
         if (typeof left !== typeof right) {
             return false;
@@ -5929,16 +5893,19 @@
         try {
             return JSON.stringify(left) === JSON.stringify(right);
         } catch (error) {
-            return String(left) === String(right);
+            return false;
         }
     }
 
     function titleRoleToken(title) {
         const text = String(title || "").toLowerCase();
-        if (/\b(positive|pos)\b/.test(text) || /\+\s*$/.test(text) || text.includes("(positive)")) {
+        if (!text) {
+            return "";
+        }
+        if (/\bpositive\b/.test(text)) {
             return "positive";
         }
-        if (/\b(negative|neg)\b/.test(text) || text.includes("(negative)")) {
+        if (/\bnegative\b/.test(text)) {
             return "negative";
         }
         return "";
@@ -6114,14 +6081,13 @@
         return source.match(/\s+|[A-Za-z0-9_]+|[^\sA-Za-z0-9_]/g) || [source];
     }
 
+    // Crash-safe word diff: never allocate an LCS matrix for empty sides or huge
+    // prompts. Returns null → caller falls back to whole-value highlight.
     function diffCompareTokens(leftText, rightText) {
         const left = tokenizeCompareString(leftText);
         const right = tokenizeCompareString(rightText);
         const n = left.length;
         const m = right.length;
-        // Cap by cells AND per-side token count. Prior cap used only n*m, so a huge
-        // string vs "" (m=0 → product 0) still allocated ~n arrays and crashed Compare
-        // into "Could not load nodes to compare." with no HTTP error.
         const maxTokens = 4000;
         const maxCells = 1_500_000;
         if (!n || !m || n > maxTokens || m > maxTokens || n * m > maxCells) {
@@ -6184,7 +6150,6 @@
             : (part) => part.type === "equal" || part.type === "ins";
         const markClass = side === "source" ? "diff-del" : "diff-ins";
         const markType = side === "source" ? "del" : "ins";
-        let hasMark = false;
         for (const part of parts) {
             if (!keep(part)) {
                 continue;
@@ -6196,7 +6161,6 @@
             if (part.type !== markType) {
                 continue;
             }
-            hasMark = true;
             const mark = document.createElement("span");
             mark.className = markClass;
             mark.textContent = part.text;
@@ -6206,7 +6170,7 @@
             chip.textContent = text;
         }
         host.append(chip);
-        return hasMark;
+        return true;
     }
 
     function counterpartCompareValue(node, key) {
@@ -6383,6 +6347,7 @@
                 row.append(left, right);
                 jobCompareStack.append(row);
             } catch (error) {
+                console.warn("[compare] node pair render failed", error);
                 const row = document.createElement("div");
                 row.className = "job-compare-row";
                 const note = document.createElement("p");
@@ -6394,68 +6359,15 @@
         }
     }
 
-    function promptGraphFromPayload(data) {
-        if (!data || typeof data !== "object") {
-            return null;
-        }
-        let raw = data.prompt ?? data.Prompt ?? null;
-        // Some callers may return the graph itself.
-        if (raw == null
-            && !Object.prototype.hasOwnProperty.call(data, "assetId")
-            && !Object.prototype.hasOwnProperty.call(data, "AssetId")) {
-            raw = data;
-        }
-        if (typeof raw === "string") {
-            try {
-                raw = JSON.parse(raw);
-            } catch (error) {
-                return null;
-            }
-        }
-        if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-            return null;
-        }
-        // Unwrap accidental { prompt: <graph> } nesting without class_type children.
-        const values = Object.values(raw);
-        const looksLikeGraph = values.some((node) => node
-            && typeof node === "object"
-            && !Array.isArray(node)
-            && (node.class_type || node.classType || node.inputs != null || node._meta));
-        if (!looksLikeGraph
-            && raw.prompt
-            && typeof raw.prompt === "object"
-            && !Array.isArray(raw.prompt)) {
-            return raw.prompt;
-        }
-        return raw;
-    }
-
-    async function fetchPromptNodes(url, ticket) {
-        try {
-            const response = await fetch(url);
-            if (ticket !== openJobModalTicket) {
-                return null;
-            }
-            if (!response.ok) {
-                return [];
-            }
-            const data = await response.json();
-            return nodesFromPromptGraph(promptGraphFromPayload(data));
-        } catch (error) {
-            if (ticket !== openJobModalTicket) {
-                return null;
-            }
-            return [];
-        }
-    }
-
-    async function fetchAssetDetailNodes(assetId, ticket) {
-        const id = Number(assetId) || 0;
-        if (id <= 0) {
+    // Clean load path (last-good 14df48d): AssetNodes for source; saved AssetNodes
+    // then job Prompt for output. No Prompt/Workflow thrash on the client.
+    async function loadJobCompareSourceNodes(job, ticket) {
+        const sourceId = Number(job && job.sourceAssetId) || 0;
+        if (sourceId <= 0) {
             return [];
         }
         try {
-            const response = await fetch("/api/assets/" + id);
+            const response = await fetch("/api/assets/" + sourceId);
             if (ticket !== openJobModalTicket) {
                 return null;
             }
@@ -6468,111 +6380,56 @@
             if (ticket !== openJobModalTicket) {
                 return null;
             }
+            console.warn("[compare] source nodes load failed", error);
             return [];
         }
     }
 
-    async function fetchAssetWorkflowNodes(assetId, ticket) {
-        const id = Number(assetId) || 0;
-        if (id <= 0) {
+    async function loadJobCompareOutputNodes(job, ticket) {
+        const savedId = cloudJobSavedAssetId(job);
+        if (savedId) {
+            try {
+                const response = await fetch("/api/assets/" + savedId);
+                if (ticket !== openJobModalTicket) {
+                    return null;
+                }
+                if (response.ok) {
+                    const detail = normalizeDetail(await response.json());
+                    const nodes = Array.isArray(detail.nodes) ? detail.nodes : [];
+                    if (nodes.length) {
+                        return nodes;
+                    }
+                }
+            } catch (error) {
+                if (ticket !== openJobModalTicket) {
+                    return null;
+                }
+                console.warn("[compare] saved output nodes load failed", error);
+            }
+        }
+        if (!(job && job.hasPrompt) || !(job && job.id)) {
             return [];
         }
         try {
-            const response = await fetch("/api/assets/" + id + "/workflow");
+            const response = await fetch("/api/cloud-jobs/" + job.id + "/prompt");
             if (ticket !== openJobModalTicket) {
                 return null;
             }
             if (!response.ok) {
                 return [];
             }
-            const text = await response.text();
-            if (!text || !String(text).trim()) {
-                return [];
-            }
-            let parsed;
-            try {
-                parsed = JSON.parse(text);
-            } catch (error) {
-                return [];
-            }
-            if (Array.isArray(parsed && parsed.nodes)) {
-                return nodesFromUiWorkflowGraph(parsed);
-            }
-            return nodesFromPromptGraph(promptGraphFromPayload(parsed) || parsed);
+            const data = await response.json();
+            const prompt = data && data.prompt && typeof data.prompt === "object"
+                ? data.prompt
+                : null;
+            return nodesFromPromptGraph(prompt);
         } catch (error) {
             if (ticket !== openJobModalTicket) {
                 return null;
             }
+            console.warn("[compare] job prompt nodes load failed", error);
             return [];
         }
-    }
-
-    async function loadJobCompareSourceNodes(job, ticket) {
-        const sourceId = Number(job && job.sourceAssetId) || 0;
-        if (sourceId <= 0) {
-            return [];
-        }
-        // Prefer API-format Prompt (same shape Cloud run / job Prompt use).
-        const fromPrompt = await fetchPromptNodes(
-            "/api/assets/" + sourceId + "/prompt",
-            ticket
-        );
-        if (fromPrompt == null) {
-            return null;
-        }
-        if (fromPrompt.length) {
-            return fromPrompt;
-        }
-        // Fallback: AssetNodes parsed at upload from the Prompt tag.
-        const fromNodes = await fetchAssetDetailNodes(sourceId, ticket);
-        if (fromNodes == null) {
-            return null;
-        }
-        if (fromNodes.length) {
-            return fromNodes;
-        }
-        // Last resort: UI Workflow tag when Prompt is missing on the source asset.
-        return fetchAssetWorkflowNodes(sourceId, ticket);
-    }
-
-    async function loadJobCompareOutputNodes(job, ticket) {
-        const localId = Number(job && job.id) || 0;
-        // Always try the local job Prompt endpoint (hasPrompt can lag / be wrong for
-        // recovered PromptJson). Uses Scribe local id — never cloudJobId.
-        if (localId > 0) {
-            const fromJob = await fetchPromptNodes(
-                "/api/cloud-jobs/" + localId + "/prompt",
-                ticket
-            );
-            if (fromJob == null) {
-                return null;
-            }
-            if (fromJob.length) {
-                return fromJob;
-            }
-        }
-        const savedId = cloudJobSavedAssetId(job);
-        if (savedId) {
-            const fromSavedPrompt = await fetchPromptNodes(
-                "/api/assets/" + savedId + "/prompt",
-                ticket
-            );
-            if (fromSavedPrompt == null) {
-                return null;
-            }
-            if (fromSavedPrompt.length) {
-                return fromSavedPrompt;
-            }
-            const fromSavedNodes = await fetchAssetDetailNodes(savedId, ticket);
-            if (fromSavedNodes == null) {
-                return null;
-            }
-            if (fromSavedNodes.length) {
-                return fromSavedNodes;
-            }
-            return fetchAssetWorkflowNodes(savedId, ticket);
-        }
-        return [];
     }
 
     function jobCompareDataKey(job) {
@@ -6619,6 +6476,7 @@
             if (ticket !== openJobModalTicket) {
                 return;
             }
+            console.warn("[compare] panel render failed", error);
             jobComparePairsCache = null;
             jobCompareCacheKey = "";
             jobCompareStack.replaceChildren();

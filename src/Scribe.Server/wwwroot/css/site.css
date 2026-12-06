@@ -6132,6 +6132,96 @@ button:focus-visible {
     text-align: center;
 }
 
+.job-asset-media.is-loading {
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.1), transparent 58%),
+        #12161a;
+}
+
+.job-asset-media > .job-asset-load-mark {
+    z-index: 2;
+}
+
+/* Old round S-logo loader (compact) for Assets output placeholder. */
+.load-mark {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+    justify-content: center;
+    padding: 36px 20px 12px;
+    pointer-events: none;
+}
+
+.load-mark.is-compact {
+    padding: 8px 0 4px;
+}
+
+.load-mark-ring {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 72px;
+    height: 72px;
+}
+
+.load-mark.is-compact .load-mark-ring {
+    width: 48px;
+    height: 48px;
+}
+
+.load-mark-ring::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(from -20deg, var(--accent) 0 70deg, rgba(214, 192, 122, 0.22) 70deg 360deg);
+    mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+    animation: load-spin 1.1s linear infinite;
+}
+
+.load-mark.is-compact .load-mark-ring::before {
+    mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+}
+
+.load-mark-ring img {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.load-mark.is-compact .load-mark-ring img {
+    width: 36px;
+    height: 36px;
+}
+
+.load-mark-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+@keyframes load-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .load-mark-ring::before {
+        animation: none;
+    }
+}
+
 .job-work-head .job-asset-output-actions {
     display: flex;
     flex: 0 0 auto;
@@ -7628,12 +7718,12 @@ button:focus-visible {
     margin-left: auto;
 }
 
-/* Toast host — progress + stackable error/info cards */
+/* Toast host — always above Settings (55), job modal (50), and other overlays. */
 .toast-host {
     position: fixed;
     right: 1.15rem;
     bottom: 1.15rem;
-    z-index: 50;
+    z-index: 200;
     display: flex;
     flex-direction: column-reverse;
     align-items: stretch;
