@@ -6256,6 +6256,21 @@
         return inputs[key];
     }
 
+    function markCompareSideChangedValue(host, side) {
+        const markClass = side === "source" ? "diff-del" : "diff-ins";
+        const directChip = host.querySelector(":scope > .recipe-value");
+        if (directChip) {
+            directChip.classList.add(markClass);
+            return;
+        }
+        const arrayItems = host.querySelectorAll(":scope > .node-array > .recipe-value.node-array-item");
+        if (arrayItems.length) {
+            arrayItems.forEach((chip) => chip.classList.add(markClass));
+            return;
+        }
+        host.classList.add(markClass);
+    }
+
     function buildCompareInputRow(label, value, otherValue, changed, side) {
         const item = document.createElement("li");
         const structured = value !== null && typeof value === "object";
@@ -6279,7 +6294,7 @@
         } else {
             appendStructuredValue(host, value);
             if (changed) {
-                host.classList.add("is-changed");
+                markCompareSideChangedValue(host, side);
             }
         }
         item.dataset.searchText = (key.dataset.searchText + " " + host.dataset.searchText).trim();

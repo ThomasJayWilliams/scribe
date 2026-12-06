@@ -6417,6 +6417,17 @@ button:focus-visible {
     box-shadow: inset 0 0 0 1px rgba(150, 230, 180, 0.42);
 }
 
+.job-compare-cell .recipe-value.diff-del,
+.job-compare-cell .recipe-value.diff-ins {
+    border-color: transparent;
+}
+
+.job-compare-cell .recipe-value-host.diff-del,
+.job-compare-cell .recipe-value-host.diff-ins {
+    border-radius: 8px;
+    padding: 2px 4px;
+}
+
 .job-compare-empty,
 .job-compare-placeholder {
     margin: 0;
