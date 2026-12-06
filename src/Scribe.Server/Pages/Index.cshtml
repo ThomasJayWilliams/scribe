@@ -990,42 +990,52 @@
     </div>
 </div>
 
-<div id="pipeline-setup" class="overlay" hidden>
-    <div class="dialog add-dialog pipeline-setup-dialog" role="dialog" aria-modal="true" aria-labelledby="pipeline-setup-title">
-        <div class="pipeline-setup-head">
-            <h3 id="pipeline-setup-title" class="add-heading">New pipeline</h3>
+<div id="pipeline-setup" class="overlay cloud-wizard pipeline-setup-wizard" hidden>
+    <div class="cloud-wizard-panel pipeline-setup-panel" role="dialog" aria-modal="true" aria-labelledby="pipeline-setup-title">
+        <header class="cloud-wizard-head">
+            <div class="cloud-wizard-head-main">
+                <h2 id="pipeline-setup-title" class="cloud-wizard-title">New pipeline</h2>
+                <ol class="cloud-wizard-steps" aria-label="Setup steps">
+                    <li id="pipeline-setup-step-label-1" class="is-active" aria-current="step">Info &amp; stages</li>
+                    <li id="pipeline-setup-step-label-2">Handoff pins</li>
+                </ol>
+                <p class="settings-hint pipeline-setup-hint">Setup only — Run is a separate action. Pin Giver→Receiver between stages.</p>
+            </div>
             <button type="button" id="pipeline-setup-close" class="app-x picker-close" aria-label="Close">
                 <partial name="_DismissXIcon" />
             </button>
+        </header>
+        <div class="cloud-wizard-body">
+            <section id="pipeline-setup-step-1" class="cloud-wizard-step pipeline-setup-step-panel" data-step="1">
+                <div class="pipeline-setup-form">
+                    <label>Name
+                        <input id="pipeline-setup-name" type="text" maxlength="50" minlength="5" autocomplete="off" spellcheck="false" aria-label="Pipeline name" />
+                    </label>
+                    <label>Description
+                        <textarea id="pipeline-setup-description" rows="2" maxlength="500" autocomplete="off" spellcheck="true" aria-label="Pipeline description"></textarea>
+                    </label>
+                    <div class="pipeline-setup-stages-head">
+                        <h4 class="recipe-heading">Stages</h4>
+                        <button type="button" id="pipeline-setup-add-stage" class="app-cta">Add stage</button>
+                    </div>
+                    <div id="pipeline-setup-stages" class="pipeline-setup-stages"></div>
+                </div>
+            </section>
+            <section id="pipeline-setup-step-2" class="cloud-wizard-step pipeline-setup-step-panel" data-step="2" hidden>
+                <div id="pipeline-setup-pins" class="pipeline-setup-pins" aria-live="polite"></div>
+                <p id="pipeline-setup-pins-empty" class="settings-placeholder" hidden>Add at least two stages to configure handoff pins.</p>
+            </section>
         </div>
-        <p class="settings-hint">Setup only — Run is a separate action. Pin output→input between stages manually.</p>
-        <div class="pipeline-setup-steps" aria-label="Setup steps">
-            <span id="pipeline-setup-step-label-1" class="pipeline-setup-step is-active">1 · Info &amp; stages</span>
-            <span id="pipeline-setup-step-label-2" class="pipeline-setup-step">2 · Handoff pins</span>
-        </div>
-        <section id="pipeline-setup-step-1" class="add-section pipeline-setup-panel">
-            <label>Name
-                <input id="pipeline-setup-name" type="text" maxlength="50" minlength="5" autocomplete="off" spellcheck="false" aria-label="Pipeline name" />
-            </label>
-            <label>Description
-                <textarea id="pipeline-setup-description" rows="2" maxlength="500" autocomplete="off" spellcheck="true" aria-label="Pipeline description"></textarea>
-            </label>
-            <div class="pipeline-setup-stages-head">
-                <h4 class="recipe-heading">Stages</h4>
-                <button type="button" id="pipeline-setup-add-stage" class="app-cta">Add stage</button>
+        <footer class="cloud-wizard-foot">
+            <div class="cloud-wizard-foot-start">
+                <button type="button" id="pipeline-setup-cancel" class="app-cta app-cta-red">Cancel</button>
             </div>
-            <div id="pipeline-setup-stages" class="pipeline-setup-stages"></div>
-        </section>
-        <section id="pipeline-setup-step-2" class="add-section pipeline-setup-panel" hidden>
-            <div id="pipeline-setup-pins" class="pipeline-setup-pins"></div>
-            <p id="pipeline-setup-pins-empty" class="settings-hint" hidden>Add at least two stages to configure handoff pins.</p>
-        </section>
-        <div class="dialog-actions">
-            <button type="button" id="pipeline-setup-back" class="app-cta" hidden>Back</button>
-            <button type="button" id="pipeline-setup-next" class="app-cta">Next</button>
-            <button type="button" id="pipeline-setup-save" class="app-cta app-cta-green" hidden>Save</button>
-            <button type="button" id="pipeline-setup-cancel" class="app-cta app-cta-red">Cancel</button>
-        </div>
+            <div class="cloud-wizard-foot-end">
+                <button type="button" id="pipeline-setup-back" class="app-cta" hidden>Back</button>
+                <button type="button" id="pipeline-setup-next" class="app-cta">Next</button>
+                <button type="button" id="pipeline-setup-save" class="app-cta app-cta-green" hidden>Save</button>
+            </div>
+        </footer>
     </div>
 </div>
 

@@ -14162,9 +14162,21 @@
         }
         if (pipelineSetupStepLabel1) {
             pipelineSetupStepLabel1.classList.toggle("is-active", step === 1);
+            pipelineSetupStepLabel1.classList.toggle("is-done", step > 1);
+            if (step === 1) {
+                pipelineSetupStepLabel1.setAttribute("aria-current", "step");
+            } else {
+                pipelineSetupStepLabel1.removeAttribute("aria-current");
+            }
         }
         if (pipelineSetupStepLabel2) {
             pipelineSetupStepLabel2.classList.toggle("is-active", step === 2);
+            pipelineSetupStepLabel2.classList.toggle("is-done", false);
+            if (step === 2) {
+                pipelineSetupStepLabel2.setAttribute("aria-current", "step");
+            } else {
+                pipelineSetupStepLabel2.removeAttribute("aria-current");
+            }
         }
         if (pipelineSetupBack) {
             pipelineSetupBack.hidden = step === 1;
@@ -14175,6 +14187,87 @@
         if (pipelineSetupSave) {
             pipelineSetupSave.hidden = step !== 2;
         }
+    }
+
+    /** Prompt nodes for pin pickers — title / class_type primary, id secondary. */
+    function listPipelinePromptNodes(prompt) {
+        if (!prompt || typeof prompt !== "object" || Array.isArray(prompt)) {
+            return [];
+        }
+        const nodes = [];
+        for (const [nodeId, node] of Object.entries(prompt)) {
+            if (!node || typeof node !== "object" || Array.isArray(node)) {
+                continue;
+            }
+            const meta = node._meta && typeof node._meta === "object" && !Array.isArray(node._meta)
+                ? node._meta
+                : null;
+            const title = String((meta && (meta.title || meta.Title)) || node.title || "").trim();
+            const classType = String(node.class_type || node.classType || "").trim();
+            nodes.push({
+                nodeId: String(nodeId),
+                title: title,
+                classType: classType,
+                label: formatPipelineNodeLabel(title, classType, nodeId)
+            });
+        }
+        return nodes;
+    }
+
+    function formatPipelineNodeLabel(title, classType, nodeId) {
+        const primary = title || classType || ("Node #" + nodeId);
+        if (title && classType) {
+            return primary + " · " + classType;
+        }
+        if (!title && classType) {
+            return classType + "  #" + nodeId;
+        }
+        return primary + "  #" + nodeId;
+    }
+
+    function fillPipelineNodeSelect(select, nodes, selectedId, blankLabel) {
+        select.replaceChildren();
+        const blank = document.createElement("option");
+        blank.value = "";
+        blank.textContent = blankLabel;
+        select.append(blank);
+        const seen = new Set();
+        for (const node of nodes) {
+            const opt = document.createElement("option");
+            opt.value = node.nodeId;
+            opt.textContent = node.label;
+            if (node.classType) {
+                opt.title = node.classType + " #" + node.nodeId;
+            }
+            if (node.nodeId === selectedId) {
+                opt.selected = true;
+            }
+            select.append(opt);
+            seen.add(node.nodeId);
+        }
+        if (selectedId && !seen.has(selectedId)) {
+            const opt = document.createElement("option");
+            opt.value = selectedId;
+            opt.textContent = "Missing node #" + selectedId;
+            opt.selected = true;
+            select.append(opt);
+        }
+    }
+
+    function buildPipelinePinColumn(options) {
+        const col = document.createElement("div");
+        col.className = "pipeline-setup-pin-col";
+        const role = document.createElement("span");
+        role.className = "pipeline-setup-pin-col-label";
+        role.textContent = options.role;
+        const stage = document.createElement("span");
+        stage.className = "pipeline-setup-pin-col-stage";
+        stage.textContent = options.stageLabel;
+        const fields = document.createElement("div");
+        fields.className = "pipeline-setup-pin-col-fields";
+        fields.append(options.select, options.slot);
+        col.append(role, stage, fields);
+        return col;
     }
 
     function renderPipelineSetupStages() {
@@ -14249,34 +14342,44 @@
         for (let i = 1; i < pipelineSetupStageDrafts.length; i++) {
             const prevId = pipelineSetupStageDrafts[i - 1].workflowId;
             const currId = pipelineSetupStageDrafts[i].workflowId;
+            const prevWf = pipelineWorkflowChoices.find((w) => w.id === prevId);
+            const currWf = pipelineWorkflowChoices.find((w) => w.id === currId);
             const section = document.createElement("div");
             section.className = "pipeline-setup-pin-block";
+            const blockHead = document.createElement("div");
+            blockHead.className = "pipeline-setup-pin-block-head";
             const heading = document.createElement("h4");
             heading.className = "recipe-heading";
             heading.textContent = "Stage " + (i - 1) + " → Stage " + i;
-            section.append(heading);
+            const meta = document.createElement("span");
+            meta.className = "pipeline-setup-pin-block-meta";
+            meta.textContent = [
+                (prevWf && prevWf.name) || (prevId > 0 ? ("#" + prevId) : "pick workflow"),
+                "→",
+                (currWf && currWf.name) || (currId > 0 ? ("#" + currId) : "pick workflow")
+            ].join(" ");
+            blockHead.append(heading, meta);
+            section.append(blockHead);
 
-            let prevNodes = [];
-            let currNodes = [];
+            let giverNodes = [];
+            let receiverNodes = [];
             try {
                 if (prevId > 0) {
                     const prevPrompt = await fetch("/api/workflows/" + prevId + "/prompt");
                     if (prevPrompt.ok) {
                         const body = await prevPrompt.json();
-                        const prompt = body.prompt ?? body.Prompt;
-                        prevNodes = Object.keys(prompt || {});
+                        giverNodes = listPipelinePromptNodes(body.prompt ?? body.Prompt);
                     }
                 }
                 if (currId > 0) {
                     const currPrompt = await fetch("/api/workflows/" + currId + "/prompt");
                     if (currPrompt.ok) {
                         const body = await currPrompt.json();
-                        const prompt = body.prompt ?? body.Prompt;
-                        currNodes = Object.keys(prompt || {});
+                        receiverNodes = listPipelinePromptNodes(body.prompt ?? body.Prompt);
                     }
                 }
             } catch (error) {
-                // Soft-fail — user can still type node ids.
+                // Soft-fail — dropdowns stay empty until workflows resolve.
             }
 
             if (!pipelineSetupStageDrafts[i].handoffPins.length) {
@@ -14287,99 +14390,90 @@
             }
 
             pipelineSetupStageDrafts[i].handoffPins.forEach((pin, pinIndex) => {
-                const row = document.createElement("div");
-                row.className = "pipeline-setup-pin-row";
+                const card = document.createElement("article");
+                card.className = "pipeline-setup-pin-card";
+                const cardHead = document.createElement("div");
+                cardHead.className = "pipeline-setup-pin-card-head";
+                const cardTitle = document.createElement("h5");
+                cardTitle.className = "pipeline-setup-pin-card-title";
+                cardTitle.textContent = "Link " + (pinIndex + 1);
+                const removePin = document.createElement("button");
+                removePin.type = "button";
+                removePin.className = "app-cta app-cta-red";
+                removePin.textContent = "Remove";
+                removePin.addEventListener("click", () => {
+                    pipelineSetupStageDrafts[i].handoffPins.splice(pinIndex, 1);
+                    renderPipelineSetupPins();
+                });
+                cardHead.append(cardTitle, removePin);
+
+                const link = document.createElement("div");
+                link.className = "pipeline-setup-pin-link";
+
                 const fromSelect = document.createElement("select");
                 fromSelect.className = "pipeline-setup-select";
-                fromSelect.setAttribute("aria-label", "From node stage " + (i - 1));
-                const fromBlank = document.createElement("option");
-                fromBlank.value = "";
-                fromBlank.textContent = "From node…";
-                fromSelect.append(fromBlank);
-                for (const nodeId of prevNodes) {
-                    const opt = document.createElement("option");
-                    opt.value = nodeId;
-                    opt.textContent = nodeId;
-                    if (pin.from.nodeId === nodeId) {
-                        opt.selected = true;
-                    }
-                    fromSelect.append(opt);
-                }
-                if (pin.from.nodeId && !prevNodes.includes(pin.from.nodeId)) {
-                    const opt = document.createElement("option");
-                    opt.value = pin.from.nodeId;
-                    opt.textContent = pin.from.nodeId;
-                    opt.selected = true;
-                    fromSelect.append(opt);
-                }
+                fromSelect.setAttribute("aria-label", "Giver node stage " + (i - 1));
+                fillPipelineNodeSelect(fromSelect, giverNodes, pin.from.nodeId, "Select giver node…");
                 fromSelect.addEventListener("change", () => {
                     pin.from.nodeId = fromSelect.value.trim();
                 });
-
                 const fromSlot = document.createElement("input");
                 fromSlot.type = "number";
                 fromSlot.className = "pipeline-setup-slot";
                 fromSlot.min = "0";
                 fromSlot.value = String(pin.from.slot || 0);
-                fromSlot.setAttribute("aria-label", "From slot");
+                fromSlot.setAttribute("aria-label", "Giver output slot");
+                fromSlot.title = "Output slot";
                 fromSlot.addEventListener("change", () => {
                     pin.from.slot = Math.max(0, Number(fromSlot.value) || 0);
                 });
 
+                const arrow = document.createElement("div");
+                arrow.className = "pipeline-setup-pin-arrow";
+                arrow.setAttribute("aria-hidden", "true");
+                arrow.textContent = "→";
+
                 const toSelect = document.createElement("select");
                 toSelect.className = "pipeline-setup-select";
-                toSelect.setAttribute("aria-label", "To node stage " + i);
-                const toBlank = document.createElement("option");
-                toBlank.value = "";
-                toBlank.textContent = "To node…";
-                toSelect.append(toBlank);
-                for (const nodeId of currNodes) {
-                    const opt = document.createElement("option");
-                    opt.value = nodeId;
-                    opt.textContent = nodeId;
-                    if (pin.to.nodeId === nodeId) {
-                        opt.selected = true;
-                    }
-                    toSelect.append(opt);
-                }
-                if (pin.to.nodeId && !currNodes.includes(pin.to.nodeId)) {
-                    const opt = document.createElement("option");
-                    opt.value = pin.to.nodeId;
-                    opt.textContent = pin.to.nodeId;
-                    opt.selected = true;
-                    toSelect.append(opt);
-                }
+                toSelect.setAttribute("aria-label", "Receiver node stage " + i);
+                fillPipelineNodeSelect(toSelect, receiverNodes, pin.to.nodeId, "Select receiver node…");
                 toSelect.addEventListener("change", () => {
                     pin.to.nodeId = toSelect.value.trim();
                 });
-
                 const toSlot = document.createElement("input");
                 toSlot.type = "number";
                 toSlot.className = "pipeline-setup-slot";
                 toSlot.min = "0";
                 toSlot.value = String(pin.to.slot || 0);
-                toSlot.setAttribute("aria-label", "To slot");
+                toSlot.setAttribute("aria-label", "Receiver input slot");
+                toSlot.title = "Input slot";
                 toSlot.addEventListener("change", () => {
                     pin.to.slot = Math.max(0, Number(toSlot.value) || 0);
                 });
 
-                const removePin = document.createElement("button");
-                removePin.type = "button";
-                removePin.className = "app-cta app-cta-red";
-                removePin.textContent = "Remove pin";
-                removePin.addEventListener("click", () => {
-                    pipelineSetupStageDrafts[i].handoffPins.splice(pinIndex, 1);
-                    renderPipelineSetupPins();
-                });
-
-                row.append(fromSelect, fromSlot, toSelect, toSlot, removePin);
-                section.append(row);
+                link.append(
+                    buildPipelinePinColumn({
+                        role: "Giver",
+                        stageLabel: "Stage " + (i - 1) + " output",
+                        select: fromSelect,
+                        slot: fromSlot
+                    }),
+                    arrow,
+                    buildPipelinePinColumn({
+                        role: "Receiver",
+                        stageLabel: "Stage " + i + " input",
+                        select: toSelect,
+                        slot: toSlot
+                    })
+                );
+                card.append(cardHead, link);
+                section.append(card);
             });
 
             const addPin = document.createElement("button");
             addPin.type = "button";
             addPin.className = "app-cta";
-            addPin.textContent = "Add pin";
+            addPin.textContent = "Add link";
             addPin.addEventListener("click", () => {
                 pipelineSetupStageDrafts[i].handoffPins.push({
                     from: { nodeId: "", slot: 0 },

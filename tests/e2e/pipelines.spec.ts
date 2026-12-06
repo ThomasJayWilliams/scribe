@@ -66,10 +66,11 @@ test.describe("Pipelines library", () => {
     await expect(view.locator("#pipeline-run-pause")).toBeVisible();
     await expect(view.locator("#pipeline-view-stages .pipeline-view-stage")).toHaveCount(2);
 
-    // Setup wizard opens without starting a job (Save path only).
+    // Full-size setup wizard opens without starting a job (Save path only).
     await page.locator("#pipeline-sheet-create").click();
     const setup = page.locator("#pipeline-setup");
     await expect(setup).toBeVisible();
+    await expect(setup).toHaveClass(/pipeline-setup-wizard/);
     await expect(setup.locator("#pipeline-setup-title")).toContainText("New pipeline");
     await expect(setup.locator("#pipeline-setup-save")).toBeHidden();
     await expect(setup.locator("#pipeline-setup-next")).toBeVisible();
