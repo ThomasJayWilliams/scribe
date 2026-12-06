@@ -9412,9 +9412,9 @@ html.is-project-mode .toast.is-success .toast-card {
 }
 
 .pipeline-run-bar {
-    margin-top: 1rem;
-    padding-top: 0.85rem;
-    border-top: 1px solid var(--line);
+    margin: 0 0 1rem;
+    padding: 0 0 0.85rem;
+    border-bottom: 1px solid var(--line);
 }
 
 .pipeline-run-actions {
@@ -9422,4 +9422,27 @@ html.is-project-mode .toast.is-success .toast-card {
     flex-wrap: wrap;
     gap: 0.55rem;
     margin-top: 0.55rem;
+}
+
+.pipeline-progress-list {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.pipeline-paused-pill {
+    flex: 0 0 auto;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(214, 192, 122, 0.55);
+    color: var(--accent);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.28), transparent 62%),
+        #161a1d;
+    font: 600 0.75rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.jobs-sheet-item.is-pipeline-paused {
+    border-color: rgba(214, 192, 122, 0.45);
 }

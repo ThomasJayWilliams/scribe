@@ -228,11 +228,13 @@
     const pipelineSetupSave = document.querySelector("#pipeline-setup-save");
     const pipelineSetupCancel = document.querySelector("#pipeline-setup-cancel");
     const pipelineViewDialog = document.querySelector("#pipeline-view-dialog");
+    const pipelineViewMenu = document.querySelector("#pipeline-view-menu");
     const pipelineViewName = document.querySelector("#pipeline-view-name");
     const pipelineViewDescription = document.querySelector("#pipeline-view-description");
     const pipelineInfoFields = document.querySelector("#pipeline-info-fields");
     const pipelineViewStages = document.querySelector("#pipeline-view-stages");
     const pipelineViewRun = document.querySelector("#pipeline-view-run");
+    const pipelineInfoActions = document.querySelector("#pipeline-info-actions");
     const pipelineRunPauseHost = document.querySelector("#pipeline-run-pause-host");
     /** @type {HTMLInputElement|null} */
     let pipelineRunPause = null;
@@ -240,6 +242,15 @@
     const pipelineViewEdit = document.querySelector("#pipeline-view-edit");
     const pipelineViewDelete = document.querySelector("#pipeline-view-delete");
     const pipelineViewClose = document.querySelector("#pipeline-view-close");
+    const pipelineViewProgressNav = document.querySelector("#pipeline-view-progress-nav");
+    const pipelineNavButtons = Array.from(
+        document.querySelectorAll("#pipeline-view-menu [data-pipeline-panel].job-nav")
+    );
+    const pipelinePanels = Array.from(
+        document.querySelectorAll("#pipeline-view-dialog [data-pipeline-panel].job-panel")
+    );
+    const pipelineProgressList = document.querySelector("#pipeline-progress-list");
+    const pipelineProgressEmpty = document.querySelector("#pipeline-progress-empty");
     const pipelineRunBar = document.querySelector("#pipeline-run-bar");
     const pipelineRunStatus = document.querySelector("#pipeline-run-status");
     const pipelineRunContinue = document.querySelector("#pipeline-run-continue");
@@ -12830,6 +12841,12 @@
                 return;
             }
             const run = await response.json();
+            activePipelineRunId = pipelineId;
+            // Ensure Pipeline View is open on this pipeline, then Progress + auto-switch.
+            if (!openPipelineView || Number(openPipelineView.id) !== pipelineId) {
+                await openPipelineViewDialog(pipelineId);
+            }
+            showPipelineProgressPanel(pipelineId, { switchTo: true });
             applyPipelineRunUi(run);
             const job = run.currentJob ?? run.CurrentJob;
             activePipelineRunJobId = Number(job && (job.id ?? job.Id)) || 0;
@@ -14446,7 +14463,15 @@
     let pipelineSetupStageDrafts = [];
     let pipelineWorkflowChoices = [];
     let openPipelineView = null;
+    let openPipelineViewPanel = "info";
+    let pipelineProgressVisible = false;
+    /** @type {Set<number>} Pipelines waiting on Continue (pause-after-each-stage). */
+    const pipelinePausedIds = new Set();
+    /** @type {Map<number, object>} Cached stage jobs for the active Progress panel. */
+    const pipelineProgressJobCache = new Map();
+    let pipelineProgressTicket = 0;
     let activePipelineRunJobId = 0;
+    let activePipelineRunId = 0;
     let pipelinePollTimer = 0;
     let pipelineContinueBusy = false;
 
@@ -14520,8 +14545,226 @@
         }
         openPipelineView = null;
         stopPipelinePoll();
+        resetPipelineProgressChrome();
+        selectPipelinePanel("info");
+    }
+
+    function resetPipelineProgressChrome() {
+        pipelineProgressVisible = false;
+        pipelineProgressJobCache.clear();
+        pipelineProgressTicket += 1;
+        activePipelineRunId = 0;
+        if (pipelineViewProgressNav) {
+            pipelineViewProgressNav.hidden = true;
+        }
         if (pipelineRunBar) {
             pipelineRunBar.hidden = true;
+        }
+        if (pipelineProgressList) {
+            pipelineProgressList.replaceChildren();
+        }
+        if (pipelineProgressEmpty) {
+            pipelineProgressEmpty.hidden = true;
+        }
+        syncPipelineInfoActionsVisibility();
+    }
+
+    function syncPipelineInfoActionsVisibility() {
+        if (!pipelineInfoActions) {
+            return;
+        }
+        // Info chrome (Pause/Run/Edit/Delete) only on Info; Progress focuses on jobs + Continue.
+        pipelineInfoActions.hidden = openPipelineViewPanel === "progress";
+    }
+
+    function selectPipelinePanel(panelId) {
+        const selected = panelId === "progress" && pipelineProgressVisible
+            ? "progress"
+            : "info";
+        openPipelineViewPanel = selected;
+        for (const button of pipelineNavButtons) {
+            const isProgress = (button.dataset.pipelinePanel || "") === "progress";
+            if (isProgress) {
+                button.hidden = !pipelineProgressVisible;
+            }
+            button.setAttribute(
+                "aria-pressed",
+                (button.dataset.pipelinePanel || "") === selected ? "true" : "false"
+            );
+        }
+        for (const panel of pipelinePanels) {
+            panel.hidden = (panel.dataset.pipelinePanel || "") !== selected;
+        }
+        syncPipelineInfoActionsVisibility();
+        if (selected === "progress") {
+            renderPipelineProgressList();
+        }
+    }
+
+    function showPipelineProgressPanel(pipelineId, options) {
+        const opts = options || {};
+        activePipelineRunId = Number(pipelineId) || activePipelineRunId;
+        pipelineProgressVisible = true;
+        if (pipelineViewProgressNav) {
+            pipelineViewProgressNav.hidden = false;
+        }
+        if (opts.switchTo !== false) {
+            selectPipelinePanel("progress");
+        } else {
+            syncPipelineInfoActionsVisibility();
+            if (pipelineViewProgressNav) {
+                pipelineViewProgressNav.setAttribute(
+                    "aria-pressed",
+                    openPipelineViewPanel === "progress" ? "true" : "false"
+                );
+            }
+        }
+    }
+
+    /**
+     * Hide Progress after a terminal run status.
+     * UX: switch back to Info; clear the jobs list; nav stays hidden until the next Run.
+     */
+    function hidePipelineProgressPanel(options) {
+        const opts = options || {};
+        const wasProgress = openPipelineViewPanel === "progress";
+        resetPipelineProgressChrome();
+        if (opts.switchToInfo !== false || wasProgress) {
+            selectPipelinePanel("info");
+        }
+    }
+
+    function setPipelinePaused(pipelineId, paused) {
+        const id = Number(pipelineId) || 0;
+        if (!(id > 0)) {
+            return;
+        }
+        const before = pipelinePausedIds.has(id);
+        if (paused) {
+            pipelinePausedIds.add(id);
+        } else {
+            pipelinePausedIds.delete(id);
+        }
+        if (before === paused) {
+            return;
+        }
+        if (pipelineSheet && !pipelineSheet.hidden) {
+            renderPipelineSheet();
+        }
+    }
+
+    function normalizeCloudJobRow(row) {
+        if (!row || typeof row !== "object") {
+            return null;
+        }
+        return {
+            id: Number(row.id ?? row.Id) || 0,
+            cloudJobId: String((row.cloudJobId ?? row.CloudJobId) || ""),
+            status: String((row.status ?? row.Status) || "unknown"),
+            progress: row.progress ?? row.Progress,
+            progressMessage: (row.progressMessage ?? row.ProgressMessage) || null,
+            progressStep: row.progressStep ?? row.ProgressStep,
+            progressSteps: row.progressSteps ?? row.ProgressSteps,
+            progressNodesDone: row.progressNodesDone ?? row.ProgressNodesDone,
+            progressNodesTotal: row.progressNodesTotal ?? row.ProgressNodesTotal,
+            progressCurrentNodeClass: (row.progressCurrentNodeClass ?? row.ProgressCurrentNodeClass) || null,
+            errorMessage: (row.errorMessage ?? row.ErrorMessage) || null,
+            createdAt: Number(row.createdAt ?? row.CreatedAt) || 0,
+            creditsUsed: row.creditsUsed ?? row.CreditsUsed,
+            ingestedAssetIds: row.ingestedAssetIds ?? row.IngestedAssetIds,
+            pipelineId: row.pipelineId ?? row.PipelineId,
+            pipelineStageOrder: row.pipelineStageOrder ?? row.PipelineStageOrder,
+            outputs: row.outputs ?? row.Outputs,
+            sourceWorkflowName: (row.sourceWorkflowName ?? row.SourceWorkflowName) || ""
+        };
+    }
+
+    function renderPipelineProgressList() {
+        if (!pipelineProgressList) {
+            return;
+        }
+        const jobs = Array.from(pipelineProgressJobCache.values())
+            .filter((job) => job && job.id > 0)
+            .sort((a, b) => {
+                const ao = Number(a.pipelineStageOrder);
+                const bo = Number(b.pipelineStageOrder);
+                if (Number.isFinite(ao) && Number.isFinite(bo) && ao !== bo) {
+                    return ao - bo;
+                }
+                return (a.id || 0) - (b.id || 0);
+            });
+        pipelineProgressList.replaceChildren();
+        if (!jobs.length) {
+            if (pipelineProgressEmpty) {
+                pipelineProgressEmpty.hidden = false;
+            }
+            return;
+        }
+        if (pipelineProgressEmpty) {
+            pipelineProgressEmpty.hidden = true;
+        }
+        for (const job of jobs) {
+            // Reuse Jobs tab row chrome (status, live progress, View → job sheet).
+            pipelineProgressList.append(buildJobsSheetItem(job));
+        }
+    }
+
+    async function syncPipelineProgressJobs(run) {
+        if (!run) {
+            return;
+        }
+        const ticket = ++pipelineProgressTicket;
+        const stages = Array.isArray(run.stages)
+            ? run.stages
+            : (Array.isArray(run.Stages) ? run.Stages : []);
+        const currentJob = normalizeCloudJobRow(run.currentJob ?? run.CurrentJob);
+        if (currentJob && currentJob.id > 0) {
+            pipelineProgressJobCache.set(currentJob.id, currentJob);
+        }
+        const ids = [];
+        for (const stage of stages) {
+            const jobId = Number(stage && (stage.jobId ?? stage.JobId)) || 0;
+            if (jobId > 0) {
+                ids.push(jobId);
+            }
+        }
+        const uniqueIds = Array.from(new Set(ids));
+        await Promise.all(uniqueIds.map(async (jobId) => {
+            if (currentJob && currentJob.id === jobId) {
+                return;
+            }
+            if (pipelineProgressJobCache.has(jobId)
+                && !isCloudJobLive(pipelineProgressJobCache.get(jobId))) {
+                return;
+            }
+            try {
+                const response = await fetch("/api/cloud-jobs/" + jobId);
+                if (!response.ok) {
+                    return;
+                }
+                const job = normalizeCloudJobRow(await response.json());
+                if (job && job.id > 0) {
+                    pipelineProgressJobCache.set(job.id, job);
+                }
+            } catch (error) {
+                // Keep cached row if refresh fails.
+            }
+        }));
+        if (ticket !== pipelineProgressTicket) {
+            return;
+        }
+        // Drop jobs not in this run (stale from a prior run).
+        const keep = new Set(uniqueIds);
+        if (currentJob && currentJob.id > 0) {
+            keep.add(currentJob.id);
+        }
+        for (const id of Array.from(pipelineProgressJobCache.keys())) {
+            if (!keep.has(id)) {
+                pipelineProgressJobCache.delete(id);
+            }
+        }
+        if (openPipelineViewPanel === "progress" || pipelineProgressVisible) {
+            renderPipelineProgressList();
         }
     }
 
@@ -14631,6 +14874,7 @@
     function buildPipelineSheetItem(pipeline) {
         const stageCount = Number(pipeline.stageCount) || 0;
         const chain = pipelineStageChainLabel(pipeline);
+        const isPaused = pipelinePausedIds.has(Number(pipeline.id));
         const meta = [
             {
                 text: stageCount === 1 ? "1 stage" : (stageCount + " stages"),
@@ -14643,10 +14887,21 @@
                 className: "jobs-sheet-stage-chain"
             });
         }
+        const pausedPill = isPaused
+            ? (() => {
+                const mark = document.createElement("span");
+                mark.className = "pipeline-paused-pill";
+                mark.title = "Waiting for Continue";
+                mark.textContent = "Paused";
+                return mark;
+            })()
+            : null;
         if (typeof Controls.createSheetListItem === "function") {
             return Controls.createSheetListItem({
                 name: pipeline.name,
                 dataset: { pipelineId: pipeline.id },
+                className: isPaused ? "is-pipeline-paused" : "",
+                nameExtras: pausedPill ? [pausedPill] : [],
                 meta: meta,
                 actions: [
                     {
@@ -14658,7 +14913,7 @@
             });
         }
         const row = document.createElement("article");
-        row.className = "jobs-sheet-item";
+        row.className = "jobs-sheet-item" + (isPaused ? " is-pipeline-paused" : "");
         row.dataset.pipelineId = String(pipeline.id);
         const main = document.createElement("div");
         main.className = "jobs-sheet-main";
@@ -14668,6 +14923,9 @@
         name.className = "jobs-sheet-name";
         name.textContent = pipeline.name;
         nameRow.append(name);
+        if (pausedPill) {
+            nameRow.append(pausedPill);
+        }
         const metaEl = document.createElement("div");
         metaEl.className = "jobs-sheet-meta";
         for (const bit of meta) {
@@ -15239,7 +15497,16 @@
     }
 
     function fillPipelineView(pipeline) {
+        const samePipeline = openPipelineView
+            && Number(openPipelineView.id) === Number(pipeline.id);
         openPipelineView = pipeline;
+        // Opening another pipeline clears Progress; same pipeline keeps an active run chrome.
+        if (!samePipeline) {
+            resetPipelineProgressChrome();
+            selectPipelinePanel("info");
+        } else {
+            syncPipelineInfoActionsVisibility();
+        }
         if (pipelineViewName) {
             pipelineViewName.textContent = pipeline.name || "—";
         }
@@ -15255,7 +15522,7 @@
             });
         }
         ensurePipelineRunPauseSwitch();
-        if (pipelineRunPause) {
+        if (pipelineRunPause && !pipelineProgressVisible) {
             pipelineRunPause.checked = false;
         }
         if (pipelineViewStages) {
@@ -15320,25 +15587,62 @@
     }
 
     function applyPipelineRunUi(run) {
-        if (!pipelineRunBar) {
+        if (!run) {
             return;
         }
-        pipelineRunBar.hidden = false;
-        const status = String((run && (run.status ?? run.Status)) || "");
-        const canContinue = Boolean(run && (run.canContinue ?? run.CanContinue));
-        const currentJob = run && (run.currentJob ?? run.CurrentJob);
+        const status = String((run.status ?? run.Status) || "");
+        const canContinue = Boolean(run.canContinue ?? run.CanContinue);
+        const pause = Boolean(run.pauseAfterEachStage ?? run.PauseAfterEachStage);
+        const pipelineId = Number(run.pipelineId ?? run.PipelineId)
+            || (openPipelineView && openPipelineView.id)
+            || activePipelineRunId
+            || 0;
+        const currentJob = run.currentJob ?? run.CurrentJob;
         activePipelineRunJobId = Number(currentJob && (currentJob.id ?? currentJob.Id)) || activePipelineRunJobId;
+        if (pipelineId > 0) {
+            activePipelineRunId = pipelineId;
+        }
+
+        const terminal = status === "completed"
+            || status === "failed"
+            || status === "cancelled";
+
+        if (terminal) {
+            if (pipelineId > 0) {
+                setPipelinePaused(pipelineId, false);
+            }
+            // Hide Progress when the run ends (completed / failed / cancelled).
+            hidePipelineProgressPanel({ switchToInfo: true });
+            return;
+        }
+
+        // Active run → reveal Progress (caller may also force switch on start).
+        if (status === "running" || status === "paused"
+            || (canContinue && pause)) {
+            showPipelineProgressPanel(pipelineId, { switchTo: false });
+        }
+
+        if (pipelineRunBar) {
+            pipelineRunBar.hidden = false;
+        }
         if (pipelineRunStatus) {
-            const order = Number(run && (run.currentStageOrder ?? run.CurrentStageOrder)) || 0;
-            const count = Number(run && (run.stageCount ?? run.StageCount)) || 0;
+            const order = Number(run.currentStageOrder ?? run.CurrentStageOrder) || 0;
+            const count = Number(run.stageCount ?? run.StageCount) || 0;
             pipelineRunStatus.textContent = "Stage " + (order + 1) + " / " + count + " · " + status;
         }
         if (pipelineRunContinue) {
             pipelineRunContinue.hidden = !canContinue;
         }
         if (pipelineRunCancel) {
-            pipelineRunCancel.hidden = status === "completed" || status === "cancelled" || status === "failed";
+            pipelineRunCancel.hidden = false;
         }
+
+        // Paused pill on Pipelines list while waiting for Continue.
+        if (pipelineId > 0) {
+            setPipelinePaused(pipelineId, status === "paused" && canContinue);
+        }
+
+        void syncPipelineProgressJobs(run);
     }
 
     async function startPipelineRun() {
@@ -15482,6 +15786,8 @@
                     return;
                 }
                 if (jobStatus === "succeeded" && canContinue && pause) {
+                    setPipelinePaused(pipelineId, true);
+                    showPipelineProgressPanel(pipelineId, { switchTo: false });
                     showInfoToast("Stage ready — Continue or Cancel pipeline.", {
                         title: "Pipelines"
                     });
@@ -15495,6 +15801,8 @@
                 if (status === "completed" || status === "failed" || status === "cancelled") {
                     stopPipelinePoll();
                     pipelineRunStageDrafts = null;
+                    setPipelinePaused(pipelineId, false);
+                    hidePipelineProgressPanel({ switchToInfo: true });
                     if (status === "completed") {
                         showInfoToast("Pipeline completed.", { title: "Pipelines", success: true });
                         if (job) {
@@ -15609,6 +15917,7 @@
             return;
         }
         pipelineContinueBusy = true;
+        setPipelinePaused(pipelineId, false);
         const body = { afterJobId: afterJobId };
         if (isProjectModeActive() && activeProject && activeProject.id > 0 && !activeProject.isFinished) {
             body.projectId = activeProject.id;
@@ -15703,9 +16012,12 @@
                 return;
             }
             const run = await response.json();
+            const pipelineId = openPipelineView.id;
             applyPipelineRunUi(run);
             stopPipelinePoll();
             pipelineRunStageDrafts = null;
+            setPipelinePaused(pipelineId, false);
+            hidePipelineProgressPanel({ switchToInfo: true });
             showInfoToast("Pipeline cancelled. Completed stages remain in Jobs.", {
                 title: "Pipelines"
             });
@@ -15821,6 +16133,15 @@
     }
     if (pipelineViewClose) {
         pipelineViewClose.addEventListener("click", () => closePipelineView());
+    }
+    if (pipelineViewMenu) {
+        pipelineViewMenu.addEventListener("click", (event) => {
+            const button = event.target.closest("[data-pipeline-panel].job-nav");
+            if (!button || !pipelineViewMenu.contains(button) || button.hidden) {
+                return;
+            }
+            selectPipelinePanel(button.dataset.pipelinePanel || "info");
+        });
     }
     if (pipelineViewRun) {
         pipelineViewRun.addEventListener("click", () => startPipelineRun());

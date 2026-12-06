@@ -997,14 +997,21 @@
 
 <div id="pipeline-view-dialog" class="overlay job-sheet" hidden>
     <div class="job-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="pipeline-view-name">
-        <nav class="job-menu" aria-label="Pipeline">
-            <button type="button" class="job-nav is-static" aria-pressed="true">
+        <nav id="pipeline-view-menu" class="job-menu" aria-label="Pipeline">
+            <button type="button" class="job-nav" data-pipeline-panel="info" aria-pressed="true">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M5 7 H10 V12 H5 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
                     <path d="M14 12 H19 V17 H14 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
                     <path d="M10 9.5 H14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
                 </svg>
                 <span>Info</span>
+            </button>
+            <button type="button" id="pipeline-view-progress-nav" class="job-nav" data-pipeline-panel="progress" aria-pressed="false" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <path d="M12 12 L12 7.5 M12 12 L15.5 14.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>Progress</span>
             </button>
         </nav>
         <div class="job-work">
@@ -1020,20 +1027,24 @@
                 </button>
             </div>
             <div class="job-work-body">
-                <section class="job-panel">
+                <section id="pipeline-panel-info" class="job-panel" data-pipeline-panel="info">
                     <div class="project-info-view">
                         <p id="pipeline-view-name" class="workflow-view-name"></p>
                         <p id="pipeline-view-description" class="settings-hint"></p>
                         <dl id="pipeline-info-fields" class="sidebar-payload job-info-fields"></dl>
                         <div id="pipeline-view-stages" class="pipeline-view-stages"></div>
-                        <div id="pipeline-run-bar" class="pipeline-run-bar" hidden>
-                            <p id="pipeline-run-status" class="settings-hint"></p>
-                            <div class="pipeline-run-actions">
-                                <button type="button" id="pipeline-run-continue" class="app-cta app-cta-green" hidden>Continue</button>
-                                <button type="button" id="pipeline-run-cancel" class="app-cta app-cta-red" hidden>Cancel pipeline</button>
-                            </div>
+                    </div>
+                </section>
+                <section id="pipeline-panel-progress" class="job-panel" data-pipeline-panel="progress" hidden>
+                    <div id="pipeline-run-bar" class="pipeline-run-bar" hidden>
+                        <p id="pipeline-run-status" class="settings-hint"></p>
+                        <div class="pipeline-run-actions">
+                            <button type="button" id="pipeline-run-continue" class="app-cta app-cta-green" hidden>Continue</button>
+                            <button type="button" id="pipeline-run-cancel" class="app-cta app-cta-red" hidden>Cancel pipeline</button>
                         </div>
                     </div>
+                    <div id="pipeline-progress-list" class="jobs-sheet-list pipeline-progress-list" aria-live="polite"></div>
+                    <p id="pipeline-progress-empty" class="jobs-sheet-empty" hidden>No stage jobs yet for this run.</p>
                 </section>
             </div>
         </div>
