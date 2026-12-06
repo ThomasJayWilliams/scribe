@@ -364,6 +364,7 @@ main {
     display: none;
 }
 
+.sidebar.is-model-detail .sidebar-payload-stack,
 .sidebar.is-model-detail .sidebar-payload {
     grid-column: 1;
 }
@@ -1265,9 +1266,20 @@ main {
     cursor: zoom-in;
 }
 
-.sidebar-payload {
+.sidebar-payload-stack {
     grid-column: 2;
     grid-row: 2;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    overflow: hidden;
+}
+
+.sidebar-payload {
+    flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
     display: flex;
@@ -2696,11 +2708,12 @@ main {
 
 .sidebar-payload-tabs.mode-switch {
     flex: 0 0 auto;
+    align-self: stretch;
     width: 100%;
     max-width: none;
     min-width: 0;
     height: 38px;
-    margin: 0 0 10px;
+    margin: 0;
     border-radius: 12px;
 }
 
@@ -2717,9 +2730,41 @@ main {
     display: none !important;
 }
 
+.workflow-sheet {
+    z-index: 50;
+    align-items: stretch;
+    justify-content: stretch;
+    padding: 0;
+}
+
+.workflow-sheet-panel {
+    width: 100%;
+    height: 100%;
+}
+
+.workflow-menu-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: auto;
+    padding: 16px;
+}
+
+.workflow-menu-actions .app-cta {
+    width: 100%;
+}
+
 .workflow-view-name {
-    margin: 0 0 10px;
-    font: 600 1.15rem/1.3 "Segoe UI", sans-serif;
+    margin: 0 0 12px;
+    font: 600 1.35rem/1.3 "Segoe UI", sans-serif;
+}
+
+.workflow-nodes-payload {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    min-width: 0;
 }
 
 .job-assets-compare.is-output-only {

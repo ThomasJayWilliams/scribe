@@ -104,6 +104,11 @@
     const workflowViewName = document.querySelector("#workflow-view-name");
     const workflowViewTags = document.querySelector("#workflow-view-tags");
     const workflowViewFlags = document.querySelector("#workflow-view-flags");
+    const workflowInfoFields = document.querySelector("#workflow-info-fields");
+    const workflowNodesPayload = document.querySelector("#workflow-nodes-payload");
+    const workflowWorkTitle = document.querySelector("#workflow-work-title");
+    const workflowNavButtons = Array.from(document.querySelectorAll("[data-workflow-panel].job-nav"));
+    const workflowPanels = Array.from(document.querySelectorAll("[data-workflow-panel].job-panel"));
     const workflowViewRun = document.querySelector("#workflow-view-run");
     const workflowViewExport = document.querySelector("#workflow-view-export");
     const workflowViewDelete = document.querySelector("#workflow-view-delete");
@@ -299,6 +304,7 @@
     let workflowsSheetTicket = 0;
     let workflowsSheetBusy = false;
     let openWorkflowView = null;
+    let openWorkflowViewPanel = "info";
     let workflowUploadFiles = [];
     let workflowRemovalId = 0;
     let sidebarActiveTab = "metadata";
@@ -911,6 +917,11 @@
     }
     if (workflowViewClose) {
         workflowViewClose.addEventListener("click", () => closeWorkflowView());
+    }
+    for (const button of workflowNavButtons) {
+        button.addEventListener("click", () => {
+            selectWorkflowPanel(button.dataset.workflowPanel || "info");
+        });
     }
     if (workflowViewRun) {
         workflowViewRun.addEventListener("click", () => {
@@ -2151,9 +2162,36 @@
         if (sidebarPanelLinks) {
             sidebarPanelLinks.hidden = selected !== "links";
         }
+        if (selected === "workflow") {
+            expandSidebarWorkflowNodes();
+        }
         if (sidebarFind && sidebarPayload) {
             applyPromptSearch(sidebarPayload, sidebarFind.value, sidebarFind);
         }
+    }
+
+    function expandSidebarWorkflowNodes() {
+        const host = sidebarPanelWorkflow || sidebarPayload;
+        if (!host) {
+            return;
+        }
+        for (const detail of host.querySelectorAll("dd.recipe-comfy")) {
+            if (typeof detail.setComfyExpanded === "function") {
+                detail.setComfyExpanded(true, false);
+            } else {
+                detail.classList.remove("is-collapsed");
+                const toggle = detail.previousElementSibling
+                    && detail.previousElementSibling.querySelector(".section-toggle");
+                if (toggle) {
+                    toggle.setAttribute("aria-expanded", "true");
+                    toggle.setAttribute("aria-label", "Collapse ComfyUI nodes");
+                }
+            }
+        }
+    }
+
+    function isWorkflowSourcedJob(job) {
+        return Number(job && (job.sourceWorkflowId || job.SourceWorkflowId)) > 0;
     }
 
     function fillPayload(item) {
@@ -5675,7 +5713,7 @@
         });
         renderJobInfoField(jobInfoFields, "Local id", job.id || "—");
         renderJobInfoField(jobInfoFields, "Cloud job id", job.cloudJobId || "—");
-        if (job.sourceWorkflowId > 0) {
+        if (isWorkflowSourcedJob(job)) {
             renderJobInfoField(
                 jobInfoFields,
                 "Source workflow",
@@ -5683,14 +5721,15 @@
                     ? (job.sourceWorkflowName + " (#" + job.sourceWorkflowId + ")")
                     : ("#" + job.sourceWorkflowId)
             );
+        } else {
+            renderJobInfoField(
+                jobInfoFields,
+                "Source asset",
+                job.sourceFileName
+                    ? (job.sourceFileName + " (#" + job.sourceAssetId + ")")
+                    : (job.sourceAssetId > 0 ? ("#" + job.sourceAssetId) : "—")
+            );
         }
-        renderJobInfoField(
-            jobInfoFields,
-            "Source asset",
-            job.sourceFileName
-                ? (job.sourceFileName + " (#" + job.sourceAssetId + ")")
-                : (job.sourceAssetId > 0 ? ("#" + job.sourceAssetId) : "—")
-        );
         const overall = cloudProgressRatio(job);
         renderJobInfoField(
             jobInfoFields,
@@ -5880,7 +5919,7 @@
                 openJobPreviewFromHistory(job.id);
             });
         }
-        if (job.sourceAssetId > 0) {
+        if (!isWorkflowSourcedJob(job) && job.sourceAssetId > 0) {
             append("Open source", "gold", () => {
                 openJobSourceAsset(job.sourceAssetId);
             });
@@ -6167,59 +6206,61 @@
         const ticket = openJobModalTicket;
         const mediaGen = ++jobAssetsMediaGen;
         clearJobAssetOutputActions();
-        const workflowSourced = Number(job && job.sourceWorkflowId) > 0;
+        // Workflow-sourced jobs never couple to a library source asset (even when the
+        // workflow was Save-from-asset). Assets pane is output-only.
+        const workflowSourced = isWorkflowSourcedJob(job);
         if (jobAssetsCompare) {
             jobAssetsCompare.classList.toggle("is-output-only", workflowSourced);
         }
         if (workflowSourced) {
             clearJobAssetMedia(jobAssetSource);
-            setJobAssetEmpty(jobAssetSource, "Workflow source");
-        }
-        const sourceNsfw = Boolean(job.sourceIsNsfw);
-        if (!workflowSourced && (job.sourceAssetUrl || job.sourceThumbnail)) {
-            presentJobMedia(jobAssetSource, {
-                url: job.sourceAssetUrl || job.sourceThumbnail,
-                mimeType: job.sourceMimeType,
-                fileType: job.sourceFileType,
-                alt: job.sourceFileName || "Source",
-                nsfw: sourceNsfw,
-                assetId: job.sourceAssetId,
-                mediaGen: mediaGen
-            });
-        } else if (!workflowSourced && job.sourceAssetId > 0) {
-            setJobAssetEmpty(jobAssetSource, "Loading source…");
-            try {
-                const response = await fetch("/api/assets/" + job.sourceAssetId, {
-                    signal: jobModalSignal()
+        } else {
+            const sourceNsfw = Boolean(job.sourceIsNsfw);
+            if (job.sourceAssetUrl || job.sourceThumbnail) {
+                presentJobMedia(jobAssetSource, {
+                    url: job.sourceAssetUrl || job.sourceThumbnail,
+                    mimeType: job.sourceMimeType,
+                    fileType: job.sourceFileType,
+                    alt: job.sourceFileName || "Source",
+                    nsfw: sourceNsfw,
+                    assetId: job.sourceAssetId,
+                    mediaGen: mediaGen
                 });
-                if (ticket !== openJobModalTicket || mediaGen !== jobAssetsMediaGen) {
-                    return;
-                }
-                if (response.ok) {
-                    const detail = normalizeDetail(await response.json());
-                    presentJobMedia(jobAssetSource, {
-                        url: detail.assetUrl || detail.thumbnail,
-                        mimeType: detail.mimeType,
-                        fileType: detail.fileType || detail.type,
-                        isVideo: detail.type === "video" || detail.isVideo,
-                        alt: detail.fileName || "Source",
-                        nsfw: Boolean(detail.nsfw),
-                        assetId: detail.id || job.sourceAssetId,
-                        mediaGen: mediaGen
+            } else if (job.sourceAssetId > 0) {
+                setJobAssetEmpty(jobAssetSource, "Loading source…");
+                try {
+                    const response = await fetch("/api/assets/" + job.sourceAssetId, {
+                        signal: jobModalSignal()
                     });
-                } else {
+                    if (ticket !== openJobModalTicket || mediaGen !== jobAssetsMediaGen) {
+                        return;
+                    }
+                    if (response.ok) {
+                        const detail = normalizeDetail(await response.json());
+                        presentJobMedia(jobAssetSource, {
+                            url: detail.assetUrl || detail.thumbnail,
+                            mimeType: detail.mimeType,
+                            fileType: detail.fileType || detail.type,
+                            isVideo: detail.type === "video" || detail.isVideo,
+                            alt: detail.fileName || "Source",
+                            nsfw: Boolean(detail.nsfw),
+                            assetId: detail.id || job.sourceAssetId,
+                            mediaGen: mediaGen
+                        });
+                    } else {
+                        setJobAssetEmpty(jobAssetSource, "Source unavailable");
+                    }
+                } catch (error) {
+                    if (ticket !== openJobModalTicket
+                        || mediaGen !== jobAssetsMediaGen
+                        || (error && error.name === "AbortError")) {
+                        return;
+                    }
                     setJobAssetEmpty(jobAssetSource, "Source unavailable");
                 }
-            } catch (error) {
-                if (ticket !== openJobModalTicket
-                    || mediaGen !== jobAssetsMediaGen
-                    || (error && error.name === "AbortError")) {
-                    return;
-                }
-                setJobAssetEmpty(jobAssetSource, "Source unavailable");
+            } else {
+                setJobAssetEmpty(jobAssetSource, "No source asset");
             }
-        } else if (!workflowSourced) {
-            setJobAssetEmpty(jobAssetSource, "No source asset");
         }
 
         const savedId = cloudJobSavedAssetId(job);
@@ -7712,6 +7753,108 @@
         }
     }
 
+    function selectWorkflowPanel(panelId) {
+        const selected = panelId === "nodes" ? "nodes" : "info";
+        openWorkflowViewPanel = selected;
+        for (const button of workflowNavButtons) {
+            button.setAttribute(
+                "aria-pressed",
+                (button.dataset.workflowPanel || "") === selected ? "true" : "false"
+            );
+        }
+        for (const panel of workflowPanels) {
+            panel.hidden = (panel.dataset.workflowPanel || "") !== selected;
+        }
+        if (workflowWorkTitle) {
+            workflowWorkTitle.textContent = selected === "nodes" ? "Nodes" : "Info";
+        }
+        if (selected === "nodes" && openWorkflowView) {
+            renderWorkflowNodesPanel(openWorkflowView);
+        }
+    }
+
+    function renderWorkflowInfoFields(detail) {
+        if (!workflowInfoFields) {
+            return;
+        }
+        workflowInfoFields.replaceChildren();
+        renderJobInfoField(workflowInfoFields, "Id", detail.id || "—");
+        renderJobInfoField(
+            workflowInfoFields,
+            "Prompt",
+            detail.hasPrompt ? "Yes" : "No"
+        );
+        renderJobInfoField(
+            workflowInfoFields,
+            "UI Workflow",
+            detail.hasWorkflow ? "Yes" : "No"
+        );
+        if (detail.updatedAt || detail.createdAt) {
+            renderJobInfoField(
+                workflowInfoFields,
+                "Updated",
+                formatUploadDate(detail.updatedAt || detail.createdAt)
+            );
+        }
+        // Source asset id is Links-only lineage — not shown as a job/run coupling.
+    }
+
+    function parseWorkflowPromptObject(detail) {
+        const raw = detail && detail.prompt;
+        if (!raw) {
+            return null;
+        }
+        if (typeof raw === "object" && !Array.isArray(raw)) {
+            return raw;
+        }
+        if (typeof raw === "string" && raw.trim()) {
+            try {
+                const parsed = JSON.parse(raw);
+                return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+                    ? parsed
+                    : null;
+            } catch (error) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    function renderWorkflowNodesPanel(detail) {
+        if (!workflowNodesPayload) {
+            return;
+        }
+        workflowNodesPayload.replaceChildren();
+        const prompt = parseWorkflowPromptObject(detail);
+        const nodes = prompt && JobCompare && typeof JobCompare.nodesFromPromptGraph === "function"
+            ? JobCompare.nodesFromPromptGraph(prompt)
+            : [];
+        if (!nodes.length) {
+            const empty = document.createElement("p");
+            empty.className = "settings-hint";
+            empty.textContent = detail && detail.hasPrompt
+                ? "No nodes could be parsed from this Prompt."
+                : "This workflow has no Prompt nodes.";
+            workflowNodesPayload.append(empty);
+            return;
+        }
+        addNodes(workflowNodesPayload, nodes);
+        expandWorkflowNodesPayload();
+    }
+
+    function expandWorkflowNodesPayload() {
+        if (!workflowNodesPayload) {
+            return;
+        }
+        for (const detail of workflowNodesPayload.querySelectorAll("dd.recipe-comfy")) {
+            if (typeof detail.setComfyExpanded === "function") {
+                detail.setComfyExpanded(true, false);
+            } else {
+                detail.classList.remove("is-collapsed");
+            }
+        }
+    }
+
     async function openWorkflowViewModal(workflowId) {
         const id = Number(workflowId);
         if (!workflowViewDialog || !(id > 0)) {
@@ -7746,16 +7889,21 @@
                     }, false));
                 }
             }
+            renderWorkflowInfoFields(detail);
             if (workflowViewFlags) {
-                const bits = [];
-                bits.push(detail.hasPrompt ? "Has Prompt" : "No Prompt");
-                bits.push(detail.hasWorkflow ? "Has Workflow" : "No Workflow");
-                workflowViewFlags.textContent = bits.join(" · ");
+                workflowViewFlags.hidden = true;
             }
             if (workflowViewRun) {
                 workflowViewRun.hidden = !(detail.hasPrompt && comfyCloudConfigured);
             }
+            if (workflowNodesPayload) {
+                workflowNodesPayload.replaceChildren();
+            }
+            selectWorkflowPanel("info");
             workflowViewDialog.hidden = false;
+            if (workflowViewClose) {
+                workflowViewClose.focus();
+            }
         } catch (error) {
             showErrorToast("Could not load workflow.", { title: "Workflow" });
         }
@@ -7767,6 +7915,13 @@
         }
         workflowViewDialog.hidden = true;
         openWorkflowView = null;
+        openWorkflowViewPanel = "info";
+        if (workflowNodesPayload) {
+            workflowNodesPayload.replaceChildren();
+        }
+        if (workflowInfoFields) {
+            workflowInfoFields.replaceChildren();
+        }
     }
 
     async function exportLibraryWorkflow(workflow) {
@@ -7871,6 +8026,12 @@
             showErrorToast("Workflow name must be 5–50 characters.", { title: "Save workflow" });
             return;
         }
+        showBatchToast({
+            kind: "workflow-save",
+            title: "Saving workflow…",
+            detail: name,
+            indeterminate: true
+        });
         try {
             const response = await fetch("/api/assets/" + activeItem.id + "/workflows", {
                 method: "POST",
@@ -7878,6 +8039,7 @@
                 body: JSON.stringify({ name: name })
             });
             if (!response.ok) {
+                hideBatchToastIf("workflow-save");
                 showErrorToast(await errorMessage(response, "Could not save workflow."), {
                     title: "Save workflow"
                 });
@@ -7885,15 +8047,18 @@
             }
             const saved = normalizeWorkflow(await response.json());
             closeWorkflowSaveDialog();
-            showInfoToast("Saved as “" + (saved.name || name) + "”.", {
+            settleBatchToast({
+                kind: "workflow-save",
+                state: "success",
                 title: "Workflow saved",
-                success: true
+                detail: "Saved as “" + (saved.name || name) + "”."
             });
             renderSidebarWorkflowLink(saved);
             if (isWorkflowsDashboardActive()) {
                 loadWorkflowsSheet();
             }
         } catch (error) {
+            hideBatchToastIf("workflow-save");
             showErrorToast("Could not save workflow.", { title: "Save workflow" });
         }
     }
@@ -7917,11 +8082,18 @@
             const value = typeof raw === "number" ? raw : Number(raw);
             return Number.isFinite(value) ? value : null;
         };
+        const sourceWorkflowId = Number(job && (job.sourceWorkflowId || job.SourceWorkflowId)) || 0;
+        // Workflow-sourced jobs are not coupled to a library source asset — strip any
+        // leaked SourceAssetId / thumb fields (e.g. workflow Save-from-asset lineage).
+        const workflowSourced = sourceWorkflowId > 0;
+        const sourceAssetId = workflowSourced
+            ? 0
+            : (Number(job && (job.sourceAssetId || job.SourceAssetId)) || 0);
         return {
             id: Number(job && (job.id ?? job.Id)) || 0,
             cloudJobId: (job && (job.cloudJobId || job.CloudJobId)) || "",
-            sourceAssetId: Number(job && (job.sourceAssetId || job.SourceAssetId)) || 0,
-            sourceWorkflowId: Number(job && (job.sourceWorkflowId || job.SourceWorkflowId)) || 0,
+            sourceAssetId: sourceAssetId,
+            sourceWorkflowId: sourceWorkflowId,
             sourceWorkflowName: (job && (job.sourceWorkflowName || job.SourceWorkflowName)) || "",
             status: String((job && job.status) || "").toLowerCase(),
             progress: typeof (job && job.progress) === "number" ? job.progress : null,
@@ -7938,20 +8110,34 @@
             createdAt: Number(job && (job.createdAt || job.CreatedAt)) || 0,
             updatedAt: Number(job && (job.updatedAt || job.UpdatedAt)) || 0,
             hasPrompt: Boolean(job && (job.hasPrompt ?? job.HasPrompt)),
-            sourceFileName: (job && (job.sourceFileName || job.SourceFileName)) || "",
-            sourceAssetStorageKey:
-                (job && (job.sourceAssetStorageKey || job.SourceAssetStorageKey)) || "",
-            sourceAssetUrl: filerUrl(
-                (job && (job.sourceAssetStorageKey || job.SourceAssetStorageKey)) || ""
-            ),
-            sourceThumbnailStorageKey:
-                (job && (job.sourceThumbnailStorageKey || job.SourceThumbnailStorageKey)) || "",
-            sourceThumbnail: filerUrl(
-                (job && (job.sourceThumbnailStorageKey || job.SourceThumbnailStorageKey)) || ""
-            ),
-            sourceMimeType: (job && (job.sourceMimeType || job.SourceMimeType)) || "",
-            sourceFileType: (job && (job.sourceFileType || job.SourceFileType)) || "",
-            sourceIsNsfw: Boolean(job && (job.sourceIsNsfw ?? job.SourceIsNsfw)),
+            sourceFileName: workflowSourced
+                ? ""
+                : ((job && (job.sourceFileName || job.SourceFileName)) || ""),
+            sourceAssetStorageKey: workflowSourced
+                ? ""
+                : ((job && (job.sourceAssetStorageKey || job.SourceAssetStorageKey)) || ""),
+            sourceAssetUrl: workflowSourced
+                ? ""
+                : filerUrl(
+                    (job && (job.sourceAssetStorageKey || job.SourceAssetStorageKey)) || ""
+                ),
+            sourceThumbnailStorageKey: workflowSourced
+                ? ""
+                : ((job && (job.sourceThumbnailStorageKey || job.SourceThumbnailStorageKey)) || ""),
+            sourceThumbnail: workflowSourced
+                ? ""
+                : filerUrl(
+                    (job && (job.sourceThumbnailStorageKey || job.SourceThumbnailStorageKey)) || ""
+                ),
+            sourceMimeType: workflowSourced
+                ? ""
+                : ((job && (job.sourceMimeType || job.SourceMimeType)) || ""),
+            sourceFileType: workflowSourced
+                ? ""
+                : ((job && (job.sourceFileType || job.SourceFileType)) || ""),
+            sourceIsNsfw: workflowSourced
+                ? false
+                : Boolean(job && (job.sourceIsNsfw ?? job.SourceIsNsfw)),
             ingestedAssetIds: ingestedAssetIds,
             savedAssetId: ingestedAssetIds.length ? ingestedAssetIds[0] : 0,
             outputs: outputs.filter((o) => o && (o.id || o.Id)).map((o) => ({
@@ -8171,8 +8357,11 @@
         }
 
         // Hide NSFW filters the gallery only — Jobs always lists every recent run.
-        const sourceId = Number(job.sourceAssetId) || 0;
-        const sourceNsfw = Boolean(job.sourceIsNsfw);
+        // Workflow-sourced jobs never show a source-asset preview thumb (imported-style).
+        const workflowSourced = isWorkflowSourcedJob(job);
+        const sourceId = workflowSourced ? 0 : (Number(job.sourceAssetId) || 0);
+        const sourceNsfw = !workflowSourced && Boolean(job.sourceIsNsfw);
+        const sourceThumb = workflowSourced ? "" : (job.sourceThumbnail || "");
         const thumbHost = sourceId > 0
             ? (() => {
                 const button = document.createElement("button");
@@ -8187,7 +8376,7 @@
                 frame.className = "jobs-sheet-thumb-frame";
                 return frame;
             })();
-        if (job.sourceThumbnail) {
+        if (sourceThumb) {
             const thumb = document.createElement("img");
             thumb.className = "jobs-sheet-thumb";
             thumb.alt = "";
@@ -8196,13 +8385,13 @@
             if (sourceNsfw && nsfwBlurInput && nsfwBlurInput.checked) {
                 thumb.classList.add("is-blurred");
             }
-            thumb.src = job.sourceThumbnail;
+            thumb.src = sourceThumb;
             thumbHost.append(thumb);
         } else {
             const thumb = document.createElement("div");
             thumb.className = "jobs-sheet-thumb is-placeholder";
             thumb.dataset.nsfw = sourceNsfw ? "true" : "false";
-            thumb.textContent = "Job";
+            thumb.textContent = workflowSourced ? "WF" : "Job";
             thumbHost.append(thumb);
         }
         row.append(thumbHost);
@@ -8679,15 +8868,28 @@
                 showErrorToast("This job has no stored Prompt for Rerun.", { title: "Rerun" });
                 return;
             }
-            const assetId = Number(data.assetId || (existing && existing.sourceAssetId) || 0);
-            const item = {
-                id: assetId,
-                fileName: (existing && existing.sourceFileName) || ("Asset #" + assetId),
-                hasPrompt: true
-            };
-            setDashboardMode("assets");
-            hideBatchToastIf("cloud-prompt");
-            await openCloudWizard(item, { prompt: prompt });
+            const workflowId = Number(existing && existing.sourceWorkflowId) || 0;
+            if (workflowId > 0) {
+                const item = {
+                    id: workflowId,
+                    name: (existing && existing.sourceWorkflowName)
+                        || ("Workflow #" + workflowId),
+                    hasPrompt: true
+                };
+                setDashboardMode("workflows");
+                hideBatchToastIf("cloud-prompt");
+                await openCloudWizard(item, { source: "workflow", prompt: prompt });
+            } else {
+                const assetId = Number(data.assetId || (existing && existing.sourceAssetId) || 0);
+                const item = {
+                    id: assetId,
+                    fileName: (existing && existing.sourceFileName) || ("Asset #" + assetId),
+                    hasPrompt: true
+                };
+                setDashboardMode("assets");
+                hideBatchToastIf("cloud-prompt");
+                await openCloudWizard(item, { prompt: prompt });
+            }
         } catch (error) {
             hideBatchToastIf("cloud-prompt");
             showErrorToast("Could not load stored Prompt.", { title: "Rerun" });

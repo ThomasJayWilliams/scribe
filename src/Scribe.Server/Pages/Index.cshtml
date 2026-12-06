@@ -74,28 +74,30 @@
                 </svg>
             </button>
         </div>
-        <div id="sidebar-payload-tabs" class="sidebar-payload-tabs mode-switch" data-index="0" role="tablist" aria-label="Sidebar sections" hidden>
-            <span class="mode-slider" aria-hidden="true"></span>
-            <div class="mode-tab is-selected">
-                <button type="button" id="sidebar-tab-metadata" class="mode-main is-selected" role="tab" aria-selected="true" data-sidebar-tab="metadata">
-                    <span class="mode-label">Metadata</span>
-                </button>
+        <div class="sidebar-payload-stack">
+            <div id="sidebar-payload-tabs" class="sidebar-payload-tabs mode-switch" data-index="0" role="tablist" aria-label="Sidebar sections" hidden>
+                <span class="mode-slider" aria-hidden="true"></span>
+                <div class="mode-tab is-selected">
+                    <button type="button" id="sidebar-tab-metadata" class="mode-main is-selected" role="tab" aria-selected="true" data-sidebar-tab="metadata">
+                        <span class="mode-label">Metadata</span>
+                    </button>
+                </div>
+                <div class="mode-tab">
+                    <button type="button" id="sidebar-tab-workflow" class="mode-main" role="tab" aria-selected="false" data-sidebar-tab="workflow">
+                        <span class="mode-label">Workflow</span>
+                    </button>
+                </div>
+                <div class="mode-tab">
+                    <button type="button" id="sidebar-tab-links" class="mode-main" role="tab" aria-selected="false" data-sidebar-tab="links">
+                        <span class="mode-label">Links</span>
+                    </button>
+                </div>
             </div>
-            <div class="mode-tab">
-                <button type="button" id="sidebar-tab-workflow" class="mode-main" role="tab" aria-selected="false" data-sidebar-tab="workflow">
-                    <span class="mode-label">Workflow</span>
-                </button>
+            <div id="sidebar-payload" class="sidebar-payload" data-active-tab="metadata">
+                <dl id="sidebar-panel-metadata" class="sidebar-payload-panel" data-sidebar-tab="metadata"></dl>
+                <dl id="sidebar-panel-workflow" class="sidebar-payload-panel" data-sidebar-tab="workflow" hidden></dl>
+                <dl id="sidebar-panel-links" class="sidebar-payload-panel" data-sidebar-tab="links" hidden></dl>
             </div>
-            <div class="mode-tab">
-                <button type="button" id="sidebar-tab-links" class="mode-main" role="tab" aria-selected="false" data-sidebar-tab="links">
-                    <span class="mode-label">Links</span>
-                </button>
-            </div>
-        </div>
-        <div id="sidebar-payload" class="sidebar-payload" data-active-tab="metadata">
-            <dl id="sidebar-panel-metadata" class="sidebar-payload-panel" data-sidebar-tab="metadata"></dl>
-            <dl id="sidebar-panel-workflow" class="sidebar-payload-panel" data-sidebar-tab="workflow" hidden></dl>
-            <dl id="sidebar-panel-links" class="sidebar-payload-panel" data-sidebar-tab="links" hidden></dl>
         </div>
         <form id="edit-form" hidden novalidate>
             <section class="edit-section">
@@ -337,19 +339,49 @@
     </form>
 </div>
 
-<div id="workflow-view-dialog" class="overlay" hidden>
-    <div class="dialog add-dialog workflow-view-dialog" role="dialog" aria-modal="true" aria-labelledby="workflow-view-title">
-        <section class="add-section">
-            <h3 id="workflow-view-title" class="add-heading">Workflow</h3>
-            <p id="workflow-view-name" class="workflow-view-name"></p>
-            <div id="workflow-view-tags" class="tags"></div>
-            <p id="workflow-view-flags" class="settings-hint"></p>
-        </section>
-        <div class="dialog-actions">
-            <button type="button" id="workflow-view-run" class="app-cta" hidden>Run</button>
-            <button type="button" id="workflow-view-export" class="app-cta">Export</button>
-            <button type="button" id="workflow-view-delete" class="app-cta app-cta-red">Delete</button>
-            <button type="button" id="workflow-view-close" class="app-cta">Close</button>
+<div id="workflow-view-dialog" class="overlay workflow-sheet" hidden>
+    <div class="job-sheet-panel workflow-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="workflow-work-title">
+        <nav id="workflow-menu" class="job-menu" aria-label="Workflow">
+            <button type="button" class="job-nav" data-workflow-panel="info" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <path d="M12 10.5 V16.25 M12 7.6 V8.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                </svg>
+                <span>Info</span>
+            </button>
+            <button type="button" class="job-nav" data-workflow-panel="nodes" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="4" y="4.5" width="7" height="6" rx="1.1" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <rect x="13" y="4.5" width="7" height="6" rx="1.1" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <rect x="4" y="13.5" width="7" height="6" rx="1.1" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <rect x="13" y="13.5" width="7" height="6" rx="1.1" fill="none" stroke="currentColor" stroke-width="1.75" />
+                </svg>
+                <span>Nodes</span>
+            </button>
+            <div class="workflow-menu-actions">
+                <button type="button" id="workflow-view-run" class="app-cta" hidden>Run</button>
+                <button type="button" id="workflow-view-export" class="app-cta">Export</button>
+                <button type="button" id="workflow-view-delete" class="app-cta app-cta-red">Delete</button>
+            </div>
+        </nav>
+        <div class="job-work">
+            <div class="job-work-head">
+                <h3 id="workflow-work-title" class="job-panel-title">Info</h3>
+                <button type="button" id="workflow-view-close" class="app-x picker-close" aria-label="Close">
+                    <partial name="_DismissXIcon" />
+                </button>
+            </div>
+            <div class="job-work-body">
+                <section id="workflow-panel-info" class="job-panel" data-workflow-panel="info">
+                    <p id="workflow-view-name" class="workflow-view-name"></p>
+                    <div id="workflow-view-tags" class="tags"></div>
+                    <div id="workflow-info-fields" class="job-info-fields"></div>
+                    <p id="workflow-view-flags" class="settings-hint" hidden></p>
+                </section>
+                <section id="workflow-panel-nodes" class="job-panel" data-workflow-panel="nodes" hidden>
+                    <dl id="workflow-nodes-payload" class="sidebar-payload workflow-nodes-payload"></dl>
+                </section>
+            </div>
         </div>
     </div>
 </div>

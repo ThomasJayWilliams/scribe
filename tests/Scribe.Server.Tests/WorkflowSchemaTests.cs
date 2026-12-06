@@ -114,9 +114,52 @@ public class WorkflowSchemaTests : IDisposable
         var jobQueries = new ComfyCloudJobQueries(_options);
         var job = await jobQueries.GetByIdAsync(jobId, CancellationToken.None);
         Assert.Null(job.SourceAssetId);
+        Assert.Null(job.SourceThumbnailStorageKey);
         Assert.Equal(wf.Id, job.SourceWorkflowId);
         Assert.Equal("job-source-wf", job.SourceWorkflowName);
         Assert.True(job.HasPrompt);
+    }
+
+    [Fact]
+    public async Task InsertJob_FromSaveFromAssetWorkflow_DoesNotLeakSourceAsset()
+    {
+        // Workflows saved from an asset keep SourceAssetId for Links only — jobs must not
+        // inherit that asset as SourceAssetId / thumb (imported-workflow style).
+        var assetId = await InsertMinimalAssetAsync("save-from.png", "hash-wf-job-1");
+        await using var connection = Open();
+        await using var insert = connection.CreateCommand();
+        insert.CommandText = $"""
+            INSERT INTO {TWorkflows} (
+                {TWorkflows_Name}, {TWorkflows_PromptJson}, {TWorkflows_SourceAssetId},
+                {TWorkflows_CreatedAt}, {TWorkflows_UpdatedAt}
+            ) VALUES ($name, $prompt, $assetId, $ts, $ts)
+            RETURNING {TWorkflows_Id}
+            """;
+        insert.Parameters.AddWithValue("$name", "saved-from-asset-wf");
+        insert.Parameters.AddWithValue("$prompt", ApiPrompt);
+        insert.Parameters.AddWithValue("$assetId", assetId);
+        insert.Parameters.AddWithValue("$ts", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        var workflowId = Convert.ToInt64(await insert.ExecuteScalarAsync());
+
+        var detail = await _queries.GetByIdAsync(workflowId, CancellationToken.None);
+        Assert.Equal(assetId, detail.SourceAssetId);
+
+        var jobCommands = new ComfyCloudJobCommands(_options);
+        var jobId = await jobCommands.InsertAsync(
+            cloudJobId: "cloud-wf-no-leak",
+            sourceAssetId: null,
+            status: "queued",
+            ingestMetaJson: null,
+            promptJson: ApiPrompt,
+            cancellationToken: CancellationToken.None,
+            sourceWorkflowId: workflowId);
+
+        var jobQueries = new ComfyCloudJobQueries(_options);
+        var job = await jobQueries.GetByIdAsync(jobId, CancellationToken.None);
+        Assert.Equal(workflowId, job.SourceWorkflowId);
+        Assert.Null(job.SourceAssetId);
+        Assert.Null(job.SourceThumbnailStorageKey);
+        Assert.Null(job.SourceFileName);
     }
 
     [Fact]

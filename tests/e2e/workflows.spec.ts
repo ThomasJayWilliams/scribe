@@ -33,7 +33,11 @@ test.describe("Workflows library", () => {
     await row.getByRole("button", { name: "View" }).click();
     await expect(page.locator("#workflow-view-dialog")).toBeVisible();
     await expect(page.locator("#workflow-view-name")).toContainText(name);
-    await expect(page.locator("#workflow-view-flags")).toContainText("Has Prompt");
+    await expect(page.locator("#workflow-info-fields")).toContainText("Yes");
+    await expect(page.locator('[data-workflow-panel="nodes"].job-nav')).toBeVisible();
+    await page.locator('[data-workflow-panel="nodes"].job-nav').click();
+    await expect(page.locator("#workflow-panel-nodes")).toBeVisible();
+    await expect(page.locator("#workflow-nodes-payload")).toContainText("ComfyUI Nodes");
     await page.locator("#workflow-view-close").click();
     await expect(page.locator("#workflow-view-dialog")).toBeHidden();
   });
