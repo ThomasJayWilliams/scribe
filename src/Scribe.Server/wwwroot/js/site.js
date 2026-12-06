@@ -154,6 +154,7 @@
     const jobInfoActions = document.querySelector("#job-info-actions");
     const jobAssetSource = document.querySelector("#job-asset-source");
     const jobAssetOutput = document.querySelector("#job-asset-output");
+    const jobAssetsBlurSwitchHost = document.querySelector("#job-assets-blur-switch-host");
     const jobCompareSwitchHost = document.querySelector("#job-compare-switch-host");
     const jobCompareStack = document.querySelector("#job-compare-stack");
     const jobNavButtons = Array.from(document.querySelectorAll(".job-nav"));
@@ -264,6 +265,8 @@
     let openJobModalTicket = 0;
     let jobCompareOnlyChanged = true;
     let jobCompareSwitchWired = false;
+    let jobAssetsNsfwBlur = true;
+    let jobAssetsBlurSwitchWired = false;
     let jobComparePairsCache = null;
     let jobCompareCacheKey = "";
     let sidebarLinkedJobId = 0;
@@ -1025,6 +1028,15 @@
                 closeTagSheet();
                 return;
             }
+            // Sidebar above job modal / duplicate Details: close the elevated asset first.
+            if (!sidebar.hidden) {
+                if (editing) {
+                    exitEdit();
+                    return;
+                }
+                closeSidebar();
+                return;
+            }
             if (jobSheet && !jobSheet.hidden) {
                 closeJobSheet();
                 return;
@@ -1039,15 +1051,6 @@
             }
             if (!uploadDialog.hidden) {
                 closeUpload();
-                return;
-            }
-            // Sidebar above duplicate Details: close the elevated asset first, dialog stays.
-            if (!sidebar.hidden) {
-                if (editing) {
-                    exitEdit();
-                    return;
-                }
-                closeSidebar();
                 return;
             }
             if (uploadFailDialog && !uploadFailDialog.hidden) {
@@ -2952,6 +2955,12 @@
         }
     }
 
+    function setAssetOverJob(on) {
+        if (viewer) {
+            viewer.classList.toggle("is-asset-over-job", Boolean(on));
+        }
+    }
+
     function closeSidebar() {
         if (editing) {
             exitEdit();
@@ -2972,6 +2981,7 @@
         showFindCount(sidebarFind, 0);
         setSidebarOpen(false);
         setAssetOverDialog(false);
+        setAssetOverJob(false);
         for (const card of cards.querySelectorAll(".card.is-open")) {
             card.classList.remove("is-open");
         }
@@ -5121,6 +5131,12 @@
                     ? "Compare"
                     : "Job Info";
         }
+        if (jobAssetsBlurSwitchHost) {
+            jobAssetsBlurSwitchHost.hidden = selected !== "assets";
+            if (selected === "assets") {
+                ensureJobAssetsBlurSwitch();
+            }
+        }
         if (jobCompareSwitchHost) {
             jobCompareSwitchHost.hidden = selected !== "compare";
             if (selected === "compare") {
@@ -5418,7 +5434,6 @@
         const savedId = cloudJobSavedAssetId(job);
         if (savedId) {
             append("Open saved asset", "gold", () => {
-                closeJobSheet();
                 openSavedJobAsset(savedId);
             });
         } else if (cloudJobCanPreview(job)) {
@@ -5429,7 +5444,6 @@
         }
         if (job.sourceAssetId > 0) {
             append("Open source", "gold", () => {
-                closeJobSheet();
                 openJobSourceAsset(job.sourceAssetId);
             });
         }
@@ -5470,7 +5484,7 @@
             return;
         }
         const censor = host.dataset.nsfw === "true";
-        const blurOn = Boolean(nsfwBlurInput && nsfwBlurInput.checked);
+        const blurOn = Boolean(jobAssetsNsfwBlur);
         const revealId = host.dataset.revealId || "";
         const shown = Boolean(revealId && revealedIds.has(revealId));
         host.classList.toggle("is-blurred", censor && blurOn && !shown);
@@ -5523,7 +5537,7 @@
             const eye = document.createElement("button");
             eye.type = "button";
             eye.className = "reveal";
-            eye.hidden = !(nsfwBlurInput && nsfwBlurInput.checked);
+            eye.hidden = !jobAssetsNsfwBlur;
             eye.setAttribute("aria-pressed", "false");
             eye.setAttribute("aria-label", "Show this asset");
             eye.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="12" r="3" fill="currentColor" /><path class="reveal-slash" d="M4 20 L20 4" fill="none" stroke="currentColor" stroke-width="2" /></svg>';
@@ -5646,6 +5660,39 @@
             nsfw: outputNsfw,
             revealId: "job-output:" + job.id + ":" + output.id
         });
+    }
+
+    function ensureJobAssetsBlurSwitch() {
+        if (!jobAssetsBlurSwitchHost || jobAssetsBlurSwitchWired) {
+            return;
+        }
+        jobAssetsBlurSwitchHost.replaceChildren();
+        if (typeof Controls.createSwitch !== "function") {
+            return;
+        }
+        const switchEl = Controls.createSwitch({
+            id: "job-assets-nsfw-blur",
+            checked: jobAssetsNsfwBlur,
+            nsfw: true,
+            labelHtml: "Blur<br>NSFW",
+            ariaLabel: "Blur NSFW assets",
+            onChange: (checked) => {
+                jobAssetsNsfwBlur = Boolean(checked);
+                if (!checked) {
+                    // Clearing pane blur also drops per-asset reveals for these hosts.
+                    for (const host of [jobAssetSource, jobAssetOutput]) {
+                        const revealId = host && host.dataset.revealId;
+                        if (revealId) {
+                            revealedIds.delete(revealId);
+                        }
+                    }
+                }
+                syncJobAssetBlur(jobAssetSource);
+                syncJobAssetBlur(jobAssetOutput);
+            }
+        });
+        jobAssetsBlurSwitchHost.append(switchEl);
+        jobAssetsBlurSwitchWired = true;
     }
 
     function ensureJobCompareSwitch() {
@@ -5910,22 +5957,144 @@
         return changedInputKeys(pair.source, pair.output).size > 0;
     }
 
-    function markCompareValueChanged(item) {
-        if (!item) {
-            return;
+    function tokenizeCompareString(text) {
+        const source = String(text);
+        if (!source) {
+            return [];
         }
-        const host = item.querySelector(":scope > .recipe-value-host");
-        if (host) {
-            host.classList.add("is-changed");
-            return;
-        }
-        const plain = item.querySelector(":scope > .recipe-value");
-        if (plain) {
-            plain.classList.add("is-changed");
-        }
+        return source.match(/\s+|[A-Za-z0-9_]+|[^\sA-Za-z0-9_]/g) || [source];
     }
 
-    function buildCompareNodeCard(node, changedKeys, options) {
+    function diffCompareTokens(leftText, rightText) {
+        const left = tokenizeCompareString(leftText);
+        const right = tokenizeCompareString(rightText);
+        const n = left.length;
+        const m = right.length;
+        const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+        for (let i = n - 1; i >= 0; i -= 1) {
+            for (let j = m - 1; j >= 0; j -= 1) {
+                if (left[i] === right[j]) {
+                    dp[i][j] = dp[i + 1][j + 1] + 1;
+                } else {
+                    dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+                }
+            }
+        }
+        const parts = [];
+        let i = 0;
+        let j = 0;
+        while (i < n && j < m) {
+            if (left[i] === right[j]) {
+                parts.push({ type: "equal", text: left[i] });
+                i += 1;
+                j += 1;
+            } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+                parts.push({ type: "del", text: left[i] });
+                i += 1;
+            } else {
+                parts.push({ type: "ins", text: right[j] });
+                j += 1;
+            }
+        }
+        while (i < n) {
+            parts.push({ type: "del", text: left[i] });
+            i += 1;
+        }
+        while (j < m) {
+            parts.push({ type: "ins", text: right[j] });
+            j += 1;
+        }
+        return parts;
+    }
+
+    function appendCompareStringDiff(host, value, otherValue, side) {
+        const text = String(value);
+        const otherText = otherValue == null ? "" : String(otherValue);
+        const parts = diffCompareTokens(
+            side === "source" ? text : otherText,
+            side === "source" ? otherText : text
+        );
+        const chip = document.createElement("span");
+        chip.className = "recipe-value is-diff";
+        chip.dataset.searchText = text;
+        const keep = side === "source"
+            ? (part) => part.type === "equal" || part.type === "del"
+            : (part) => part.type === "equal" || part.type === "ins";
+        const markClass = side === "source" ? "diff-del" : "diff-ins";
+        const markType = side === "source" ? "del" : "ins";
+        let hasMark = false;
+        for (const part of parts) {
+            if (!keep(part)) {
+                continue;
+            }
+            if (part.type === "equal") {
+                chip.append(document.createTextNode(part.text));
+                continue;
+            }
+            if (part.type !== markType) {
+                continue;
+            }
+            hasMark = true;
+            const mark = document.createElement("span");
+            mark.className = markClass;
+            mark.textContent = part.text;
+            chip.append(mark);
+        }
+        if (!chip.childNodes.length) {
+            chip.textContent = text;
+        }
+        host.append(chip);
+        return hasMark;
+    }
+
+    function counterpartCompareValue(node, key) {
+        if (!node) {
+            return undefined;
+        }
+        if (key === "class_type") {
+            return node.classType;
+        }
+        const inputs = node.inputs && typeof node.inputs === "object" && !Array.isArray(node.inputs)
+            ? node.inputs
+            : null;
+        if (!inputs || !Object.prototype.hasOwnProperty.call(inputs, key)) {
+            return undefined;
+        }
+        return inputs[key];
+    }
+
+    function buildCompareInputRow(label, value, otherValue, changed, side) {
+        const item = document.createElement("li");
+        const structured = value !== null && typeof value === "object";
+        if (structured || (typeof value === "string" && (value.length > 80 || value.includes("\n")))) {
+            item.classList.add("is-multiline");
+        }
+        if (structured) {
+            item.classList.add("is-structured");
+        }
+        const key = document.createElement("span");
+        key.className = "recipe-key";
+        key.dataset.searchText = String(label || "");
+        key.textContent = label;
+        const host = document.createElement("div");
+        host.className = "recipe-value-host";
+        host.dataset.searchText = searchTextFromValue(value);
+        const bothStrings = typeof value === "string"
+            && (otherValue === undefined || typeof otherValue === "string");
+        if (changed && bothStrings && !compareValuesEqual(value, otherValue == null ? "" : otherValue)) {
+            appendCompareStringDiff(host, value, otherValue, side);
+        } else {
+            appendStructuredValue(host, value);
+            if (changed) {
+                host.classList.add("is-changed");
+            }
+        }
+        item.dataset.searchText = (key.dataset.searchText + " " + host.dataset.searchText).trim();
+        item.append(key, host);
+        return item;
+    }
+
+    function buildCompareNodeCard(node, otherNode, changedKeys, options) {
         const opts = options || {};
         if (!node) {
             const empty = document.createElement("p");
@@ -5934,6 +6103,7 @@
             return empty;
         }
         const onlyChanged = Boolean(opts.onlyChanged);
+        const side = opts.side === "output" ? "output" : "source";
         const section = document.createElement("section");
         section.className = "comfy-node" + (opts.changed ? " is-changed" : "");
         const heading = document.createElement("h4");
@@ -5977,11 +6147,8 @@
             if (onlyChanged && !row.keep && !changed) {
                 continue;
             }
-            const item = buildNodeInputRow(row.label, row.value);
-            if (changed) {
-                markCompareValueChanged(item);
-            }
-            grid.append(item);
+            const otherValue = counterpartCompareValue(otherNode, row.key);
+            grid.append(buildCompareInputRow(row.label, row.value, otherValue, changed, side));
         }
         if (!grid.children.length) {
             const none = document.createElement("p");
@@ -6036,17 +6203,19 @@
             row.className = "job-compare-row";
             const left = document.createElement("div");
             left.className = "job-compare-cell";
-            left.append(buildCompareNodeCard(pair.source, keys, {
+            left.append(buildCompareNodeCard(pair.source, pair.output, keys, {
                 changed: Boolean(pair.source) && changed,
                 onlyChanged: jobCompareOnlyChanged,
-                missingLabel: "No source node"
+                missingLabel: "No source node",
+                side: "source"
             }));
             const right = document.createElement("div");
             right.className = "job-compare-cell";
-            right.append(buildCompareNodeCard(pair.output, keys, {
+            right.append(buildCompareNodeCard(pair.output, pair.source, keys, {
                 changed: Boolean(pair.output) && changed,
                 onlyChanged: jobCompareOnlyChanged,
-                missingLabel: "No output node"
+                missingLabel: "No output node",
+                side: "output"
             }));
             row.append(left, right);
             jobCompareStack.append(row);
@@ -6719,7 +6888,10 @@
         if (!Number.isFinite(id) || id <= 0) {
             return;
         }
-        // Stay on Jobs; sidebar opens without gallery neighbors.
+        // Stay on Jobs; open sidebar above the job modal when it is already open.
+        if (jobSheet && !jobSheet.hidden) {
+            setAssetOverJob(true);
+        }
         openAsset({ id: id }, null, { jobContext: true });
     }
 

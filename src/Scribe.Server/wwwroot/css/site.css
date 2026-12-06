@@ -334,6 +334,14 @@ main {
     z-index: 46;
 }
 
+/* Open Source / Open Saved Asset: sidebar above the job modal (.job-sheet = 50). */
+.viewer.is-asset-over-job .scrim {
+    z-index: 56;
+}
+.viewer.is-asset-over-job .sidebar {
+    z-index: 57;
+}
+
 .sidebar.sidebar-layer {
     z-index: 22;
     left: 24px;
@@ -5940,6 +5948,22 @@ button:focus-visible {
     display: none !important;
 }
 
+.job-assets-blur-switch-host .blur-switch {
+    border-left-color: #e23d4a;
+    color: #ffd0d4;
+    background:
+        linear-gradient(160deg, rgba(226, 61, 74, 0.2), transparent 62%),
+        #161a1d;
+}
+
+.job-assets-blur-switch-host .blur-switch:has(input:checked) {
+    border-left-color: var(--accent);
+    color: var(--accent);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.2), transparent 62%),
+        #161a1d;
+}
+
 .job-work-head #job-sheet-close {
     flex: 0 0 auto;
 }
@@ -6244,6 +6268,32 @@ button:focus-visible {
 
 .job-compare-cell .recipe-value-host.is-changed .recipe-value {
     color: var(--accent);
+}
+
+.job-compare-cell .recipe-value.is-diff {
+    display: block;
+    width: 100%;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    border-radius: 10px;
+}
+
+.job-compare-cell .diff-del,
+.job-compare-cell .diff-ins {
+    border-radius: 4px;
+    padding: 0 1px;
+}
+
+.job-compare-cell .diff-del {
+    color: #ffd0d4;
+    background: rgba(226, 61, 74, 0.28);
+    text-decoration: line-through;
+    text-decoration-thickness: 1px;
+}
+
+.job-compare-cell .diff-ins {
+    color: #d7f5e2;
+    background: rgba(62, 158, 102, 0.32);
 }
 
 .job-compare-empty,
