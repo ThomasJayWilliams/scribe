@@ -339,7 +339,7 @@
 </div>
 
 <div id="workflow-view-dialog" class="overlay job-sheet" hidden>
-    <div class="job-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="workflow-work-title">
+    <div class="job-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="workflow-view-name">
         <nav id="workflow-menu" class="job-menu" aria-label="Workflow">
             <button type="button" class="job-nav" data-workflow-panel="info" aria-pressed="true">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -364,10 +364,6 @@
         </nav>
         <div class="job-work">
             <div class="job-work-head">
-                <h3 id="workflow-work-title" class="job-panel-title">Info</h3>
-                <div class="workflow-view-head-end">
-                    <div id="workflow-view-tags" class="tags sidebar-tags is-fit" hidden></div>
-                </div>
                 <button type="button" id="workflow-view-edit" class="app-cta workflow-view-action">Edit</button>
                 <button type="button" id="workflow-view-save" class="app-cta app-cta-green workflow-edit-action" hidden>Save</button>
                 <button type="button" id="workflow-view-discard" class="app-cta app-cta-red workflow-edit-action" hidden>Discard</button>
@@ -378,6 +374,7 @@
             <div class="job-work-body">
                 <section id="workflow-panel-info" class="job-panel" data-workflow-panel="info">
                     <div id="workflow-info-view" class="workflow-info-view">
+                        <div id="workflow-view-tags" class="tags sidebar-tags is-fit" hidden></div>
                         <p id="workflow-view-name" class="workflow-view-name"></p>
                         <div id="workflow-info-fields" class="job-info-fields"></div>
                         <p id="workflow-view-flags" class="settings-hint" hidden></p>

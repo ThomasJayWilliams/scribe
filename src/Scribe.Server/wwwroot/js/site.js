@@ -110,7 +110,6 @@
     const workflowEditForm = document.querySelector("#workflow-edit-form");
     const workflowEditName = document.querySelector("#workflow-edit-name");
     const workflowNodesPayload = document.querySelector("#workflow-nodes-payload");
-    const workflowWorkTitle = document.querySelector("#workflow-work-title");
     const workflowNavButtons = Array.from(document.querySelectorAll("[data-workflow-panel].job-nav"));
     const workflowPanels = Array.from(document.querySelectorAll("[data-workflow-panel].job-panel"));
     const workflowViewRun = document.querySelector("#workflow-view-run");
@@ -7563,22 +7562,6 @@
         name.className = "jobs-sheet-name";
         name.textContent = workflow.name || ("Workflow #" + workflow.id);
         nameRow.append(name);
-        const meta = document.createElement("div");
-        meta.className = "jobs-sheet-meta";
-        const flags = document.createElement("span");
-        flags.className = "jobs-sheet-status";
-        const bits = [];
-        if (workflow.hasPrompt) {
-            bits.push("Prompt");
-        }
-        if (workflow.hasWorkflow) {
-            bits.push("Workflow");
-        }
-        flags.textContent = bits.join(" · ") || "Empty";
-        const time = document.createElement("span");
-        time.className = "jobs-sheet-time";
-        time.textContent = formatUploadDate(workflow.updatedAt || workflow.createdAt);
-        meta.append(flags, time);
         const tagEntries = (workflow.tags || [])
             .map((tag) => {
                 const text = String(tag && (tag.name || tag.Name) || "").trim();
@@ -7599,8 +7582,24 @@
             for (const entry of tagEntries) {
                 tags.append(createTag(entry, false));
             }
-            meta.append(tags);
+            nameRow.append(tags);
         }
+        const meta = document.createElement("div");
+        meta.className = "jobs-sheet-meta";
+        const flags = document.createElement("span");
+        flags.className = "jobs-sheet-status";
+        const bits = [];
+        if (workflow.hasPrompt) {
+            bits.push("Prompt");
+        }
+        if (workflow.hasWorkflow) {
+            bits.push("Workflow");
+        }
+        flags.textContent = bits.join(" · ") || "Empty";
+        const time = document.createElement("span");
+        time.className = "jobs-sheet-time";
+        time.textContent = formatUploadDate(workflow.updatedAt || workflow.createdAt);
+        meta.append(flags, time);
         main.append(nameRow, meta);
         // Row click toggles selection in Batch Delete mode (same as asset cards).
         main.addEventListener("click", () => {
@@ -7939,9 +7938,6 @@
         }
         for (const panel of workflowPanels) {
             panel.hidden = (panel.dataset.workflowPanel || "") !== selected;
-        }
-        if (workflowWorkTitle) {
-            workflowWorkTitle.textContent = selected === "nodes" ? "Nodes" : "Info";
         }
         syncWorkflowEditChrome();
         if (selected === "nodes" && openWorkflowView) {
