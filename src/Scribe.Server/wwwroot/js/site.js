@@ -2883,7 +2883,8 @@
             return 0;
         }
         let hits = 0;
-        for (const tag of sidebarTags.querySelectorAll(".tag")) {
+        // Never toggle .tag-more here — layoutTagRow owns More visibility.
+        for (const tag of sidebarTags.querySelectorAll(".tag:not(.tag-more)")) {
             const raw = String(tag.dataset.searchText || tag.textContent || "");
             if (!tag.dataset.searchText) {
                 tag.dataset.searchText = raw;
@@ -2902,6 +2903,12 @@
                 writeHighlightedText(tag, raw, "");
                 tag.hidden = true;
             }
+        }
+        const more = sidebarTags.querySelector(".tag-more");
+        if (!needle) {
+            layoutTagRow(sidebarTags);
+        } else if (more) {
+            more.hidden = true;
         }
         return hits;
     }
@@ -8721,10 +8728,9 @@
         nameRow.className = "jobs-sheet-name-row";
         const name = document.createElement("p");
         name.className = "jobs-sheet-name";
-        name.textContent = JobCompare
-            ? JobCompare.jobSourceDisplayName(job)
-            : (job.sourceFileName
-                || (job.sourceAssetId > 0 ? ("Asset #" + job.sourceAssetId) : "No source"));
+        // Jobs list title is the Comfy Cloud job id (unique), not source name.
+        name.textContent = job.cloudJobId
+            || (job.id ? ("#" + job.id) : "Job");
         nameRow.append(name);
         if (savedAssetId) {
             const savedMark = document.createElement("span");
@@ -10153,34 +10159,21 @@
             }
             return;
         }
-        if (tagRowWidth(row) > row.clientWidth + 1) {
-            more.hidden = false;
-            for (let index = pills.length - 1; index >= 0; index -= 1) {
-                if (tagRowWidth(row) <= row.clientWidth + 1) {
-                    break;
-                }
-                pills[index].hidden = true;
+        // Measure laid-out pill widths in-place. Body-clone probes inflated
+        // widths (lost sidebar styles / max-width:none) and falsely showed More.
+        if (tagRowContentWidth(row) <= row.clientWidth + 1) {
+            return;
+        }
+        more.hidden = false;
+        for (let index = pills.length - 1; index >= 0; index -= 1) {
+            if (tagRowContentWidth(row) <= row.clientWidth + 1) {
+                break;
             }
+            pills[index].hidden = true;
         }
     }
 
-    function tagPieceWidth(node) {
-        const probe = node.cloneNode(true);
-        probe.hidden = false;
-        probe.style.position = "absolute";
-        probe.style.left = "0";
-        probe.style.top = "0";
-        probe.style.visibility = "hidden";
-        probe.style.maxWidth = "none";
-        probe.style.width = "max-content";
-        probe.style.flex = "none";
-        document.body.append(probe);
-        const width = probe.getBoundingClientRect().width;
-        probe.remove();
-        return width;
-    }
-
-    function tagRowWidth(row) {
+    function tagRowContentWidth(row) {
         const children = [...row.children].filter((child) => !child.hidden);
         if (children.length === 0) {
             return 0;
@@ -10189,7 +10182,7 @@
         const spacing = Number.isFinite(gap) ? gap : 0;
         let total = spacing * (children.length - 1);
         for (const child of children) {
-            total += tagPieceWidth(child);
+            total += child.getBoundingClientRect().width;
         }
         return total;
     }
