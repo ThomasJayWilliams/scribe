@@ -454,6 +454,9 @@
     const cloudWizardNext = document.querySelector("#cloud-wizard-next");
     const cloudWizardSkip = document.querySelector("#cloud-wizard-skip");
     const cloudWizardRun = document.querySelector("#cloud-wizard-run");
+    const cloudWizardBody = cloudWizard
+        ? cloudWizard.querySelector(".cloud-wizard-body")
+        : document.querySelector("#cloud-wizard .cloud-wizard-body");
     const cloudWizardStep1 = document.querySelector("#cloud-wizard-step-1");
     const cloudWizardStep2 = document.querySelector("#cloud-wizard-step-2");
     const cloudWizardStepLabel1 = document.querySelector("#cloud-wizard-step-label-1");
@@ -998,9 +1001,6 @@
             openCloudWizard(activeItem);
         });
     }
-    if (cloudWizardClose) {
-        cloudWizardClose.addEventListener("click", () => closeCloudWizard());
-    }
     if (cloudWizardCancel) {
         cloudWizardCancel.addEventListener("click", () => closeCloudWizard());
     }
@@ -1460,7 +1460,28 @@
     bindOverlayBackdropClose(tagSheet, closeTagSheet);
     bindOverlayBackdropClose(settingsSheet, closeSettingsSheet);
     bindOverlayBackdropClose(jobSheet, closeJobSheet);
-    bindOverlayBackdropClose(cloudWizard, closeCloudWizard);
+    if (typeof Controls.wireNodeEditModal === "function") {
+        Controls.wireNodeEditModal({
+            overlay: cloudWizard,
+            body: cloudWizardBody,
+            step: cloudWizardStep1,
+            nodesHost: cloudWizardNodes,
+            closeButton: cloudWizardClose,
+            onClose: () => closeCloudWizard()
+        });
+    } else {
+        bindOverlayBackdropClose(cloudWizard, closeCloudWizard);
+        if (cloudWizardClose) {
+            cloudWizardClose.addEventListener("click", () => closeCloudWizard());
+        }
+        if (typeof Controls.clampNodeEditOverflow === "function") {
+            Controls.clampNodeEditOverflow({
+                body: cloudWizardBody,
+                step: cloudWizardStep1,
+                nodesHost: cloudWizardNodes
+            });
+        }
+    }
     bindOverlayBackdropClose(cloudAssetPicker, closeCloudAssetPicker);
     bindOverlayBackdropClose(cloudLoadDialog, closeCloudLoadDialog);
     if (tagsToggle && tagsPanel) {
@@ -2819,17 +2840,31 @@
     function buildComfyNodeSubsection(node) {
         const title = node.title || node.classType || node.comfyUIId || "Node";
         const classType = String(node.classType || "").trim();
-        const section = document.createElement("section");
-        section.className = "comfy-node";
-        const heading = document.createElement("h4");
-        heading.className = "comfy-node-title";
-        const titleText = document.createElement("span");
-        titleText.className = "comfy-node-title-text";
-        titleText.dataset.searchText = String(title || "");
-        titleText.textContent = title;
-        heading.append(titleText);
-        const grid = document.createElement("ul");
-        grid.className = "recipe-grid";
+        const section = typeof Controls.createNodeCard === "function"
+            ? Controls.createNodeCard({
+                variant: "default",
+                title: title,
+                classType: classType,
+                searchText: String(title || ""),
+                showClassType: false
+            })
+            : (() => {
+                const el = document.createElement("section");
+                el.className = "comfy-node node-edit-card";
+                const heading = document.createElement("h4");
+                heading.className = "comfy-node-title";
+                const titleText = document.createElement("span");
+                titleText.className = "comfy-node-title-text";
+                titleText.dataset.searchText = String(title || "");
+                titleText.textContent = title;
+                heading.append(titleText);
+                const gridFallback = document.createElement("ul");
+                gridFallback.className = "recipe-grid";
+                el.append(heading, gridFallback);
+                el._grid = gridFallback;
+                return el;
+            })();
+        const grid = section._grid || section.querySelector(".recipe-grid");
 
         const rows = [];
         if (node.comfyUIId != null && node.comfyUIId !== "") {
@@ -2859,7 +2894,6 @@
             classType,
             searchTextFromValue(inputs)
         ].join(" ");
-        section.append(heading, grid);
         return section;
     }
 
@@ -7383,22 +7417,37 @@
         }
         const onlyChanged = Boolean(opts.onlyChanged);
         const side = opts.side === "output" ? "output" : "source";
-        const section = document.createElement("section");
-        section.className = "comfy-node" + (opts.changed ? " is-changed" : "");
-        const heading = document.createElement("h4");
-        heading.className = "comfy-node-title";
-        const titleText = document.createElement("span");
-        titleText.className = "comfy-node-title-text";
-        titleText.textContent = node.title || node.classType || node.comfyUIId || "Node";
-        heading.append(titleText);
-        if (node.comfyUIId) {
-            const idLabel = document.createElement("span");
-            idLabel.className = "comfy-node-id";
-            idLabel.textContent = "#" + node.comfyUIId;
-            heading.append(idLabel);
-        }
-        const grid = document.createElement("ul");
-        grid.className = "recipe-grid";
+        const section = typeof Controls.createNodeCard === "function"
+            ? Controls.createNodeCard({
+                variant: "compare",
+                title: node.title || node.classType || node.comfyUIId || "Node",
+                classType: node.classType || "",
+                nodeId: node.comfyUIId || "",
+                showClassType: false,
+                changed: Boolean(opts.changed)
+            })
+            : (() => {
+                const el = document.createElement("section");
+                el.className = "comfy-node node-edit-card" + (opts.changed ? " is-changed" : "");
+                const heading = document.createElement("h4");
+                heading.className = "comfy-node-title";
+                const titleText = document.createElement("span");
+                titleText.className = "comfy-node-title-text";
+                titleText.textContent = node.title || node.classType || node.comfyUIId || "Node";
+                heading.append(titleText);
+                if (node.comfyUIId) {
+                    const idLabel = document.createElement("span");
+                    idLabel.className = "comfy-node-id";
+                    idLabel.textContent = "#" + node.comfyUIId;
+                    heading.append(idLabel);
+                }
+                const gridFallback = document.createElement("ul");
+                gridFallback.className = "recipe-grid";
+                el.append(heading, gridFallback);
+                el._grid = gridFallback;
+                return el;
+            })();
+        const grid = section._grid || section.querySelector(".recipe-grid");
         const rows = [];
         if (node.classType) {
             rows.push({
@@ -7430,13 +7479,15 @@
             grid.append(buildCompareInputRow(row.label, row.value, otherValue, changed, side));
         }
         if (!grid.children.length) {
+            if (grid.parentNode) {
+                grid.remove();
+            }
             const none = document.createElement("p");
             none.className = "job-compare-placeholder";
             none.textContent = onlyChanged ? "No changed fields" : "No inputs";
-            section.append(heading, none);
+            section.append(none);
             return section;
         }
-        section.append(heading, grid);
         return section;
     }
 
@@ -11957,34 +12008,46 @@
                 continue;
             }
 
-            const section = document.createElement("section");
-            section.className = "cloud-wizard-node comfy-node";
-            const heading = document.createElement("h4");
-            heading.className = "comfy-node-title cloud-wizard-node-title";
             const meta = node._meta && typeof node._meta === "object" && !Array.isArray(node._meta)
                 ? node._meta
                 : null;
             const metaTitle = String((meta && (meta.title || meta.Title)) || node.title || "").trim();
             const classType = String(node.class_type || node.classType || "").trim();
-            const titleText = document.createElement("span");
-            titleText.className = "comfy-node-title-text";
             // Title primary; classType falls back only when no graph title.
-            titleText.textContent = metaTitle || classType || "Node";
-            heading.append(titleText);
-            // ClassType stays visible as muted secondary under a graph title.
-            if (metaTitle && classType) {
-                const typeLabel = document.createElement("span");
-                typeLabel.className = "cloud-wizard-node-class";
-                typeLabel.textContent = classType;
-                heading.append(typeLabel);
-            }
-            const idLabel = document.createElement("span");
-            idLabel.className = "cloud-wizard-node-id";
-            idLabel.textContent = "#" + nodeId;
-            heading.append(idLabel);
-
-            const grid = document.createElement("ul");
-            grid.className = "recipe-grid cloud-wizard-grid";
+            const section = typeof Controls.createNodeCard === "function"
+                ? Controls.createNodeCard({
+                    variant: "wizard",
+                    title: metaTitle || classType || "Node",
+                    classType: classType,
+                    nodeId: nodeId,
+                    showClassType: Boolean(metaTitle && classType)
+                })
+                : (() => {
+                    const el = document.createElement("section");
+                    el.className = "cloud-wizard-node comfy-node node-edit-card";
+                    const heading = document.createElement("h4");
+                    heading.className = "comfy-node-title cloud-wizard-node-title";
+                    const titleText = document.createElement("span");
+                    titleText.className = "comfy-node-title-text";
+                    titleText.textContent = metaTitle || classType || "Node";
+                    heading.append(titleText);
+                    if (metaTitle && classType) {
+                        const typeLabel = document.createElement("span");
+                        typeLabel.className = "cloud-wizard-node-class";
+                        typeLabel.textContent = classType;
+                        heading.append(typeLabel);
+                    }
+                    const idLabel = document.createElement("span");
+                    idLabel.className = "cloud-wizard-node-id";
+                    idLabel.textContent = "#" + nodeId;
+                    heading.append(idLabel);
+                    const gridFallback = document.createElement("ul");
+                    gridFallback.className = "recipe-grid cloud-wizard-grid";
+                    el.append(heading, gridFallback);
+                    el._grid = gridFallback;
+                    return el;
+                })();
+            const grid = section._grid || section.querySelector(".recipe-grid");
             for (const [key, value, additional] of visibleEntries) {
                 grid.append(buildCloudWizardInputRow(key, value, (next) => {
                     inputs[key] = next;
@@ -11995,7 +12058,6 @@
                     inputKey: key
                 }));
             }
-            section.append(heading, grid);
             cloudWizardNodes.append(section);
             shownNodes += 1;
         }
@@ -12090,7 +12152,8 @@
         const filenameWidget = !readOnly && !disableAssetPicker && nodeId
             && isCloudFilenameWidget(classType, inputKey, value);
         const structured = value !== null && typeof value === "object" && !isCloudCoreAssetRef(value);
-        const longText = typeof value === "string" && (value.length > 48 || value.includes("\n"));
+        const longText = typeof value === "string"
+            && (value.includes("\n") || value.length > 160);
         if ((structured || longText) && !filenameWidget) {
             item.classList.add("is-multiline");
         }
@@ -12588,16 +12651,35 @@
             return field;
         }
         const text = value == null ? "" : String(value);
-        // Prompt-like / long strings get a large editor; short scalars stay single-line.
-        if (text.length > 48 || text.includes("\n")) {
-            const area = document.createElement("textarea");
-            area.className = "cloud-wizard-textarea";
-            area.rows = Math.min(18, Math.max(8, Math.ceil(text.length / 70) + (text.includes("\n") ? 2 : 0)));
-            area.value = text;
-            area.readOnly = readOnly;
-            if (!readOnly) {
-                area.addEventListener("input", () => assign(area.value));
-            }
+        // Textarea only for real multi-line / long prompt text. Single-line paths
+        // (UNET_NAME, ckpt, etc.) stay <input> — never a multi-line void.
+        const useTextarea = text.includes("\n") || text.length > 160;
+        if (useTextarea) {
+            const area = typeof Controls.createNodeEditTextarea === "function"
+                ? Controls.createNodeEditTextarea({
+                    value: text,
+                    readOnly: readOnly,
+                    onInput: readOnly ? null : (next) => assign(next)
+                })
+                : (() => {
+                    const el = document.createElement("textarea");
+                    el.className = "cloud-wizard-textarea node-edit-textarea";
+                    el.rows = 1;
+                    el.value = text;
+                    el.readOnly = readOnly;
+                    const fit = () => {
+                        el.style.height = "0px";
+                        el.style.height = Math.min(420, el.scrollHeight) + "px";
+                    };
+                    if (!readOnly) {
+                        el.addEventListener("input", () => {
+                            assign(el.value);
+                            fit();
+                        });
+                    }
+                    queueMicrotask(fit);
+                    return el;
+                })();
             field.append(area);
         } else {
             const input = document.createElement("input");

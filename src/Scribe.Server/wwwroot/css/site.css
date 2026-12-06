@@ -7725,26 +7725,43 @@ button:focus-visible {
     background: rgba(61, 186, 111, 0.1);
 }
 
-.cloud-wizard-body {
+.cloud-wizard-body,
+.node-edit-modal-body {
     flex: 1 1 auto;
+    min-width: 0;
     min-height: 0;
-    overflow: auto;
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
     /* Full-bleed content — keep side gutters tight so masonry tiles stay readable. */
     padding: 14px 10px 12px;
+}
+
+.cloud-wizard-step,
+.node-edit-modal-step {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
 }
 
 .cloud-wizard-step[hidden] {
     display: none !important;
 }
 
-.cloud-wizard-nodes {
-    /* Masonry tiles: up to 3 cols, but each keeps ~22rem — drops to 2/1 when squeezed. */
-    columns: 3 22rem;
+.cloud-wizard-nodes,
+.node-edit-modal-nodes {
+    /* Width-driven masonry: column-width only (no forced column-count) so
+       narrow viewports never force a horizontal scrollbar. */
+    box-sizing: border-box;
+    columns: 22rem;
+    column-count: auto;
     column-gap: 12px;
     width: 100%;
-    max-width: none;
+    max-width: 100%;
+    min-width: 0;
     margin: 0;
     padding: 10px;
+    overflow-x: hidden;
     border: 1px solid rgba(214, 192, 122, 0.28);
     border-radius: 12px;
     background:
@@ -7752,7 +7769,8 @@ button:focus-visible {
         #14181b;
 }
 
-.cloud-wizard-node.comfy-node {
+.cloud-wizard-node.comfy-node,
+.node-edit-card.cloud-wizard-node {
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -7779,6 +7797,8 @@ button:focus-visible {
     align-items: baseline;
     gap: 8px;
     margin: 0;
+    min-width: 0;
+    max-width: 100%;
     color: var(--accent);
     font-size: 0.8rem;
     font-weight: 700;
@@ -7786,7 +7806,12 @@ button:focus-visible {
     text-transform: none;
 }
 
-.cloud-wizard-node .comfy-node-title-text {
+.cloud-wizard-node .comfy-node-title-text,
+.node-edit-card .comfy-node-title-text {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--accent);
     font-size: 0.92rem;
     font-weight: 700;
@@ -7912,11 +7937,18 @@ button:focus-visible {
 }
 
 .cloud-wizard-field textarea,
-.cloud-wizard-field .cloud-wizard-textarea {
-    min-height: 9rem;
-    resize: vertical;
+.cloud-wizard-field .cloud-wizard-textarea,
+.node-edit-textarea {
+    /* Content-fit: one-line values stay single-line tall (no 9rem void). */
+    box-sizing: border-box;
+    min-height: 0;
+    height: auto;
+    field-sizing: content;
+    resize: none;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    overflow-x: hidden;
+    overflow-y: hidden;
     line-height: 1.45;
 }
 
