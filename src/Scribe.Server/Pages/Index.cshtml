@@ -415,21 +415,25 @@
                 </svg>
                 <span>Compare</span>
             </button>
+            <button type="button" id="job-server-status-open" class="server-status-chip" data-state="checking" aria-live="polite" title="Server status">
+                <span class="server-status-dot" aria-hidden="true"></span>
+                <span id="job-server-status-label">Checking…</span>
+            </button>
         </nav>
         <div class="job-work">
             <div class="job-work-head">
+                <h3 id="job-work-title" class="job-panel-title">Job Info</h3>
+                <div id="job-compare-switch-host" class="job-compare-switch-host" hidden></div>
                 <button type="button" id="job-sheet-close" class="app-x picker-close" aria-label="Close">
                     <partial name="_DismissXIcon" />
                 </button>
             </div>
             <div class="job-work-body">
                 <section id="job-panel-info" class="job-panel" data-job-panel="info">
-                    <h3 class="job-panel-title">Job Info</h3>
                     <div id="job-info-fields" class="job-info-fields"></div>
                     <div id="job-info-actions" class="job-info-actions"></div>
                 </section>
                 <section id="job-panel-assets" class="job-panel" data-job-panel="assets" hidden>
-                    <h3 class="job-panel-title">Assets</h3>
                     <div id="job-assets-compare" class="job-assets-compare" aria-live="polite">
                         <div class="job-asset-pane">
                             <p class="job-asset-label">Source</p>
@@ -442,10 +446,6 @@
                     </div>
                 </section>
                 <section id="job-panel-compare" class="job-panel" data-job-panel="compare" hidden>
-                    <div class="job-compare-head">
-                        <h3 class="job-panel-title">Compare</h3>
-                        <div id="job-compare-switch-host" class="job-compare-switch-host"></div>
-                    </div>
                     <div class="job-compare-labels" aria-hidden="true">
                         <p class="job-asset-label">Source</p>
                         <p class="job-asset-label">Output</p>

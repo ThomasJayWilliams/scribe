@@ -149,6 +149,7 @@
     const jobSheet = document.querySelector("#job-sheet");
     const jobSheetClose = document.querySelector("#job-sheet-close");
     const jobMenu = document.querySelector("#job-menu");
+    const jobWorkTitle = document.querySelector("#job-work-title");
     const jobInfoFields = document.querySelector("#job-info-fields");
     const jobInfoActions = document.querySelector("#job-info-actions");
     const jobAssetSource = document.querySelector("#job-asset-source");
@@ -157,6 +158,8 @@
     const jobCompareStack = document.querySelector("#job-compare-stack");
     const jobNavButtons = Array.from(document.querySelectorAll(".job-nav"));
     const jobPanels = Array.from(document.querySelectorAll(".job-panel"));
+    const jobServerStatusOpen = document.querySelector("#job-server-status-open");
+    const jobServerStatusLabel = document.querySelector("#job-server-status-label");
     const jobsSheetEmpty = document.querySelector("#jobs-sheet-empty");
     const jobsCreditsBar = document.querySelector("#jobs-credits-bar");
     const jobsCreditsValue = document.querySelector("#jobs-credits-value");
@@ -945,6 +948,9 @@
     }
     if (serverStatusOpen) {
         serverStatusOpen.addEventListener("click", () => openSettingsSheet("server"));
+    }
+    if (jobServerStatusOpen) {
+        jobServerStatusOpen.addEventListener("click", () => openSettingsSheet("server"));
     }
     if (serverStatusRefresh) {
         serverStatusRefresh.addEventListener("click", () => refreshServerStatus({
@@ -4655,6 +4661,8 @@
             sidebarMedia.classList.remove("is-blurred");
             revealButton.hidden = true;
         }
+        syncJobAssetBlur(jobAssetSource);
+        syncJobAssetBlur(jobAssetOutput);
     }
 
     function revealKey(id) {
@@ -5106,6 +5114,19 @@
         for (const panel of jobPanels) {
             panel.hidden = (panel.dataset.jobPanel || "") !== selected;
         }
+        if (jobWorkTitle) {
+            jobWorkTitle.textContent = selected === "assets"
+                ? "Assets"
+                : selected === "compare"
+                    ? "Compare"
+                    : "Job Info";
+        }
+        if (jobCompareSwitchHost) {
+            jobCompareSwitchHost.hidden = selected !== "compare";
+            if (selected === "compare") {
+                ensureJobCompareSwitch();
+            }
+        }
         if (selected === "assets" && openJobModalJob) {
             renderJobAssetsPanel(openJobModalJob);
         }
@@ -5419,6 +5440,9 @@
             return;
         }
         host.replaceChildren();
+        host.classList.remove("is-blurred");
+        delete host.dataset.nsfw;
+        delete host.dataset.revealId;
     }
 
     function setJobAssetEmpty(host, message) {
@@ -5430,6 +5454,32 @@
         empty.className = "job-asset-empty";
         empty.textContent = message || "No media";
         host.append(empty);
+    }
+
+    function jobAssetRevealId(options) {
+        const assetId = Number(options && options.assetId) || 0;
+        if (assetId > 0) {
+            return revealKey(assetId);
+        }
+        const custom = options && options.revealId != null ? String(options.revealId).trim() : "";
+        return custom;
+    }
+
+    function syncJobAssetBlur(host) {
+        if (!host || !host.querySelector("img, video")) {
+            return;
+        }
+        const censor = host.dataset.nsfw === "true";
+        const blurOn = Boolean(nsfwBlurInput && nsfwBlurInput.checked);
+        const revealId = host.dataset.revealId || "";
+        const shown = Boolean(revealId && revealedIds.has(revealId));
+        host.classList.toggle("is-blurred", censor && blurOn && !shown);
+        const eye = host.querySelector(":scope > .reveal");
+        if (eye) {
+            eye.hidden = !(censor && blurOn);
+            eye.setAttribute("aria-pressed", shown ? "true" : "false");
+            eye.setAttribute("aria-label", shown ? "Blur this asset" : "Show this asset");
+        }
     }
 
     function presentJobMedia(host, options) {
@@ -5445,18 +5495,58 @@
         const isVideo = Boolean(options.isVideo)
             || String(options.mimeType || "").toLowerCase().startsWith("video/")
             || String(options.fileType || "").toLowerCase() === "video";
+        const censor = Boolean(options && options.nsfw);
+        const revealId = jobAssetRevealId(options);
+        host.dataset.nsfw = censor ? "true" : "false";
+        if (revealId) {
+            host.dataset.revealId = revealId;
+        }
         if (isVideo) {
             const video = document.createElement("video");
             video.controls = true;
             video.playsInline = true;
             video.src = url;
             host.append(video);
-            return;
+        } else {
+            const image = document.createElement("img");
+            image.alt = (options && options.alt) || "Job media";
+            image.src = url;
+            image.addEventListener("click", () => {
+                if (host.classList.contains("is-blurred")) {
+                    return;
+                }
+                openLightbox(url, image.alt);
+            });
+            host.append(image);
         }
-        const image = document.createElement("img");
-        image.alt = options.alt || "Job media";
-        image.src = url;
-        host.append(image);
+        if (censor) {
+            const eye = document.createElement("button");
+            eye.type = "button";
+            eye.className = "reveal";
+            eye.hidden = !(nsfwBlurInput && nsfwBlurInput.checked);
+            eye.setAttribute("aria-pressed", "false");
+            eye.setAttribute("aria-label", "Show this asset");
+            eye.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="12" r="3" fill="currentColor" /><path class="reveal-slash" d="M4 20 L20 4" fill="none" stroke="currentColor" stroke-width="2" /></svg>';
+            eye.addEventListener("click", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!revealId) {
+                    return;
+                }
+                const next = !revealedIds.has(revealId);
+                if (next) {
+                    revealedIds.add(revealId);
+                } else {
+                    revealedIds.delete(revealId);
+                }
+                if (activeItem && revealId === revealKey(activeItem.id)) {
+                    revealed = next;
+                }
+                applyBlur();
+            });
+            host.append(eye);
+        }
+        syncJobAssetBlur(host);
     }
 
     async function renderJobAssetsPanel(job) {
@@ -5464,12 +5554,15 @@
             return;
         }
         const ticket = openJobModalTicket;
+        const sourceNsfw = Boolean(job.sourceIsNsfw);
         if (job.sourceAssetUrl || job.sourceThumbnail) {
             presentJobMedia(jobAssetSource, {
                 url: job.sourceAssetUrl || job.sourceThumbnail,
                 mimeType: job.sourceMimeType,
                 fileType: job.sourceFileType,
-                alt: job.sourceFileName || "Source"
+                alt: job.sourceFileName || "Source",
+                nsfw: sourceNsfw,
+                assetId: job.sourceAssetId
             });
         } else if (job.sourceAssetId > 0) {
             setJobAssetEmpty(jobAssetSource, "Loading source…");
@@ -5485,7 +5578,9 @@
                         mimeType: detail.mimeType,
                         fileType: detail.fileType || detail.type,
                         isVideo: detail.type === "video" || detail.isVideo,
-                        alt: detail.fileName || "Source"
+                        alt: detail.fileName || "Source",
+                        nsfw: Boolean(detail.nsfw),
+                        assetId: detail.id || job.sourceAssetId
                     });
                 } else {
                     setJobAssetEmpty(jobAssetSource, "Source unavailable");
@@ -5515,7 +5610,9 @@
                         mimeType: detail.mimeType,
                         fileType: detail.fileType || detail.type,
                         isVideo: detail.type === "video" || detail.isVideo,
-                        alt: detail.fileName || "Output"
+                        alt: detail.fileName || "Output",
+                        nsfw: Boolean(detail.nsfw),
+                        assetId: detail.id || savedId
                     });
                 } else {
                     setJobAssetEmpty(jobAssetOutput, "Output unavailable");
@@ -5539,12 +5636,15 @@
             );
             return;
         }
+        const outputNsfw = Boolean(job.ingestMeta && job.ingestMeta.isNsfw);
         presentJobMedia(jobAssetOutput, {
             url: "/api/cloud-jobs/" + job.id + "/outputs/"
                 + encodeURIComponent(output.id) + "/content",
             mimeType: output.contentType,
             fileType: output.type,
-            alt: output.name || "Output"
+            alt: output.name || "Output",
+            nsfw: outputNsfw,
+            revealId: "job-output:" + job.id + ":" + output.id
         });
     }
 
@@ -5810,6 +5910,21 @@
         return changedInputKeys(pair.source, pair.output).size > 0;
     }
 
+    function markCompareValueChanged(item) {
+        if (!item) {
+            return;
+        }
+        const host = item.querySelector(":scope > .recipe-value-host");
+        if (host) {
+            host.classList.add("is-changed");
+            return;
+        }
+        const plain = item.querySelector(":scope > .recipe-value");
+        if (plain) {
+            plain.classList.add("is-changed");
+        }
+    }
+
     function buildCompareNodeCard(node, changedKeys, options) {
         const opts = options || {};
         if (!node) {
@@ -5818,6 +5933,7 @@
             empty.textContent = opts.missingLabel || "—";
             return empty;
         }
+        const onlyChanged = Boolean(opts.onlyChanged);
         const section = document.createElement("section");
         section.className = "comfy-node" + (opts.changed ? " is-changed" : "");
         const heading = document.createElement("h4");
@@ -5836,7 +5952,12 @@
         grid.className = "recipe-grid";
         const rows = [];
         if (node.classType) {
-            rows.push({ label: "class_type", value: node.classType, key: "class_type" });
+            rows.push({
+                label: "class_type",
+                value: node.classType,
+                key: "class_type",
+                keep: true
+            });
         }
         const inputs = node.inputs && typeof node.inputs === "object" && !Array.isArray(node.inputs)
             ? node.inputs
@@ -5852,16 +5973,20 @@
             if (row.value == null && row.value !== 0) {
                 continue;
             }
+            const changed = Boolean(changedKeys && changedKeys.has(row.key));
+            if (onlyChanged && !row.keep && !changed) {
+                continue;
+            }
             const item = buildNodeInputRow(row.label, row.value);
-            if (changedKeys && changedKeys.has(row.key)) {
-                item.classList.add("is-changed");
+            if (changed) {
+                markCompareValueChanged(item);
             }
             grid.append(item);
         }
         if (!grid.children.length) {
             const none = document.createElement("p");
             none.className = "job-compare-placeholder";
-            none.textContent = "No inputs";
+            none.textContent = onlyChanged ? "No changed fields" : "No inputs";
             section.append(heading, none);
             return section;
         }
@@ -5913,12 +6038,14 @@
             left.className = "job-compare-cell";
             left.append(buildCompareNodeCard(pair.source, keys, {
                 changed: Boolean(pair.source) && changed,
+                onlyChanged: jobCompareOnlyChanged,
                 missingLabel: "No source node"
             }));
             const right = document.createElement("div");
             right.className = "job-compare-cell";
             right.append(buildCompareNodeCard(pair.output, keys, {
                 changed: Boolean(pair.output) && changed,
+                onlyChanged: jobCompareOnlyChanged,
                 missingLabel: "No output node"
             }));
             row.append(left, right);
@@ -6966,6 +7093,13 @@
         if (serverStatusOpen) {
             serverStatusOpen.dataset.state = serverStatusState;
             serverStatusOpen.title = "Server status: " + label;
+        }
+        if (jobServerStatusLabel) {
+            jobServerStatusLabel.textContent = label;
+        }
+        if (jobServerStatusOpen) {
+            jobServerStatusOpen.dataset.state = serverStatusState;
+            jobServerStatusOpen.title = "Server status: " + label;
         }
         if (serverSettingsStatus) {
             serverSettingsStatus.dataset.state = serverStatusState;

@@ -2098,7 +2098,8 @@ main {
     margin-top: auto;
 }
 
-.library-menu #server-status-open.server-status-chip {
+.library-menu #server-status-open.server-status-chip,
+.job-menu .server-status-chip {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -2117,7 +2118,12 @@ main {
     cursor: pointer;
 }
 
-.library-menu #server-status-open .server-status-dot {
+.job-menu .server-status-chip {
+    margin-top: auto;
+}
+
+.library-menu #server-status-open .server-status-dot,
+.job-menu .server-status-chip .server-status-dot {
     flex: 0 0 auto;
     width: 8px;
     height: 8px;
@@ -2126,39 +2132,46 @@ main {
     box-shadow: 0 0 0 3px rgba(214, 192, 122, 0.14);
 }
 
-.library-menu #server-status-open[data-state="ready"] {
+.library-menu #server-status-open[data-state="ready"],
+.job-menu .server-status-chip[data-state="ready"] {
     color: var(--cta-green-ink);
     border-color: var(--cta-green-border);
     background: var(--cta-green-fill);
 }
 
-.library-menu #server-status-open[data-state="ready"] .server-status-dot {
+.library-menu #server-status-open[data-state="ready"] .server-status-dot,
+.job-menu .server-status-chip[data-state="ready"] .server-status-dot {
     background: #3dba6f;
     box-shadow: 0 0 0 3px rgba(61, 186, 111, 0.18);
 }
 
-.library-menu #server-status-open[data-state="degraded"] {
+.library-menu #server-status-open[data-state="degraded"],
+.job-menu .server-status-chip[data-state="degraded"] {
     color: var(--accent);
     border-color: rgba(214, 192, 122, 0.5);
     background: rgba(214, 192, 122, 0.1);
 }
 
-.library-menu #server-status-open[data-state="degraded"] .server-status-dot {
+.library-menu #server-status-open[data-state="degraded"] .server-status-dot,
+.job-menu .server-status-chip[data-state="degraded"] .server-status-dot {
     background: var(--accent);
 }
 
-.library-menu #server-status-open[data-state="offline"] {
+.library-menu #server-status-open[data-state="offline"],
+.job-menu .server-status-chip[data-state="offline"] {
     color: var(--cta-red-ink);
     border-color: var(--cta-red-border);
     background: var(--cta-red-fill);
 }
 
-.library-menu #server-status-open[data-state="offline"] .server-status-dot {
+.library-menu #server-status-open[data-state="offline"] .server-status-dot,
+.job-menu .server-status-chip[data-state="offline"] .server-status-dot {
     background: #e45460;
     box-shadow: 0 0 0 3px rgba(228, 84, 96, 0.16);
 }
 
-.library-menu #server-status-open:hover {
+.library-menu #server-status-open:hover,
+.job-menu .server-status-chip:hover {
     filter: brightness(1.06);
 }
 
@@ -5898,24 +5911,44 @@ button:focus-visible {
 }
 
 .job-work-head {
-    position: absolute;
-    top: 12px;
-    right: 12px;
+    position: relative;
     z-index: 1;
     display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
+    gap: 12px 16px;
+    min-width: 0;
     margin: 0;
-    padding: 0;
+    padding: 16px 20px 12px 28px;
     border: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     background: transparent;
+}
+
+.job-work-head .job-panel-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+}
+
+.job-work-head .job-compare-switch-host {
+    flex: 0 0 auto;
+}
+
+.job-work-head .job-compare-switch-host[hidden] {
+    display: none !important;
+}
+
+.job-work-head #job-sheet-close {
+    flex: 0 0 auto;
 }
 
 .job-work-body {
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
-    padding: 24px 72px 24px 28px;
+    padding: 20px 28px 24px;
 }
 
 .job-panel[hidden] {
@@ -5923,7 +5956,7 @@ button:focus-visible {
 }
 
 .job-panel-title {
-    margin: 0 0 10px;
+    margin: 0;
     color: var(--accent);
     font: 700 1.1rem/1.2 "Segoe UI", sans-serif;
     letter-spacing: 0.04em;
@@ -6007,6 +6040,7 @@ button:focus-visible {
 }
 
 .job-asset-media {
+    position: relative;
     flex: 1 1 auto;
     display: grid;
     place-items: center;
@@ -6031,24 +6065,44 @@ button:focus-visible {
     border-radius: 6px;
 }
 
+.job-asset-media img {
+    cursor: zoom-in;
+}
+
+.job-asset-media.is-blurred img,
+.job-asset-media.is-blurred video {
+    filter: blur(22px);
+    pointer-events: none;
+}
+
+.job-asset-media > .reveal {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    margin: 0;
+    padding: 0;
+    color: var(--ink);
+    background: rgba(12, 14, 16, 0.78);
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+}
+
+.job-asset-media > .reveal:hover {
+    background: rgba(12, 14, 16, 0.9);
+    border-color: #465057;
+}
+
 .job-asset-media .job-asset-empty {
     margin: 0;
     color: var(--muted, #9aa3ad);
     font: 500 0.98rem/1.4 "Segoe UI", sans-serif;
     text-align: center;
-}
-
-.job-compare-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px 18px;
-    margin: 0 0 14px;
-}
-
-.job-compare-head .job-panel-title {
-    margin: 0;
 }
 
 .job-compare-switch-host {
@@ -6180,14 +6234,15 @@ button:focus-visible {
     margin: 0;
 }
 
-.job-compare-cell .recipe-grid > li.is-changed {
+.job-compare-cell .recipe-value-host.is-changed,
+.job-compare-cell .recipe-value.is-changed {
     border-radius: 8px;
     background: rgba(214, 192, 122, 0.16);
     box-shadow: inset 0 0 0 1px rgba(214, 192, 122, 0.35);
+    color: var(--accent);
 }
 
-.job-compare-cell .recipe-grid > li.is-changed > .recipe-key,
-.job-compare-cell .recipe-grid > li.is-changed > .recipe-value-host {
+.job-compare-cell .recipe-value-host.is-changed .recipe-value {
     color: var(--accent);
 }
 
@@ -6216,8 +6271,12 @@ button:focus-visible {
         width: 11rem;
     }
 
+    .job-work-head {
+        padding: 14px 16px 10px 18px;
+    }
+
     .job-work-body {
-        padding: 20px 56px 20px 18px;
+        padding: 16px 18px 20px;
     }
 
     .job-assets-compare {
@@ -6266,6 +6325,13 @@ button:focus-visible {
     .job-menu .job-nav[aria-pressed="true"] {
         border-left-color: transparent;
         border-bottom-color: var(--accent);
+    }
+
+    .job-menu .server-status-chip {
+        flex: 0 0 auto;
+        width: auto;
+        min-width: 8.5rem;
+        margin: 6px 10px 8px auto;
     }
 }
 
@@ -6641,7 +6707,7 @@ button:focus-visible {
 
 
 .settings-sheet {
-    z-index: 40;
+    z-index: 55;
     align-items: stretch;
     justify-content: stretch;
     padding: 0;
