@@ -182,7 +182,7 @@ INSERT INTO AssetNodes (AssetId, ComfyUIId, Title, ClassType, Inputs) VALUES
 UPDATE Assets SET HasPrompt = 1 WHERE Id IN (${opts.sourceAssetId}, ${opts.outputAssetId});
 INSERT INTO ComfyCloudJobs (
   CloudJobId, SourceAssetId, SourceWorkflowId, Status, Progress, ProgressMessage, ErrorMessage,
-  CreatedAt, UpdatedAt, IngestedOutputs, IngestMeta, OutputsJson, PromptJson, CreditsUsed
+  CreatedAt, UpdatedAt, IngestedAssetIds, IngestMeta, OutputsJson, PromptJson, CreditsUsed
 ) VALUES (
   '${esc(cloudJobId)}',
   ${opts.sourceAssetId},
@@ -193,9 +193,9 @@ INSERT INTO ComfyCloudJobs (
   NULL,
   ${now},
   ${now},
-  '[{"outputId":"seed-out-1","assetId":${opts.outputAssetId}}]',
+  '[${opts.outputAssetId}]',
   '{"tags":["e2ejob"],"isNsfw":false,"comment":"playwright job"}',
-  '[{"id":"seed-out-1","name":"seed-output.png","type":"image","contentType":"image/png"}]',
+  '[]',
   '${esc(prompt)}',
   0.5
 );
@@ -213,69 +213,6 @@ SELECT Id FROM ComfyCloudJobs WHERE CloudJobId = '${esc(cloudJobId)}';
     sourceAssetId: opts.sourceAssetId,
     sourceWorkflowId: null,
     outputAssetId: opts.outputAssetId,
-  };
-}
-
-/** Seed an asset-sourced job with two named saved outputs (stable multi-output Assets UI). */
-export function seedMultiOutputJob(opts: {
-  sourceAssetId: number;
-  outputAssetIds: [number, number];
-  names?: [string, string];
-  cloudJobId?: string;
-}): SeededJob {
-  if (!fs.existsSync(dbPath)) {
-    throw new Error(`SQLite DB not found at ${dbPath}`);
-  }
-
-  const cloudJobId = opts.cloudJobId || `pw-multi-${Date.now()}`;
-  const now = Date.now();
-  const esc = (s: string) => s.replace(/'/g, "''");
-  const nameA = opts.names?.[0] || "multi-alpha.png";
-  const nameB = opts.names?.[1] || "multi-beta.png";
-  const [outA, outB] = opts.outputAssetIds;
-  const outputsJson = JSON.stringify([
-    { id: "multi-out-a", name: nameA, type: "image", contentType: "image/png" },
-    { id: "multi-out-b", name: nameB, type: "image", contentType: "image/png" },
-  ]);
-  const ingestedJson = JSON.stringify([
-    { outputId: "multi-out-a", assetId: outA },
-    { outputId: "multi-out-b", assetId: outB },
-  ]);
-
-  const sql = `
-INSERT INTO ComfyCloudJobs (
-  CloudJobId, SourceAssetId, SourceWorkflowId, Status, Progress, ProgressMessage, ErrorMessage,
-  CreatedAt, UpdatedAt, IngestedOutputs, IngestMeta, OutputsJson, PromptJson, CreditsUsed
-) VALUES (
-  '${esc(cloudJobId)}',
-  ${opts.sourceAssetId},
-  NULL,
-  'succeeded',
-  1.0,
-  'done',
-  NULL,
-  ${now},
-  ${now},
-  '${esc(ingestedJson)}',
-  '{"tags":["e2emulti"],"isNsfw":false}',
-  '${esc(outputsJson)}',
-  NULL,
-  0.1
-);
-SELECT Id FROM ComfyCloudJobs WHERE CloudJobId = '${esc(cloudJobId)}';
-`;
-
-  const out = execFileSync("sqlite3", [dbPath, sql], { encoding: "utf8" }).trim();
-  const id = Number(out.split("\n").pop());
-  if (!Number.isFinite(id) || id <= 0) {
-    throw new Error(`seedMultiOutputJob failed; sqlite out=${JSON.stringify(out)}`);
-  }
-  return {
-    id,
-    cloudJobId,
-    sourceAssetId: opts.sourceAssetId,
-    sourceWorkflowId: null,
-    outputAssetId: outA,
   };
 }
 
@@ -307,11 +244,7 @@ export function seedWorkflowJob(opts: {
   const submittedPromptJson = JSON.stringify(submittedPrompt);
   const ingested =
     opts.outputAssetId && opts.outputAssetId > 0
-      ? `[{"outputId":"seed-wf-out-1","assetId":${opts.outputAssetId}}]`
-      : "[]";
-  const outputsJson =
-    opts.outputAssetId && opts.outputAssetId > 0
-      ? `[{"id":"seed-wf-out-1","name":"workflow-output.png","type":"image","contentType":"image/png"}]`
+      ? `[${opts.outputAssetId}]`
       : "[]";
   // Only overwrite Workflows.PromptJson when the caller supplies one; otherwise keep
   // whatever Create already stored (Compare left side).
@@ -324,7 +257,7 @@ WHERE Id = ${opts.sourceWorkflowId};`
 ${updateWorkflowPrompt}
 INSERT INTO ComfyCloudJobs (
   CloudJobId, SourceAssetId, SourceWorkflowId, Status, Progress, ProgressMessage, ErrorMessage,
-  CreatedAt, UpdatedAt, IngestedOutputs, IngestMeta, OutputsJson, PromptJson, CreditsUsed
+  CreatedAt, UpdatedAt, IngestedAssetIds, IngestMeta, OutputsJson, PromptJson, CreditsUsed
 ) VALUES (
   '${esc(cloudJobId)}',
   NULL,
@@ -337,7 +270,7 @@ INSERT INTO ComfyCloudJobs (
   ${now},
   '${ingested}',
   '{"tags":["e2ewfjob"],"isNsfw":false,"comment":"playwright workflow job"}',
-  '${outputsJson}',
+  '[]',
   '${esc(submittedPromptJson)}',
   0.25
 );

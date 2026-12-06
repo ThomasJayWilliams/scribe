@@ -100,11 +100,11 @@ namespace Scribe.Server
                 {JobFromClause}
                 WHERE j.{TComfyCloudJobs_SourceAssetId} = $assetId
                    OR (
-                        j.{TComfyCloudJobs_IngestedOutputs} IS NOT NULL
+                        j.{TComfyCloudJobs_IngestedAssetIds} IS NOT NULL
                         AND EXISTS (
                             SELECT 1
-                            FROM json_each(j.{TComfyCloudJobs_IngestedOutputs}) AS ingested
-                            WHERE json_extract(ingested.value, '$.assetId') = $assetId
+                            FROM json_each(j.{TComfyCloudJobs_IngestedAssetIds}) AS ingested
+                            WHERE ingested.value = $assetId
                         )
                    )
                 ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC
@@ -134,7 +134,7 @@ namespace Scribe.Server
             j.{TComfyCloudJobs_ErrorMessage},
             j.{TComfyCloudJobs_CreatedAt},
             j.{TComfyCloudJobs_UpdatedAt},
-            j.{TComfyCloudJobs_IngestedOutputs},
+            j.{TComfyCloudJobs_IngestedAssetIds},
             CASE
                 WHEN j.{TComfyCloudJobs_PromptJson} IS NOT NULL
                     AND length(trim(j.{TComfyCloudJobs_PromptJson})) > 0
@@ -164,7 +164,7 @@ namespace Scribe.Server
             j.{TComfyCloudJobs_ErrorMessage},
             j.{TComfyCloudJobs_CreatedAt},
             j.{TComfyCloudJobs_UpdatedAt},
-            j.{TComfyCloudJobs_IngestedOutputs},
+            j.{TComfyCloudJobs_IngestedAssetIds},
             j.{TComfyCloudJobs_OutputsJson},
             j.{TComfyCloudJobs_IngestMeta},
             CASE
@@ -183,27 +183,17 @@ namespace Scribe.Server
             w.{TWorkflows_Name}
             """;
 
-        private static IReadOnlyList<ComfyCloudIngestedOutput>? ParseIngested(string? raw)
-        {
-            if (string.IsNullOrWhiteSpace(raw))
-            {
-                return null;
-            }
-
-            try
-            {
-                return JsonSerializer.Deserialize<List<ComfyCloudIngestedOutput>>(raw, JsonOptions)
-                    ?? [];
-            }
-            catch (JsonException)
-            {
-                return [];
-            }
-        }
-
         private static ComfyCloudJobViewModel MapList(SqliteDataReader reader)
         {
-            var ingested = reader.IsDBNull(9) ? null : ParseIngested(reader.GetString(9));
+            IReadOnlyList<long>? ingested = null;
+            if (!reader.IsDBNull(9))
+            {
+                var raw = reader.GetString(9);
+                if (!string.IsNullOrWhiteSpace(raw))
+                {
+                    ingested = JsonSerializer.Deserialize<List<long>>(raw) ?? [];
+                }
+            }
 
             return new ComfyCloudJobViewModel
             {
@@ -216,7 +206,7 @@ namespace Scribe.Server
                 ErrorMessage = reader.IsDBNull(6) ? null : reader.GetString(6),
                 CreatedAt = reader.GetInt64(7),
                 UpdatedAt = reader.GetInt64(8),
-                IngestedOutputs = ingested,
+                IngestedAssetIds = ingested,
                 Outputs = null,
                 IngestMeta = null,
                 HasPrompt = reader.GetInt64(10) != 0,
@@ -234,7 +224,15 @@ namespace Scribe.Server
 
         private static ComfyCloudJobViewModel MapDetail(SqliteDataReader reader)
         {
-            var ingested = reader.IsDBNull(9) ? null : ParseIngested(reader.GetString(9));
+            IReadOnlyList<long>? ingested = null;
+            if (!reader.IsDBNull(9))
+            {
+                var raw = reader.GetString(9);
+                if (!string.IsNullOrWhiteSpace(raw))
+                {
+                    ingested = JsonSerializer.Deserialize<List<long>>(raw) ?? [];
+                }
+            }
 
             IReadOnlyList<ComfyCloudOutputViewModel>? outputs = null;
             if (!reader.IsDBNull(10))
@@ -242,19 +240,10 @@ namespace Scribe.Server
                 var raw = reader.GetString(10);
                 if (!string.IsNullOrWhiteSpace(raw))
                 {
-                    try
-                    {
-                        outputs = JsonSerializer.Deserialize<List<ComfyCloudOutputViewModel>>(raw, JsonOptions)
-                            ?? [];
-                    }
-                    catch (JsonException)
-                    {
-                        outputs = [];
-                    }
+                    outputs = JsonSerializer.Deserialize<List<ComfyCloudOutputViewModel>>(raw, JsonOptions)
+                        ?? [];
                 }
             }
-
-            outputs = ComfyCloudJobLogic.AttachSavedAssetIds(outputs, ingested);
 
             ComfyCloudIngestMeta? ingestMeta = null;
             if (!reader.IsDBNull(11))
@@ -277,7 +266,7 @@ namespace Scribe.Server
                 ErrorMessage = reader.IsDBNull(6) ? null : reader.GetString(6),
                 CreatedAt = reader.GetInt64(7),
                 UpdatedAt = reader.GetInt64(8),
-                IngestedOutputs = ingested,
+                IngestedAssetIds = ingested,
                 Outputs = outputs,
                 IngestMeta = ingestMeta,
                 HasPrompt = reader.GetInt64(12) != 0,

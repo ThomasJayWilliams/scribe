@@ -75,11 +75,7 @@ namespace Scribe.Server
         public const string TComfyCloudJobs_ErrorMessage = "ErrorMessage";
         public const string TComfyCloudJobs_CreatedAt = "CreatedAt";
         public const string TComfyCloudJobs_UpdatedAt = "UpdatedAt";
-        /// <summary>
-        /// JSON array of <c>{ outputId, assetId }</c> for each Cloud output saved to the library.
-        /// Hard break from the former <c>IngestedAssetIds</c> <c>long[]</c> shape.
-        /// </summary>
-        public const string TComfyCloudJobs_IngestedOutputs = "IngestedOutputs";
+        public const string TComfyCloudJobs_IngestedAssetIds = "IngestedAssetIds";
         public const string TComfyCloudJobs_IngestMeta = "IngestMeta";
         public const string TComfyCloudJobs_OutputsJson = "OutputsJson";
         public const string TComfyCloudJobs_PromptJson = "PromptJson";

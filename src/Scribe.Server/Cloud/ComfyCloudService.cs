@@ -554,27 +554,21 @@ namespace Scribe.Server
             ComfyCloudJobIngestedRequest? request,
             CancellationToken cancellationToken)
         {
-            var outputId = (request?.OutputId ?? string.Empty).Trim();
-            var assetId = request?.AssetId ?? 0;
-            if (string.IsNullOrWhiteSpace(outputId))
+            var assetIds = (request?.AssetIds ?? [])
+                .Where(id => id > 0)
+                .Distinct()
+                .ToArray();
+            if (assetIds.Length == 0)
             {
                 throw new ServerException(
                     ErrorCode.IdIsInvalid,
-                    "Output id is required.",
-                    StatusCodes.Status400BadRequest);
-            }
-
-            if (assetId <= 0)
-            {
-                throw new ServerException(
-                    ErrorCode.IdIsInvalid,
-                    "A library asset id is required.",
+                    "At least one library asset id is required.",
                     StatusCodes.Status400BadRequest);
             }
 
             // Ensure the job exists before writing.
             _ = await _jobQueries.GetByIdAsync(localJobId, cancellationToken);
-            await _jobCommands.MarkIngestedAsync(localJobId, outputId, assetId, cancellationToken);
+            await _jobCommands.MarkIngestedAsync(localJobId, assetIds, cancellationToken);
             return await _jobQueries.GetByIdAsync(localJobId, cancellationToken);
         }
 
@@ -757,6 +751,7 @@ namespace Scribe.Server
                     progress ?? 1,
                     progressMessage ?? "Ready for preview.",
                     errorMessage: null,
+                    ingestedAssetIds: null,
                     cancellationToken,
                     outputsJson,
                     creditsUsed);
@@ -776,6 +771,7 @@ namespace Scribe.Server
                     progress,
                     progressMessage,
                     error,
+                    ingestedAssetIds: null,
                     cancellationToken);
 
                 return AttachLiveProgress(
@@ -789,6 +785,7 @@ namespace Scribe.Server
                 progress,
                 progressMessage,
                 errorMessage: null,
+                ingestedAssetIds: null,
                 cancellationToken);
 
             return AttachLiveProgress(

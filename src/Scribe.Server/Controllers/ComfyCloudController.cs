@@ -224,7 +224,7 @@ namespace Scribe.Server
         }
 
         /// <summary>
-        /// Record one Cloud output saved to the library (<c>outputId</c> → asset id).
+        /// Record library asset id(s) saved from this job's Preview (Jobs sheet View mark).
         /// </summary>
         [HttpPost("cloud-jobs/{id:long}/ingested")]
         [Consumes("application/json")]

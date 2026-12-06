@@ -6,12 +6,6 @@ namespace Scribe.Server
 {
     public sealed class ComfyCloudJobCommands
     {
-        private static readonly JsonSerializerOptions JsonOptions = new()
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            PropertyNameCaseInsensitive = true
-        };
-
         private readonly string _connectionString;
 
         public ComfyCloudJobCommands(ScribeDBOptions options)
@@ -142,11 +136,15 @@ namespace Scribe.Server
             double? progress,
             string? progressMessage,
             string? errorMessage,
+            IReadOnlyList<long>? ingestedAssetIds,
             CancellationToken cancellationToken,
             string? outputsJson = null,
             double? creditsUsed = null)
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var ingestedJson = ingestedAssetIds is null
+                ? null
+                : JsonSerializer.Serialize(ingestedAssetIds);
 
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(cancellationToken);
@@ -159,6 +157,7 @@ namespace Scribe.Server
                     {TComfyCloudJobs_ProgressMessage} = $progressMessage,
                     {TComfyCloudJobs_ErrorMessage} = $errorMessage,
                     {TComfyCloudJobs_UpdatedAt} = $updatedAt,
+                    {TComfyCloudJobs_IngestedAssetIds} = COALESCE($ingested, {TComfyCloudJobs_IngestedAssetIds}),
                     {TComfyCloudJobs_OutputsJson} = COALESCE($outputs, {TComfyCloudJobs_OutputsJson}),
                     {TComfyCloudJobs_CreditsUsed} = COALESCE($creditsUsed, {TComfyCloudJobs_CreditsUsed})
                 WHERE {TComfyCloudJobs_Id} = $id
@@ -173,6 +172,9 @@ namespace Scribe.Server
                 "$errorMessage",
                 string.IsNullOrWhiteSpace(errorMessage) ? DBNull.Value : errorMessage);
             update.Parameters.AddWithValue("$updatedAt", now);
+            update.Parameters.AddWithValue(
+                "$ingested",
+                string.IsNullOrWhiteSpace(ingestedJson) ? DBNull.Value : ingestedJson);
             update.Parameters.AddWithValue(
                 "$outputs",
                 string.IsNullOrWhiteSpace(outputsJson) ? DBNull.Value : outputsJson);
@@ -223,23 +225,14 @@ namespace Scribe.Server
 
         public async Task MarkIngestedAsync(
             long id,
-            string outputId,
-            long assetId,
+            IReadOnlyList<long> assetIds,
             CancellationToken cancellationToken)
         {
-            if (string.IsNullOrWhiteSpace(outputId))
+            if (assetIds is null || assetIds.Count == 0)
             {
                 throw new ServerException(
                     ErrorCode.IdIsInvalid,
-                    "Output id is required.",
-                    StatusCodes.Status400BadRequest);
-            }
-
-            if (assetId <= 0)
-            {
-                throw new ServerException(
-                    ErrorCode.IdIsInvalid,
-                    "A library asset id is required.",
+                    "At least one library asset id is required.",
                     StatusCodes.Status400BadRequest);
             }
 
@@ -252,7 +245,7 @@ namespace Scribe.Server
             await using var read = connection.CreateCommand();
             read.Transaction = tx;
             read.CommandText = $"""
-                SELECT {TComfyCloudJobs_IngestedOutputs}
+                SELECT {TComfyCloudJobs_IngestedAssetIds}
                 FROM {TComfyCloudJobs}
                 WHERE {TComfyCloudJobs_Id} = $id
                 """;
@@ -267,33 +260,24 @@ namespace Scribe.Server
                     StatusCodes.Status404NotFound);
             }
 
-            IReadOnlyList<ComfyCloudIngestedOutput> existing = [];
+            IEnumerable<long> existing = [];
             if (existingRaw is not DBNull)
             {
                 var text = Convert.ToString(existingRaw);
                 if (!string.IsNullOrWhiteSpace(text))
                 {
-                    existing = JsonSerializer.Deserialize<List<ComfyCloudIngestedOutput>>(text, JsonOptions)
-                        ?? [];
+                    existing = JsonSerializer.Deserialize<List<long>>(text) ?? [];
                 }
             }
 
-            var merged = ComfyCloudJobLogic.MergeIngestedOutputs(
-                existing,
-                [
-                    new ComfyCloudIngestedOutput
-                    {
-                        OutputId = outputId.Trim(),
-                        AssetId = assetId
-                    }
-                ]);
-            var ingestedJson = JsonSerializer.Serialize(merged, JsonOptions);
+            var merged = ComfyCloudJobLogic.MergeIngestedIds(existing, assetIds);
+            var ingestedJson = JsonSerializer.Serialize(merged);
 
             await using var update = connection.CreateCommand();
             update.Transaction = tx;
             update.CommandText = $"""
                 UPDATE {TComfyCloudJobs} SET
-                    {TComfyCloudJobs_IngestedOutputs} = $ingested,
+                    {TComfyCloudJobs_IngestedAssetIds} = $ingested,
                     {TComfyCloudJobs_UpdatedAt} = $updatedAt
                 WHERE {TComfyCloudJobs_Id} = $id
                 """;

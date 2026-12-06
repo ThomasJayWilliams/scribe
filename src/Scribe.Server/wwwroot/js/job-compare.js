@@ -347,18 +347,10 @@
             return "";
         }
         const outputs = Array.isArray(job.outputs)
-            ? job.outputs.map((o) => {
-                const id = (o && o.id) || "";
-                const saved = Number(o && o.savedAssetId) || 0;
-                return id + (saved ? (":" + saved) : "");
-            }).join(",")
+            ? job.outputs.map((o) => (o && o.id) || "").join(",")
             : "";
-        const ingested = Array.isArray(job.ingestedOutputs)
-            ? job.ingestedOutputs.map((row) => {
-                const outId = (row && row.outputId) || "";
-                const assetId = Number(row && row.assetId) || 0;
-                return outId + ":" + assetId;
-            }).join(",")
+        const ingested = Array.isArray(job.ingestedAssetIds)
+            ? job.ingestedAssetIds.join(",")
             : "";
         return [
             job.id,

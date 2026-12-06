@@ -300,7 +300,7 @@ namespace Scribe.Server
                     {TComfyCloudJobs_ErrorMessage} TEXT NULL,
                     {TComfyCloudJobs_CreatedAt} INTEGER NOT NULL,
                     {TComfyCloudJobs_UpdatedAt} INTEGER NOT NULL,
-                    {TComfyCloudJobs_IngestedOutputs} TEXT NULL,
+                    {TComfyCloudJobs_IngestedAssetIds} TEXT NULL,
                     {TComfyCloudJobs_IngestMeta} TEXT NULL,
                     {TComfyCloudJobs_OutputsJson} TEXT NULL,
                     {TComfyCloudJobs_PromptJson} TEXT NULL,

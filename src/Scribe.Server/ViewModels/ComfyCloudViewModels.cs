@@ -106,29 +106,11 @@ namespace Scribe.Server
         public string? ContentType { get; init; }
         public long? SizeBytes { get; init; }
         public string? Url { get; init; }
-        /// <summary>
-        /// Library asset id when this Cloud output was saved (from <c>IngestedOutputs</c>).
-        /// Not persisted inside OutputsJson — attached when reading the job.
-        /// </summary>
-        public long? SavedAssetId { get; init; }
-    }
-
-    /// <summary>
-    /// One Cloud job output saved into the library.
-    /// </summary>
-    public sealed record ComfyCloudIngestedOutput
-    {
-        public string OutputId { get; init; } = string.Empty;
-        public long AssetId { get; init; }
     }
 
     public sealed class ComfyCloudJobIngestedRequest
     {
-        /// <summary>Cloud output id that was saved.</summary>
-        public string? OutputId { get; set; }
-
-        /// <summary>Library asset id created (or duplicate-matched) for that output.</summary>
-        public long AssetId { get; set; }
+        public long[]? AssetIds { get; set; }
     }
 
     /// <summary>
@@ -205,10 +187,7 @@ namespace Scribe.Server
         public string? ErrorMessage { get; init; }
         public long CreatedAt { get; init; }
         public long UpdatedAt { get; init; }
-        /// <summary>
-        /// Outputs saved to the library, keyed by Cloud output id.
-        /// </summary>
-        public IReadOnlyList<ComfyCloudIngestedOutput>? IngestedOutputs { get; init; }
+        public IReadOnlyList<long>? IngestedAssetIds { get; init; }
         public IReadOnlyList<ComfyCloudOutputViewModel>? Outputs { get; init; }
         /// <summary>Wizard ingest tags/NSFW/comment captured at submit (for Preview Save).</summary>
         public ComfyCloudIngestMeta? IngestMeta { get; init; }
