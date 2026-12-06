@@ -1279,12 +1279,17 @@
     bindOverlayBackdropClose(cloudLoadDialog, closeCloudLoadDialog);
     if (tagsToggle && tagsPanel) {
         tagsToggle.addEventListener("click", () => {
+            if (isProjectModeActive()) {
+                return;
+            }
             const willOpen = tagsPanel.hidden;
             tagsPanel.hidden = !willOpen;
             tagsToggle.setAttribute("aria-expanded", willOpen ? "true" : "false");
         });
     }
-    tagsOpen.addEventListener("click", () => openTagSheet());
+    if (tagsOpen) {
+        tagsOpen.addEventListener("click", () => openTagSheet());
+    }
     tagSheetClose.addEventListener("click", () => closeTagSheet());
     tagSheetCreate.addEventListener("click", () => createCatalogTag());
     tagSheetSearch.addEventListener("input", () => {
@@ -5855,6 +5860,9 @@
     }
 
     function openTagSheet() {
+        if (isProjectModeActive()) {
+            return;
+        }
         leaveBatchPick();
         leaveSelectMode();
         tagSheetSearch.value = "";
@@ -12875,6 +12883,16 @@
                 leaveSelectMode();
             }
         }
+        // Entire Tags navbar item (toggle + Browse / Batch Edit panel) off in Project Mode.
+        if (tagsToggle) {
+            tagsToggle.hidden = ro;
+            if (ro) {
+                tagsToggle.setAttribute("aria-expanded", "false");
+            }
+        }
+        if (tagsPanel && ro) {
+            tagsPanel.hidden = true;
+        }
     }
 
     function syncProjectModeChrome() {
@@ -12893,6 +12911,9 @@
         // Source|Output lives under sidebar Projects (mock C); only for Assets tab.
         if (projectAssetRolePanel) {
             projectAssetRolePanel.hidden = !(on && dashboardMode === "assets");
+        }
+        if (on && tagSheet && !tagSheet.hidden && typeof closeTagSheet === "function") {
+            closeTagSheet();
         }
         syncProjectAssetRoleTabs();
         // Refresh open member chrome so Edit/Save hide (or restore) on enter/exit.

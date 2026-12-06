@@ -44,14 +44,15 @@ test.describe("Projects library", () => {
 
     // Sticky dashboard tabs: still on Assets; Jobs remains a manual switch.
     await expect(page.locator("#mode-assets")).toHaveAttribute("aria-selected", "true");
-    // Project Mode: assets/workflows/jobs are read-only — mutate CTAs hidden.
-    await expect(page.locator("#batch-edit-toggle")).toBeHidden();
+    // Project Mode: entire Tags navbar item (Browse included) is hidden.
+    await expect(page.locator("#tags-toggle")).toBeHidden();
+    await expect(page.locator("#tags-panel")).toBeHidden();
 
     await page.locator("#project-mode-exit").click();
     await expect(page.locator("html")).not.toHaveClass(/is-project-mode/);
     await expect(page.locator("#viewer")).not.toHaveClass(/is-project-mode/);
     await expect(page.locator("#project-mode-bar")).toBeHidden();
-    await expect(page.locator("#batch-edit-toggle")).toBeVisible();
+    await expect(page.locator("#tags-toggle")).toBeVisible();
 
     // Project View renders name / description / finished + member counts.
     await page.locator("#projects-open").click();
