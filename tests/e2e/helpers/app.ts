@@ -21,6 +21,7 @@ export async function waitForAppReady(page: Page) {
   await page.goto("/");
   await expect(page.locator("#boot-screen")).toBeHidden({ timeout: 90_000 });
   await expect(page.locator("#mode-assets")).toBeVisible();
+  await expect(page.locator("#mode-workflows")).toBeVisible();
   await expect(page.locator("#mode-jobs")).toBeVisible();
   await expect(page.locator("#toast-host")).toBeAttached();
   await expect(page.locator("#toast-stack")).toBeAttached();
@@ -30,6 +31,15 @@ export async function goAssets(page: Page) {
   await page.locator("#mode-assets").click();
   await expect(page.locator("#mode-assets")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#assets-dashboard")).toBeVisible();
+  await expect(page.locator("#workflows-dashboard")).toBeHidden();
+  await expect(page.locator("#jobs-dashboard")).toBeHidden();
+}
+
+export async function goWorkflows(page: Page) {
+  await page.locator("#mode-workflows").click();
+  await expect(page.locator("#mode-workflows")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#workflows-dashboard")).toBeVisible();
+  await expect(page.locator("#assets-dashboard")).toBeHidden();
   await expect(page.locator("#jobs-dashboard")).toBeHidden();
 }
 
@@ -38,6 +48,7 @@ export async function goJobs(page: Page) {
   await expect(page.locator("#mode-jobs")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#jobs-dashboard")).toBeVisible();
   await expect(page.locator("#assets-dashboard")).toBeHidden();
+  await expect(page.locator("#workflows-dashboard")).toBeHidden();
 }
 
 export async function waitForServerOnline(page: Page) {

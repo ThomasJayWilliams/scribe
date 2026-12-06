@@ -7,6 +7,8 @@
     --line: #343c41;
     --accent: #d6c07a;
     --accent-ink: #1d1808;
+    /* Gold outline for sections / cards / list rows (visibility). */
+    --section-border: rgba(214, 192, 122, 0.5);
     --lora: #7ec8c3;
     --lora-ink: #102226;
     --model: rgb(179, 157, 219);
@@ -38,7 +40,9 @@
 
 /* Shared M3 inner-glow CTA — gold by default; tint with role vars/classes */
 .app-cta,
-.sidebar-tools button:not(.app-x),
+.sidebar-tools > .sidebar-tools-start > button:not(.app-x),
+.sidebar-tools > .sidebar-tools-end > button,
+.sidebar-tools .sidebar-actions-toggle,
 .sidebar-tools-end button,
 .select-bar button,
 .batch-pick button,
@@ -62,6 +66,7 @@
 #reference-clear,
 #tag-picker-select,
 #upload-browse,
+#workflow-upload-browse,
 #batch-save,
 .tag-editor .tag-add,
 .tag-editor .tag-browse,
@@ -101,7 +106,9 @@
 }
 
 .app-cta:hover:not(:disabled),
-.sidebar-tools button:not(.app-x):hover:not(:disabled),
+.sidebar-tools > .sidebar-tools-start > button:not(.app-x):hover:not(:disabled),
+.sidebar-tools > .sidebar-tools-end > button:hover:not(:disabled),
+.sidebar-tools .sidebar-actions-toggle:hover:not(:disabled),
 .sidebar-tools-end button:hover:not(:disabled),
 .select-bar button:hover:not(:disabled),
 .batch-pick button:hover:not(:disabled),
@@ -123,6 +130,7 @@
 #reference-clear:hover:not(:disabled),
 #tag-picker-select:hover:not(:disabled),
 #upload-browse:hover:not(:disabled),
+#workflow-upload-browse:hover:not(:disabled),
 #batch-save:hover:not(:disabled),
 #select-add-tag:hover:not(:disabled),
 .tag-editor .tag-add:hover:not(:disabled),
@@ -147,7 +155,9 @@
 }
 
 .app-cta:active:not(:disabled),
-.sidebar-tools button:not(.app-x):active:not(:disabled),
+.sidebar-tools > .sidebar-tools-start > button:not(.app-x):active:not(:disabled),
+.sidebar-tools > .sidebar-tools-end > button:active:not(:disabled),
+.sidebar-tools .sidebar-actions-toggle:active:not(:disabled),
 .select-bar button:active:not(:disabled),
 .batch-pick button:active:not(:disabled),
 .tag-sheet-actions button:active:not(:disabled),
@@ -160,7 +170,9 @@
 
 /* Disabled CTAs (esp. gated Adds) look inactive — same treatment app-wide */
 .app-cta:disabled,
-.sidebar-tools button:not(.app-x):disabled,
+.sidebar-tools > .sidebar-tools-start > button:not(.app-x):disabled,
+.sidebar-tools > .sidebar-tools-end > button:disabled,
+.sidebar-tools .sidebar-actions-toggle:disabled,
 .sidebar-tools-end button:disabled,
 .select-bar button:disabled,
 .batch-pick button:disabled,
@@ -182,6 +194,7 @@
 #reference-clear:disabled,
 #tag-picker-select:disabled,
 #upload-browse:disabled,
+#workflow-upload-browse:disabled,
 #batch-save:disabled,
 #select-add-tag:disabled,
 .tag-editor .tag-add:disabled,
@@ -335,6 +348,14 @@ main {
     z-index: 57;
 }
 
+/* Library picker View: sidebar above cloud asset picker (.cloud-asset-picker = 90). */
+.viewer.is-asset-over-cloud-picker .scrim {
+    z-index: 96;
+}
+.viewer.is-asset-over-cloud-picker .sidebar {
+    z-index: 97;
+}
+
 .sidebar.sidebar-layer {
     z-index: 22;
     left: 24px;
@@ -356,6 +377,7 @@ main {
     display: none;
 }
 
+.sidebar.is-model-detail .sidebar-payload-stack,
 .sidebar.is-model-detail .sidebar-payload {
     grid-column: 1;
 }
@@ -463,6 +485,100 @@ main {
     flex: none;
     margin-left: auto;
     justify-content: flex-end;
+}
+
+/* Compact gold Actions ▾ — same disclosure spirit as Tags/Add */
+.sidebar-actions {
+    position: relative;
+    flex: none;
+    align-self: center;
+}
+
+.sidebar-actions-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.sidebar-actions-toggle .sidebar-actions-chevron {
+    display: block;
+    width: 14px;
+    height: 14px;
+    flex: none;
+    transition: transform 160ms ease;
+}
+
+.sidebar-actions-toggle[aria-expanded="true"] .sidebar-actions-chevron {
+    transform: rotate(180deg);
+}
+
+.sidebar-actions-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 34;
+    background: transparent;
+}
+
+.sidebar-actions-backdrop[hidden] {
+    display: none !important;
+}
+
+.sidebar-actions-panel {
+    position: absolute;
+    z-index: 35;
+    top: calc(100% + 6px);
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    min-width: 12.5rem;
+    padding: 6px 0;
+    background:
+        linear-gradient(180deg, rgba(214, 192, 122, 0.1), transparent 40%),
+        #1c2024;
+    border: 1px solid rgba(214, 192, 122, 0.35);
+    border-radius: 12px;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+}
+
+.sidebar-actions-panel[hidden] {
+    display: none !important;
+}
+
+.sidebar-actions-panel button {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 11px 16px;
+    color: var(--ink);
+    background: transparent;
+    border: 0;
+    border-left: 3px solid transparent;
+    border-radius: 0;
+    box-shadow: none;
+    font: 600 0.92rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sidebar-actions-panel button:hover:not(:disabled) {
+    color: var(--accent);
+    border-left-color: var(--accent);
+    background: rgba(214, 192, 122, 0.1);
+}
+
+.sidebar-actions-panel button:disabled {
+    color: rgba(168, 177, 175, 0.45);
+    background: transparent;
+    border-left-color: transparent;
+    box-shadow: none;
+    cursor: not-allowed;
+    opacity: 1;
 }
 
 .sidebar-tools button,
@@ -848,7 +964,7 @@ main {
     box-sizing: border-box;
     padding: 12px;
     overflow: hidden;
-    border: 1px solid var(--line);
+    border: 1px solid var(--section-border);
     border-radius: 12px;
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.14), transparent 58%),
@@ -1163,9 +1279,20 @@ main {
     cursor: zoom-in;
 }
 
-.sidebar-payload {
+.sidebar-payload-stack {
     grid-column: 2;
     grid-row: 2;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    overflow: hidden;
+}
+
+.sidebar-payload {
+    flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
     display: flex;
@@ -1176,8 +1303,17 @@ main {
     overflow: auto;
 }
 
-.sidebar-payload > dt,
-.sidebar-payload > dd {
+.sidebar-payload-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    margin: 0;
+    min-width: 0;
+}
+
+.sidebar-payload-panel > dt,
+.sidebar-payload-panel > dd {
     flex: 0 0 auto;
 }
 
@@ -1280,7 +1416,7 @@ main {
     max-width: 100%;
     overflow: hidden;
     white-space: normal;
-    border: 1px solid var(--line);
+    border: 1px solid var(--section-border);
     border-radius: 12px;
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.14), transparent 58%),
@@ -1553,7 +1689,7 @@ main {
     max-width: 100%;
     padding: 10px;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--section-border);
     border-radius: 10px;
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.1), transparent 58%),
@@ -1898,10 +2034,10 @@ main {
     }
 
     .mode-switch {
-        flex: 0 1 14.5rem;
+        flex: 0 1 22rem;
         width: auto;
-        min-width: 11.5rem;
-        max-width: 16rem;
+        min-width: 16rem;
+        max-width: 26rem;
     }
 
     .search-line {
@@ -1923,6 +2059,7 @@ main {
 }
 
 .assets-dashboard,
+.workflows-dashboard,
 .jobs-dashboard {
     display: flex;
     flex-direction: column;
@@ -1931,52 +2068,55 @@ main {
 }
 
 .assets-dashboard[hidden],
+.workflows-dashboard[hidden],
 .jobs-dashboard[hidden] {
     display: none !important;
 }
 
+.workflows-dashboard,
 .jobs-dashboard {
     gap: 10px;
-    padding: 4px 0 20px;
+    padding: 12px 20px 28px;
     overflow: auto;
-}
-
-.jobs-credits-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px 14px;
-    margin: 0 4px 2px;
-    padding: 8px 12px;
-    border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--panel) 88%, transparent);
-}
-
-.jobs-credits-bar[hidden] {
-    display: none !important;
-}
-
-.jobs-credits-label {
-    color: var(--muted);
-    font: 600 0.82rem/1.2 "Segoe UI", sans-serif;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-}
-
-.jobs-credits-value {
-    color: var(--ink);
-    font: 700 1rem/1.2 "Segoe UI", sans-serif;
-}
-
-.jobs-credits-bar .app-cta {
-    margin-left: auto;
 }
 
 .jobs-sheet-credits {
     color: var(--muted);
     font: 600 0.82rem/1.2 "Segoe UI", sans-serif;
     white-space: nowrap;
+}
+
+.library-menu .nav-credits {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0 12px 4px;
+    padding: 10px 12px;
+    color: var(--muted);
+    background: rgba(0, 0, 0, 0.18);
+    border: 1px solid rgba(214, 192, 122, 0.22);
+    border-radius: 10px;
+}
+
+.library-menu .nav-credits:not([hidden]) {
+    margin-top: auto;
+}
+
+.library-menu .nav-credits[hidden] {
+    display: none !important;
+}
+
+.library-menu .nav-credits-caption {
+    color: var(--muted);
+    font: 600 0.72rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.library-menu .nav-credits-value {
+    color: var(--ink);
+    font: 700 1rem/1.2 "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums;
 }
 
 .filter-panel[hidden] {
@@ -2094,6 +2234,10 @@ main {
 
 .library-menu #settings-open {
     margin-top: auto;
+}
+
+.library-menu .nav-credits:not([hidden]) + #settings-open {
+    margin-top: 0;
 }
 
 .library-menu #server-status-open.server-status-chip,
@@ -2234,6 +2378,7 @@ main {
 
 .library-menu #filters-toggle[aria-expanded="true"],
 .library-menu #batch-toggle[aria-expanded="true"],
+.library-menu #upload-open[aria-expanded="true"],
 .library-menu #tags-toggle[aria-expanded="true"] {
     color: var(--accent);
     border-left-color: var(--accent);
@@ -2533,11 +2678,11 @@ main {
 .mode-switch {
     position: relative;
     display: grid;
-    flex: 0 1 14.5rem;
-    width: 14.5rem;
-    min-width: 11.5rem;
-    max-width: 16rem;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: 0 1 22rem;
+    width: 22rem;
+    min-width: 16rem;
+    max-width: 26rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     align-self: center;
     box-sizing: border-box;
     height: 46px;
@@ -2554,7 +2699,7 @@ main {
     top: 4px;
     bottom: 4px;
     left: 4px;
-    width: calc((100% - 12px) / 2);
+    width: calc((100% - 16px) / 3);
     border-radius: 10px;
     background: var(--accent);
     box-shadow:
@@ -2571,8 +2716,171 @@ main {
     transform: translateX(calc(100% + 4px));
 }
 
-.viewer.is-jobs .mode-slider {
+.mode-switch[data-index="2"] .mode-slider {
+    transform: translateX(calc(2 * (100% + 4px)));
+}
+
+.viewer.is-jobs .mode-slider,
+.viewer.is-workflows .mode-slider {
     background: var(--accent);
+}
+
+.sidebar-payload-tabs.mode-switch {
+    flex: 0 0 auto;
+    align-self: stretch;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    height: 38px;
+    margin: 0;
+    border-radius: 12px;
+}
+
+.sidebar-payload-tabs .mode-main {
+    font-size: 0.92rem;
+    padding: 0 10px;
+}
+
+.sidebar-payload-tabs[hidden] {
+    display: none !important;
+}
+
+.sidebar-payload-panel[hidden] {
+    display: none !important;
+}
+
+/* Workflow view reuses .job-sheet / .job-sheet-panel / .job-menu shell (same as Job View). */
+
+#workflow-view-dialog .job-work-head {
+    justify-content: flex-start;
+    padding-top: 12px;
+    padding-bottom: 8px;
+}
+
+#workflow-view-dialog .job-work-body {
+    padding-top: 12px;
+}
+
+#workflow-view-dialog .job-work-head .job-info-actions {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+#workflow-view-dialog .job-work-head .job-info-actions[hidden] {
+    display: none !important;
+}
+
+/* Match close X height (38px); keep actions on the left. */
+#workflow-view-dialog .job-work-head #workflow-view-run,
+#workflow-view-dialog .job-work-head #workflow-view-export,
+#workflow-view-dialog .job-work-head #workflow-view-delete,
+#workflow-view-dialog .job-work-head #workflow-view-edit,
+#workflow-view-dialog .job-work-head #workflow-view-save,
+#workflow-view-dialog .job-work-head #workflow-view-discard {
+    flex: 0 0 auto;
+    align-self: center;
+    height: 38px;
+    box-sizing: border-box;
+    padding: 6px 12px;
+    font-size: 0.78rem;
+    line-height: 1.2;
+}
+
+#workflow-view-dialog .job-work-head .workflow-view-action[hidden],
+#workflow-view-dialog .job-work-head .workflow-edit-action[hidden] {
+    display: none;
+}
+
+#workflow-view-dialog .job-work-head #workflow-view-close {
+    flex: 0 0 auto;
+    margin-left: auto;
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+}
+
+#workflow-view-dialog .job-work-head #workflow-view-close > svg {
+    width: 14px;
+    height: 14px;
+}
+
+.workflow-info-view #workflow-view-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    justify-content: flex-start;
+    flex: 0 1 auto;
+    min-width: 0;
+    margin: 0 0 8px;
+    overflow: visible;
+}
+
+.workflow-info-view #workflow-view-tags[hidden] {
+    display: none;
+}
+
+.workflow-info-view #workflow-view-tags .tag {
+    max-width: 12rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.workflow-view-name {
+    margin: 0 0 12px;
+    font: 600 1.35rem/1.3 "Segoe UI", sans-serif;
+}
+
+.workflow-edit-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.workflow-edit-name-label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font: 600 0.85rem/1.3 "Segoe UI", sans-serif;
+    color: var(--muted);
+}
+
+.workflow-edit-name-label input {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 28rem;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text);
+    font: 500 1rem/1.35 "Segoe UI", sans-serif;
+}
+
+.workflow-nodes-payload {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    min-width: 0;
+}
+
+.workflow-info-view[hidden],
+.workflow-edit-form[hidden] {
+    display: none !important;
+}
+
+.job-assets-compare.is-output-only {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.job-assets-compare.is-output-only .job-asset-pane.is-source {
+    display: none;
 }
 
 .mode-switch:has(.mode-main.is-selected:hover) .mode-slider {
@@ -3349,7 +3657,7 @@ button:focus-visible {
     padding: 0;
     overflow: hidden;
     background: var(--panel);
-    border: 1px solid var(--line);
+    border: 1px solid var(--section-border);
     border-radius: 12px;
 }
 
@@ -3379,9 +3687,36 @@ button:focus-visible {
     cursor: pointer;
 }
 
-.viewer.is-selecting .card button.card-check {
+.viewer.is-selecting .card button.card-check,
+.viewer.is-selecting .jobs-sheet-item button.card-check {
     display: grid;
     place-items: center;
+}
+
+.jobs-sheet-item button.card-check {
+    align-self: auto;
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 2;
+    display: none;
+    box-sizing: border-box;
+    width: 22px;
+    min-width: 22px;
+    height: 22px;
+    margin: 0;
+    padding: 0;
+    color: var(--accent);
+    background: rgba(12, 14, 16, 0.88);
+    border: 1px solid rgba(214, 192, 122, 0.7);
+    border-radius: 5px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+}
+
+.viewer.is-selecting .workflows-dashboard .jobs-sheet-item,
+.viewer.is-selecting .jobs-dashboard .jobs-sheet-item {
+    padding-left: 44px;
 }
 
 .card-check::after {
@@ -3394,6 +3729,7 @@ button:focus-visible {
 }
 
 .card.is-picked .card-check,
+.jobs-sheet-item.is-picked .card-check,
 .card-check[aria-pressed="true"] {
     color: var(--accent-ink);
     background: var(--accent);
@@ -3401,6 +3737,7 @@ button:focus-visible {
 }
 
 .card.is-picked .card-check::after,
+.jobs-sheet-item.is-picked .card-check::after,
 .card-check[aria-pressed="true"]::after {
     border-left-color: var(--accent-ink);
     border-bottom-color: var(--accent-ink);
@@ -4452,6 +4789,11 @@ button:focus-visible {
     z-index: 90;
 }
 
+/* Delete confirm must sit above Job/Workflow View (.job-sheet = 50). */
+#confirm-dialog {
+    z-index: 70;
+}
+
 .dialog {
     width: min(560px, 100%);
     max-height: calc(100vh - 48px);
@@ -4529,7 +4871,7 @@ button:focus-visible {
     gap: 12px;
     margin: 0;
     padding: 12px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--section-border);
     border-radius: 12px;
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.14), transparent 58%),
@@ -4623,6 +4965,8 @@ button:focus-visible {
 }
 
 #upload-cancel,
+#workflow-upload-cancel,
+#workflow-save-cancel,
 #lora-cancel,
 #model-cancel,
 #batch-cancel,
@@ -5173,7 +5517,8 @@ button:focus-visible {
     gap: 10px 14px;
 }
 
-#upload-drop-hint {
+#upload-drop-hint,
+#workflow-upload-drop-hint {
     color: var(--muted);
     font-size: 0.9rem;
 }
@@ -5664,65 +6009,45 @@ button:focus-visible {
 }
 
 .jobs-sheet-item {
+    position: relative;
     display: grid;
-    grid-template-columns: 64px minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 14px;
     align-items: center;
     padding: 12px 14px;
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.08), transparent 58%),
         #161a1d;
-    border: 1px solid var(--line);
+    border: 1px solid var(--section-border);
     border-radius: 12px;
 }
 
-.jobs-sheet-thumb-frame {
-    display: block;
-    width: 64px;
-    height: 64px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    overflow: hidden;
-    color: inherit;
-    font: inherit;
-    text-align: inherit;
-    appearance: none;
+/* Running jobs: single column so progress spans full row width; Cancel on the title row. */
+.jobs-sheet-item.is-live {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
 }
 
-.jobs-sheet-thumb-frame.is-openable {
-    cursor: pointer;
+.jobs-sheet-item.is-live .jobs-sheet-name-row .jobs-sheet-cancel {
+    margin-left: auto;
+    flex: 0 0 auto;
+    align-self: center;
+    min-height: 32px;
+    padding: 0 12px;
+    font-size: 0.85rem;
 }
 
-.jobs-sheet-thumb-frame.is-openable:hover .jobs-sheet-thumb {
-    filter: brightness(1.08);
+.jobs-sheet-item.is-live .jobs-sheet-progress {
+    margin-top: 2px;
 }
 
-.jobs-sheet-thumb-frame.is-openable:hover .jobs-sheet-thumb.is-blurred {
-    filter: blur(12px) brightness(1.08);
-}
-
-.jobs-sheet-thumb {
-    display: block;
-    width: 64px;
-    height: 64px;
-    object-fit: cover;
-    border-radius: 8px;
-    background: #0f1214;
-    border: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.jobs-sheet-thumb.is-blurred {
-    filter: blur(12px);
-}
-
-.jobs-sheet-thumb.is-placeholder {
-    display: grid;
-    place-items: center;
-    color: var(--muted, #9aa3ad);
-    font: 600 0.75rem/1 "Segoe UI", sans-serif;
+.jobs-sheet-item .jobs-sheet-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
 }
 
 .jobs-sheet-main {
@@ -5734,6 +6059,7 @@ button:focus-visible {
 
 .jobs-sheet-name-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     min-width: 0;
@@ -5741,6 +6067,8 @@ button:focus-visible {
 
 .jobs-sheet-name {
     margin: 0;
+    flex: 0 1 auto;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -5763,6 +6091,12 @@ button:focus-visible {
 
 .jobs-sheet-item.is-saved {
     border-color: rgba(143, 219, 154, 0.35);
+}
+
+/* Match Assets card selected chrome (must beat .is-saved border). */
+.jobs-sheet-item.is-picked {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .jobs-sheet-meta {
@@ -5954,6 +6288,23 @@ button:focus-visible {
     margin: 0;
 }
 
+.job-work-head .job-panel-title[hidden] {
+    display: none !important;
+}
+
+.job-work-head .job-info-actions {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    min-width: 0;
+}
+
+.job-work-head .job-info-actions[hidden] {
+    display: none !important;
+}
+
 .job-work-head .job-compare-switch-host {
     flex: 0 0 auto;
 }
@@ -6000,44 +6351,40 @@ button:focus-visible {
     letter-spacing: 0.04em;
 }
 
-.job-info-fields {
-    display: grid;
-    grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
-    gap: 10px 16px;
+.job-info-fields.sidebar-payload {
+    flex: 0 1 auto;
+    overflow: visible;
     margin: 0 0 20px;
-    align-items: baseline;
+    gap: 2px;
 }
 
-.job-info-label {
-    margin: 0;
-    color: var(--muted, #9aa3ad);
-    font: 600 0.92rem/1.35 "Segoe UI", sans-serif;
-}
-
-.job-info-value {
-    margin: 0;
-    min-width: 0;
-    overflow-wrap: anywhere;
-    color: var(--ink);
-    font: 500 0.98rem/1.4 "Segoe UI", sans-serif;
-}
-
-.job-info-value[data-status="succeeded"] {
+.job-info-fields .recipe-value[data-status="succeeded"] {
     color: #8fdb9a;
+    border-color: rgba(143, 219, 154, 0.45);
 }
 
-.job-info-value[data-status="failed"],
-.job-info-value[data-status="canceled"],
-.job-info-value[data-status="cancelled"],
-.job-info-value[data-status="expired"] {
+.job-info-fields .recipe-value[data-status="failed"],
+.job-info-fields .recipe-value[data-status="canceled"],
+.job-info-fields .recipe-value[data-status="cancelled"],
+.job-info-fields .recipe-value[data-status="expired"] {
     color: #f0a0a0;
+    border-color: rgba(240, 160, 160, 0.45);
 }
 
-.job-info-value[data-status="queued"],
-.job-info-value[data-status="pending"],
-.job-info-value[data-status="running"],
-.job-info-value[data-status="canceling"] {
+.job-info-fields .recipe-value[data-status="queued"],
+.job-info-fields .recipe-value[data-status="pending"],
+.job-info-fields .recipe-value[data-status="running"],
+.job-info-fields .recipe-value[data-status="canceling"] {
     color: var(--accent);
+    border-color: rgba(214, 192, 122, 0.45);
+}
+
+.job-info-fields .job-info-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
 }
 
 .job-info-actions {
@@ -6046,12 +6393,21 @@ button:focus-visible {
     gap: 10px;
 }
 
+/* Author display:flex beats UA [hidden]; keep Edit-mode hide working. */
+.job-info-actions[hidden] {
+    display: none;
+}
+
+#workflow-view-export[hidden],
+#workflow-view-delete[hidden] {
+    display: none;
+}
+
 .job-info-progress {
-    grid-column: 1 / -1;
     display: flex;
     flex-direction: column;
     gap: 6px;
-    margin-top: 4px;
+    margin-top: 8px;
 }
 
 .job-assets-compare {
@@ -6067,6 +6423,33 @@ button:focus-visible {
     gap: 10px;
     min-width: 0;
     min-height: 0;
+}
+
+.job-asset-pane-head {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+}
+
+.job-asset-pane-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.job-asset-pane-actions[hidden] {
+    display: none !important;
+}
+
+.job-asset-pane-actions .app-cta {
+    height: 38px;
+    min-height: 38px;
+    box-sizing: border-box;
+    padding: 0 12px;
+    font-size: 0.78rem;
 }
 
 .job-asset-label {
@@ -6245,6 +6628,15 @@ button:focus-visible {
     display: none !important;
 }
 
+/* Match Blur NSFW switch + close X (46px picker-close). */
+.job-work-head .job-asset-output-actions .app-cta {
+    height: 46px;
+    min-height: 46px;
+    box-sizing: border-box;
+    padding: 0 14px;
+    align-self: center;
+}
+
 .job-compare-switch-host {
     display: flex;
     flex: 0 0 auto;
@@ -6259,6 +6651,7 @@ button:focus-visible {
     gap: 10px;
     margin: 0;
     padding: 8px 12px 8px 10px;
+    height: 46px;
     max-width: 15rem;
     border: 1px solid var(--line);
     border-left: 3px solid var(--accent);
@@ -6335,7 +6728,7 @@ button:focus-visible {
     height: 100%;
     padding: 10px;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--section-border);
     border-radius: 10px;
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.1), transparent 58%),
@@ -6581,13 +6974,7 @@ button:focus-visible {
 
 @media (max-width: 720px) {
     .jobs-sheet-item {
-        grid-template-columns: 52px minmax(0, 1fr);
-    }
-
-    .jobs-sheet-thumb-frame,
-    .jobs-sheet-thumb {
-        width: 52px;
-        height: 52px;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .jobs-sheet-actions {
@@ -6790,7 +7177,7 @@ button:focus-visible {
     min-width: 10.5rem;
     max-width: 100%;
     padding: 12px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--section-border);
     border-radius: 12px;
     background: var(--panel);
 }
@@ -7269,7 +7656,7 @@ button:focus-visible {
     overflow: hidden;
     break-inside: avoid;
     page-break-inside: avoid;
-    border: 1px solid rgba(214, 192, 122, 0.55);
+    border: 1px solid var(--section-border);
     border-radius: 10px;
     background:
         linear-gradient(160deg, rgba(214, 192, 122, 0.1), transparent 58%),
@@ -7280,14 +7667,30 @@ button:focus-visible {
 .cloud-wizard-node-title {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     gap: 8px;
     margin: 0;
     color: var(--accent);
     font-size: 0.8rem;
     font-weight: 700;
     letter-spacing: 0.04em;
-    text-transform: uppercase;
+    text-transform: none;
+}
+
+.cloud-wizard-node .comfy-node-title-text {
+    color: var(--accent);
+    font-size: 0.92rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.25;
+}
+
+.cloud-wizard-node-class {
+    color: var(--muted);
+    font: 500 0.72rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    opacity: 0.9;
 }
 
 .cloud-wizard-node-id {
@@ -7295,6 +7698,7 @@ button:focus-visible {
     font: 600 0.72rem/1 "Segoe UI", monospace;
     letter-spacing: 0.03em;
     text-transform: none;
+    opacity: 0.85;
 }
 
 .cloud-wizard-grid.recipe-grid {
@@ -7417,12 +7821,22 @@ button:focus-visible {
     display: flex;
     flex-direction: column;
     gap: 8px;
+    box-sizing: border-box;
     width: 100%;
+    max-width: 100%;
     min-width: 0;
 }
 
+.cloud-wizard-asset-main {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+}
+
 .cloud-wizard-asset-field .cloud-wizard-field {
+    box-sizing: border-box;
     width: 100%;
+    max-width: 100%;
 }
 
 .cloud-wizard-asset-actions {
@@ -7430,6 +7844,8 @@ button:focus-visible {
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
+    justify-content: flex-start;
+    max-width: 100%;
 }
 
 .cloud-wizard-asset-actions .app-cta {
@@ -7441,9 +7857,12 @@ button:focus-visible {
     display: flex;
     align-items: center;
     gap: 10px;
+    box-sizing: border-box;
     min-width: 0;
     width: 100%;
+    max-width: 100%;
     padding: 8px 10px;
+    overflow: hidden;
     border: 1px solid rgba(214, 192, 122, 0.38);
     border-radius: 10px;
     background:
@@ -7451,7 +7870,13 @@ button:focus-visible {
         #101416;
 }
 
-.cloud-wizard-asset-pick img {
+/* Author display:flex beats UA [hidden] — empty pick shells must not leave a gold bar. */
+.cloud-wizard-asset-pick[hidden] {
+    display: none;
+}
+
+.cloud-wizard-asset-pick img,
+.cloud-wizard-asset-pick .cloud-asset-picker-fallback {
     width: 40px;
     height: 40px;
     flex: 0 0 auto;
@@ -7465,10 +7890,15 @@ button:focus-visible {
     flex-direction: column;
     gap: 2px;
     min-width: 0;
+    max-width: 100%;
     flex: 1 1 auto;
+    overflow: hidden;
 }
 
 .cloud-wizard-asset-pick-name {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -7477,8 +7907,20 @@ button:focus-visible {
 }
 
 .cloud-wizard-asset-pick-note {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font: 500 0.75rem/1.3 "Segoe UI", sans-serif;
     color: var(--muted);
+}
+
+.cloud-wizard-grid > li.is-asset-input,
+.cloud-wizard-grid > li.is-asset-input .recipe-value-host {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .cloud-asset-picker-sheet {
@@ -7518,7 +7960,6 @@ button:focus-visible {
     background: rgba(8, 10, 12, 0.35);
     border: 1px solid rgba(214, 192, 122, 0.28);
     border-radius: 10px;
-    cursor: pointer;
     transition:
         border-color 160ms ease,
         background-color 160ms ease,
@@ -7531,13 +7972,42 @@ button:focus-visible {
     box-shadow: inset 0 0 14px rgba(214, 192, 122, 0.16);
 }
 
+.cloud-asset-picker-pick {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    color: inherit;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+}
+
+.cloud-asset-picker-thumb {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 8px;
+    background: #0a0c0e;
+}
+
 .cloud-asset-picker-card img,
 .cloud-asset-picker-card .cloud-asset-picker-fallback {
     width: 100%;
-    aspect-ratio: 1;
+    height: 100%;
+    aspect-ratio: auto;
     object-fit: cover;
     border-radius: 8px;
     background: #0a0c0e;
+}
+
+.cloud-asset-picker-card img.is-blurred {
+    filter: blur(14px);
+    transform: scale(1.12);
 }
 
 .cloud-asset-picker-fallback {
@@ -7550,12 +8020,21 @@ button:focus-visible {
     letter-spacing: 0.04em;
 }
 
-.cloud-asset-picker-card span {
+.cloud-asset-picker-card .cloud-asset-picker-name {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font: 500 0.78rem/1.25 "Segoe UI", sans-serif;
     color: var(--ink);
+}
+
+.cloud-asset-picker-view {
+    align-self: stretch;
+    padding: 6px 10px;
+    font-size: 0.74rem;
 }
 
 .cloud-asset-picker-foot {

@@ -28,9 +28,21 @@
             </div>
             <div class="sidebar-tools">
                 <div class="sidebar-tools-start">
-                    <button type="button" id="sidebar-export" class="export-wf" hidden>Export WF</button>
-                    <button type="button" id="sidebar-publish" hidden>Publish</button>
-                    <button type="button" id="sidebar-cloud-load" hidden>Load to Comfy</button>
+                    <div class="sidebar-actions">
+                        <button type="button" id="sidebar-actions-toggle" class="app-cta sidebar-actions-toggle" aria-expanded="false" aria-controls="sidebar-actions-panel" aria-haspopup="true">
+                            <span>Actions</span>
+                            <svg class="sidebar-actions-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M6 9 L12 15 L18 9" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </button>
+                        <div id="sidebar-actions-backdrop" class="sidebar-actions-backdrop" hidden></div>
+                        <div id="sidebar-actions-panel" class="sidebar-actions-panel" role="menu" hidden>
+                            <button type="button" id="sidebar-export" class="export-wf" role="menuitem" disabled>Export WF</button>
+                            <button type="button" id="sidebar-publish" role="menuitem" disabled>Publish</button>
+                            <button type="button" id="sidebar-cloud-load" role="menuitem" disabled>Load to Comfy</button>
+                            <button type="button" id="sidebar-save-workflow" role="menuitem" disabled>Save to Workflows</button>
+                        </div>
+                    </div>
                     <button type="button" id="sidebar-cloud-run" hidden>Run on Cloud</button>
                     <span class="find-line search-field">
                         <input id="sidebar-find" class="sidebar-find" type="search" placeholder="Search..." aria-label="Search" />
@@ -62,7 +74,31 @@
                 </svg>
             </button>
         </div>
-        <dl id="sidebar-payload" class="sidebar-payload"></dl>
+        <div class="sidebar-payload-stack">
+            <div id="sidebar-payload-tabs" class="sidebar-payload-tabs mode-switch" data-index="0" role="tablist" aria-label="Sidebar sections" hidden>
+                <span class="mode-slider" aria-hidden="true"></span>
+                <div class="mode-tab is-selected">
+                    <button type="button" id="sidebar-tab-metadata" class="mode-main is-selected" role="tab" aria-selected="true" data-sidebar-tab="metadata">
+                        <span class="mode-label">Metadata</span>
+                    </button>
+                </div>
+                <div class="mode-tab">
+                    <button type="button" id="sidebar-tab-workflow" class="mode-main" role="tab" aria-selected="false" data-sidebar-tab="workflow">
+                        <span class="mode-label">Workflow</span>
+                    </button>
+                </div>
+                <div class="mode-tab">
+                    <button type="button" id="sidebar-tab-links" class="mode-main" role="tab" aria-selected="false" data-sidebar-tab="links">
+                        <span class="mode-label">Links</span>
+                    </button>
+                </div>
+            </div>
+            <div id="sidebar-payload" class="sidebar-payload" data-active-tab="metadata">
+                <dl id="sidebar-panel-metadata" class="sidebar-payload-panel" data-sidebar-tab="metadata"></dl>
+                <dl id="sidebar-panel-workflow" class="sidebar-payload-panel" data-sidebar-tab="workflow" hidden></dl>
+                <dl id="sidebar-panel-links" class="sidebar-payload-panel" data-sidebar-tab="links" hidden></dl>
+            </div>
+        </div>
         <form id="edit-form" hidden novalidate>
             <section class="edit-section">
                 <h3 class="recipe-heading">Tags</h3>
@@ -112,6 +148,11 @@
                         </button>
                     </div>
                     <div class="mode-tab">
+                        <button type="button" id="mode-workflows" class="mode-main" role="tab" aria-selected="false">
+                            <span class="mode-label">Workflows</span>
+                        </button>
+                    </div>
+                    <div class="mode-tab">
                         <button type="button" id="mode-jobs" class="mode-main" role="tab" aria-selected="false">
                             <span class="mode-label">Jobs</span>
                         </button>
@@ -147,12 +188,16 @@
         </div>
         <div class="library-body">
             <nav id="library-menu" class="library-menu" aria-label="Library">
-                <button type="button" id="upload-open">
+                <button type="button" id="upload-open" aria-expanded="false" aria-controls="upload-panel">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M12 5 V19 M5 12 H19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
                     </svg>
                     <span>Add</span>
                 </button>
+                <div id="upload-panel" class="batch-panel" hidden>
+                    <button type="button" id="upload-open-assets">Assets</button>
+                    <button type="button" id="upload-open-workflows">Workflows</button>
+                </div>
                 <button type="button" id="batch-toggle" aria-expanded="false" aria-controls="batch-panel">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <rect x="7" y="7" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.75" />
@@ -198,6 +243,10 @@
                     <button type="button" id="batch-edit-toggle" aria-pressed="false">Batch Edit</button>
                     <button type="button" id="tags-open">Browse</button>
                 </div>
+                <div id="nav-credits" class="nav-credits" hidden aria-live="polite">
+                    <span class="nav-credits-caption">Comfy Cloud Credits</span>
+                    <span id="nav-credits-value" class="nav-credits-value">—</span>
+                </div>
                 <button type="button" id="settings-open">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.75" />
@@ -211,16 +260,16 @@
                 </button>
             </nav>
             <div class="library">
+                <div id="batch-pick" class="batch-pick" hidden>
+                    <p id="batch-pick-count">0 selected</p>
+                    <button type="button" id="batch-pick-all">All</button>
+                    <div class="batch-pick-actions">
+                        <button type="button" id="batch-pick-go">Delete</button>
+                        <button type="button" id="batch-pick-cancel">Cancel</button>
+                    </div>
+                </div>
                 <div id="assets-dashboard" class="assets-dashboard">
                     <p id="status" role="status"></p>
-                    <div id="batch-pick" class="batch-pick" hidden>
-                        <p id="batch-pick-count">0 selected</p>
-                        <button type="button" id="batch-pick-all">All</button>
-                        <div class="batch-pick-actions">
-                            <button type="button" id="batch-pick-go">Delete</button>
-                            <button type="button" id="batch-pick-cancel">Cancel</button>
-                        </div>
-                    </div>
                     <div id="cards" class="cards"></div>
                     <nav id="pager" class="pager" aria-label="Pages">
                         <button type="button" id="page-prev" disabled>Previous</button>
@@ -238,12 +287,11 @@
                         </div>
                     </div>
                 </div>
+                <div id="workflows-dashboard" class="workflows-dashboard" hidden>
+                    <div id="workflows-sheet-list" class="jobs-sheet-list" aria-live="polite"></div>
+                    <p id="workflows-sheet-empty" class="jobs-sheet-empty" hidden>No workflows yet. Add JSON from the Add menu.</p>
+                </div>
                 <div id="jobs-dashboard" class="jobs-dashboard" hidden>
-                    <div id="jobs-credits-bar" class="jobs-credits-bar" hidden>
-                        <span class="jobs-credits-label">Comfy credits</span>
-                        <span id="jobs-credits-value" class="jobs-credits-value" aria-live="polite">—</span>
-                        <button type="button" id="jobs-credits-refresh" class="app-cta" hidden>Refresh</button>
-                    </div>
                     <div id="jobs-sheet-list" class="jobs-sheet-list" aria-live="polite"></div>
                     <p id="jobs-sheet-empty" class="jobs-sheet-empty" hidden>No Cloud jobs yet. Run an asset from the sidebar.</p>
                 </div>
@@ -257,6 +305,119 @@
         <partial name="_DismissXIcon" />
     </button>
     <img id="lightbox-image" alt="" draggable="false" />
+</div>
+
+<div id="workflow-upload-dialog" class="overlay" hidden>
+    <form id="workflow-upload-form" class="dialog add-dialog" novalidate>
+        <section class="add-section">
+            <h3 class="add-heading">Workflows</h3>
+            <div id="workflow-upload-drop" class="upload-drop">
+                <input id="workflow-upload-file" type="file" accept="application/json,.json" multiple />
+                <div class="upload-drop-copy">
+                    <button type="button" id="workflow-upload-browse" class="app-cta">Choose JSON</button>
+                    <span id="workflow-upload-drop-hint">or drop .json here (Prompt, UI Workflow, or Scribe envelope)</span>
+                </div>
+            </div>
+            <ul id="workflow-upload-queue" class="upload-queue" hidden></ul>
+        </section>
+        <section class="add-section" id="workflow-upload-name-section">
+            <h3 class="add-heading">Name</h3>
+            <label>Name
+                <input id="workflow-upload-name" type="text" maxlength="50" minlength="5" autocomplete="off" spellcheck="false" aria-label="Workflow name" />
+            </label>
+            <p class="settings-hint">Required for a single file (5–50 characters). Batch uploads get server names.</p>
+        </section>
+        <section class="add-section">
+            <h3 class="add-heading">Tags</h3>
+            <div class="tag-editor-host" data-tone="asset" data-browse-only="true"></div>
+        </section>
+        <div class="dialog-actions">
+            <button type="submit" id="workflow-upload-submit" class="app-cta app-cta-green">Add</button>
+            <button type="button" id="workflow-upload-cancel" class="app-cta app-cta-red">Cancel</button>
+        </div>
+    </form>
+</div>
+
+<div id="workflow-view-dialog" class="overlay job-sheet" hidden>
+    <div class="job-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="workflow-view-name">
+        <nav id="workflow-menu" class="job-menu" aria-label="Workflow">
+            <button type="button" class="job-nav" data-workflow-panel="info" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <path d="M12 10.5 V16.25 M12 7.6 V8.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                </svg>
+                <span>Info</span>
+            </button>
+            <button type="button" class="job-nav" data-workflow-panel="nodes" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="4" y="4.5" width="7" height="6" rx="1.1" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <rect x="13" y="4.5" width="7" height="6" rx="1.1" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <rect x="4" y="13.5" width="7" height="6" rx="1.1" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <rect x="13" y="13.5" width="7" height="6" rx="1.1" fill="none" stroke="currentColor" stroke-width="1.75" />
+                </svg>
+                <span>Nodes</span>
+            </button>
+            <button type="button" id="workflow-server-status-open" class="server-status-chip" data-state="checking" aria-live="polite" title="Server status">
+                <span class="server-status-dot" aria-hidden="true"></span>
+                <span id="workflow-server-status-label">Checking…</span>
+            </button>
+        </nav>
+        <div class="job-work">
+            <div class="job-work-head">
+                <div id="workflow-info-actions" class="job-info-actions">
+                    <button type="button" id="workflow-view-run" class="app-cta app-cta-green workflow-view-action" hidden>Run</button>
+                    <button type="button" id="workflow-view-export" class="app-cta workflow-view-action">Export</button>
+                    <button type="button" id="workflow-view-delete" class="app-cta app-cta-red workflow-view-action">Delete</button>
+                </div>
+                <button type="button" id="workflow-view-edit" class="app-cta workflow-view-action">Edit</button>
+                <button type="button" id="workflow-view-save" class="app-cta app-cta-green workflow-edit-action" hidden>Save</button>
+                <button type="button" id="workflow-view-discard" class="app-cta app-cta-red workflow-edit-action" hidden>Discard</button>
+                <button type="button" id="workflow-view-close" class="app-x picker-close" aria-label="Close">
+                    <partial name="_DismissXIcon" />
+                </button>
+            </div>
+            <div class="job-work-body">
+                <section id="workflow-panel-info" class="job-panel" data-workflow-panel="info">
+                    <div id="workflow-info-view" class="workflow-info-view">
+                        <div id="workflow-view-tags" class="tags sidebar-tags is-fit" hidden></div>
+                        <p id="workflow-view-name" class="workflow-view-name"></p>
+                        <dl id="workflow-info-fields" class="sidebar-payload job-info-fields"></dl>
+                        <p id="workflow-view-flags" class="settings-hint" hidden></p>
+                    </div>
+                    <form id="workflow-edit-form" class="workflow-edit-form" hidden novalidate>
+                        <label class="workflow-edit-name-label">Name
+                            <input id="workflow-edit-name" type="text" maxlength="50" minlength="5" autocomplete="off" spellcheck="false" aria-label="Workflow name" />
+                        </label>
+                        <section class="edit-section">
+                            <h3 class="recipe-heading">Tags</h3>
+                            <div class="recipe-card">
+                                <div class="tag-editor-host" data-tone="asset"></div>
+                            </div>
+                        </section>
+                    </form>
+                </section>
+                <section id="workflow-panel-nodes" class="job-panel" data-workflow-panel="nodes" hidden>
+                    <dl id="workflow-nodes-payload" class="sidebar-payload workflow-nodes-payload"></dl>
+                </section>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="workflow-save-dialog" class="overlay" hidden>
+    <form id="workflow-save-form" class="dialog add-dialog" novalidate>
+        <section class="add-section">
+            <h3 class="add-heading">Save workflow</h3>
+            <label>Name
+                <input id="workflow-save-name" type="text" maxlength="50" minlength="5" autocomplete="off" spellcheck="false" aria-label="Workflow name" />
+            </label>
+            <p class="settings-hint">Saves Prompt (and Workflow when present) from this asset. Name must be 5–50 characters.</p>
+        </section>
+        <div class="dialog-actions">
+            <button type="submit" id="workflow-save-submit" class="app-cta app-cta-green">Save</button>
+            <button type="button" id="workflow-save-cancel" class="app-cta app-cta-red">Cancel</button>
+        </div>
+    </form>
 </div>
 
 <div id="upload-dialog" class="overlay" hidden>
@@ -418,7 +579,8 @@
         </nav>
         <div class="job-work">
             <div class="job-work-head">
-                <h3 id="job-work-title" class="job-panel-title">Job Info</h3>
+                <h3 id="job-work-title" class="job-panel-title" hidden></h3>
+                <div id="job-info-actions" class="job-info-actions"></div>
                 <div id="job-assets-blur-switch-host" class="job-compare-switch-host job-assets-blur-switch-host" hidden></div>
                 <div id="job-asset-output-actions" class="job-asset-output-actions" hidden></div>
                 <div id="job-compare-switch-host" class="job-compare-switch-host" hidden></div>
@@ -428,25 +590,30 @@
             </div>
             <div class="job-work-body">
                 <section id="job-panel-info" class="job-panel" data-job-panel="info">
-                    <div id="job-info-fields" class="job-info-fields"></div>
-                    <div id="job-info-actions" class="job-info-actions"></div>
+                    <dl id="job-info-fields" class="sidebar-payload job-info-fields"></dl>
                 </section>
                 <section id="job-panel-assets" class="job-panel" data-job-panel="assets" hidden>
                     <div id="job-assets-compare" class="job-assets-compare" aria-live="polite">
-                        <div class="job-asset-pane">
-                            <p class="job-asset-label">Source</p>
+                        <div class="job-asset-pane is-source">
+                            <div class="job-asset-pane-head">
+                                <div id="job-asset-source-actions" class="job-asset-pane-actions"></div>
+                                <p class="job-asset-label">Source</p>
+                            </div>
                             <div id="job-asset-source" class="job-asset-media"></div>
                         </div>
-                        <div class="job-asset-pane">
-                            <p class="job-asset-label">Output</p>
+                        <div class="job-asset-pane is-output">
+                            <div class="job-asset-pane-head">
+                                <div id="job-asset-output-open-actions" class="job-asset-pane-actions"></div>
+                                <p class="job-asset-label">Output</p>
+                            </div>
                             <div id="job-asset-output" class="job-asset-media"></div>
                         </div>
                     </div>
                 </section>
                 <section id="job-panel-compare" class="job-panel" data-job-panel="compare" hidden>
                     <div class="job-compare-labels" aria-hidden="true">
-                        <p class="job-asset-label">Source</p>
-                        <p class="job-asset-label">Output</p>
+                        <p id="job-compare-label-source" class="job-asset-label">Source</p>
+                        <p id="job-compare-label-output" class="job-asset-label">Output</p>
                     </div>
                     <div id="job-compare-stack" class="job-compare-stack" aria-live="polite"></div>
                 </section>

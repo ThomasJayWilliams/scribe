@@ -33,6 +33,12 @@
         ComfyCloudApiKeyInvalid,
         ComfyCloudRequestFailed,
         ComfyCloudJobFailed,
-        ComfyCloudJobNotFound
+        ComfyCloudJobNotFound,
+        WorkflowNotFound,
+        WorkflowNameInvalid,
+        WorkflowNameOccupied,
+        WorkflowJsonInvalid,
+        WorkflowHasNoPrompt,
+        WorkflowAddRequestBodyIsNull
     }
 }

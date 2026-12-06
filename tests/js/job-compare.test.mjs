@@ -179,6 +179,22 @@ test("jobSourceDisplayName handles null / missing source", () => {
     assert.equal(JobCompare.jobSourceDisplayName({}), "No source");
 });
 
+test("jobSourceDisplayName prefers sourceWorkflowName", () => {
+    assert.equal(
+        JobCompare.jobSourceDisplayName({
+            sourceWorkflowName: "wf-alpha",
+            sourceWorkflowId: 4,
+            sourceFileName: "a.png",
+            sourceAssetId: 3
+        }),
+        "wf-alpha"
+    );
+    assert.equal(
+        JobCompare.jobSourceDisplayName({ sourceWorkflowId: 12 }),
+        "Workflow #12"
+    );
+});
+
 test("nodesFromNodesEndpointPayload accepts array or wrapped shapes", () => {
     const nodes = [{ comfyUIId: "1", classType: "X" }];
     assert.deepEqual(JobCompare.nodesFromNodesEndpointPayload(nodes), nodes);

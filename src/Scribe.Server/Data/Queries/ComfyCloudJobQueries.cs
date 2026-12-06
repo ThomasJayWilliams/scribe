@@ -18,18 +18,22 @@ namespace Scribe.Server
             _connectionString = SqliteHelper.BuildConnectionString(options.DatabasePath);
         }
 
+        // Keep FROM/JOIN in one fragment — never concatenate so "…SourceAssetIdWHERE" cannot glue.
+        private static readonly string JobFromClause = $"""
+            FROM {TComfyCloudJobs} AS j
+            LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
+            LEFT JOIN {TWorkflows} AS w ON w.{TWorkflows_Id} = j.{TComfyCloudJobs_SourceWorkflowId}
+            """;
+
         public async Task<ComfyCloudJobViewModel> GetByIdAsync(long id, CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(cancellationToken);
 
             await using var read = connection.CreateCommand();
-            // Keep the full statement in one raw string — concatenating raw strings drops the
-            // trailing newline before """ and glued "...SourceAssetIdWHERE j..." (near "j").
             read.CommandText = $"""
                 SELECT {JobDetailSelectColumns}
-                FROM {TComfyCloudJobs} AS j
-                LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
+                {JobFromClause}
                 WHERE j.{TComfyCloudJobs_Id} = $id
                 """;
             read.Parameters.AddWithValue("$id", id);
@@ -59,8 +63,7 @@ namespace Scribe.Server
             // Slim list: skip OutputsJson / IngestMeta (open job fetches full detail).
             read.CommandText = $"""
                 SELECT {JobListSelectColumns}
-                FROM {TComfyCloudJobs} AS j
-                LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
+                {JobFromClause}
                 ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC
                 LIMIT $limit
                 """;
@@ -94,8 +97,7 @@ namespace Scribe.Server
             await using var read = connection.CreateCommand();
             read.CommandText = $"""
                 SELECT {JobDetailSelectColumns}
-                FROM {TComfyCloudJobs} AS j
-                LEFT JOIN {TAssets} AS a ON a.{TAssets_Id} = j.{TComfyCloudJobs_SourceAssetId}
+                {JobFromClause}
                 WHERE j.{TComfyCloudJobs_SourceAssetId} = $assetId
                    OR (
                         j.{TComfyCloudJobs_IngestedAssetIds} IS NOT NULL
@@ -144,7 +146,9 @@ namespace Scribe.Server
             j.{TComfyCloudJobs_CreditsUsed},
             a.{TAssets_AssetStorageKey},
             a.{TAssets_MIMEType},
-            a.{TAssets_FileType}
+            a.{TAssets_FileType},
+            j.{TComfyCloudJobs_SourceWorkflowId},
+            w.{TWorkflows_Name}
             """;
 
         /// <summary>
@@ -174,7 +178,9 @@ namespace Scribe.Server
             j.{TComfyCloudJobs_CreditsUsed},
             a.{TAssets_AssetStorageKey},
             a.{TAssets_MIMEType},
-            a.{TAssets_FileType}
+            a.{TAssets_FileType},
+            j.{TComfyCloudJobs_SourceWorkflowId},
+            w.{TWorkflows_Name}
             """;
 
         private static ComfyCloudJobViewModel MapList(SqliteDataReader reader)
@@ -210,7 +216,9 @@ namespace Scribe.Server
                 CreditsUsed = reader.IsDBNull(14) ? null : reader.GetDouble(14),
                 SourceAssetStorageKey = reader.IsDBNull(15) ? null : reader.GetString(15),
                 SourceMimeType = reader.IsDBNull(16) ? null : reader.GetString(16),
-                SourceFileType = reader.IsDBNull(17) ? null : reader.GetString(17)
+                SourceFileType = reader.IsDBNull(17) ? null : reader.GetString(17),
+                SourceWorkflowId = reader.IsDBNull(18) ? null : reader.GetInt64(18),
+                SourceWorkflowName = reader.IsDBNull(19) ? null : reader.GetString(19)
             };
         }
 
@@ -268,7 +276,9 @@ namespace Scribe.Server
                 CreditsUsed = reader.IsDBNull(16) ? null : reader.GetDouble(16),
                 SourceAssetStorageKey = reader.IsDBNull(17) ? null : reader.GetString(17),
                 SourceMimeType = reader.IsDBNull(18) ? null : reader.GetString(18),
-                SourceFileType = reader.IsDBNull(19) ? null : reader.GetString(19)
+                SourceFileType = reader.IsDBNull(19) ? null : reader.GetString(19),
+                SourceWorkflowId = reader.IsDBNull(20) ? null : reader.GetInt64(20),
+                SourceWorkflowName = reader.IsDBNull(21) ? null : reader.GetString(21)
             };
         }
     }

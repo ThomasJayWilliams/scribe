@@ -19,7 +19,8 @@ namespace Scribe.Server
             string status,
             string? ingestMetaJson,
             string? promptJson,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            long? sourceWorkflowId = null)
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
@@ -31,6 +32,7 @@ namespace Scribe.Server
                 INSERT INTO {TComfyCloudJobs} (
                     {TComfyCloudJobs_CloudJobId},
                     {TComfyCloudJobs_SourceAssetId},
+                    {TComfyCloudJobs_SourceWorkflowId},
                     {TComfyCloudJobs_Status},
                     {TComfyCloudJobs_CreatedAt},
                     {TComfyCloudJobs_UpdatedAt},
@@ -39,6 +41,7 @@ namespace Scribe.Server
                 ) VALUES (
                     $cloudJobId,
                     $sourceAssetId,
+                    $sourceWorkflowId,
                     $status,
                     $createdAt,
                     $updatedAt,
@@ -51,6 +54,9 @@ namespace Scribe.Server
             insert.Parameters.AddWithValue(
                 "$sourceAssetId",
                 sourceAssetId is > 0 ? sourceAssetId.Value : DBNull.Value);
+            insert.Parameters.AddWithValue(
+                "$sourceWorkflowId",
+                sourceWorkflowId is > 0 ? sourceWorkflowId.Value : DBNull.Value);
             insert.Parameters.AddWithValue("$status", status);
             insert.Parameters.AddWithValue("$createdAt", now);
             insert.Parameters.AddWithValue("$updatedAt", now);

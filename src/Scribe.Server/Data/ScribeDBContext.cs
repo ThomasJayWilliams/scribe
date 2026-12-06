@@ -27,6 +27,8 @@ namespace Scribe.Server
                 InitializeAssetTags(con);
                 InitializeAssetNodes(con);
                 InitializeAppSettings(con);
+                InitializeWorkflows(con);
+                InitializeWorkflowTags(con);
                 InitializeComfyCloudJobs(con);
                 InitializeHotPathIndexes(con);
             }
@@ -72,6 +74,14 @@ namespace Scribe.Server
                     ON {TComfyCloudJobs}({TComfyCloudJobs_CreatedAt} DESC);
                 CREATE INDEX IF NOT EXISTS IX_ComfyCloudJobs_SourceAssetId
                     ON {TComfyCloudJobs}({TComfyCloudJobs_SourceAssetId});
+                CREATE INDEX IF NOT EXISTS IX_ComfyCloudJobs_SourceWorkflowId
+                    ON {TComfyCloudJobs}({TComfyCloudJobs_SourceWorkflowId});
+                CREATE INDEX IF NOT EXISTS IX_WorkflowTags_TagId
+                    ON {TWorkflowTags}({TWorkflowTags_TagId});
+                CREATE INDEX IF NOT EXISTS IX_WorkflowTags_WorkflowId
+                    ON {TWorkflowTags}({TWorkflowTags_WorkflowId});
+                CREATE INDEX IF NOT EXISTS IX_Workflows_CreatedAt
+                    ON {TWorkflows}({TWorkflows_CreatedAt} DESC);
                 """;
             indexes.ExecuteNonQuery();
         }
@@ -283,6 +293,7 @@ namespace Scribe.Server
                     {TComfyCloudJobs_Id} INTEGER PRIMARY KEY,
                     {TComfyCloudJobs_CloudJobId} TEXT NOT NULL UNIQUE,
                     {TComfyCloudJobs_SourceAssetId} INTEGER NULL REFERENCES {TAssets}({TAssets_Id}) ON DELETE SET NULL,
+                    {TComfyCloudJobs_SourceWorkflowId} INTEGER NULL REFERENCES {TWorkflows}({TWorkflows_Id}) ON DELETE SET NULL,
                     {TComfyCloudJobs_Status} TEXT NOT NULL,
                     {TComfyCloudJobs_Progress} REAL NULL,
                     {TComfyCloudJobs_ProgressMessage} TEXT NULL,
@@ -294,6 +305,67 @@ namespace Scribe.Server
                     {TComfyCloudJobs_OutputsJson} TEXT NULL,
                     {TComfyCloudJobs_PromptJson} TEXT NULL,
                     {TComfyCloudJobs_CreditsUsed} REAL NULL
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        private static void InitializeWorkflows(SqliteConnection con)
+        {
+            using var workflows = con.CreateCommand();
+            workflows.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TWorkflows} (
+                    {TWorkflows_Id} INTEGER PRIMARY KEY,
+                    {TWorkflows_Name} TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                    {TWorkflows_PromptJson} TEXT NULL,
+                    {TWorkflows_WorkflowJson} TEXT NULL,
+                    {TWorkflows_CreatedAt} INTEGER NOT NULL,
+                    {TWorkflows_UpdatedAt} INTEGER NOT NULL
+                );
+                """;
+            workflows.ExecuteNonQuery();
+
+            using var workflowsSearch = con.CreateCommand();
+            workflowsSearch.CommandText = $"""
+                CREATE VIRTUAL TABLE IF NOT EXISTS {TFTSWorkflows} USING fts5(
+                    {TFTSWorkflows_Name},
+                    {TFTSWorkflows_PromptJson},
+                    tokenize = 'trigram');
+
+                CREATE TRIGGER IF NOT EXISTS workflows_ai AFTER INSERT ON {TWorkflows} BEGIN
+                    INSERT INTO {TFTSWorkflows}(
+                        {TFTSWorkflows_RowId},
+                        {TFTSWorkflows_Name},
+                        {TFTSWorkflows_PromptJson})
+                    VALUES (
+                        new.{TWorkflows_Id},
+                        new.{TWorkflows_Name},
+                        new.{TWorkflows_PromptJson});
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS workflows_ad AFTER DELETE ON {TWorkflows} BEGIN
+                    DELETE FROM {TFTSWorkflows}
+                    WHERE {TFTSWorkflows_RowId} = old.{TWorkflows_Id};
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS workflows_au AFTER UPDATE ON {TWorkflows} BEGIN
+                    UPDATE {TFTSWorkflows}
+                    SET {TFTSWorkflows_Name} = new.{TWorkflows_Name},
+                        {TFTSWorkflows_PromptJson} = new.{TWorkflows_PromptJson}
+                    WHERE {TFTSWorkflows_RowId} = old.{TWorkflows_Id};
+                END;
+                """;
+            workflowsSearch.ExecuteNonQuery();
+        }
+
+        private static void InitializeWorkflowTags(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TWorkflowTags} (
+                    {TWorkflowTags_WorkflowId} INTEGER NOT NULL REFERENCES {TWorkflows}({TWorkflows_Id}) ON DELETE CASCADE,
+                    {TWorkflowTags_TagId} INTEGER NOT NULL REFERENCES {TTags}({TTags_Id}) ON DELETE CASCADE,
+                    PRIMARY KEY ({TWorkflowTags_WorkflowId}, {TWorkflowTags_TagId})
                 );
                 """;
             command.ExecuteNonQuery();

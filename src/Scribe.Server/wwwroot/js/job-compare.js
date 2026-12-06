@@ -367,6 +367,14 @@
 
     /** Display label when Jobs list/modal has a nullable / deleted source. */
     function jobSourceDisplayName(job) {
+        const workflowName = job && (job.sourceWorkflowName || job.SourceWorkflowName);
+        if (workflowName) {
+            return String(workflowName);
+        }
+        const workflowId = Number(job && (job.sourceWorkflowId || job.SourceWorkflowId)) || 0;
+        if (workflowId > 0) {
+            return "Workflow #" + workflowId;
+        }
         const fileName = job && (job.sourceFileName || job.SourceFileName);
         if (fileName) {
             return String(fileName);

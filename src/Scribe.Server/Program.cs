@@ -152,11 +152,22 @@ namespace Scribe.Server
             builder.Services.AddSingleton<TagQueries>();
             builder.Services.AddSingleton<AssetQueries>();
             builder.Services.AddSingleton<AssetCommands>();
+            // Lazy so WorkflowCommands Create/list does not construct ExifTool/Seaweed up-front.
+            builder.Services.AddSingleton(sp => new Lazy<ExiftoolWrapper>(
+                () => sp.GetRequiredService<ExiftoolWrapper>()));
+            builder.Services.AddSingleton(sp => new Lazy<SeaweedFSClient>(
+                () => sp.GetRequiredService<SeaweedFSClient>()));
+            builder.Services.AddSingleton(sp => new Lazy<AssetQueries>(
+                () => sp.GetRequiredService<AssetQueries>()));
+            builder.Services.AddSingleton<WorkflowCommands>();
+            builder.Services.AddSingleton<WorkflowQueries>();
             builder.Services.AddSingleton<AppSettingsCommands>();
             builder.Services.AddSingleton<AppSettingsQueries>();
             builder.Services.AddSingleton<ComfyCloudJobCommands>();
             builder.Services.AddSingleton<ComfyCloudJobQueries>();
             builder.Services.AddScoped<ComfyCloudService>();
+            builder.Services.AddScoped(sp => new Lazy<ComfyCloudService>(
+                () => sp.GetRequiredService<ComfyCloudService>()));
 
             builder.Services.AddScoped<GlobalExceptionFilter>();
 

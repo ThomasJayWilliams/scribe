@@ -41,6 +41,7 @@
             || host.closest(".edit-section")
             || host.closest("#cloud-wizard-ingest-form")
             || host.closest("#upload-form")
+            || host.closest("#workflow-upload-form")
         );
 
         const section = document.createElement("section");

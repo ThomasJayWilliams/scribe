@@ -20,6 +20,7 @@ namespace Scribe.Server
         private readonly ComfyCloudJobCommands _jobCommands;
         private readonly ComfyCloudJobQueries _jobQueries;
         private readonly AssetQueries _assetQueries;
+        private readonly WorkflowQueries _workflowQueries;
         private readonly ExiftoolWrapper _exiftool;
         private readonly SeaweedFSClient _seaweed;
         private readonly ILogger<ComfyCloudService> _logger;
@@ -32,6 +33,7 @@ namespace Scribe.Server
             ComfyCloudJobCommands jobCommands,
             ComfyCloudJobQueries jobQueries,
             AssetQueries assetQueries,
+            WorkflowQueries workflowQueries,
             ExiftoolWrapper exiftool,
             SeaweedFSClient seaweed,
             ILogger<ComfyCloudService> logger)
@@ -43,6 +45,7 @@ namespace Scribe.Server
             _jobCommands = jobCommands;
             _jobQueries = jobQueries;
             _assetQueries = assetQueries;
+            _workflowQueries = workflowQueries;
             _exiftool = exiftool;
             _seaweed = seaweed;
             _logger = logger;
@@ -399,6 +402,57 @@ namespace Scribe.Server
             ComfyCloudStartJobRequest? request,
             CancellationToken cancellationToken)
         {
+            var (fileName, _, _, _) = await LoadAssetCloudFieldsAsync(assetId, cancellationToken);
+            return await StartRunCoreAsync(
+                request,
+                loadDefaultPrompt: ct => LoadPromptWorkflowAsync(assetId, ct),
+                idempotencyKey: $"scribe-{assetId}-{Guid.NewGuid():N}",
+                sourceAssetId: assetId,
+                sourceWorkflowId: null,
+                logSuccess: (cloudJobId, localId) => _logger.LogInformation(
+                    "Started Comfy Cloud job {CloudJobId} for asset {AssetId} (local {LocalId}, source {FileName}).",
+                    cloudJobId,
+                    assetId,
+                    localId,
+                    fileName),
+                cancellationToken);
+        }
+
+        /// <summary>
+        /// Start a Cloud job from a library workflow Prompt. Sets <c>SourceWorkflowId</c>
+        /// and leaves <c>SourceAssetId</c> null (Jobs Assets pane is output-only; Compare ON).
+        /// </summary>
+        public async Task<ComfyCloudJobViewModel> StartRunFromWorkflowAsync(
+            long workflowId,
+            ComfyCloudStartJobRequest? request,
+            CancellationToken cancellationToken)
+        {
+            return await StartRunCoreAsync(
+                request,
+                loadDefaultPrompt: ct => LoadWorkflowPromptAsync(workflowId, ct),
+                idempotencyKey: $"scribe-wf-{workflowId}-{Guid.NewGuid():N}",
+                sourceAssetId: null,
+                sourceWorkflowId: workflowId,
+                logSuccess: (cloudJobId, localId) => _logger.LogInformation(
+                    "Started Comfy Cloud job {CloudJobId} for workflow {WorkflowId} (local {LocalId}).",
+                    cloudJobId,
+                    workflowId,
+                    localId),
+                cancellationToken);
+        }
+
+        /// <summary>
+        /// Shared Cloud submit → local insert (cancel orphan on insert failure) for asset and workflow Runs.
+        /// </summary>
+        private async Task<ComfyCloudJobViewModel> StartRunCoreAsync(
+            ComfyCloudStartJobRequest? request,
+            Func<CancellationToken, Task<JsonElement>> loadDefaultPrompt,
+            string idempotencyKey,
+            long? sourceAssetId,
+            long? sourceWorkflowId,
+            Action<string?, long> logSuccess,
+            CancellationToken cancellationToken)
+        {
             var (baseUrl, apiKey) = await ResolveEndpointAsync(requireReady: true, cancellationToken);
 
             JsonElement workflow;
@@ -410,7 +464,7 @@ namespace Scribe.Server
             }
             else
             {
-                workflow = await LoadPromptWorkflowAsync(assetId, cancellationToken);
+                workflow = await loadDefaultPrompt(cancellationToken);
             }
 
             // Upload Scribe library assets → Comfy v2 assets and bind into loader widgets.
@@ -421,9 +475,6 @@ namespace Scribe.Server
             var ingestMetaJson = JsonSerializer.Serialize(ingestMeta, JsonOptions);
             var promptJson = workflow.GetRawText();
 
-            var (fileName, _, _, _) = await LoadAssetCloudFieldsAsync(assetId, cancellationToken);
-
-            var idempotencyKey = $"scribe-{assetId}-{Guid.NewGuid():N}";
             var submitted = await _client.SubmitJobAsync(
                 baseUrl, apiKey, workflow, idempotencyKey, cancellationToken);
 
@@ -432,11 +483,12 @@ namespace Scribe.Server
             {
                 localId = await _jobCommands.InsertAsync(
                     submitted.Id!,
-                    assetId,
+                    sourceAssetId,
                     NormalizeStatus(submitted.Status) ?? "queued",
                     ingestMetaJson,
                     promptJson,
-                    cancellationToken);
+                    cancellationToken,
+                    sourceWorkflowId: sourceWorkflowId);
             }
             catch (Exception ex)
             {
@@ -462,14 +514,15 @@ namespace Scribe.Server
                 throw;
             }
 
-            _logger.LogInformation(
-                "Started Comfy Cloud job {CloudJobId} for asset {AssetId} (local {LocalId}, source {FileName}).",
-                submitted.Id,
-                assetId,
-                localId,
-                fileName);
-
+            logSuccess(submitted.Id, localId);
             return await _jobQueries.GetByIdAsync(localId, cancellationToken);
+        }
+
+        public async Task<WorkflowPromptViewModel> GetWorkflowPromptAsync(
+            long workflowId,
+            CancellationToken cancellationToken)
+        {
+            return await _workflowQueries.GetPromptAsync(workflowId, cancellationToken);
         }
 
         public async Task<IReadOnlyList<ComfyCloudJobViewModel>> ListRecentJobsAsync(
@@ -1008,6 +1061,30 @@ namespace Scribe.Server
 
             ValidateApiPrompt(workflow);
             _ = fileName;
+            return workflow;
+        }
+
+        private async Task<JsonElement> LoadWorkflowPromptAsync(
+            long workflowId,
+            CancellationToken cancellationToken)
+        {
+            var promptJson = await _workflowQueries.GetPromptJsonAsync(workflowId, cancellationToken);
+
+            JsonElement workflow;
+            try
+            {
+                using var doc = JsonDocument.Parse(promptJson);
+                workflow = doc.RootElement.Clone();
+            }
+            catch (JsonException)
+            {
+                throw new ServerException(
+                    ErrorCode.WorkflowJsonInvalid,
+                    "The workflow Prompt is not valid JSON.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            ValidateApiPrompt(workflow);
             return workflow;
         }
 
