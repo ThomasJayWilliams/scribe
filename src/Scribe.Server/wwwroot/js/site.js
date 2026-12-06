@@ -43,6 +43,9 @@
     const sidebarTitle = document.querySelector("#sidebar-title");
     const sidebarHead = document.querySelector("#sidebar-head");
     const sidebarTags = document.querySelector("#sidebar-tags");
+    const sidebarActionsToggle = document.querySelector("#sidebar-actions-toggle");
+    const sidebarActionsPanel = document.querySelector("#sidebar-actions-panel");
+    const sidebarActionsBackdrop = document.querySelector("#sidebar-actions-backdrop");
     const exportButton = document.querySelector("#sidebar-export");
     const publishButton = document.querySelector("#sidebar-publish");
     const cloudLoadButton = document.querySelector("#sidebar-cloud-load");
@@ -448,14 +451,46 @@
             [cloudWizardNext, "gold"],
             [cloudWizardSkip, "gold"],
             [editButton, "gold"],
-            [exportButton, "gold"],
-            [publishButton, "gold"],
-            [cloudLoadButton, "gold"],
+            [sidebarActionsToggle, "gold"],
             [cloudRunButton, "gold"],
             [cloudLoadSubmit, "gold"],
             [cloudLoadCancel, "red"],
             [searchGo, "gold"]
         ]);
+    }
+
+    function closeSidebarActions() {
+        if (sidebarActionsPanel) {
+            sidebarActionsPanel.hidden = true;
+        }
+        if (sidebarActionsBackdrop) {
+            sidebarActionsBackdrop.hidden = true;
+        }
+        if (sidebarActionsToggle) {
+            sidebarActionsToggle.setAttribute("aria-expanded", "false");
+        }
+    }
+
+    function openSidebarActions() {
+        if (!sidebarActionsPanel || !sidebarActionsToggle || sidebar.hidden) {
+            return;
+        }
+        sidebarActionsPanel.hidden = false;
+        if (sidebarActionsBackdrop) {
+            sidebarActionsBackdrop.hidden = false;
+        }
+        sidebarActionsToggle.setAttribute("aria-expanded", "true");
+    }
+
+    function toggleSidebarActions() {
+        if (!sidebarActionsPanel) {
+            return;
+        }
+        if (sidebarActionsPanel.hidden) {
+            openSidebarActions();
+        } else {
+            closeSidebarActions();
+        }
     }
     const toasts = typeof Controls.createToastHost === "function"
         ? Controls.createToastHost({
@@ -586,6 +621,34 @@
             return;
         }
         showConfirm("library", "Delete this asset?", "This asset will be removed.", "Delete");
+    });
+    if (sidebarActionsToggle) {
+        sidebarActionsToggle.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            toggleSidebarActions();
+        });
+    }
+    if (sidebarActionsBackdrop) {
+        sidebarActionsBackdrop.addEventListener("click", () => closeSidebarActions());
+    }
+    if (sidebarActionsPanel) {
+        sidebarActionsPanel.addEventListener("click", (event) => {
+            const target = event.target && event.target.closest
+                ? event.target.closest("button")
+                : null;
+            if (target && !target.disabled) {
+                // Let the action handler run; close after.
+                queueMicrotask(() => closeSidebarActions());
+            }
+        });
+    }
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape"
+            && sidebarActionsPanel
+            && !sidebarActionsPanel.hidden) {
+            closeSidebarActions();
+        }
     });
     exportButton.addEventListener("click", () => {
         if (!activeItem || !hasExportableMeta(activeItem)) {
@@ -3025,34 +3088,44 @@
     }
 
     function setComfySidebarActions(open) {
+        const editingNow = sidebar.classList.contains("is-editing");
         const showExport = Boolean(open && hasExportableMeta(activeItem));
         const showPublish = Boolean(open && hasPublishableMeta(activeItem));
         const showSaveWorkflow = Boolean(
             open && !previewing && hasPromptMeta(activeItem) && activeItem && activeItem.id
         );
-        exportButton.hidden = !showExport;
-        exportButton.disabled = !showExport || sidebar.classList.contains("is-editing") || previewBusy;
-        publishButton.hidden = !showPublish;
-        publishButton.disabled = !showPublish || sidebar.classList.contains("is-editing") || previewBusy;
+        const showLoad = Boolean(open && !previewing && canLoadToComfy(activeItem));
+        // Actions ▾ keeps items visible; unavailable ones stay grayed (disabled).
+        if (exportButton) {
+            exportButton.hidden = false;
+            exportButton.disabled = !showExport || editingNow || previewBusy;
+        }
+        if (publishButton) {
+            publishButton.hidden = false;
+            publishButton.disabled = !showPublish || editingNow || previewBusy;
+        }
         if (sidebarSaveWorkflow) {
-            sidebarSaveWorkflow.hidden = !showSaveWorkflow;
-            sidebarSaveWorkflow.disabled = !showSaveWorkflow
-                || sidebar.classList.contains("is-editing")
-                || previewBusy;
+            sidebarSaveWorkflow.hidden = false;
+            sidebarSaveWorkflow.disabled = !showSaveWorkflow || editingNow || previewBusy;
         }
         if (cloudLoadButton) {
-            cloudLoadButton.hidden = previewing || !(open && canLoadToComfy(activeItem));
-            cloudLoadButton.disabled = cloudLoadBusy
-                || previewing
-                || sidebar.classList.contains("is-editing");
+            cloudLoadButton.hidden = false;
+            cloudLoadButton.disabled = !showLoad || cloudLoadBusy || editingNow || previewBusy;
+        }
+        if (sidebarActionsToggle) {
+            sidebarActionsToggle.hidden = !open;
+            sidebarActionsToggle.disabled = !open || previewBusy;
+            if (!open) {
+                closeSidebarActions();
+            }
         }
         if (cloudRunButton) {
-            // Preview is unsaved — no Cloud re-run from this shell.
+            // Primary CTA stays outside the menu. Preview is unsaved — no Cloud re-run.
             cloudRunButton.hidden = previewing || !(open && canRunOnCloud(activeItem));
             cloudRunButton.disabled = cloudRunBusy
                 || cloudWizardLoading
                 || previewing
-                || sidebar.classList.contains("is-editing");
+                || editingNow;
         }
         if (sidebarPayloadTabs) {
             sidebarPayloadTabs.hidden = !(open && !previewing);
@@ -3065,6 +3138,9 @@
         libraryMenu.hidden = open;
         if (place) {
             place.hidden = !open || previewing || sidebarJobContext;
+        }
+        if (!open) {
+            closeSidebarActions();
         }
         setComfySidebarActions(open);
         if (!open) {
@@ -3098,6 +3174,8 @@
                 || button === cloudLoadButton
                 || button === cloudRunButton
                 || button === sidebarSaveWorkflow
+                || button === sidebarActionsToggle
+                || (sidebarActionsPanel && sidebarActionsPanel.contains(button))
             ) {
                 continue;
             }

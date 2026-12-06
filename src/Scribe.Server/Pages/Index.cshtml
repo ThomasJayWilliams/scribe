@@ -28,11 +28,22 @@
             </div>
             <div class="sidebar-tools">
                 <div class="sidebar-tools-start">
-                    <button type="button" id="sidebar-export" class="export-wf" hidden>Export WF</button>
-                    <button type="button" id="sidebar-publish" hidden>Publish</button>
-                    <button type="button" id="sidebar-cloud-load" hidden>Load to Comfy</button>
+                    <div class="sidebar-actions">
+                        <button type="button" id="sidebar-actions-toggle" class="app-cta sidebar-actions-toggle" aria-expanded="false" aria-controls="sidebar-actions-panel" aria-haspopup="true">
+                            <span>Actions</span>
+                            <svg class="sidebar-actions-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M6 9 L12 15 L18 9" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </button>
+                        <div id="sidebar-actions-backdrop" class="sidebar-actions-backdrop" hidden></div>
+                        <div id="sidebar-actions-panel" class="sidebar-actions-panel" role="menu" hidden>
+                            <button type="button" id="sidebar-export" class="export-wf" role="menuitem" disabled>Export WF</button>
+                            <button type="button" id="sidebar-publish" role="menuitem" disabled>Publish</button>
+                            <button type="button" id="sidebar-cloud-load" role="menuitem" disabled>Load to Comfy</button>
+                            <button type="button" id="sidebar-save-workflow" role="menuitem" disabled>Save to Workflows</button>
+                        </div>
+                    </div>
                     <button type="button" id="sidebar-cloud-run" hidden>Run on Cloud</button>
-                    <button type="button" id="sidebar-save-workflow" class="app-cta app-cta-green" hidden>Save workflow</button>
                     <span class="find-line search-field">
                         <input id="sidebar-find" class="sidebar-find" type="search" placeholder="Search..." aria-label="Search" />
                         <span class="search-trail">

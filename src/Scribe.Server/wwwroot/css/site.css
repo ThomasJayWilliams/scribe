@@ -38,7 +38,9 @@
 
 /* Shared M3 inner-glow CTA — gold by default; tint with role vars/classes */
 .app-cta,
-.sidebar-tools button:not(.app-x),
+.sidebar-tools > .sidebar-tools-start > button:not(.app-x),
+.sidebar-tools > .sidebar-tools-end > button,
+.sidebar-tools .sidebar-actions-toggle,
 .sidebar-tools-end button,
 .select-bar button,
 .batch-pick button,
@@ -101,7 +103,9 @@
 }
 
 .app-cta:hover:not(:disabled),
-.sidebar-tools button:not(.app-x):hover:not(:disabled),
+.sidebar-tools > .sidebar-tools-start > button:not(.app-x):hover:not(:disabled),
+.sidebar-tools > .sidebar-tools-end > button:hover:not(:disabled),
+.sidebar-tools .sidebar-actions-toggle:hover:not(:disabled),
 .sidebar-tools-end button:hover:not(:disabled),
 .select-bar button:hover:not(:disabled),
 .batch-pick button:hover:not(:disabled),
@@ -147,7 +151,9 @@
 }
 
 .app-cta:active:not(:disabled),
-.sidebar-tools button:not(.app-x):active:not(:disabled),
+.sidebar-tools > .sidebar-tools-start > button:not(.app-x):active:not(:disabled),
+.sidebar-tools > .sidebar-tools-end > button:active:not(:disabled),
+.sidebar-tools .sidebar-actions-toggle:active:not(:disabled),
 .select-bar button:active:not(:disabled),
 .batch-pick button:active:not(:disabled),
 .tag-sheet-actions button:active:not(:disabled),
@@ -160,7 +166,9 @@
 
 /* Disabled CTAs (esp. gated Adds) look inactive — same treatment app-wide */
 .app-cta:disabled,
-.sidebar-tools button:not(.app-x):disabled,
+.sidebar-tools > .sidebar-tools-start > button:not(.app-x):disabled,
+.sidebar-tools > .sidebar-tools-end > button:disabled,
+.sidebar-tools .sidebar-actions-toggle:disabled,
 .sidebar-tools-end button:disabled,
 .select-bar button:disabled,
 .batch-pick button:disabled,
@@ -463,6 +471,100 @@ main {
     flex: none;
     margin-left: auto;
     justify-content: flex-end;
+}
+
+/* Compact gold Actions ▾ — same disclosure spirit as Tags/Add */
+.sidebar-actions {
+    position: relative;
+    flex: none;
+    align-self: center;
+}
+
+.sidebar-actions-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.sidebar-actions-toggle .sidebar-actions-chevron {
+    display: block;
+    width: 14px;
+    height: 14px;
+    flex: none;
+    transition: transform 160ms ease;
+}
+
+.sidebar-actions-toggle[aria-expanded="true"] .sidebar-actions-chevron {
+    transform: rotate(180deg);
+}
+
+.sidebar-actions-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 34;
+    background: transparent;
+}
+
+.sidebar-actions-backdrop[hidden] {
+    display: none !important;
+}
+
+.sidebar-actions-panel {
+    position: absolute;
+    z-index: 35;
+    top: calc(100% + 6px);
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    min-width: 12.5rem;
+    padding: 6px 0;
+    background:
+        linear-gradient(180deg, rgba(214, 192, 122, 0.1), transparent 40%),
+        #1c2024;
+    border: 1px solid rgba(214, 192, 122, 0.35);
+    border-radius: 12px;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+}
+
+.sidebar-actions-panel[hidden] {
+    display: none !important;
+}
+
+.sidebar-actions-panel button {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 11px 16px;
+    color: var(--ink);
+    background: transparent;
+    border: 0;
+    border-left: 3px solid transparent;
+    border-radius: 0;
+    box-shadow: none;
+    font: 600 0.92rem/1.2 "Segoe UI", sans-serif;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sidebar-actions-panel button:hover:not(:disabled) {
+    color: var(--accent);
+    border-left-color: var(--accent);
+    background: rgba(214, 192, 122, 0.1);
+}
+
+.sidebar-actions-panel button:disabled {
+    color: rgba(168, 177, 175, 0.45);
+    background: transparent;
+    border-left-color: transparent;
+    box-shadow: none;
+    cursor: not-allowed;
+    opacity: 1;
 }
 
 .sidebar-tools button,
