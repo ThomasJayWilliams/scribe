@@ -5199,22 +5199,10 @@
             }
         }
         if (cloudAssetPickerGrid) {
-            for (const frame of cloudAssetPickerGrid.querySelectorAll(".cloud-asset-picker-thumb")) {
-                const image = frame.querySelector("img[data-nsfw]");
-                const eye = frame.querySelector(".reveal");
-                if (!image) {
-                    continue;
-                }
+            for (const image of cloudAssetPickerGrid.querySelectorAll(".cloud-asset-picker-thumb img[data-nsfw]")) {
                 const censor = image.dataset.nsfw === "true";
-                const host = frame.closest("[data-id]");
-                const id = host && host.dataset.id;
-                const shown = id && revealedIds.has(revealKey(id));
-                image.classList.toggle("is-blurred", censor && blurOn && !shown);
-                if (eye) {
-                    eye.hidden = !(censor && blurOn);
-                    eye.setAttribute("aria-pressed", shown ? "true" : "false");
-                    eye.setAttribute("aria-label", shown ? "Blur this asset" : "Show this asset");
-                }
+                // Picker has no reveal eye — NSFW stays blurred while the global switch is on.
+                image.classList.toggle("is-blurred", censor && blurOn);
             }
         }
         if (activeItem && sidebarMedia.querySelector("img, video")) {
@@ -11510,14 +11498,12 @@
         const thumb = document.createElement("div");
         thumb.className = "cloud-asset-picker-thumb";
         const censor = Boolean(asset.nsfw);
-        const reveal = revealKey(asset.id);
-        const shown = censor && revealedIds.has(reveal);
         if (asset.thumbnail) {
             const img = document.createElement("img");
             img.alt = "";
             img.src = asset.thumbnail;
             img.dataset.nsfw = censor ? "true" : "false";
-            if (censor && nsfwBlurInput && nsfwBlurInput.checked && !shown) {
+            if (censor && nsfwBlurInput && nsfwBlurInput.checked) {
                 img.classList.add("is-blurred");
             }
             thumb.append(img);
@@ -11526,27 +11512,6 @@
             fallback.className = "cloud-asset-picker-fallback";
             fallback.textContent = asset.isVideo ? "Video" : "Image";
             thumb.append(fallback);
-        }
-        if (censor) {
-            const eye = document.createElement("button");
-            eye.type = "button";
-            eye.className = "reveal";
-            eye.hidden = !(nsfwBlurInput && nsfwBlurInput.checked);
-            eye.setAttribute("aria-pressed", shown ? "true" : "false");
-            eye.setAttribute("aria-label", shown ? "Blur this asset" : "Show this asset");
-            eye.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="12" r="3" fill="currentColor" /><path class="reveal-slash" d="M4 20 L20 4" fill="none" stroke="currentColor" stroke-width="2" /></svg>';
-            eye.addEventListener("click", (event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                const next = !revealedIds.has(reveal);
-                if (next) {
-                    revealedIds.add(reveal);
-                } else {
-                    revealedIds.delete(reveal);
-                }
-                applyBlur();
-            });
-            thumb.append(eye);
         }
         pick.append(thumb);
 
@@ -11581,10 +11546,7 @@
                 target.onPick(picked);
             }
         };
-        pick.addEventListener("click", (event) => {
-            if (event.target.closest(".reveal")) {
-                return;
-            }
+        pick.addEventListener("click", () => {
             selectAsset();
         });
         pick.addEventListener("keydown", (event) => {
