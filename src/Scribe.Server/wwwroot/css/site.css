@@ -9039,6 +9039,69 @@ html.is-project-mode .toast.is-success .toast-card {
     white-space: nowrap;
 }
 
+/* Match toolbar / filter-panel selects — gold border glow, not native UA chrome */
+.pipeline-setup-dialog .pipeline-setup-select,
+.pipeline-setup-dialog .pipeline-setup-slot {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 40px;
+    padding: 8px 10px;
+    color: var(--ink);
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.14), transparent 58%),
+        #101416;
+    border: 1px solid rgba(214, 192, 122, 0.38);
+    border-radius: 12px;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.05),
+        0 0 10px rgba(214, 192, 122, 0.12);
+    font: inherit;
+}
+
+.pipeline-setup-dialog .pipeline-setup-select {
+    -webkit-appearance: none;
+    appearance: none;
+    padding-right: 2.2rem;
+    background-image:
+        linear-gradient(45deg, transparent 50%, var(--accent) 50%),
+        linear-gradient(135deg, var(--accent) 50%, transparent 50%),
+        linear-gradient(160deg, rgba(214, 192, 122, 0.14), transparent 58%),
+        #101416;
+    background-position:
+        calc(100% - 16px) calc(50% - 2px),
+        calc(100% - 10px) calc(50% - 2px),
+        0 0,
+        0 0;
+    background-size:
+        6px 6px,
+        6px 6px,
+        auto,
+        auto;
+    background-repeat: no-repeat;
+    cursor: pointer;
+}
+
+.pipeline-setup-dialog .pipeline-setup-select:hover,
+.pipeline-setup-dialog .pipeline-setup-slot:hover {
+    border-color: rgba(214, 192, 122, 0.62);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.06),
+        0 0 14px rgba(214, 192, 122, 0.22);
+}
+
+.pipeline-setup-dialog .pipeline-setup-select:focus,
+.pipeline-setup-dialog .pipeline-setup-slot:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-color: rgba(214, 192, 122, 0.72);
+}
+
+.pipeline-setup-dialog .pipeline-setup-select option {
+    color: var(--ink);
+    background: #101416;
+}
+
 .pipeline-setup-pin-block {
     display: grid;
     gap: 0.55rem;

@@ -14198,6 +14198,7 @@
             label.className = "pipeline-setup-stage-label";
             label.textContent = "Stage " + index;
             const select = document.createElement("select");
+            select.className = "pipeline-setup-select";
             select.setAttribute("aria-label", "Workflow for stage " + index);
             const blank = document.createElement("option");
             blank.value = "";
@@ -14298,6 +14299,7 @@
                 const row = document.createElement("div");
                 row.className = "pipeline-setup-pin-row";
                 const fromSelect = document.createElement("select");
+                fromSelect.className = "pipeline-setup-select";
                 fromSelect.setAttribute("aria-label", "From node stage " + (i - 1));
                 const fromBlank = document.createElement("option");
                 fromBlank.value = "";
@@ -14325,6 +14327,7 @@
 
                 const fromSlot = document.createElement("input");
                 fromSlot.type = "number";
+                fromSlot.className = "pipeline-setup-slot";
                 fromSlot.min = "0";
                 fromSlot.value = String(pin.from.slot || 0);
                 fromSlot.setAttribute("aria-label", "From slot");
@@ -14333,6 +14336,7 @@
                 });
 
                 const toSelect = document.createElement("select");
+                toSelect.className = "pipeline-setup-select";
                 toSelect.setAttribute("aria-label", "To node stage " + i);
                 const toBlank = document.createElement("option");
                 toBlank.value = "";
@@ -14360,6 +14364,7 @@
 
                 const toSlot = document.createElement("input");
                 toSlot.type = "number";
+                toSlot.className = "pipeline-setup-slot";
                 toSlot.min = "0";
                 toSlot.value = String(pin.to.slot || 0);
                 toSlot.setAttribute("aria-label", "To slot");
