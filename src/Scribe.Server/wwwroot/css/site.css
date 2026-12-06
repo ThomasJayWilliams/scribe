@@ -6344,6 +6344,11 @@ button:focus-visible {
     cursor: pointer;
 }
 
+/* Author display:flex beats UA [hidden] — Progress stays off until a live run. */
+.job-menu .job-nav[hidden] {
+    display: none !important;
+}
+
 .job-menu .job-nav svg {
     display: block;
     flex: 0 0 auto;
