@@ -103,9 +103,6 @@ namespace Scribe.Server
                 options.Limits.MaxRequestBodySize = GeneralConstants.MaxUploadBytes;
             });
 
-            builder.Services.AddEndpointsApiExplorer();
-            builder.Services.AddSwaggerGen();
-
             builder.Services.Configure<FormOptions>(options =>
             {
                 options.MultipartBodyLengthLimit = GeneralConstants.MaxUploadBytes;
@@ -179,11 +176,6 @@ namespace Scribe.Server
             {
                 app.UseExceptionHandler("/Error");
                 app.UseHsts();
-            }
-            else
-            {
-                app.UseSwagger();
-                app.UseSwaggerUI();
             }
 
             // Local desktop host is HTTP-only (appsettings Urls). Keep HTTPS redirect off
