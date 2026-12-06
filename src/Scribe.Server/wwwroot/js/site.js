@@ -29,11 +29,6 @@
     const filterPanel = document.querySelector("#filter-panel");
     const nsfwBlurInput = document.querySelector("#nsfw-blur");
     const nsfwHideInput = document.querySelector("#nsfw-hide");
-    const globalFiltersInput = document.querySelector("#global-filters");
-    const comfyIgnoreInput = document.querySelector("#comfy-ignore-input");
-    const comfyIgnoreAdd = document.querySelector("#comfy-ignore-add");
-    const comfyIgnoreList = document.querySelector("#comfy-ignore-list");
-    const comfyIgnoreEmpty = document.querySelector("#comfy-ignore-empty");
     const scrim = document.querySelector("#scrim");
     const sidebar = document.querySelector("#sidebar");
     const sidebarMedia = document.querySelector("#sidebar-media");
@@ -145,7 +140,6 @@
     const assetsDashboard = document.querySelector("#assets-dashboard");
     const jobsDashboard = document.querySelector("#jobs-dashboard");
     const jobsSheetList = document.querySelector("#jobs-sheet-list");
-    const sidebarJobPill = document.querySelector("#sidebar-job-pill");
     const jobSheet = document.querySelector("#job-sheet");
     const jobSheetClose = document.querySelector("#job-sheet-close");
     const jobMenu = document.querySelector("#job-menu");
@@ -218,10 +212,11 @@
     const cloudAssetPickerEmpty = document.querySelector("#cloud-asset-picker-empty");
     const cloudAssetPickerMore = document.querySelector("#cloud-asset-picker-more");
 
-    const GLOBAL_FILTERS_STORAGE_KEY = "scribe.globalFilters";
-    const globalFiltersState = loadGlobalFiltersState();
-    let globalFiltersEnabled = globalFiltersState.enabled;
-    let comfyIgnoreClassTypes = globalFiltersState.comfyIgnore.slice();
+    try {
+        localStorage.removeItem("scribe.globalFilters");
+    } catch (error) {
+        // Ignore private-mode / quota failures.
+    }
     let comfyCloudConfigured = false;
     let comfyCreditsRemaining = null;
     let comfyCreditsAvailable = false;
@@ -271,6 +266,8 @@
     let jobCompareCacheKey = "";
     let sidebarLinkedJobId = 0;
     let sidebarLinkedJobTicket = 0;
+    /** @type {Array<{id:number, jobContext:boolean}>} */
+    let sidebarReturnStack = [];
     // Match GET /api/cloud-jobs?limit=50; keep client history from growing past that.
     const JOBS_SHEET_MAX = 50;
     const TOASTED_JOB_MAX = 200;
@@ -350,7 +347,6 @@
             [uploadSubmit, "green"],
             [tagPickerCreate, "green"],
             [tagSheetCreate, "green"],
-            [comfyIgnoreAdd, "green"],
             [selectAddTag, "green"],
             [saveButton, "green"],
             [previewSaveButton, "green"],
@@ -437,18 +433,6 @@
         assetPage = 1;
         refresh();
     });
-    if (globalFiltersInput) {
-        globalFiltersInput.checked = globalFiltersEnabled;
-        globalFiltersInput.addEventListener("change", () => {
-            globalFiltersEnabled = Boolean(globalFiltersInput.checked);
-            persistGlobalFiltersState();
-            refreshActivePayload();
-            showInfoToast(
-                globalFiltersEnabled ? "Global filters enabled." : "Global filters disabled.",
-                { title: "Settings", success: true }
-            );
-        });
-    }
     if (comfyCloudBaseSave) {
         comfyCloudBaseSave.addEventListener("click", () => saveComfyCloudBaseUrl());
     }
@@ -483,31 +467,6 @@
             }
         });
     }
-    if (comfyIgnoreAdd) {
-        comfyIgnoreAdd.addEventListener("click", () => addComfyIgnoreClassType());
-    }
-    if (comfyIgnoreInput) {
-        comfyIgnoreInput.addEventListener("keydown", (event) => {
-            if (event.key === "Enter") {
-                event.preventDefault();
-                addComfyIgnoreClassType();
-            }
-        });
-        comfyIgnoreInput.addEventListener("input", () => {
-            syncComfyIgnoreAdd();
-        });
-    }
-    if (comfyIgnoreList) {
-        comfyIgnoreList.addEventListener("click", (event) => {
-            const button = event.target.closest("[data-comfy-ignore-remove]");
-            if (!button || !comfyIgnoreList.contains(button)) {
-                return;
-            }
-            removeComfyIgnoreClassType(button.getAttribute("data-comfy-ignore-remove") || "");
-        });
-    }
-    renderComfyIgnoreList();
-    syncComfyIgnoreAdd();
     typeInput.addEventListener("change", () => {
         assetPage = 1;
         refresh();
@@ -940,15 +899,6 @@
             selectJobPanel(button.dataset.jobPanel || "info");
         });
     }
-    if (sidebarJobPill) {
-        sidebarJobPill.addEventListener("click", (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (sidebarLinkedJobId > 0) {
-                openJobSheet(sidebarLinkedJobId);
-            }
-        });
-    }
     if (serverStatusOpen) {
         serverStatusOpen.addEventListener("click", () => openSettingsSheet("server"));
     }
@@ -1028,7 +978,14 @@
                 closeTagSheet();
                 return;
             }
-            // Sidebar above job modal / duplicate Details: close the elevated asset first.
+            // Job modal on top of asset sidebar: close the job first.
+            if (jobSheet && !jobSheet.hidden
+                && !sidebar.hidden
+                && !(viewer && viewer.classList.contains("is-asset-over-job"))) {
+                closeJobSheet();
+                return;
+            }
+            // Sidebar above job modal / normal asset sidebar: close the elevated asset first.
             if (!sidebar.hidden) {
                 if (editing) {
                     exitEdit();
@@ -1824,6 +1781,9 @@
     async function openAsset(item, card, options) {
         const jobContext = Boolean(options && options.jobContext);
         sidebarJobContext = jobContext;
+        if (!(options && options.keepReturnStack)) {
+            sidebarReturnStack = [];
+        }
         const ticket = ++loadTicket;
         exitEdit();
         if (previewing) {
@@ -1897,6 +1857,7 @@
         showSidebarTitle(fullName);
         showSidebarTags(item);
         addFullNameField(sidebarPayload, fullName);
+        refreshSidebarJobSection(item && item.id);
         addPromptField(sidebarPayload, "Comment", item.comment || "", true);
         addNodes(sidebarPayload, item.nodes || []);
         const fileRows = [
@@ -1961,13 +1922,13 @@
         }
         sidebarTags.replaceChildren();
         sidebarLinkedJobTicket += 1;
-        setSidebarJobPill(0);
+        sidebarLinkedJobId = 0;
+        removeSidebarJobSection();
     }
 
     function showSidebarTags(item) {
         fillTagRow(sidebarTags, assetTagEntries(item));
         requestAnimationFrame(() => layoutTagRows(sidebar));
-        refreshSidebarJobPill(item && item.id);
     }
 
     function fillTagRow(row, entries) {
@@ -2068,7 +2029,7 @@
     }
 
     function addNodes(list, nodes) {
-        const visible = visibleComfyNodes(nodes);
+        const visible = Array.isArray(nodes) ? nodes : [];
         if (!visible.length) {
             return;
         }
@@ -2135,19 +2096,6 @@
         titleText.dataset.searchText = String(title || "");
         titleText.textContent = title;
         heading.append(titleText);
-        if (classType) {
-            const ignore = document.createElement("button");
-            ignore.type = "button";
-            ignore.className = "comfy-ignore-pill";
-            ignore.setAttribute("aria-label", "Add " + classType + " to ignore list");
-            ignore.textContent = "Add to Ignore List";
-            ignore.addEventListener("click", (event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                addComfyIgnoreClassType(classType, { fromNode: true });
-            });
-            heading.append(ignore);
-        }
         const grid = document.createElement("ul");
         grid.className = "recipe-grid";
 
@@ -2968,10 +2916,28 @@
         if (previewing) {
             clearCloudPreviewState();
         }
+        if (sidebarReturnStack.length) {
+            const previous = sidebarReturnStack.pop();
+            const returnId = Number(previous && previous.id) || 0;
+            if (returnId > 0) {
+                openAsset(
+                    { id: returnId },
+                    null,
+                    {
+                        jobContext: Boolean(previous && previous.jobContext),
+                        keepReturnStack: true
+                    }
+                );
+                return true;
+            }
+        }
         loadTicket += 1;
         activeItem = null;
         revealed = false;
         sidebarJobContext = false;
+        sidebarReturnStack = [];
+        sidebarLinkedJobTicket += 1;
+        sidebarLinkedJobId = 0;
         sidebarMedia.classList.remove("is-blurred");
         sidebarMedia.replaceChildren();
         sidebarPayload.replaceChildren();
@@ -5085,10 +5051,8 @@
     function openSettingsSheet(panelId) {
         leaveBatchPick();
         leaveSelectMode();
-        const selected = panelId || "global-filters";
+        const selected = panelId || "comfy-cloud";
         selectSettingsPanel(selected);
-        renderComfyIgnoreList();
-        syncComfyIgnoreAdd();
         settingsSheet.hidden = false;
         if (selected === "server") {
             if (serverShutdown) {
@@ -5104,8 +5068,6 @@
             } else {
                 settingsSheetClose.focus();
             }
-        } else if (comfyIgnoreInput) {
-            comfyIgnoreInput.focus();
         } else {
             settingsSheetClose.focus();
         }
@@ -5339,6 +5301,10 @@
         }
         renderJobInfoField(jobInfoFields, "Created", formatUploadDate(job.createdAt) || "—");
         renderJobInfoField(jobInfoFields, "Updated", formatUploadDate(job.updatedAt) || "—");
+        const elapsedLabel = formatJobElapsed(job);
+        if (elapsedLabel) {
+            renderJobInfoField(jobInfoFields, "Time elapsed", elapsedLabel);
+        }
         renderJobInfoField(
             jobInfoFields,
             "Credits used",
@@ -6324,30 +6290,186 @@
         }
     }
 
-    function setSidebarJobPill(jobId) {
-        sidebarLinkedJobId = Number(jobId) > 0 ? Number(jobId) : 0;
-        if (!sidebarJobPill) {
-            return;
+    function jobLinksAssetAsOutput(job, assetId) {
+        const id = Number(assetId);
+        if (!job || !Number.isFinite(id) || id <= 0) {
+            return false;
         }
-        sidebarJobPill.hidden = sidebarLinkedJobId <= 0;
+        if (Array.isArray(job.ingestedAssetIds)
+            && job.ingestedAssetIds.some((ingested) => Number(ingested) === id)) {
+            return true;
+        }
+        return Number(job.savedAssetId) === id;
     }
 
-    async function refreshSidebarJobPill(assetId) {
-        const id = Number(assetId);
-        if (!sidebarJobPill || !Number.isFinite(id) || id <= 0) {
-            setSidebarJobPill(0);
+    function removeSidebarJobSection() {
+        if (!sidebarPayload) {
             return;
         }
-        const cached = jobsSheetItems.find((job) =>
-            Number(job.sourceAssetId) === id
-            || Number(job.savedAssetId) === id
-            || (Array.isArray(job.ingestedAssetIds)
-                && job.ingestedAssetIds.some((ingested) => Number(ingested) === id))
-        );
-        if (cached) {
-            setSidebarJobPill(cached.id);
+        for (const node of Array.from(sidebarPayload.querySelectorAll(".recipe-job"))) {
+            node.remove();
+        }
+    }
+
+    function renderSidebarJobSection(job, assetId) {
+        removeSidebarJobSection();
+        if (!sidebarPayload || !job || !jobLinksAssetAsOutput(job, assetId)) {
+            sidebarLinkedJobId = 0;
+            return;
+        }
+        sidebarLinkedJobId = Number(job.id) || 0;
+        const term = document.createElement("dt");
+        term.className = "recipe-heading recipe-job";
+        term.dataset.searchText = "Job";
+        const title = document.createElement("span");
+        title.textContent = "Job";
+        const viewJob = document.createElement("button");
+        viewJob.type = "button";
+        viewJob.className = "section-action-pill";
+        viewJob.setAttribute("aria-label", "View job");
+        viewJob.textContent = "View";
+        viewJob.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (sidebarLinkedJobId > 0) {
+                // Job modal on top of the current asset sidebar.
+                setAssetOverJob(false);
+                openJobSheet(sidebarLinkedJobId);
+            }
+        });
+        term.append(title, viewJob);
+
+        const detail = document.createElement("dd");
+        detail.className = "recipe-card recipe-job";
+        const grid = document.createElement("ul");
+        grid.className = "recipe-grid";
+
+        const creditsRow = document.createElement("li");
+        const creditsKey = document.createElement("span");
+        creditsKey.className = "recipe-key";
+        creditsKey.dataset.searchText = "Credits used";
+        creditsKey.textContent = "Credits used";
+        const creditsHost = document.createElement("div");
+        creditsHost.className = "recipe-value-host";
+        const creditsValue = document.createElement("span");
+        creditsValue.className = "recipe-value";
+        const creditsText = job.creditsUsed != null && Number.isFinite(job.creditsUsed)
+            ? formatComfyCredits(job.creditsUsed)
+            : "—";
+        creditsValue.dataset.searchText = creditsText;
+        creditsValue.textContent = creditsText;
+        creditsHost.dataset.searchText = creditsText;
+        creditsHost.append(creditsValue);
+        creditsRow.dataset.searchText = "Credits used " + creditsText;
+        creditsRow.append(creditsKey, creditsHost);
+        grid.append(creditsRow);
+
+        const elapsedLabel = formatJobElapsed(job);
+        if (elapsedLabel) {
+            const elapsedRow = document.createElement("li");
+            const elapsedKey = document.createElement("span");
+            elapsedKey.className = "recipe-key";
+            elapsedKey.dataset.searchText = "Time elapsed";
+            elapsedKey.textContent = "Time elapsed";
+            const elapsedHost = document.createElement("div");
+            elapsedHost.className = "recipe-value-host";
+            const elapsedValue = document.createElement("span");
+            elapsedValue.className = "recipe-value";
+            elapsedValue.dataset.searchText = elapsedLabel;
+            elapsedValue.textContent = elapsedLabel;
+            elapsedHost.dataset.searchText = elapsedLabel;
+            elapsedHost.append(elapsedValue);
+            elapsedRow.dataset.searchText = "Time elapsed " + elapsedLabel;
+            elapsedRow.append(elapsedKey, elapsedHost);
+            grid.append(elapsedRow);
+        }
+
+        const sourceId = Number(job.sourceAssetId) || 0;
+        const sourceName = job.sourceFileName
+            ? String(job.sourceFileName)
+            : (sourceId > 0 ? ("#" + sourceId) : "—");
+        const sourceRow = document.createElement("li");
+        sourceRow.classList.add("is-multiline");
+        const sourceKey = document.createElement("span");
+        sourceKey.className = "recipe-key";
+        sourceKey.dataset.searchText = "Source asset";
+        sourceKey.textContent = "Source asset";
+        const sourceHost = document.createElement("div");
+        sourceHost.className = "recipe-value-host";
+        const sourceWrap = document.createElement("div");
+        sourceWrap.className = "recipe-job-source";
+        const sourceLabel = document.createElement("span");
+        sourceLabel.className = "recipe-value recipe-job-source-name";
+        sourceLabel.dataset.searchText = sourceName;
+        sourceLabel.textContent = sourceName;
+        sourceWrap.append(sourceLabel);
+        if (sourceId > 0) {
+            const viewSource = document.createElement("button");
+            viewSource.type = "button";
+            viewSource.className = "section-action-pill";
+            viewSource.setAttribute("aria-label", "View source asset");
+            viewSource.textContent = "View";
+            viewSource.addEventListener("click", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                openSidebarSourceFromJobSection(sourceId);
+            });
+            sourceWrap.append(viewSource);
+        }
+        sourceHost.dataset.searchText = sourceName;
+        sourceHost.append(sourceWrap);
+        sourceRow.dataset.searchText = "Source asset " + sourceName;
+        sourceRow.append(sourceKey, sourceHost);
+        grid.append(sourceRow);
+
+        detail.append(grid);
+        detail.dataset.searchText = [
+            "Job",
+            creditsText,
+            elapsedLabel || "",
+            sourceName
+        ].join(" ").trim();
+
+        const filenameDetail = sidebarPayload.querySelector("dd.sidebar-fullname");
+        if (filenameDetail && filenameDetail.nextSibling) {
+            sidebarPayload.insertBefore(term, filenameDetail.nextSibling);
+            sidebarPayload.insertBefore(detail, term.nextSibling);
+        } else if (filenameDetail) {
+            sidebarPayload.append(term, detail);
         } else {
-            setSidebarJobPill(0);
+            sidebarPayload.prepend(detail);
+            sidebarPayload.prepend(term);
+        }
+    }
+
+    function openSidebarSourceFromJobSection(sourceAssetId) {
+        const id = Number(sourceAssetId);
+        if (!Number.isFinite(id) || id <= 0) {
+            return;
+        }
+        if (activeItem && Number(activeItem.id) > 0) {
+            sidebarReturnStack.push({
+                id: Number(activeItem.id),
+                jobContext: sidebarJobContext
+            });
+        }
+        // Source opens on top of the current output asset sidebar; close restores it.
+        openAsset({ id: id }, null, { jobContext: true, keepReturnStack: true });
+    }
+
+    async function refreshSidebarJobSection(assetId) {
+        const id = Number(assetId);
+        if (!Number.isFinite(id) || id <= 0) {
+            sidebarLinkedJobId = 0;
+            removeSidebarJobSection();
+            return;
+        }
+        const cached = jobsSheetItems.find((job) => jobLinksAssetAsOutput(job, id));
+        if (cached) {
+            renderSidebarJobSection(cached, id);
+        } else {
+            sidebarLinkedJobId = 0;
+            removeSidebarJobSection();
         }
         const ticket = ++sidebarLinkedJobTicket;
         try {
@@ -6356,7 +6478,8 @@
                 return;
             }
             if (response.status === 404) {
-                setSidebarJobPill(0);
+                sidebarLinkedJobId = 0;
+                removeSidebarJobSection();
                 return;
             }
             if (!response.ok) {
@@ -6367,9 +6490,14 @@
             if (ticket !== sidebarLinkedJobTicket) {
                 return;
             }
-            setSidebarJobPill(job.id);
+            if (!jobLinksAssetAsOutput(job, id)) {
+                sidebarLinkedJobId = 0;
+                removeSidebarJobSection();
+                return;
+            }
+            renderSidebarJobSection(job, id);
         } catch (error) {
-            // Keep cached pill if present.
+            // Keep cached Job section if present.
         }
     }
 
@@ -7222,7 +7350,7 @@
     }
 
     function selectSettingsPanel(panelId) {
-        const selected = panelId || "global-filters";
+        const selected = panelId || "comfy-cloud";
         for (const button of settingsNavButtons) {
             button.setAttribute("aria-pressed", button.dataset.settingsPanel === selected ? "true" : "false");
         }
@@ -7767,199 +7895,6 @@
         }
     }
 
-    function loadGlobalFiltersState() {
-        try {
-            const raw = localStorage.getItem(GLOBAL_FILTERS_STORAGE_KEY);
-            if (!raw) {
-                return { enabled: true, comfyIgnore: [] };
-            }
-            const data = JSON.parse(raw);
-            const ignore = Array.isArray(data && data.comfyIgnore) ? data.comfyIgnore : [];
-            return {
-                enabled: !(data && data.enabled === false),
-                comfyIgnore: uniqueClassTypes(ignore)
-            };
-        } catch (error) {
-            return { enabled: true, comfyIgnore: [] };
-        }
-    }
-
-    function persistGlobalFiltersState() {
-        try {
-            localStorage.setItem(GLOBAL_FILTERS_STORAGE_KEY, JSON.stringify({
-                enabled: globalFiltersEnabled,
-                comfyIgnore: comfyIgnoreClassTypes.slice()
-            }));
-        } catch (error) {
-            // Ignore quota / private-mode write failures; in-memory state still applies.
-        }
-    }
-
-    function normalizeClassTypeKey(value) {
-        return String(value || "").trim().toLowerCase();
-    }
-
-    function uniqueClassTypes(values) {
-        const seen = new Set();
-        const list = [];
-        for (const value of values) {
-            const name = String(value || "").trim();
-            const key = normalizeClassTypeKey(name);
-            if (!name || seen.has(key)) {
-                continue;
-            }
-            seen.add(key);
-            list.push(name);
-        }
-        return list;
-    }
-
-    function hasComfyIgnoreClassType(name) {
-        const key = normalizeClassTypeKey(name);
-        if (!key) {
-            return false;
-        }
-        return comfyIgnoreClassTypes.some((entry) => normalizeClassTypeKey(entry) === key);
-    }
-
-    function visibleComfyNodes(nodes) {
-        const source = Array.isArray(nodes) ? nodes : [];
-        if (!globalFiltersEnabled || comfyIgnoreClassTypes.length === 0) {
-            return source;
-        }
-        const ignored = new Set(comfyIgnoreClassTypes.map(normalizeClassTypeKey));
-        return source.filter((node) => !ignored.has(normalizeClassTypeKey(node && node.classType)));
-    }
-
-    function isComfyNodesExpanded() {
-        const detail = sidebarPayload.querySelector("dd.recipe-comfy");
-        if (!detail) {
-            return false;
-        }
-        if (detail.comfyUserExpanded === true) {
-            return true;
-        }
-        return !detail.classList.contains("is-collapsed");
-    }
-
-    function restoreComfyNodesExpanded() {
-        const detail = sidebarPayload.querySelector("dd.recipe-comfy");
-        if (!detail || typeof detail.setComfyExpanded !== "function") {
-            return;
-        }
-        detail.setComfyExpanded(true, true);
-    }
-
-    function refreshActivePayload(options) {
-        if (!activeItem || sidebar.hidden || editing) {
-            return;
-        }
-        // Ignoring a node (or any payload refresh) must not collapse an open ComfyUI Nodes section.
-        const keepComfyExpanded = Boolean(options && options.keepComfyExpanded) || isComfyNodesExpanded();
-        const findValue = sidebarFind ? sidebarFind.value : "";
-        fillPayload(activeItem);
-        if (keepComfyExpanded) {
-            restoreComfyNodesExpanded();
-        }
-        if (sidebarFind) {
-            applyPromptSearch(sidebarPayload, findValue, sidebarFind);
-        }
-    }
-
-    function syncComfyIgnoreAdd() {
-        if (!comfyIgnoreAdd || !comfyIgnoreInput) {
-            return;
-        }
-        comfyIgnoreAdd.disabled = !comfyIgnoreInput.value.trim();
-    }
-
-    function renderComfyIgnoreList() {
-        if (!comfyIgnoreList || !comfyIgnoreEmpty) {
-            return;
-        }
-        comfyIgnoreList.replaceChildren();
-        const empty = comfyIgnoreClassTypes.length === 0;
-        comfyIgnoreEmpty.hidden = !empty;
-        comfyIgnoreList.hidden = empty;
-        for (const name of comfyIgnoreClassTypes) {
-            const item = document.createElement("li");
-            item.className = "global-filter-item";
-            const label = document.createElement("span");
-            label.className = "global-filter-item-name";
-            label.textContent = name;
-            const remove = document.createElement("button");
-            remove.type = "button";
-            remove.className = "global-filter-remove";
-            remove.setAttribute("data-comfy-ignore-remove", name);
-            remove.setAttribute("aria-label", "Remove " + name);
-            remove.textContent = "Remove";
-            item.append(label, remove);
-            comfyIgnoreList.append(item);
-        }
-    }
-
-    function addComfyIgnoreClassType(rawName, options) {
-        const fromNode = Boolean(options && options.fromNode);
-        const name = String(
-            rawName != null
-                ? rawName
-                : (comfyIgnoreInput ? comfyIgnoreInput.value : "")
-        ).trim();
-        if (!name) {
-            if (!fromNode) {
-                showErrorToast("Enter a ClassType to ignore.", { title: "Cannot add ignore" });
-            }
-            if (!fromNode && comfyIgnoreInput) {
-                comfyIgnoreInput.focus();
-            }
-            syncComfyIgnoreAdd();
-            return;
-        }
-        if (hasComfyIgnoreClassType(name)) {
-            if (!fromNode) {
-                showErrorToast("This ClassType is already ignored.", { title: "Already ignored" });
-            }
-            if (!fromNode && comfyIgnoreInput) {
-                comfyIgnoreInput.focus();
-            }
-            return;
-        }
-        comfyIgnoreClassTypes = comfyIgnoreClassTypes.concat(name);
-        if (!fromNode && comfyIgnoreInput) {
-            comfyIgnoreInput.value = "";
-        }
-        persistGlobalFiltersState();
-        renderComfyIgnoreList();
-        syncComfyIgnoreAdd();
-        // From a node pill: keep the ComfyUI Nodes section expanded; only that node disappears.
-        refreshActivePayload(fromNode ? { keepComfyExpanded: true } : undefined);
-        showInfoToast('Ignored "' + name + '".', { title: "Settings", success: true });
-        if (!fromNode && comfyIgnoreInput) {
-            comfyIgnoreInput.focus();
-        }
-    }
-
-    function removeComfyIgnoreClassType(name) {
-        const targetKey = normalizeClassTypeKey(name);
-        if (!targetKey) {
-            return;
-        }
-        const next = comfyIgnoreClassTypes.filter(
-            (entry) => normalizeClassTypeKey(entry) !== targetKey
-        );
-        if (next.length === comfyIgnoreClassTypes.length) {
-            return;
-        }
-        comfyIgnoreClassTypes = next;
-        persistGlobalFiltersState();
-        renderComfyIgnoreList();
-        refreshActivePayload();
-        showInfoToast('Removed "' + String(name || "").trim() + '" from ignore list.', {
-            title: "Settings",
-            success: true
-        });
-    }
-
     function syncTagSheetCreate() {
         const length = tagSheetSearch.value.trim().length;
         tagSheetCreate.disabled = tagSheetBusy || length < 3 || length > 30;
@@ -8458,6 +8393,44 @@
         } catch (error) {
             return String(value);
         }
+    }
+
+    function cloudTimestampMs(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number) || number <= 0) {
+            return 0;
+        }
+        return number > 1e12 ? number : number * 1000;
+    }
+
+    function formatElapsedMs(ms) {
+        const total = Math.max(0, Math.floor(Number(ms) || 0));
+        const seconds = Math.floor(total / 1000);
+        const hours = Math.floor(seconds / 3600);
+        const minutes = Math.floor((seconds % 3600) / 60);
+        const rem = seconds % 60;
+        if (hours > 0) {
+            return hours + "h " + minutes + "m " + rem + "s";
+        }
+        if (minutes > 0) {
+            return minutes + "m " + rem + "s";
+        }
+        return rem + "s";
+    }
+
+    function formatJobElapsed(job) {
+        const createdMs = cloudTimestampMs(job && job.createdAt);
+        if (!createdMs) {
+            return null;
+        }
+        const updatedMs = cloudTimestampMs(job && job.updatedAt);
+        const endMs = isCloudJobLive(job)
+            ? Date.now()
+            : (updatedMs > 0 ? updatedMs : 0);
+        if (!endMs || endMs < createdMs) {
+            return null;
+        }
+        return formatElapsedMs(endMs - createdMs);
     }
 
     function publishFileType(contentType) {
@@ -9090,7 +9063,7 @@
         const hideAdditional = cloudWizardHidesAdditional();
         let shownNodes = 0;
 
-        // Show ALL nodes — Global Filters intentionally ignored in the runner wizard.
+        // Show ALL nodes from the Prompt graph.
         // Layout mirrors sidebar ComfyUI node subsections (title + recipe-grid).
         for (const [nodeId, node] of entries) {
             if (!node || typeof node !== "object" || Array.isArray(node)) {

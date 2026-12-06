@@ -45,7 +45,6 @@
 .tag-sheet-actions button,
 #tag-sheet-create,
 #tag-picker-create,
-#comfy-ignore-add,
 #comfy-cloud-save,
 #comfy-cloud-base-save,
 #comfy-cloud-test,
@@ -64,7 +63,6 @@
 #tag-picker-select,
 #upload-browse,
 #batch-save,
-.global-filter-remove,
 .tag-editor .tag-add,
 .tag-editor .tag-browse,
 .dialog .dialog-actions button:not(.app-x),
@@ -110,7 +108,6 @@
 .tag-sheet-actions button:hover:not(:disabled),
 #tag-sheet-create:hover:not(:disabled),
 #tag-picker-create:hover:not(:disabled),
-#comfy-ignore-add:hover:not(:disabled),
 #comfy-cloud-save:hover:not(:disabled),
 #comfy-cloud-base-save:hover:not(:disabled),
 #comfy-cloud-test:hover:not(:disabled),
@@ -128,7 +125,6 @@
 #upload-browse:hover:not(:disabled),
 #batch-save:hover:not(:disabled),
 #select-add-tag:hover:not(:disabled),
-.global-filter-remove:hover:not(:disabled),
 .tag-editor .tag-add:hover:not(:disabled),
 .tag-editor .tag-browse:hover:not(:disabled),
 .dialog .dialog-actions button:not(.app-x):hover:not(:disabled),
@@ -171,7 +167,6 @@
 .tag-sheet-actions button:disabled,
 #tag-sheet-create:disabled,
 #tag-picker-create:disabled,
-#comfy-ignore-add:disabled,
 #comfy-cloud-save:disabled,
 #comfy-cloud-base-save:disabled,
 #comfy-cloud-test:disabled,
@@ -189,7 +184,6 @@
 #upload-browse:disabled,
 #batch-save:disabled,
 #select-add-tag:disabled,
-.global-filter-remove:disabled,
 .tag-editor .tag-add:disabled,
 .tag-editor .tag-browse:disabled,
 .dialog .dialog-actions button:not(.app-x):disabled,
@@ -218,7 +212,6 @@
 #tag-picker-create,
 .tag-sheet-actions .tag-sheet-save,
 .tag-editor .tag-add,
-#comfy-ignore-add,
 #comfy-cloud-save,
 #comfy-cloud-base-save,
 #cloud-wizard-run,
@@ -429,33 +422,6 @@ main {
     width: auto;
     min-width: 0;
     max-width: min(62%, 36rem);
-}
-
-.sidebar-job-pill {
-    flex: 0 0 auto;
-    margin: 0;
-    padding: 2px 10px;
-    border-radius: 999px;
-    border: 1px solid rgba(214, 192, 122, 0.55);
-    color: var(--accent);
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.28), transparent 62%),
-        #161a1d;
-    font: 600 0.75rem/1.2 "Segoe UI", sans-serif;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-    cursor: pointer;
-    appearance: none;
-}
-
-.sidebar-job-pill:hover {
-    background:
-        linear-gradient(160deg, rgba(214, 192, 122, 0.4), transparent 62%),
-        #1a1f23;
-}
-
-.sidebar-job-pill[hidden] {
-    display: none !important;
 }
 
 .sidebar-tags {
@@ -1301,6 +1267,12 @@ main {
     color: #c5d8ff;
 }
 
+.sidebar-payload .recipe-heading.recipe-job,
+.card .recipe-heading.recipe-job {
+    border-left-color: var(--accent);
+    color: var(--accent);
+}
+
 .sidebar-payload .recipe-card,
 .card .recipe-card {
     margin-top: 6px;
@@ -1350,6 +1322,13 @@ main {
 .card .recipe-card.recipe-file {
     background:
         linear-gradient(160deg, rgba(76, 141, 255, 0.16), transparent 58%),
+        #161a1d;
+}
+
+.sidebar-payload .recipe-card.recipe-job,
+.card .recipe-card.recipe-job {
+    background:
+        linear-gradient(160deg, rgba(214, 192, 122, 0.16), transparent 58%),
         #161a1d;
 }
 
@@ -1600,7 +1579,7 @@ main {
     min-width: 0;
 }
 
-.sidebar .sidebar-payload button.comfy-ignore-pill {
+.sidebar .sidebar-payload button.section-action-pill {
     display: inline-flex;
     align-items: center;
     flex: 0 0 auto;
@@ -1617,11 +1596,24 @@ main {
     cursor: pointer;
 }
 
-.sidebar .sidebar-payload button.comfy-ignore-pill:hover {
+.sidebar .sidebar-payload button.section-action-pill:hover {
     color: #1a1406;
     border-color: #e4d19a;
     background:
         linear-gradient(160deg, #e8d7a0, #d6c07a);
+}
+
+.sidebar-payload .recipe-job-source {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.sidebar-payload .recipe-job-source-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .lora-use {
@@ -2785,28 +2777,39 @@ main {
 
 .search-trail {
     position: absolute;
-    top: 0;
+    top: 50%;
     right: 8px;
-    bottom: 0;
+    bottom: auto;
     z-index: 1;
     display: flex;
     align-items: center;
     gap: 6px;
+    transform: translateY(-50%);
     pointer-events: none;
 }
 
 /* Compact search clear — same .app-x family, smaller round hit target */
 .search-trail > .app-x.search-clear {
+    display: grid;
+    place-items: center;
+    place-content: center;
     width: 1.7rem;
     height: 1.7rem;
     min-width: 1.7rem;
+    margin: 0;
+    padding: 0;
+    line-height: 0;
     border-radius: 999px;
     pointer-events: auto;
 }
 
 .search-trail > .app-x.search-clear > svg {
+    display: block;
     width: 0.72rem;
     height: 0.72rem;
+    margin: 0;
+    /* Optical center — stroke X reads high in the round hit target */
+    transform: translateY(0.5px);
 }
 
 .search-field:has(input:placeholder-shown) > .search-trail > .app-x.search-clear,
@@ -6281,19 +6284,22 @@ button:focus-visible {
 .job-compare-cell .diff-del,
 .job-compare-cell .diff-ins {
     border-radius: 4px;
-    padding: 0 1px;
+    padding: 0 2px;
+    font-weight: 700;
 }
 
 .job-compare-cell .diff-del {
-    color: #ffd0d4;
-    background: rgba(226, 61, 74, 0.28);
+    color: #fff0f1;
+    background: rgba(226, 61, 74, 0.55);
+    box-shadow: inset 0 0 0 1px rgba(255, 170, 176, 0.45);
     text-decoration: line-through;
-    text-decoration-thickness: 1px;
+    text-decoration-thickness: 1.5px;
 }
 
 .job-compare-cell .diff-ins {
-    color: #d7f5e2;
-    background: rgba(62, 158, 102, 0.32);
+    color: #f0fff5;
+    background: rgba(62, 158, 102, 0.58);
+    box-shadow: inset 0 0 0 1px rgba(150, 230, 180, 0.42);
 }
 
 .job-compare-empty,
@@ -6904,7 +6910,7 @@ button:focus-visible {
     font: 600 0.86rem/1 "Segoe UI", sans-serif;
 }
 
-.global-filter-block {
+.settings-block {
     max-width: 36rem;
     padding: 18px 18px 16px;
     border: 1px solid rgba(214, 192, 122, 0.34);
@@ -6916,20 +6922,20 @@ button:focus-visible {
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
-.global-filter-heading {
+.settings-block-heading {
     margin: 0 0 8px;
     color: var(--ink);
     font: 700 1.05rem/1.2 "Segoe UI", sans-serif;
 }
 
-.global-filter-add {
+.settings-block-row {
     display: flex;
     gap: 10px;
     align-items: stretch;
     margin: 0 0 10px;
 }
 
-.global-filter-add input {
+.settings-block-row input {
     box-sizing: border-box;
     flex: 1 1 auto;
     min-width: 0;
@@ -6946,65 +6952,8 @@ button:focus-visible {
     font: 500 1rem/1 "Segoe UI", sans-serif;
 }
 
-.global-filter-add input::placeholder {
+.settings-block-row input::placeholder {
     color: var(--muted);
-}
-
-#comfy-ignore-add {
-    box-sizing: border-box;
-    flex: 0 0 auto;
-    align-self: stretch;
-    min-width: 7.5rem;
-    width: auto;
-    height: auto;
-    min-height: 46px;
-    margin: 0;
-    padding: 0 20px;
-}
-
-.global-filter-list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.global-filter-list[hidden],
-#comfy-ignore-empty[hidden] {
-    display: none !important;
-}
-
-.global-filter-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-    padding: 8px 10px;
-    border: 1px solid rgba(214, 192, 122, 0.28);
-    border-radius: 10px;
-    background: rgba(8, 10, 12, 0.35);
-}
-
-.global-filter-item-name {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow-wrap: anywhere;
-    color: var(--ink);
-    font: 600 0.95rem/1.3 "Segoe UI", monospace;
-}
-
-.global-filter-remove {
-    flex: 0 0 auto;
-    height: 32px;
-    padding: 0 12px;
-    --cta-ink: var(--cta-red-ink);
-    --cta-border: var(--cta-red-border);
-    --cta-fill: var(--cta-red-fill);
-    --cta-glow: var(--cta-red-glow);
-    --cta-glow-hover: var(--cta-red-glow-hover);
-    --cta-fill-hover: var(--cta-red-fill-hover);
 }
 
 .settings-cloud-status {

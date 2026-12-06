@@ -72,7 +72,7 @@ namespace Scribe.Server
         }
 
         /// <summary>
-        /// API-format Prompt graph for the Cloud Runner wizard (all nodes; Global Filters ignored).
+        /// API-format Prompt graph for the Cloud Runner wizard (all nodes).
         /// </summary>
         [HttpGet("assets/{id:long}/prompt")]
         [ProducesResponseType(typeof(ComfyCloudPromptViewModel), StatusCodes.Status200OK)]

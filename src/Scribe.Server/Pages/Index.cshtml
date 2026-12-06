@@ -19,7 +19,6 @@
                 <div class="sidebar-head" id="sidebar-head">
                     <h2 id="sidebar-title" class="sidebar-title" hidden></h2>
                     <div class="sidebar-head-end">
-                        <button type="button" id="sidebar-job-pill" class="sidebar-job-pill" hidden>Job</button>
                         <div id="sidebar-tags" class="tags sidebar-tags is-fit"></div>
                     </div>
                 </div>
@@ -143,11 +142,6 @@
                     <input id="nsfw-hide" type="checkbox" />
                     <span class="blur-switch-ui" aria-hidden="true"></span>
                     <span class="blur-switch-label">Hide<br>NSFW</span>
-                </label>
-                <label class="blur-switch">
-                    <input id="global-filters" type="checkbox" checked />
-                    <span class="blur-switch-ui" aria-hidden="true"></span>
-                    <span class="blur-switch-label">Global<br>Filters</span>
                 </label>
             </div>
         </div>
@@ -461,16 +455,7 @@
 <div id="settings-sheet" class="overlay settings-sheet" hidden>
     <div class="settings-sheet-panel" role="dialog" aria-modal="true" aria-label="Settings">
         <nav id="settings-menu" class="settings-menu" aria-label="Settings">
-            <button type="button" class="settings-nav" data-settings-panel="global-filters" aria-pressed="true">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M4 7 H20 M4 12 H20 M4 17 H20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-                    <circle cx="9" cy="7" r="2.1" fill="currentColor" />
-                    <circle cx="15" cy="12" r="2.1" fill="currentColor" />
-                    <circle cx="8" cy="17" r="2.1" fill="currentColor" />
-                </svg>
-                <span>Global Filters</span>
-            </button>
-            <button type="button" class="settings-nav" data-settings-panel="comfy-cloud" aria-pressed="false">
+            <button type="button" class="settings-nav" data-settings-panel="comfy-cloud" aria-pressed="true">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M7.5 17.5 H16.2 A4.2 4.2 0 0 0 16.5 9.2 5.4 5.4 0 0 0 6.4 10.1 3.6 3.6 0 0 0 7.5 17.5 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
                 </svg>
@@ -496,34 +481,21 @@
                 </button>
             </div>
             <div class="settings-work-body">
-                <section id="settings-panel-global-filters" class="settings-panel" data-settings-panel="global-filters">
-                    <h3 class="settings-panel-title">Global Filters</h3>
-                    <div class="global-filter-block">
-                        <h4 class="global-filter-heading">ComfyUI Nodes</h4>
-                        <p class="settings-hint">Hide nodes whose <code>class_type</code> matches a value below (case-insensitive). Ignored nodes are removed from every asset view.</p>
-                        <div class="global-filter-add">
-                            <input id="comfy-ignore-input" type="text" maxlength="120" placeholder="ClassType…" aria-label="ClassType to ignore" />
-                            <button type="button" id="comfy-ignore-add" class="app-cta app-cta-green">Add</button>
-                        </div>
-                        <ul id="comfy-ignore-list" class="global-filter-list" aria-label="Ignored ClassTypes"></ul>
-                        <p id="comfy-ignore-empty" class="settings-placeholder">No ClassTypes ignored.</p>
-                    </div>
-                </section>
-                <section id="settings-panel-comfy-cloud" class="settings-panel" data-settings-panel="comfy-cloud" hidden>
+                <section id="settings-panel-comfy-cloud" class="settings-panel" data-settings-panel="comfy-cloud">
                     <h3 class="settings-panel-title">Comfy API</h3>
-                    <div class="global-filter-block">
-                        <h4 class="global-filter-heading">Base URL</h4>
+                    <div class="settings-block">
+                        <h4 class="settings-block-heading">Base URL</h4>
                         <p class="settings-hint">Default is Comfy Cloud (<code>https://cloud.comfy.org</code>). For local ComfyUI, run <code>comfy-api-proxy</code> and set <code>http://127.0.0.1:8189</code>. Same v2 job submit/poll paths either way.</p>
-                        <div class="global-filter-add settings-cloud-key-row">
+                        <div class="settings-block-row settings-cloud-key-row">
                             <input id="comfy-cloud-base" type="url" maxlength="300" autocomplete="off" placeholder="https://cloud.comfy.org" aria-label="Comfy API base URL" />
                             <button type="button" id="comfy-cloud-base-save">Save</button>
                         </div>
                     </div>
-                    <div class="global-filter-block">
-                        <h4 class="global-filter-heading">API key</h4>
+                    <div class="settings-block">
+                        <h4 class="settings-block-heading">API key</h4>
                         <p class="settings-hint">Cloud: paste a key from <code>platform.comfy.org</code> (<code>comfyui-…</code>). Local proxy: optional (only if you started it with <code>--token</code>). Stored only on the Scribe server — never in the browser.</p>
                         <p id="comfy-cloud-status" class="settings-cloud-status" aria-live="polite">Checking…</p>
-                        <div class="global-filter-add settings-cloud-key-row">
+                        <div class="settings-block-row settings-cloud-key-row">
                             <input id="comfy-cloud-key" type="password" maxlength="200" autocomplete="off" placeholder="comfyui-… or local token" aria-label="Comfy API key" />
                             <button type="button" id="comfy-cloud-save">Save</button>
                         </div>
@@ -532,8 +504,8 @@
                             <button type="button" id="comfy-cloud-clear" class="danger">Clear key</button>
                         </div>
                     </div>
-                    <div class="global-filter-block">
-                        <h4 class="global-filter-heading">Credits</h4>
+                    <div class="settings-block">
+                        <h4 class="settings-block-heading">Credits</h4>
                         <p class="settings-hint">Cloud balance from Comfy billing. Refreshes with connection test and while Jobs is open.</p>
                         <p id="comfy-cloud-credits" class="settings-cloud-status settings-cloud-credits" aria-live="polite">—</p>
                         <div class="settings-cloud-actions">
@@ -543,8 +515,8 @@
                 </section>
                 <section id="settings-panel-server" class="settings-panel" data-settings-panel="server" hidden>
                     <h3 class="settings-panel-title">Server</h3>
-                    <div class="global-filter-block">
-                        <h4 class="global-filter-heading">Status</h4>
+                    <div class="settings-block">
+                        <h4 class="settings-block-heading">Status</h4>
                         <p class="settings-hint">Scribe runs in the background. Closing or reloading this tab does not stop the server. Use Shutdown to stop Scribe and Seaweed storage.</p>
                         <p id="server-settings-status" class="settings-cloud-status server-settings-status" data-state="checking" aria-live="polite">Checking…</p>
                         <div class="settings-cloud-actions">
