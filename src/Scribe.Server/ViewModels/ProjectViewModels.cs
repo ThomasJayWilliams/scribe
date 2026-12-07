@@ -12,6 +12,7 @@ namespace Scribe.Server
         public int SourceAssetCount { get; set; }
         public int OutputAssetCount { get; set; }
         public int WorkflowCount { get; set; }
+        public int PipelineCount { get; set; }
         public int JobCount { get; set; }
     }
 
@@ -27,6 +28,7 @@ namespace Scribe.Server
         public int SourceAssetCount { get; set; }
         public int OutputAssetCount { get; set; }
         public int WorkflowCount { get; set; }
+        public int PipelineCount { get; set; }
         public int JobCount { get; set; }
     }
 
@@ -47,6 +49,12 @@ namespace Scribe.Server
         public bool DeleteSourceAssets { get; set; }
         public bool DeleteOutputAssets { get; set; }
         public bool DeleteWorkflows { get; set; }
+        public bool DeletePipelines { get; set; }
+    }
+
+    public sealed class ProjectLinkPipelineRequest
+    {
+        public long PipelineId { get; set; }
     }
 
     public sealed class ProjectListRequest

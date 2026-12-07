@@ -29,11 +29,15 @@ namespace Scribe.Server
                 InitializeAppSettings(con);
                 InitializeWorkflows(con);
                 InitializeWorkflowTags(con);
+                // Pipelines before ComfyCloudJobs (FK PipelineId). Confirmed schema: no PipelineRuns.
+                InitializePipelines(con);
+                InitializePipelineStages(con);
                 InitializeComfyCloudJobs(con);
                 InitializeProjects(con);
                 InitializeProjectAssets(con);
                 InitializeProjectWorkflows(con);
                 InitializeProjectJobs(con);
+                InitializeProjectPipelines(con);
                 InitializeHotPathIndexes(con);
             }
             catch
@@ -102,6 +106,16 @@ namespace Scribe.Server
                     ON {TProjectJobs}({TProjectJobs_JobId});
                 CREATE INDEX IF NOT EXISTS IX_ProjectJobs_ProjectId
                     ON {TProjectJobs}({TProjectJobs_ProjectId});
+                CREATE INDEX IF NOT EXISTS IX_Pipelines_CreatedAt
+                    ON {TPipelines}({TPipelines_CreatedAt} DESC);
+                CREATE INDEX IF NOT EXISTS IX_PipelineStages_WorkflowId
+                    ON {TPipelineStages}({TPipelineStages_WorkflowId});
+                CREATE INDEX IF NOT EXISTS IX_ProjectPipelines_PipelineId
+                    ON {TProjectPipelines}({TProjectPipelines_PipelineId});
+                CREATE INDEX IF NOT EXISTS IX_ProjectPipelines_ProjectId
+                    ON {TProjectPipelines}({TProjectPipelines_ProjectId});
+                CREATE INDEX IF NOT EXISTS IX_ComfyCloudJobs_PipelineId
+                    ON {TComfyCloudJobs}({TComfyCloudJobs_PipelineId});
                 """;
             indexes.ExecuteNonQuery();
         }
@@ -314,6 +328,9 @@ namespace Scribe.Server
                     {TComfyCloudJobs_CloudJobId} TEXT NOT NULL UNIQUE,
                     {TComfyCloudJobs_SourceAssetId} INTEGER NULL REFERENCES {TAssets}({TAssets_Id}) ON DELETE SET NULL,
                     {TComfyCloudJobs_SourceWorkflowId} INTEGER NULL REFERENCES {TWorkflows}({TWorkflows_Id}) ON DELETE SET NULL,
+                    {TComfyCloudJobs_PipelineId} INTEGER NULL REFERENCES {TPipelines}({TPipelines_Id}) ON DELETE SET NULL,
+                    {TComfyCloudJobs_PipelineStageOrder} INTEGER NULL,
+                    {TComfyCloudJobs_PipelinePauseAfterEachStage} INTEGER NULL,
                     {TComfyCloudJobs_Status} TEXT NOT NULL,
                     {TComfyCloudJobs_Progress} REAL NULL,
                     {TComfyCloudJobs_ProgressMessage} TEXT NULL,
@@ -328,6 +345,7 @@ namespace Scribe.Server
                 );
                 """;
             command.ExecuteNonQuery();
+            // No EnsureColumn / ALTER shims — Jerry drops DB when schema rolls (prefs).
         }
 
         private static void InitializeWorkflows(SqliteConnection con)
@@ -446,5 +464,51 @@ namespace Scribe.Server
                 """;
             command.ExecuteNonQuery();
         }
+
+        private static void InitializePipelines(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TPipelines} (
+                    {TPipelines_Id} INTEGER PRIMARY KEY,
+                    {TPipelines_Name} TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                    {TPipelines_Description} TEXT NULL,
+                    {TPipelines_CreatedAt} INTEGER NOT NULL,
+                    {TPipelines_UpdatedAt} INTEGER NOT NULL
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        private static void InitializePipelineStages(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            // HandoffJson stores {from:{nodeId,slot},to:{nodeId,slot}}[] on the stage row
+            // (not a handoff junction table) unless Jerry asks otherwise.
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TPipelineStages} (
+                    {TPipelineStages_PipelineId} INTEGER NOT NULL REFERENCES {TPipelines}({TPipelines_Id}) ON DELETE CASCADE,
+                    {TPipelineStages_StageOrder} INTEGER NOT NULL,
+                    {TPipelineStages_WorkflowId} INTEGER NOT NULL REFERENCES {TWorkflows}({TWorkflows_Id}) ON DELETE RESTRICT,
+                    {TPipelineStages_HandoffJson} TEXT NULL,
+                    PRIMARY KEY ({TPipelineStages_PipelineId}, {TPipelineStages_StageOrder})
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        private static void InitializeProjectPipelines(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TProjectPipelines} (
+                    {TProjectPipelines_ProjectId} INTEGER NOT NULL REFERENCES {TProjects}({TProjects_Id}) ON DELETE CASCADE,
+                    {TProjectPipelines_PipelineId} INTEGER NOT NULL REFERENCES {TPipelines}({TPipelines_Id}) ON DELETE CASCADE,
+                    PRIMARY KEY ({TProjectPipelines_ProjectId}, {TProjectPipelines_PipelineId})
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
     }
 }

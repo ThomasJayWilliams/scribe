@@ -118,11 +118,7 @@
             <section class="edit-section">
                 <h3 class="recipe-heading">NSFW</h3>
                 <div class="recipe-card">
-                    <label class="blur-switch nsfw-switch">
-                        <input id="edit-nsfw" type="checkbox" aria-label="NSFW" />
-                        <span class="blur-switch-ui" aria-hidden="true"></span>
-                        <span class="blur-switch-label">NSFW</span>
-                    </label>
+                    <div id="edit-nsfw-host" class="switch-host"></div>
                 </div>
             </section>
         </form>
@@ -179,16 +175,8 @@
                         </svg>
                     </button>
                 </div>
-                <label class="blur-switch">
-                    <input id="nsfw-blur" type="checkbox" checked />
-                    <span class="blur-switch-ui" aria-hidden="true"></span>
-                    <span class="blur-switch-label">Blur<br>NSFW</span>
-                </label>
-                <label class="blur-switch">
-                    <input id="nsfw-hide" type="checkbox" />
-                    <span class="blur-switch-ui" aria-hidden="true"></span>
-                    <span class="blur-switch-label">Hide<br>NSFW</span>
-                </label>
+                <div id="nsfw-blur-host" class="switch-host toolbar-switch-host"></div>
+                <div id="nsfw-hide-host" class="switch-host toolbar-switch-host"></div>
             </div>
         </div>
         <div class="library-body">
@@ -254,6 +242,14 @@
                         <path d="M4 7.5 L9.5 4.5 H14.5 L20 7.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
                     </svg>
                     <span>Projects</span>
+                </button>
+                <button type="button" id="pipelines-open" aria-haspopup="dialog">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M5 7 H10 V12 H5 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                        <path d="M14 12 H19 V17 H14 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                        <path d="M10 9.5 H14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                    </svg>
+                    <span>Pipelines</span>
                 </button>
                 <div id="project-asset-role-panel" class="project-asset-role-panel" hidden>
                     <span class="project-asset-role-caption">Asset role</span>
@@ -486,16 +482,8 @@
                 <textarea id="upload-comment" rows="4" aria-label="Comment"></textarea>
             </label>
             <div class="add-switch-row">
-                <label class="blur-switch nsfw-switch">
-                    <input id="upload-nsfw" type="checkbox" aria-label="NSFW" />
-                    <span class="blur-switch-ui" aria-hidden="true"></span>
-                    <span class="blur-switch-label">NSFW</span>
-                </label>
-                <label class="blur-switch nsfw-switch">
-                    <input id="upload-ignore-duplicates" type="checkbox" checked aria-label="Ignore Duplicates" />
-                    <span class="blur-switch-ui" aria-hidden="true"></span>
-                    <span class="blur-switch-label">Ignore<br>Duplicates</span>
-                </label>
+                <div id="upload-nsfw-host" class="switch-host"></div>
+                <div id="upload-ignore-duplicates-host" class="switch-host"></div>
             </div>
         </section>
         <section class="add-section">
@@ -739,7 +727,7 @@
         <header class="cloud-wizard-head">
             <div class="cloud-wizard-head-main">
                 <h2 id="cloud-wizard-title" class="cloud-wizard-title">Run on Cloud</h2>
-                <ol class="cloud-wizard-steps" aria-label="Wizard steps">
+                <ol id="cloud-wizard-steps" class="cloud-wizard-steps" aria-label="Wizard steps">
                     <li id="cloud-wizard-step-label-1" class="is-active" aria-current="step">Edit nodes</li>
                     <li id="cloud-wizard-step-label-2">Ingest metadata</li>
                 </ol>
@@ -761,11 +749,7 @@
                             <span class="comment-edit-label">Comment</span>
                             <textarea id="cloud-wizard-comment" rows="4" aria-label="Comment"></textarea>
                         </label>
-                        <label class="blur-switch nsfw-switch">
-                            <input id="cloud-wizard-nsfw" type="checkbox" />
-                            <span class="blur-switch-ui" aria-hidden="true"></span>
-                            <span class="blur-switch-label">NSFW</span>
-                        </label>
+                        <div id="cloud-wizard-nsfw-host" class="switch-host"></div>
                     </section>
                     <section class="add-section cloud-wizard-tags">
                         <h3 class="add-heading">Tags</h3>
@@ -777,11 +761,7 @@
         <footer class="cloud-wizard-foot">
             <div class="cloud-wizard-foot-start">
                 <button type="button" id="cloud-wizard-cancel">Cancel</button>
-                <label id="cloud-wizard-hide-additional-wrap" class="blur-switch cloud-wizard-hide-switch">
-                    <input id="cloud-wizard-hide-additional" type="checkbox" checked />
-                    <span class="blur-switch-ui" aria-hidden="true"></span>
-                    <span class="blur-switch-label">Hide Additional<br>Nodes &amp; Fields</span>
-                </label>
+                <div id="cloud-wizard-hide-additional-wrap" class="switch-host cloud-wizard-hide-switch-host"></div>
             </div>
             <div class="cloud-wizard-foot-end">
                 <button type="button" id="cloud-wizard-back" hidden>Back</button>
@@ -839,7 +819,7 @@
             </div>
         </div>
         <div class="tag-sheet-body">
-            <div id="project-sheet-list" class="tag-sheet-list project-sheet-list"></div>
+            <div id="project-sheet-list" class="tag-sheet-list jobs-sheet-list project-sheet-list"></div>
             <p id="project-sheet-empty" class="jobs-sheet-empty" hidden>No projects yet. Create one to group assets and workflows.</p>
         </div>
     </div>
@@ -911,21 +891,10 @@
         <h2 id="project-delete-title">Delete this project?</h2>
         <p id="project-delete-text">The project and all membership links will be removed. Jobs are never deleted.</p>
         <div class="project-delete-options">
-            <label class="blur-switch nsfw-switch">
-                <input id="project-delete-source-assets" type="checkbox" />
-                <span class="blur-switch-ui" aria-hidden="true"></span>
-                <span class="blur-switch-label">Delete<br>input assets</span>
-            </label>
-            <label class="blur-switch nsfw-switch">
-                <input id="project-delete-output-assets" type="checkbox" />
-                <span class="blur-switch-ui" aria-hidden="true"></span>
-                <span class="blur-switch-label">Delete<br>output assets</span>
-            </label>
-            <label class="blur-switch nsfw-switch">
-                <input id="project-delete-workflows" type="checkbox" />
-                <span class="blur-switch-ui" aria-hidden="true"></span>
-                <span class="blur-switch-label">Delete<br>workflows</span>
-            </label>
+            <div id="project-delete-source-assets-host" class="switch-host"></div>
+            <div id="project-delete-output-assets-host" class="switch-host"></div>
+            <div id="project-delete-workflows-host" class="switch-host"></div>
+            <div id="project-delete-pipelines-host" class="switch-host"></div>
         </div>
         <div class="dialog-actions">
             <button type="button" id="project-delete-confirm" class="app-cta app-cta-red">Delete</button>
@@ -944,6 +913,140 @@
         </section>
         <div class="dialog-actions">
             <button type="button" id="project-picker-cancel" class="app-cta app-cta-red">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<div id="pipeline-sheet" class="overlay tag-sheet project-sheet" hidden>
+    <div class="tag-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="pipeline-sheet-title">
+        <div class="toolbar">
+            <div class="toolbar-main">
+                <h2 id="pipeline-sheet-title" class="tag-sheet-title">Pipelines</h2>
+                <div class="search-line">
+                    <div class="search-field">
+                        <input id="pipeline-sheet-search" type="search" maxlength="80" placeholder="Search..." aria-label="Search pipelines" />
+                        <span class="search-trail">
+                            <button type="button" class="app-x search-clear" aria-label="Clear search">
+                                <partial name="_DismissXIcon" />
+                            </button>
+                            <span id="pipeline-sheet-count" class="find-count" hidden></span>
+                        </span>
+                    </div>
+                </div>
+                <button type="button" id="pipeline-sheet-create" class="app-cta app-cta-green">New</button>
+                <button type="button" id="pipeline-sheet-close" class="app-x picker-close" aria-label="Close">
+                    <partial name="_DismissXIcon" />
+                </button>
+            </div>
+        </div>
+        <div class="tag-sheet-body">
+            <div id="pipeline-sheet-list" class="tag-sheet-list jobs-sheet-list project-sheet-list"></div>
+            <p id="pipeline-sheet-empty" class="jobs-sheet-empty" hidden>No pipelines yet. Create one to chain workflows.</p>
+        </div>
+    </div>
+</div>
+
+<div id="pipeline-setup" class="overlay cloud-wizard pipeline-setup-wizard" hidden>
+    <div class="cloud-wizard-panel pipeline-setup-panel" role="dialog" aria-modal="true" aria-labelledby="pipeline-setup-title">
+        <header class="cloud-wizard-head">
+            <div class="cloud-wizard-head-main">
+                <h2 id="pipeline-setup-title" class="cloud-wizard-title">New pipeline</h2>
+                <ol class="cloud-wizard-steps" aria-label="Setup steps">
+                    <li id="pipeline-setup-step-label-1" class="is-active" aria-current="step">Info &amp; stages</li>
+                    <li id="pipeline-setup-step-label-2">Handoff pins</li>
+                </ol>
+                <p class="settings-hint pipeline-setup-hint">Setup only — Run is a separate action. Pin Giver→Receiver between stages.</p>
+            </div>
+            <button type="button" id="pipeline-setup-close" class="app-x picker-close" aria-label="Close">
+                <partial name="_DismissXIcon" />
+            </button>
+        </header>
+        <div class="cloud-wizard-body">
+            <section id="pipeline-setup-step-1" class="cloud-wizard-step pipeline-setup-step-panel" data-step="1">
+                <div class="pipeline-setup-form">
+                    <label>Name
+                        <input id="pipeline-setup-name" type="text" maxlength="50" minlength="5" autocomplete="off" spellcheck="false" aria-label="Pipeline name" />
+                    </label>
+                    <label>Description
+                        <textarea id="pipeline-setup-description" rows="2" maxlength="500" autocomplete="off" spellcheck="true" aria-label="Pipeline description"></textarea>
+                    </label>
+                    <div class="pipeline-setup-stages-head">
+                        <h4 class="recipe-heading">Stages</h4>
+                        <button type="button" id="pipeline-setup-add-stage" class="app-cta">Add stage</button>
+                    </div>
+                    <div id="pipeline-setup-stages" class="pipeline-setup-stages"></div>
+                </div>
+            </section>
+            <section id="pipeline-setup-step-2" class="cloud-wizard-step pipeline-setup-step-panel" data-step="2" hidden>
+                <div id="pipeline-setup-pins" class="pipeline-setup-pins" aria-live="polite"></div>
+                <p id="pipeline-setup-pins-empty" class="settings-placeholder" hidden>Add at least two stages to configure handoff pins.</p>
+            </section>
+        </div>
+        <footer class="cloud-wizard-foot">
+            <div class="cloud-wizard-foot-start">
+                <button type="button" id="pipeline-setup-cancel" class="app-cta app-cta-red">Cancel</button>
+            </div>
+            <div class="cloud-wizard-foot-end">
+                <button type="button" id="pipeline-setup-back" class="app-cta" hidden>Back</button>
+                <button type="button" id="pipeline-setup-next" class="app-cta">Next</button>
+                <button type="button" id="pipeline-setup-save" class="app-cta app-cta-green" hidden>Save</button>
+            </div>
+        </footer>
+    </div>
+</div>
+
+<div id="pipeline-view-dialog" class="overlay job-sheet" hidden>
+    <div class="job-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="pipeline-view-name">
+        <nav id="pipeline-view-menu" class="job-menu" aria-label="Pipeline">
+            <button type="button" class="job-nav" data-pipeline-panel="info" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 7 H10 V12 H5 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                    <path d="M14 12 H19 V17 H14 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                    <path d="M10 9.5 H14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                </svg>
+                <span>Info</span>
+            </button>
+            <button type="button" id="pipeline-view-progress-nav" class="job-nav" data-pipeline-panel="progress" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.75" />
+                    <path d="M12 12 L12 7.5 M12 12 L15.5 14.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>Progress</span>
+            </button>
+        </nav>
+        <div class="job-work">
+            <div class="job-work-head">
+                <div id="pipeline-info-actions" class="job-info-actions">
+                    <div id="pipeline-run-pause-host" class="job-compare-switch-host pipeline-run-pause-host"></div>
+                    <button type="button" id="pipeline-view-run" class="app-cta app-cta-green">Run</button>
+                    <button type="button" id="pipeline-view-edit" class="app-cta">Edit</button>
+                    <button type="button" id="pipeline-view-delete" class="app-cta app-cta-red">Delete</button>
+                </div>
+                <button type="button" id="pipeline-view-close" class="app-x picker-close" aria-label="Close">
+                    <partial name="_DismissXIcon" />
+                </button>
+            </div>
+            <div class="job-work-body">
+                <section id="pipeline-panel-info" class="job-panel" data-pipeline-panel="info">
+                    <div class="project-info-view">
+                        <p id="pipeline-view-name" class="workflow-view-name"></p>
+                        <p id="pipeline-view-description" class="settings-hint"></p>
+                        <dl id="pipeline-info-fields" class="sidebar-payload job-info-fields"></dl>
+                        <div id="pipeline-view-stages" class="pipeline-view-stages"></div>
+                    </div>
+                </section>
+                <section id="pipeline-panel-progress" class="job-panel" data-pipeline-panel="progress" hidden>
+                    <div id="pipeline-run-bar" class="pipeline-run-bar" hidden>
+                        <p id="pipeline-run-status" class="settings-hint"></p>
+                        <div class="pipeline-run-actions">
+                            <button type="button" id="pipeline-run-continue" class="app-cta app-cta-green" hidden>Continue</button>
+                            <button type="button" id="pipeline-run-cancel" class="app-cta app-cta-red" hidden>Cancel pipeline</button>
+                        </div>
+                    </div>
+                    <div id="pipeline-progress-list" class="jobs-sheet-list pipeline-progress-list" aria-live="polite"></div>
+                    <p id="pipeline-progress-empty" class="jobs-sheet-empty">No stage jobs for this run.</p>
+                </section>
+            </div>
         </div>
     </div>
 </div>
@@ -967,11 +1070,7 @@
             <span class="cloud-load-label">Filename</span>
             <input id="cloud-load-filename" type="text" maxlength="255" autocomplete="off" spellcheck="false" aria-label="Comfy filename" />
         </label>
-        <label class="blur-switch nsfw-switch cloud-load-strip">
-            <input id="cloud-load-strip-metadata" type="checkbox" checked />
-            <span class="blur-switch-ui" aria-hidden="true"></span>
-            <span class="blur-switch-label">Strip<br>metadata</span>
-        </label>
+        <div id="cloud-load-strip-host" class="switch-host cloud-load-strip-host"></div>
         <div class="dialog-actions">
             <button type="submit" id="cloud-load-submit">Upload</button>
             <button type="button" id="cloud-load-cancel">Cancel</button>

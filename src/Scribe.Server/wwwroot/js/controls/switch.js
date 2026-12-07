@@ -9,6 +9,7 @@
      *   checked?: boolean,
      *   label?: string,
      *   labelHtml?: string,
+     *   breakAfter?: number,
      *   ariaLabel?: string,
      *   nsfw?: boolean,
      *   className?: string,
@@ -44,6 +45,18 @@
         text.className = "blur-switch-label";
         if (options.labelHtml) {
             text.innerHTML = options.labelHtml;
+        } else if (typeof options.breakAfter === "number" && options.label) {
+            const words = String(options.label).trim().split(/\s+/).filter(Boolean);
+            const at = Math.max(0, Math.min(options.breakAfter, words.length));
+            if (at > 0 && at < words.length) {
+                text.append(
+                    document.createTextNode(words.slice(0, at).join(" ")),
+                    document.createElement("br"),
+                    document.createTextNode(words.slice(at).join(" "))
+                );
+            } else {
+                text.textContent = options.label;
+            }
         } else {
             text.textContent = options.label || "";
         }
@@ -68,5 +81,21 @@
             className: options.className,
             onChange: options.onChange
         });
+    };
+
+    /**
+     * Mount a shared switch into a host element (replaces children).
+     * @param {HTMLElement|null} host
+     * @param {Parameters<root.createSwitch>[0]} options
+     * @returns {HTMLInputElement|null}
+     */
+    root.mountSwitch = function mountSwitch(host, options) {
+        if (!host) {
+            return null;
+        }
+        host.replaceChildren();
+        const switchEl = root.createSwitch(options || {});
+        host.append(switchEl);
+        return switchEl._input || switchEl.querySelector("input[type='checkbox']");
     };
 })();

@@ -26,6 +26,8 @@ namespace Scribe.Server
                       AND pa.{TProjectAssets_Role} = '{ProjectAssetRole_Output}') AS OutputAssetCount,
                 (SELECT COUNT(*) FROM {TProjectWorkflows} AS pw
                     WHERE pw.{TProjectWorkflows_ProjectId} = p.{TProjects_Id}) AS WorkflowCount,
+                (SELECT COUNT(*) FROM {TProjectPipelines} AS pp
+                    WHERE pp.{TProjectPipelines_ProjectId} = p.{TProjects_Id}) AS PipelineCount,
                 (SELECT COUNT(*) FROM {TProjectJobs} AS pj
                     WHERE pj.{TProjectJobs_ProjectId} = p.{TProjects_Id}) AS JobCount
             """;
@@ -89,7 +91,7 @@ namespace Scribe.Server
             while (await reader.ReadAsync(cancellationToken))
             {
                 items.Add(MapShort(reader));
-                totalCount = reader.GetInt32(11);
+                totalCount = reader.GetInt32(12);
             }
 
             return new PagedResponse<ProjectShortViewModel>
@@ -146,7 +148,8 @@ namespace Scribe.Server
                 SourceAssetCount = reader.GetInt32(7),
                 OutputAssetCount = reader.GetInt32(8),
                 WorkflowCount = reader.GetInt32(9),
-                JobCount = reader.GetInt32(10)
+                PipelineCount = reader.GetInt32(10),
+                JobCount = reader.GetInt32(11)
             };
         }
 
@@ -165,6 +168,7 @@ namespace Scribe.Server
                 SourceAssetCount = shortVm.SourceAssetCount,
                 OutputAssetCount = shortVm.OutputAssetCount,
                 WorkflowCount = shortVm.WorkflowCount,
+                PipelineCount = shortVm.PipelineCount,
                 JobCount = shortVm.JobCount
             };
         }

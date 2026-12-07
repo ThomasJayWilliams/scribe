@@ -41,12 +41,15 @@ public class ProjectSchemaTests : IDisposable
             scribeDBOptions: _options);
 
         _queries = new ProjectQueries(_options);
+        var pipelineQueries = new PipelineQueries(_options);
+        var pipelineCommands = new PipelineCommands(_options, pipelineQueries);
         _commands = new ProjectCommands(
             _options,
             _queries,
             assetCommands: new Lazy<AssetCommands>(() =>
                 throw new InvalidOperationException("Asset delete not used in this fixture.")),
-            workflowCommands: new Lazy<WorkflowCommands>(() => _workflowCommands));
+            workflowCommands: new Lazy<WorkflowCommands>(() => _workflowCommands),
+            pipelineCommands: new Lazy<PipelineCommands>(() => pipelineCommands));
     }
 
     public void Dispose()
@@ -523,7 +526,7 @@ public class ProjectSchemaTests : IDisposable
         cmd.CommandText = """
             SELECT name FROM sqlite_master
             WHERE type = 'table'
-              AND name IN ('Projects', 'ProjectAssets', 'ProjectWorkflows', 'ProjectJobs')
+              AND name IN ('Projects', 'ProjectAssets', 'ProjectWorkflows', 'ProjectJobs', 'ProjectPipelines')
             ORDER BY name
             """;
         var names = new List<string>();
@@ -534,7 +537,7 @@ public class ProjectSchemaTests : IDisposable
         }
 
         Assert.Equal(
-            ["ProjectAssets", "ProjectJobs", "ProjectWorkflows", "Projects"],
+            ["ProjectAssets", "ProjectJobs", "ProjectPipelines", "ProjectWorkflows", "Projects"],
             names);
     }
 

@@ -28,7 +28,7 @@
         if (options.id) {
             button.id = options.id;
         }
-        const extras = [TONE_CLASS[tone], "app-cta", options.className || ""].filter(Boolean);
+        const extras = ["app-cta", TONE_CLASS[tone], options.className || ""].filter(Boolean);
         button.className = extras.join(" ");
         button.textContent = options.label || "";
         if (options.disabled) {

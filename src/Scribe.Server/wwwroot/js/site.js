@@ -7,6 +7,109 @@
     const config = window.SCRIBE || {};
     const FILER_BASE = String(config.filerBase || "http://localhost:8888").replace(/\/$/, "");
     const PAGE_SIZE = Number(config.pageSize) > 0 ? Number(config.pageSize) : 50;
+    const ControlsEarly = window.ScribeControls || {};
+
+    function mountAppSwitch(hostId, options) {
+        const host = document.querySelector(hostId);
+        if (!host) {
+            return null;
+        }
+        if (typeof ControlsEarly.mountSwitch === "function") {
+            return ControlsEarly.mountSwitch(host, options);
+        }
+        if (typeof ControlsEarly.createSwitch === "function") {
+            host.replaceChildren();
+            const el = ControlsEarly.createSwitch(options);
+            host.append(el);
+            return el._input || el.querySelector("input[type='checkbox']");
+        }
+        return null;
+    }
+
+    // Shared switches — mount before any input lookups so #ids resolve.
+    const nsfwBlurInput = mountAppSwitch("#nsfw-blur-host", {
+        id: "nsfw-blur",
+        checked: true,
+        labelHtml: "Blur<br>NSFW",
+        ariaLabel: "Blur NSFW"
+    });
+    const nsfwHideInput = mountAppSwitch("#nsfw-hide-host", {
+        id: "nsfw-hide",
+        checked: false,
+        labelHtml: "Hide<br>NSFW",
+        ariaLabel: "Hide NSFW"
+    });
+    const editNsfwMounted = mountAppSwitch("#edit-nsfw-host", {
+        id: "edit-nsfw",
+        checked: false,
+        label: "NSFW",
+        ariaLabel: "NSFW",
+        nsfw: true
+    });
+    const uploadNsfwMounted = mountAppSwitch("#upload-nsfw-host", {
+        id: "upload-nsfw",
+        checked: false,
+        label: "NSFW",
+        ariaLabel: "NSFW",
+        nsfw: true
+    });
+    const uploadIgnoreDuplicatesMounted = mountAppSwitch("#upload-ignore-duplicates-host", {
+        id: "upload-ignore-duplicates",
+        checked: true,
+        labelHtml: "Ignore<br>Duplicates",
+        ariaLabel: "Ignore Duplicates",
+        nsfw: true
+    });
+    const cloudWizardNsfwMounted = mountAppSwitch("#cloud-wizard-nsfw-host", {
+        id: "cloud-wizard-nsfw",
+        checked: false,
+        label: "NSFW",
+        ariaLabel: "NSFW",
+        nsfw: true
+    });
+    const cloudWizardHideAdditionalMounted = mountAppSwitch("#cloud-wizard-hide-additional-wrap", {
+        id: "cloud-wizard-hide-additional",
+        checked: true,
+        labelHtml: "Hide Additional<br>Nodes &amp; Fields",
+        ariaLabel: "Hide Additional Nodes and Fields",
+        className: "cloud-wizard-hide-switch"
+    });
+    const projectDeleteSourceAssetsMounted = mountAppSwitch("#project-delete-source-assets-host", {
+        id: "project-delete-source-assets",
+        checked: false,
+        labelHtml: "Delete<br>input assets",
+        ariaLabel: "Delete input assets",
+        nsfw: true
+    });
+    const projectDeleteOutputAssetsMounted = mountAppSwitch("#project-delete-output-assets-host", {
+        id: "project-delete-output-assets",
+        checked: false,
+        labelHtml: "Delete<br>output assets",
+        ariaLabel: "Delete output assets",
+        nsfw: true
+    });
+    const projectDeleteWorkflowsMounted = mountAppSwitch("#project-delete-workflows-host", {
+        id: "project-delete-workflows",
+        checked: false,
+        labelHtml: "Delete<br>workflows",
+        ariaLabel: "Delete workflows",
+        nsfw: true
+    });
+    const projectDeletePipelinesMounted = mountAppSwitch("#project-delete-pipelines-host", {
+        id: "project-delete-pipelines",
+        checked: false,
+        labelHtml: "Delete<br>pipelines",
+        ariaLabel: "Delete pipelines",
+        nsfw: true
+    });
+    const cloudLoadStripMounted = mountAppSwitch("#cloud-load-strip-host", {
+        id: "cloud-load-strip-metadata",
+        checked: true,
+        labelHtml: "Strip<br>metadata",
+        ariaLabel: "Strip metadata",
+        nsfw: true,
+        className: "cloud-load-strip"
+    });
 
     const searchInput = document.querySelector("#search");
     const searchGo = document.querySelector("#search-go");
@@ -27,8 +130,6 @@
     const libraryMenu = document.querySelector("#library-menu");
     const filtersToggle = document.querySelector("#filters-toggle");
     const filterPanel = document.querySelector("#filter-panel");
-    const nsfwBlurInput = document.querySelector("#nsfw-blur");
-    const nsfwHideInput = document.querySelector("#nsfw-hide");
     const scrim = document.querySelector("#scrim");
     const sidebar = document.querySelector("#sidebar");
     const sidebarMedia = document.querySelector("#sidebar-media");
@@ -91,11 +192,68 @@
     const projectServerStatusOpen = document.querySelector("#project-server-status-open");
     const projectServerStatusLabel = document.querySelector("#project-server-status-label");
     const projectDeleteDialog = document.querySelector("#project-delete-dialog");
-    const projectDeleteSourceAssets = document.querySelector("#project-delete-source-assets");
-    const projectDeleteOutputAssets = document.querySelector("#project-delete-output-assets");
-    const projectDeleteWorkflows = document.querySelector("#project-delete-workflows");
+    const projectDeleteSourceAssets = projectDeleteSourceAssetsMounted
+        || document.querySelector("#project-delete-source-assets");
+    const projectDeleteOutputAssets = projectDeleteOutputAssetsMounted
+        || document.querySelector("#project-delete-output-assets");
+    const projectDeleteWorkflows = projectDeleteWorkflowsMounted
+        || document.querySelector("#project-delete-workflows");
+    const projectDeletePipelines = projectDeletePipelinesMounted
+        || document.querySelector("#project-delete-pipelines");
     const projectDeleteConfirm = document.querySelector("#project-delete-confirm");
     const projectDeleteCancel = document.querySelector("#project-delete-cancel");
+    const pipelinesOpen = document.querySelector("#pipelines-open");
+    const pipelineSheet = document.querySelector("#pipeline-sheet");
+    const pipelineSheetSearch = document.querySelector("#pipeline-sheet-search");
+    const pipelineSheetCount = document.querySelector("#pipeline-sheet-count");
+    const pipelineSheetCreate = document.querySelector("#pipeline-sheet-create");
+    const pipelineSheetClose = document.querySelector("#pipeline-sheet-close");
+    const pipelineSheetList = document.querySelector("#pipeline-sheet-list");
+    const pipelineSheetEmpty = document.querySelector("#pipeline-sheet-empty");
+    const pipelineSetup = document.querySelector("#pipeline-setup");
+    const pipelineSetupTitle = document.querySelector("#pipeline-setup-title");
+    const pipelineSetupClose = document.querySelector("#pipeline-setup-close");
+    const pipelineSetupName = document.querySelector("#pipeline-setup-name");
+    const pipelineSetupDescription = document.querySelector("#pipeline-setup-description");
+    const pipelineSetupAddStage = document.querySelector("#pipeline-setup-add-stage");
+    const pipelineSetupStages = document.querySelector("#pipeline-setup-stages");
+    const pipelineSetupStep1 = document.querySelector("#pipeline-setup-step-1");
+    const pipelineSetupStep2 = document.querySelector("#pipeline-setup-step-2");
+    const pipelineSetupStepLabel1 = document.querySelector("#pipeline-setup-step-label-1");
+    const pipelineSetupStepLabel2 = document.querySelector("#pipeline-setup-step-label-2");
+    const pipelineSetupPins = document.querySelector("#pipeline-setup-pins");
+    const pipelineSetupPinsEmpty = document.querySelector("#pipeline-setup-pins-empty");
+    const pipelineSetupBack = document.querySelector("#pipeline-setup-back");
+    const pipelineSetupNext = document.querySelector("#pipeline-setup-next");
+    const pipelineSetupSave = document.querySelector("#pipeline-setup-save");
+    const pipelineSetupCancel = document.querySelector("#pipeline-setup-cancel");
+    const pipelineViewDialog = document.querySelector("#pipeline-view-dialog");
+    const pipelineViewMenu = document.querySelector("#pipeline-view-menu");
+    const pipelineViewName = document.querySelector("#pipeline-view-name");
+    const pipelineViewDescription = document.querySelector("#pipeline-view-description");
+    const pipelineInfoFields = document.querySelector("#pipeline-info-fields");
+    const pipelineViewStages = document.querySelector("#pipeline-view-stages");
+    const pipelineViewRun = document.querySelector("#pipeline-view-run");
+    const pipelineInfoActions = document.querySelector("#pipeline-info-actions");
+    const pipelineRunPauseHost = document.querySelector("#pipeline-run-pause-host");
+    /** @type {HTMLInputElement|null} */
+    let pipelineRunPause = null;
+    let pipelineRunPauseWired = false;
+    const pipelineViewEdit = document.querySelector("#pipeline-view-edit");
+    const pipelineViewDelete = document.querySelector("#pipeline-view-delete");
+    const pipelineViewClose = document.querySelector("#pipeline-view-close");
+    const pipelineNavButtons = Array.from(
+        document.querySelectorAll("#pipeline-view-menu [data-pipeline-panel].job-nav")
+    );
+    const pipelinePanels = Array.from(
+        document.querySelectorAll("#pipeline-view-dialog [data-pipeline-panel].job-panel")
+    );
+    const pipelineProgressList = document.querySelector("#pipeline-progress-list");
+    const pipelineProgressEmpty = document.querySelector("#pipeline-progress-empty");
+    const pipelineRunBar = document.querySelector("#pipeline-run-bar");
+    const pipelineRunStatus = document.querySelector("#pipeline-run-status");
+    const pipelineRunContinue = document.querySelector("#pipeline-run-continue");
+    const pipelineRunCancel = document.querySelector("#pipeline-run-cancel");
     const projectPicker = document.querySelector("#project-picker");
     const projectPickerList = document.querySelector("#project-picker-list");
     const projectPickerEmpty = document.querySelector("#project-picker-empty");
@@ -103,7 +261,8 @@
     const cloudLoadDialog = document.querySelector("#cloud-load-dialog");
     const cloudLoadForm = document.querySelector("#cloud-load-form");
     const cloudLoadFilename = document.querySelector("#cloud-load-filename");
-    const cloudLoadStripMetadata = document.querySelector("#cloud-load-strip-metadata");
+    const cloudLoadStripMetadata = cloudLoadStripMounted
+        || document.querySelector("#cloud-load-strip-metadata");
     const cloudLoadSubmit = document.querySelector("#cloud-load-submit");
     const cloudLoadCancel = document.querySelector("#cloud-load-cancel");
     const editButton = document.querySelector("#sidebar-edit");
@@ -113,7 +272,7 @@
     const previewSaveButton = document.querySelector("#sidebar-preview-save");
     const previewDiscardButton = document.querySelector("#sidebar-preview-discard");
     const editForm = document.querySelector("#edit-form");
-    const editNsfw = document.querySelector("#edit-nsfw");
+    const editNsfw = editNsfwMounted || document.querySelector("#edit-nsfw");
     const editComment = document.querySelector("#edit-comment");
     const revealButton = document.querySelector("#reveal");
     const lightbox = document.querySelector("#lightbox");
@@ -134,8 +293,9 @@
     const uploadPreview = document.querySelector("#upload-preview");
     const uploadPreviewMedia = document.querySelector("#upload-preview-media");
     const uploadReveal = document.querySelector("#upload-reveal");
-    const uploadNsfw = document.querySelector("#upload-nsfw");
-    const uploadIgnoreDuplicates = document.querySelector("#upload-ignore-duplicates");
+    const uploadNsfw = uploadNsfwMounted || document.querySelector("#upload-nsfw");
+    const uploadIgnoreDuplicates = uploadIgnoreDuplicatesMounted
+        || document.querySelector("#upload-ignore-duplicates");
     const uploadSubmit = document.querySelector("#upload-submit");
     const uploadCancel = document.querySelector("#upload-cancel");
     const uploadComment = document.querySelector("#upload-comment");
@@ -260,8 +420,9 @@
     const jobAssetsBlurSwitchHost = document.querySelector("#job-assets-blur-switch-host");
     const jobCompareSwitchHost = document.querySelector("#job-compare-switch-host");
     const jobCompareStack = document.querySelector("#job-compare-stack");
-    const jobNavButtons = Array.from(document.querySelectorAll(".job-nav"));
-    const jobPanels = Array.from(document.querySelectorAll(".job-panel"));
+    // Scope to #job-sheet only — Pipeline/Workflow View also reuse .job-nav / .job-panel.
+    const jobNavButtons = Array.from(document.querySelectorAll("#job-sheet .job-nav"));
+    const jobPanels = Array.from(document.querySelectorAll("#job-sheet .job-panel"));
     const jobServerStatusOpen = document.querySelector("#job-server-status-open");
     const jobServerStatusLabel = document.querySelector("#job-server-status-label");
     const jobsSheetEmpty = document.querySelector("#jobs-sheet-empty");
@@ -296,12 +457,17 @@
     let serverShutdownBusy = false;
     let serverStatusVisBound = false;
     const cloudWizard = document.querySelector("#cloud-wizard");
+    const cloudWizardTitle = document.querySelector("#cloud-wizard-title");
+    const cloudWizardStepsOl = document.querySelector("#cloud-wizard-steps");
     const cloudWizardClose = document.querySelector("#cloud-wizard-close");
     const cloudWizardCancel = document.querySelector("#cloud-wizard-cancel");
     const cloudWizardBack = document.querySelector("#cloud-wizard-back");
     const cloudWizardNext = document.querySelector("#cloud-wizard-next");
     const cloudWizardSkip = document.querySelector("#cloud-wizard-skip");
     const cloudWizardRun = document.querySelector("#cloud-wizard-run");
+    const cloudWizardBody = cloudWizard
+        ? cloudWizard.querySelector(".cloud-wizard-body")
+        : document.querySelector("#cloud-wizard .cloud-wizard-body");
     const cloudWizardStep1 = document.querySelector("#cloud-wizard-step-1");
     const cloudWizardStep2 = document.querySelector("#cloud-wizard-step-2");
     const cloudWizardStepLabel1 = document.querySelector("#cloud-wizard-step-label-1");
@@ -310,8 +476,10 @@
     const cloudWizardNodesEmpty = document.querySelector("#cloud-wizard-nodes-empty");
     const cloudWizardIngestForm = document.querySelector("#cloud-wizard-ingest-form");
     const cloudWizardComment = document.querySelector("#cloud-wizard-comment");
-    const cloudWizardNsfw = document.querySelector("#cloud-wizard-nsfw");
-    const cloudWizardHideAdditional = document.querySelector("#cloud-wizard-hide-additional");
+    const cloudWizardNsfw = cloudWizardNsfwMounted
+        || document.querySelector("#cloud-wizard-nsfw");
+    const cloudWizardHideAdditional = cloudWizardHideAdditionalMounted
+        || document.querySelector("#cloud-wizard-hide-additional");
     const cloudWizardHideAdditionalWrap = document.querySelector("#cloud-wizard-hide-additional-wrap");
     const cloudAssetPicker = document.querySelector("#cloud-asset-picker");
     const cloudAssetPickerClose = document.querySelector("#cloud-asset-picker-close");
@@ -337,9 +505,20 @@
     let cloudPollTimer = 0;
     let cloudWizardAsset = null;
     let cloudWizardSource = "asset";
+    /** @type {"asset"|"workflow"|"pipeline"} */
+    let cloudWizardMode = "asset";
     let cloudWizardPrompt = null;
     let cloudWizardStep = 1;
     let cloudWizardLoading = false;
+    /** Pipeline Run wizard: one node step per stage, then shared ingest metadata. */
+    let pipelineWizardId = 0;
+    let pipelineWizardName = "";
+    /** @type {Array<{workflowId:number,name:string,prompt:object|null,bindings:Map<string, any>}>} */
+    let pipelineWizardStages = [];
+    let pipelineWizardStageIndex = 0;
+    let pipelineWizardPause = false;
+    /** Kept after Run so Continue can send the next stage’s edited Prompt/bindings. */
+    let pipelineRunStageDrafts = null;
     /** @type {Map<string, {nodeId:string,input:string,assetId:number,fileName:string,thumbnail:string,isVideo:boolean}>} */
     let cloudWizardInputBindings = new Map();
     let cloudAssetPickerTarget = null;
@@ -381,6 +560,7 @@
     let workflowEditBusy = false;
     let workflowUploadFiles = [];
     let workflowRemovalId = 0;
+    let pipelineRemovalId = 0;
     let sidebarActiveTab = "metadata";
     let sidebarLinkedWorkflowId = 0;
     // Job source / Preview sidebars stay on Jobs and have no gallery neighbors.
@@ -490,6 +670,13 @@
     let lightboxDrag = null;
     let lightboxIgnoreClick = false;
     const Controls = window.ScribeControls || {};
+    if (typeof Controls.applySelectChrome === "function") {
+        Controls.applySelectChrome(typeInput);
+        Controls.applySelectChrome(tagFilter);
+        document.querySelectorAll(".library-menu .filter-panel select").forEach((el) => {
+            Controls.applySelectChrome(el);
+        });
+    }
     // Shared M3 CTA classes — Add/Save green, Cancel/Delete red, rest gold.
     if (typeof Controls.wireCtaButtons === "function") {
         Controls.wireCtaButtons([
@@ -537,6 +724,17 @@
             [projectDeleteConfirm, "red"],
             [projectDeleteCancel, "red"],
             [projectPickerCancel, "red"],
+            [pipelineSheetCreate, "green"],
+            [pipelineSetupAddStage, "gold"],
+            [pipelineSetupBack, "gold"],
+            [pipelineSetupNext, "gold"],
+            [pipelineSetupSave, "green"],
+            [pipelineSetupCancel, "red"],
+            [pipelineViewRun, "green"],
+            [pipelineViewEdit, "gold"],
+            [pipelineViewDelete, "red"],
+            [pipelineRunContinue, "green"],
+            [pipelineRunCancel, "red"],
             [tagPickerSelect, "gold"],
             [selectRemoveTag, "gold"],
             [comfyCloudTest, "gold"],
@@ -814,17 +1012,14 @@
             openCloudWizard(activeItem);
         });
     }
-    if (cloudWizardClose) {
-        cloudWizardClose.addEventListener("click", () => closeCloudWizard());
-    }
     if (cloudWizardCancel) {
         cloudWizardCancel.addEventListener("click", () => closeCloudWizard());
     }
     if (cloudWizardBack) {
-        cloudWizardBack.addEventListener("click", () => setCloudWizardStep(1));
+        cloudWizardBack.addEventListener("click", () => cloudWizardGoBack());
     }
     if (cloudWizardNext) {
-        cloudWizardNext.addEventListener("click", () => setCloudWizardStep(2));
+        cloudWizardNext.addEventListener("click", () => cloudWizardGoNext());
     }
     if (cloudWizardSkip) {
         cloudWizardSkip.addEventListener("click", () => submitCloudWizard({ skipIngest: true }));
@@ -834,7 +1029,7 @@
     }
     if (cloudWizardHideAdditional) {
         cloudWizardHideAdditional.addEventListener("change", () => {
-            if (cloudWizardStep === 1) {
+            if (cloudWizardShowsNodes()) {
                 renderCloudWizardNodes();
             }
         });
@@ -1276,7 +1471,28 @@
     bindOverlayBackdropClose(tagSheet, closeTagSheet);
     bindOverlayBackdropClose(settingsSheet, closeSettingsSheet);
     bindOverlayBackdropClose(jobSheet, closeJobSheet);
-    bindOverlayBackdropClose(cloudWizard, closeCloudWizard);
+    if (typeof Controls.wireNodeEditModal === "function") {
+        Controls.wireNodeEditModal({
+            overlay: cloudWizard,
+            body: cloudWizardBody,
+            step: cloudWizardStep1,
+            nodesHost: cloudWizardNodes,
+            closeButton: cloudWizardClose,
+            onClose: () => closeCloudWizard()
+        });
+    } else {
+        bindOverlayBackdropClose(cloudWizard, closeCloudWizard);
+        if (cloudWizardClose) {
+            cloudWizardClose.addEventListener("click", () => closeCloudWizard());
+        }
+        if (typeof Controls.clampNodeEditOverflow === "function") {
+            Controls.clampNodeEditOverflow({
+                body: cloudWizardBody,
+                step: cloudWizardStep1,
+                nodesHost: cloudWizardNodes
+            });
+        }
+    }
     bindOverlayBackdropClose(cloudAssetPicker, closeCloudAssetPicker);
     bindOverlayBackdropClose(cloudLoadDialog, closeCloudLoadDialog);
     if (tagsToggle && tagsPanel) {
@@ -2635,17 +2851,31 @@
     function buildComfyNodeSubsection(node) {
         const title = node.title || node.classType || node.comfyUIId || "Node";
         const classType = String(node.classType || "").trim();
-        const section = document.createElement("section");
-        section.className = "comfy-node";
-        const heading = document.createElement("h4");
-        heading.className = "comfy-node-title";
-        const titleText = document.createElement("span");
-        titleText.className = "comfy-node-title-text";
-        titleText.dataset.searchText = String(title || "");
-        titleText.textContent = title;
-        heading.append(titleText);
-        const grid = document.createElement("ul");
-        grid.className = "recipe-grid";
+        const section = typeof Controls.createNodeCard === "function"
+            ? Controls.createNodeCard({
+                variant: "default",
+                title: title,
+                classType: classType,
+                searchText: String(title || ""),
+                showClassType: false
+            })
+            : (() => {
+                const el = document.createElement("section");
+                el.className = "comfy-node node-edit-card";
+                const heading = document.createElement("h4");
+                heading.className = "comfy-node-title";
+                const titleText = document.createElement("span");
+                titleText.className = "comfy-node-title-text";
+                titleText.dataset.searchText = String(title || "");
+                titleText.textContent = title;
+                heading.append(titleText);
+                const gridFallback = document.createElement("ul");
+                gridFallback.className = "recipe-grid";
+                el.append(heading, gridFallback);
+                el._grid = gridFallback;
+                return el;
+            })();
+        const grid = section._grid || section.querySelector(".recipe-grid");
 
         const rows = [];
         if (node.comfyUIId != null && node.comfyUIId !== "") {
@@ -2675,7 +2905,6 @@
             classType,
             searchTextFromValue(inputs)
         ].join(" ");
-        section.append(heading, grid);
         return section;
     }
 
@@ -5234,6 +5463,56 @@
             }
             return;
         }
+        if (removalKind === "pipeline") {
+            const id = Number(pipelineRemovalId) || 0;
+            confirmDelete.disabled = true;
+            try {
+                if (!(id > 0)) {
+                    closeConfirm();
+                    return;
+                }
+                if (isProjectModeActive() && activeProject && activeProject.id > 0) {
+                    const ok = await unlinkMemberFromActiveProject("pipeline", id);
+                    if (!ok) {
+                        showErrorToast("Could not remove the pipeline from the project.", {
+                            title: "Remove failed"
+                        });
+                        return;
+                    }
+                    closeConfirm();
+                    closePipelineView();
+                    showInfoToast("Removed from project.", { title: "Project", success: true });
+                    if (pipelineSheet && !pipelineSheet.hidden) {
+                        await loadPipelineSheet();
+                    }
+                    return;
+                }
+                const response = await fetch("/api/pipelines/" + id, { method: "DELETE" });
+                if (!response.ok && response.status !== 204) {
+                    showErrorToast(await errorMessage(response, "Could not delete pipeline."), {
+                        title: "Pipelines"
+                    });
+                    return;
+                }
+                closeConfirm();
+                closePipelineView();
+                showInfoToast("Pipeline deleted.", { title: "Pipelines", success: true });
+                if (pipelineSheet && !pipelineSheet.hidden) {
+                    await loadPipelineSheet();
+                }
+            } catch (error) {
+                showErrorToast(
+                    isProjectModeActive()
+                        ? "Could not remove the pipeline from the project."
+                        : "Could not delete pipeline.",
+                    { title: isProjectModeActive() ? "Remove failed" : "Pipelines" }
+                );
+            } finally {
+                confirmDelete.disabled = false;
+                pipelineRemovalId = 0;
+            }
+            return;
+        }
         if (removalKind === "tag") {
             const id = tagRemovalId;
             const removedName = tagRemovalName;
@@ -6950,28 +7229,50 @@
         if (typeof Controls.createSwitch !== "function") {
             return;
         }
-        const switchEl = Controls.createSwitch({
-            id: "job-assets-nsfw-blur",
-            checked: jobAssetsNsfwBlur,
-            nsfw: true,
-            labelHtml: "Blur<br>NSFW",
-            ariaLabel: "Blur NSFW assets",
-            onChange: (checked) => {
-                jobAssetsNsfwBlur = Boolean(checked);
-                if (!checked) {
-                    // Clearing pane blur also drops per-asset reveals for these hosts.
-                    for (const host of [jobAssetSource, jobAssetOutput]) {
-                        const revealId = host && host.dataset.revealId;
-                        if (revealId) {
-                            revealedIds.delete(revealId);
+        if (typeof Controls.mountSwitch === "function") {
+            Controls.mountSwitch(jobAssetsBlurSwitchHost, {
+                id: "job-assets-nsfw-blur",
+                checked: jobAssetsNsfwBlur,
+                nsfw: true,
+                labelHtml: "Blur<br>NSFW",
+                ariaLabel: "Blur NSFW assets",
+                onChange: (checked) => {
+                    jobAssetsNsfwBlur = Boolean(checked);
+                    if (!checked) {
+                        for (const host of [jobAssetSource, jobAssetOutput]) {
+                            const revealId = host && host.dataset.revealId;
+                            if (revealId) {
+                                revealedIds.delete(revealId);
+                            }
                         }
                     }
+                    syncJobAssetBlur(jobAssetSource);
+                    syncJobAssetBlur(jobAssetOutput);
                 }
-                syncJobAssetBlur(jobAssetSource);
-                syncJobAssetBlur(jobAssetOutput);
-            }
-        });
-        jobAssetsBlurSwitchHost.append(switchEl);
+            });
+        } else {
+            const switchEl = Controls.createSwitch({
+                id: "job-assets-nsfw-blur",
+                checked: jobAssetsNsfwBlur,
+                nsfw: true,
+                labelHtml: "Blur<br>NSFW",
+                ariaLabel: "Blur NSFW assets",
+                onChange: (checked) => {
+                    jobAssetsNsfwBlur = Boolean(checked);
+                    if (!checked) {
+                        for (const host of [jobAssetSource, jobAssetOutput]) {
+                            const revealId = host && host.dataset.revealId;
+                            if (revealId) {
+                                revealedIds.delete(revealId);
+                            }
+                        }
+                    }
+                    syncJobAssetBlur(jobAssetSource);
+                    syncJobAssetBlur(jobAssetOutput);
+                }
+            });
+            jobAssetsBlurSwitchHost.append(switchEl);
+        }
         jobAssetsBlurSwitchWired = true;
     }
 
@@ -6983,7 +7284,7 @@
         if (typeof Controls.createSwitch !== "function") {
             return;
         }
-        const switchEl = Controls.createSwitch({
+        const compareSwitchOpts = {
             id: "job-compare-only-changed",
             checked: jobCompareOnlyChanged,
             labelHtml: "Display Only<br>Changed Nodes",
@@ -7000,8 +7301,13 @@
                     renderJobComparePanel(openJobModalJob);
                 }
             }
-        });
-        jobCompareSwitchHost.append(switchEl);
+        };
+        if (typeof Controls.mountSwitch === "function") {
+            Controls.mountSwitch(jobCompareSwitchHost, compareSwitchOpts);
+        } else {
+            const switchEl = Controls.createSwitch(compareSwitchOpts);
+            jobCompareSwitchHost.append(switchEl);
+        }
         jobCompareSwitchWired = true;
     }
 
@@ -7122,22 +7428,37 @@
         }
         const onlyChanged = Boolean(opts.onlyChanged);
         const side = opts.side === "output" ? "output" : "source";
-        const section = document.createElement("section");
-        section.className = "comfy-node" + (opts.changed ? " is-changed" : "");
-        const heading = document.createElement("h4");
-        heading.className = "comfy-node-title";
-        const titleText = document.createElement("span");
-        titleText.className = "comfy-node-title-text";
-        titleText.textContent = node.title || node.classType || node.comfyUIId || "Node";
-        heading.append(titleText);
-        if (node.comfyUIId) {
-            const idLabel = document.createElement("span");
-            idLabel.className = "comfy-node-id";
-            idLabel.textContent = "#" + node.comfyUIId;
-            heading.append(idLabel);
-        }
-        const grid = document.createElement("ul");
-        grid.className = "recipe-grid";
+        const section = typeof Controls.createNodeCard === "function"
+            ? Controls.createNodeCard({
+                variant: "compare",
+                title: node.title || node.classType || node.comfyUIId || "Node",
+                classType: node.classType || "",
+                nodeId: node.comfyUIId || "",
+                showClassType: false,
+                changed: Boolean(opts.changed)
+            })
+            : (() => {
+                const el = document.createElement("section");
+                el.className = "comfy-node node-edit-card" + (opts.changed ? " is-changed" : "");
+                const heading = document.createElement("h4");
+                heading.className = "comfy-node-title";
+                const titleText = document.createElement("span");
+                titleText.className = "comfy-node-title-text";
+                titleText.textContent = node.title || node.classType || node.comfyUIId || "Node";
+                heading.append(titleText);
+                if (node.comfyUIId) {
+                    const idLabel = document.createElement("span");
+                    idLabel.className = "comfy-node-id";
+                    idLabel.textContent = "#" + node.comfyUIId;
+                    heading.append(idLabel);
+                }
+                const gridFallback = document.createElement("ul");
+                gridFallback.className = "recipe-grid";
+                el.append(heading, gridFallback);
+                el._grid = gridFallback;
+                return el;
+            })();
+        const grid = section._grid || section.querySelector(".recipe-grid");
         const rows = [];
         if (node.classType) {
             rows.push({
@@ -7169,13 +7490,15 @@
             grid.append(buildCompareInputRow(row.label, row.value, otherValue, changed, side));
         }
         if (!grid.children.length) {
+            if (grid.parentNode) {
+                grid.remove();
+            }
             const none = document.createElement("p");
             none.className = "job-compare-placeholder";
             none.textContent = onlyChanged ? "No changed fields" : "No inputs";
-            section.append(heading, none);
+            section.append(none);
             return section;
         }
-        section.append(heading, grid);
         return section;
     }
 
@@ -11237,6 +11560,15 @@
         resetCloudLoadStripMetadata();
     }
 
+    function resetCloudWizardPipelineState() {
+        cloudWizardMode = "asset";
+        pipelineWizardId = 0;
+        pipelineWizardName = "";
+        pipelineWizardStages = [];
+        pipelineWizardStageIndex = 0;
+        pipelineWizardPause = false;
+    }
+
     function closeCloudWizard() {
         if (!cloudWizard || cloudWizard.hidden) {
             return;
@@ -11255,6 +11587,7 @@
         cloudWizardPrompt = null;
         cloudWizardInputBindings = new Map();
         cloudWizardStep = 1;
+        resetCloudWizardPipelineState();
         if (cloudWizardNodes) {
             cloudWizardNodes.replaceChildren();
         }
@@ -11265,6 +11598,7 @@
             cloudWizardNsfw.checked = false;
         }
         clearEditorTags(cloudWizardIngestForm);
+        restoreCloudWizardDefaultSteps();
         setCloudWizardStep(1);
     }
 
@@ -11359,8 +11693,17 @@
 
             cloudWizardAsset = ingestSource;
             cloudWizardSource = source;
+            resetCloudWizardPipelineState();
+            cloudWizardMode = source;
             cloudWizardPrompt = prompt;
             cloudWizardInputBindings = new Map();
+            if (cloudWizardTitle) {
+                cloudWizardTitle.textContent = "Run on Cloud";
+            }
+            if (cloudWizardRun) {
+                cloudWizardRun.textContent = "Run job";
+            }
+            restoreCloudWizardDefaultSteps();
             if (cloudWizardNodes) {
                 cloudWizardNodes.replaceChildren();
             }
@@ -11403,14 +11746,227 @@
         cloudWizardPrompt = null;
         cloudWizardInputBindings = new Map();
         cloudWizardStep = 1;
+        resetCloudWizardPipelineState();
         if (cloudWizardNodes) {
             cloudWizardNodes.replaceChildren();
         }
         clearEditorTags(cloudWizardIngestForm);
+        restoreCloudWizardDefaultSteps();
+        if (cloudWizardTitle) {
+            cloudWizardTitle.textContent = "Run on Cloud";
+        }
+        if (cloudWizardRun) {
+            cloudWizardRun.textContent = "Run job";
+        }
     }
 
     function cloudWizardHidesAdditional() {
         return !cloudWizardHideAdditional || cloudWizardHideAdditional.checked;
+    }
+
+    function cloudWizardShowsNodes() {
+        return cloudWizardMode === "pipeline"
+            ? cloudWizardStep !== 2
+            : cloudWizardStep === 1;
+    }
+
+    function restoreCloudWizardDefaultSteps() {
+        if (!cloudWizardStepsOl) {
+            return;
+        }
+        cloudWizardStepsOl.replaceChildren();
+        const li1 = document.createElement("li");
+        li1.id = "cloud-wizard-step-label-1";
+        li1.className = "is-active";
+        li1.setAttribute("aria-current", "step");
+        li1.textContent = "Edit nodes";
+        const li2 = document.createElement("li");
+        li2.id = "cloud-wizard-step-label-2";
+        li2.textContent = "Ingest metadata";
+        cloudWizardStepsOl.append(li1, li2);
+    }
+
+    function rebuildPipelineWizardSteps() {
+        if (!cloudWizardStepsOl) {
+            return;
+        }
+        cloudWizardStepsOl.replaceChildren();
+        pipelineWizardStages.forEach((stage, index) => {
+            const li = document.createElement("li");
+            li.dataset.pipelineStep = String(index);
+            const short = String(stage.name || "").trim();
+            li.textContent = short
+                ? ("Stage " + (index + 1) + " · " + short)
+                : ("Stage " + (index + 1));
+            cloudWizardStepsOl.append(li);
+        });
+        const meta = document.createElement("li");
+        meta.dataset.pipelineStep = "meta";
+        meta.textContent = "Ingest metadata";
+        cloudWizardStepsOl.append(meta);
+    }
+
+    function persistPipelineWizardStage() {
+        if (cloudWizardMode !== "pipeline") {
+            return;
+        }
+        const stage = pipelineWizardStages[pipelineWizardStageIndex];
+        if (!stage) {
+            return;
+        }
+        stage.prompt = cloudWizardPrompt
+            ? structuredClone(cloudWizardPrompt)
+            : null;
+        stage.bindings = new Map(cloudWizardInputBindings);
+    }
+
+    function showPipelineWizardStage(index) {
+        const stage = pipelineWizardStages[index];
+        if (!stage) {
+            return;
+        }
+        pipelineWizardStageIndex = index;
+        cloudWizardPrompt = stage.prompt
+            ? structuredClone(stage.prompt)
+            : null;
+        cloudWizardInputBindings = new Map(stage.bindings || []);
+        cloudWizardStep = 1;
+        renderCloudWizardNodes();
+        syncCloudWizardChrome();
+    }
+
+    function showPipelineWizardMetadata() {
+        persistPipelineWizardStage();
+        cloudWizardStep = 2;
+        syncCloudWizardChrome();
+    }
+
+    function syncCloudWizardChrome() {
+        const isPipeline = cloudWizardMode === "pipeline";
+        const onMeta = cloudWizardStep === 2;
+        const stageCount = pipelineWizardStages.length;
+
+        if (cloudWizardStep1) {
+            cloudWizardStep1.hidden = onMeta;
+        }
+        if (cloudWizardStep2) {
+            cloudWizardStep2.hidden = !onMeta;
+        }
+        if (cloudWizardHideAdditionalWrap) {
+            cloudWizardHideAdditionalWrap.hidden = onMeta;
+        }
+        if (cloudWizardBack) {
+            cloudWizardBack.hidden = isPipeline
+                ? (onMeta ? false : pipelineWizardStageIndex <= 0)
+                : !onMeta;
+        }
+        if (cloudWizardNext) {
+            cloudWizardNext.hidden = onMeta;
+        }
+        if (cloudWizardSkip) {
+            cloudWizardSkip.hidden = !onMeta;
+        }
+        if (cloudWizardRun) {
+            cloudWizardRun.hidden = !onMeta;
+            cloudWizardRun.textContent = isPipeline ? "Run pipeline" : "Run job";
+        }
+
+        if (isPipeline && cloudWizardStepsOl) {
+            const items = cloudWizardStepsOl.querySelectorAll("li");
+            items.forEach((li) => {
+                const key = li.dataset.pipelineStep;
+                const isMeta = key === "meta";
+                const stageIdx = isMeta ? -1 : Number(key);
+                const active = onMeta ? isMeta : stageIdx === pipelineWizardStageIndex;
+                const done = onMeta
+                    ? !isMeta
+                    : (!isMeta && stageIdx < pipelineWizardStageIndex);
+                li.classList.toggle("is-active", active);
+                li.classList.toggle("is-done", done);
+                if (active) {
+                    li.setAttribute("aria-current", "step");
+                } else {
+                    li.removeAttribute("aria-current");
+                }
+            });
+            return;
+        }
+
+        // Labels may be rebuilt — query fresh, don't use boot-time consts.
+        const label1 = document.querySelector("#cloud-wizard-step-label-1");
+        const label2 = document.querySelector("#cloud-wizard-step-label-2");
+        if (label1) {
+            label1.classList.toggle("is-active", !onMeta);
+            label1.classList.toggle("is-done", onMeta);
+            if (!onMeta) {
+                label1.setAttribute("aria-current", "step");
+            } else {
+                label1.removeAttribute("aria-current");
+            }
+        }
+        if (label2) {
+            label2.classList.toggle("is-active", onMeta);
+            label2.classList.remove("is-done");
+            if (onMeta) {
+                label2.setAttribute("aria-current", "step");
+            } else {
+                label2.removeAttribute("aria-current");
+            }
+        }
+        void stageCount;
+    }
+
+    function cloudWizardGoNext() {
+        if (cloudWizardMode === "pipeline") {
+            if (cloudWizardStep === 2) {
+                return;
+            }
+            persistPipelineWizardStage();
+            if (pipelineWizardStageIndex + 1 < pipelineWizardStages.length) {
+                showPipelineWizardStage(pipelineWizardStageIndex + 1);
+                return;
+            }
+            showPipelineWizardMetadata();
+            return;
+        }
+        setCloudWizardStep(2);
+    }
+
+    function cloudWizardGoBack() {
+        if (cloudWizardMode === "pipeline") {
+            if (cloudWizardStep === 2) {
+                showPipelineWizardStage(pipelineWizardStages.length - 1);
+                return;
+            }
+            if (pipelineWizardStageIndex > 0) {
+                persistPipelineWizardStage();
+                showPipelineWizardStage(pipelineWizardStageIndex - 1);
+            }
+            return;
+        }
+        setCloudWizardStep(1);
+    }
+
+    function collectWizardInputBindings() {
+        return Array.from(cloudWizardInputBindings.values()).map((binding) => ({
+            nodeId: binding.nodeId,
+            input: binding.input,
+            assetId: binding.assetId
+        }));
+    }
+
+    function snapshotPipelineWizardDrafts() {
+        persistPipelineWizardStage();
+        return pipelineWizardStages.map((stage) => ({
+            workflowId: stage.workflowId,
+            name: stage.name,
+            prompt: stage.prompt ? structuredClone(stage.prompt) : null,
+            inputs: Array.from((stage.bindings || new Map()).values()).map((binding) => ({
+                nodeId: binding.nodeId,
+                input: binding.input,
+                assetId: binding.assetId
+            }))
+        }));
     }
 
     function isCloudWizardAdditionalValue(value) {
@@ -11425,45 +11981,7 @@
 
     function setCloudWizardStep(step) {
         cloudWizardStep = step === 2 ? 2 : 1;
-        if (cloudWizardStep1) {
-            cloudWizardStep1.hidden = cloudWizardStep !== 1;
-        }
-        if (cloudWizardStep2) {
-            cloudWizardStep2.hidden = cloudWizardStep !== 2;
-        }
-        if (cloudWizardStepLabel1) {
-            cloudWizardStepLabel1.classList.toggle("is-active", cloudWizardStep === 1);
-            cloudWizardStepLabel1.classList.toggle("is-done", cloudWizardStep === 2);
-            if (cloudWizardStep === 1) {
-                cloudWizardStepLabel1.setAttribute("aria-current", "step");
-            } else {
-                cloudWizardStepLabel1.removeAttribute("aria-current");
-            }
-        }
-        if (cloudWizardStepLabel2) {
-            cloudWizardStepLabel2.classList.toggle("is-active", cloudWizardStep === 2);
-            cloudWizardStepLabel2.classList.remove("is-done");
-            if (cloudWizardStep === 2) {
-                cloudWizardStepLabel2.setAttribute("aria-current", "step");
-            } else {
-                cloudWizardStepLabel2.removeAttribute("aria-current");
-            }
-        }
-        if (cloudWizardBack) {
-            cloudWizardBack.hidden = cloudWizardStep !== 2;
-        }
-        if (cloudWizardNext) {
-            cloudWizardNext.hidden = cloudWizardStep !== 1;
-        }
-        if (cloudWizardSkip) {
-            cloudWizardSkip.hidden = cloudWizardStep !== 2;
-        }
-        if (cloudWizardRun) {
-            cloudWizardRun.hidden = cloudWizardStep !== 2;
-        }
-        if (cloudWizardHideAdditionalWrap) {
-            cloudWizardHideAdditionalWrap.hidden = cloudWizardStep !== 1;
-        }
+        syncCloudWizardChrome();
     }
 
     function renderCloudWizardNodes() {
@@ -11501,34 +12019,46 @@
                 continue;
             }
 
-            const section = document.createElement("section");
-            section.className = "cloud-wizard-node comfy-node";
-            const heading = document.createElement("h4");
-            heading.className = "comfy-node-title cloud-wizard-node-title";
             const meta = node._meta && typeof node._meta === "object" && !Array.isArray(node._meta)
                 ? node._meta
                 : null;
             const metaTitle = String((meta && (meta.title || meta.Title)) || node.title || "").trim();
             const classType = String(node.class_type || node.classType || "").trim();
-            const titleText = document.createElement("span");
-            titleText.className = "comfy-node-title-text";
             // Title primary; classType falls back only when no graph title.
-            titleText.textContent = metaTitle || classType || "Node";
-            heading.append(titleText);
-            // ClassType stays visible as muted secondary under a graph title.
-            if (metaTitle && classType) {
-                const typeLabel = document.createElement("span");
-                typeLabel.className = "cloud-wizard-node-class";
-                typeLabel.textContent = classType;
-                heading.append(typeLabel);
-            }
-            const idLabel = document.createElement("span");
-            idLabel.className = "cloud-wizard-node-id";
-            idLabel.textContent = "#" + nodeId;
-            heading.append(idLabel);
-
-            const grid = document.createElement("ul");
-            grid.className = "recipe-grid cloud-wizard-grid";
+            const section = typeof Controls.createNodeCard === "function"
+                ? Controls.createNodeCard({
+                    variant: "wizard",
+                    title: metaTitle || classType || "Node",
+                    classType: classType,
+                    nodeId: nodeId,
+                    showClassType: Boolean(metaTitle && classType)
+                })
+                : (() => {
+                    const el = document.createElement("section");
+                    el.className = "cloud-wizard-node comfy-node node-edit-card";
+                    const heading = document.createElement("h4");
+                    heading.className = "comfy-node-title cloud-wizard-node-title";
+                    const titleText = document.createElement("span");
+                    titleText.className = "comfy-node-title-text";
+                    titleText.textContent = metaTitle || classType || "Node";
+                    heading.append(titleText);
+                    if (metaTitle && classType) {
+                        const typeLabel = document.createElement("span");
+                        typeLabel.className = "cloud-wizard-node-class";
+                        typeLabel.textContent = classType;
+                        heading.append(typeLabel);
+                    }
+                    const idLabel = document.createElement("span");
+                    idLabel.className = "cloud-wizard-node-id";
+                    idLabel.textContent = "#" + nodeId;
+                    heading.append(idLabel);
+                    const gridFallback = document.createElement("ul");
+                    gridFallback.className = "recipe-grid cloud-wizard-grid";
+                    el.append(heading, gridFallback);
+                    el._grid = gridFallback;
+                    return el;
+                })();
+            const grid = section._grid || section.querySelector(".recipe-grid");
             for (const [key, value, additional] of visibleEntries) {
                 grid.append(buildCloudWizardInputRow(key, value, (next) => {
                     inputs[key] = next;
@@ -11539,7 +12069,6 @@
                     inputKey: key
                 }));
             }
-            section.append(heading, grid);
             cloudWizardNodes.append(section);
             shownNodes += 1;
         }
@@ -11634,7 +12163,8 @@
         const filenameWidget = !readOnly && !disableAssetPicker && nodeId
             && isCloudFilenameWidget(classType, inputKey, value);
         const structured = value !== null && typeof value === "object" && !isCloudCoreAssetRef(value);
-        const longText = typeof value === "string" && (value.length > 48 || value.includes("\n"));
+        const longText = typeof value === "string"
+            && (value.includes("\n") || value.length > 160);
         if ((structured || longText) && !filenameWidget) {
             item.classList.add("is-multiline");
         }
@@ -12132,16 +12662,35 @@
             return field;
         }
         const text = value == null ? "" : String(value);
-        // Prompt-like / long strings get a large editor; short scalars stay single-line.
-        if (text.length > 48 || text.includes("\n")) {
-            const area = document.createElement("textarea");
-            area.className = "cloud-wizard-textarea";
-            area.rows = Math.min(18, Math.max(8, Math.ceil(text.length / 70) + (text.includes("\n") ? 2 : 0)));
-            area.value = text;
-            area.readOnly = readOnly;
-            if (!readOnly) {
-                area.addEventListener("input", () => assign(area.value));
-            }
+        // Textarea only for real multi-line / long prompt text. Single-line paths
+        // (UNET_NAME, ckpt, etc.) stay <input> — never a multi-line void.
+        const useTextarea = text.includes("\n") || text.length > 160;
+        if (useTextarea) {
+            const area = typeof Controls.createNodeEditTextarea === "function"
+                ? Controls.createNodeEditTextarea({
+                    value: text,
+                    readOnly: readOnly,
+                    onInput: readOnly ? null : (next) => assign(next)
+                })
+                : (() => {
+                    const el = document.createElement("textarea");
+                    el.className = "cloud-wizard-textarea node-edit-textarea";
+                    el.rows = 1;
+                    el.value = text;
+                    el.readOnly = readOnly;
+                    const fit = () => {
+                        el.style.height = "0px";
+                        el.style.height = Math.min(420, el.scrollHeight) + "px";
+                    };
+                    if (!readOnly) {
+                        el.addEventListener("input", () => {
+                            assign(el.value);
+                            fit();
+                        });
+                    }
+                    queueMicrotask(fit);
+                    return el;
+                })();
             field.append(area);
         } else {
             const input = document.createElement("input");
@@ -12157,6 +12706,11 @@
     }
 
     async function submitCloudWizard(options) {
+        if (cloudWizardMode === "pipeline") {
+            await submitPipelineWizard(options);
+            return;
+        }
+
         const item = cloudWizardAsset;
         const prompt = cloudWizardPrompt;
         // Capture before closeCloudWizardForced() resets source to "asset".
@@ -12173,11 +12727,7 @@
                 ? null
                 : (cloudWizardComment ? String(cloudWizardComment.value || "").trim() : null) || null
         };
-        const inputs = Array.from(cloudWizardInputBindings.values()).map((binding) => ({
-            nodeId: binding.nodeId,
-            input: binding.input,
-            assetId: binding.assetId
-        }));
+        const inputs = collectWizardInputBindings();
         const body = {
             workflow: prompt,
             inputs: inputs,
@@ -12229,6 +12779,89 @@
             await pollCloudJob(job);
         } catch (error) {
             showErrorToast("Could not queue the Cloud job.", { title: "Run on Cloud" });
+        } finally {
+            cloudRunBusy = false;
+            cloudWizardLoading = false;
+            setComfySidebarActions(!sidebar.hidden);
+        }
+    }
+
+    async function submitPipelineWizard(options) {
+        if (!(pipelineWizardId > 0) || !pipelineWizardStages.length || cloudRunBusy || cloudWizardLoading) {
+            return;
+        }
+
+        const skipIngest = Boolean(options && options.skipIngest);
+        const drafts = snapshotPipelineWizardDrafts();
+        const stage0 = drafts[0];
+        if (!stage0 || !stage0.prompt) {
+            showErrorToast("Stage 1 has no Prompt.", { title: "Pipelines" });
+            return;
+        }
+
+        cloudPreviewMeta = {
+            tags: skipIngest ? [] : tagsOf(cloudWizardIngestForm),
+            isNsfw: skipIngest ? false : Boolean(cloudWizardNsfw && cloudWizardNsfw.checked),
+            comment: skipIngest
+                ? null
+                : (cloudWizardComment ? String(cloudWizardComment.value || "").trim() : null) || null
+        };
+
+        // Capture before closeCloudWizardForced() clears pipelineWizardPause.
+        const pauseAfterEachStage = Boolean(pipelineWizardPause);
+        const body = {
+            pauseAfterEachStage: pauseAfterEachStage,
+            workflow: stage0.prompt,
+            inputs: stage0.inputs || [],
+            tags: cloudPreviewMeta.tags,
+            isNsfw: cloudPreviewMeta.isNsfw,
+            comment: cloudPreviewMeta.comment
+        };
+        if (isProjectModeActive() && activeProject && activeProject.id > 0 && !activeProject.isFinished) {
+            body.projectId = activeProject.id;
+        }
+
+        const pipelineId = pipelineWizardId;
+        pipelineRunStageDrafts = drafts;
+
+        cloudRunBusy = true;
+        cloudWizardLoading = true;
+        closeCloudWizardForced();
+
+        try {
+            showInfoToast("Starting pipeline…", { title: "Pipelines" });
+            const response = await fetch("/api/pipelines/" + pipelineId + "/run", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body)
+            });
+            if (!response.ok) {
+                pipelineRunStageDrafts = null;
+                showErrorToast(await errorMessage(response, "Could not start pipeline."), {
+                    title: "Pipelines"
+                });
+                return;
+            }
+            const run = await response.json();
+            const job = run.currentJob ?? run.CurrentJob;
+            // New run: clear any prior-run Progress rows, then land on Progress.
+            clearPipelineProgressRun();
+            activePipelineRunId = pipelineId;
+            activePipelineRunJobId = Number(job && (job.id ?? job.Id)) || 0;
+            activePipelineRunPause = pauseAfterEachStage
+                || Boolean(run.pauseAfterEachStage ?? run.PauseAfterEachStage);
+            if (!openPipelineView || Number(openPipelineView.id) !== pipelineId) {
+                await openPipelineViewDialog(pipelineId);
+            }
+            selectPipelinePanel("progress");
+            applyPipelineRunUi(run);
+            if (activePipelineRunJobId > 0) {
+                pollPipelineProgress(pipelineId, activePipelineRunJobId);
+            }
+            showInfoToast("Pipeline stage started.", { title: "Pipelines", success: true });
+        } catch (error) {
+            pipelineRunStageDrafts = null;
+            showErrorToast("Could not start pipeline.", { title: "Pipelines" });
         } finally {
             cloudRunBusy = false;
             cloudWizardLoading = false;
@@ -12818,6 +13451,7 @@
             sourceAssetCount: Number(row && (row.sourceAssetCount ?? row.SourceAssetCount)) || 0,
             outputAssetCount: Number(row && (row.outputAssetCount ?? row.OutputAssetCount)) || 0,
             workflowCount: Number(row && (row.workflowCount ?? row.WorkflowCount)) || 0,
+            pipelineCount: Number(row && (row.pipelineCount ?? row.PipelineCount)) || 0,
             jobCount: Number(row && (row.jobCount ?? row.JobCount)) || 0
         };
     }
@@ -12908,6 +13542,8 @@
             let url;
             if (kind === "workflow") {
                 url = "/api/projects/" + projectId + "/workflows/" + memberId;
+            } else if (kind === "pipeline") {
+                url = "/api/projects/" + projectId + "/pipelines/" + memberId;
             } else {
                 url = "/api/projects/" + projectId + "/assets/" + memberId;
                 // All → unlink every role for this asset; Source/Output keep the role filter.
@@ -12951,6 +13587,12 @@
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({ workflowId: id })
+                    });
+                } else if (kind === "pipeline") {
+                    response = await fetch("/api/projects/" + projectId + "/pipelines", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ pipelineId: id })
                     });
                 } else {
                     response = await fetch("/api/projects/" + projectId + "/assets", {
@@ -13166,6 +13808,7 @@
         if (projectDeleteSourceAssets) projectDeleteSourceAssets.checked = false;
         if (projectDeleteOutputAssets) projectDeleteOutputAssets.checked = false;
         if (projectDeleteWorkflows) projectDeleteWorkflows.checked = false;
+        if (projectDeletePipelines) projectDeletePipelines.checked = false;
     }
 
     function closeProjectPicker() {
@@ -13255,54 +13898,62 @@
     }
 
     function buildProjectSheetItem(project) {
-        const row = document.createElement("div");
-        row.className = "project-sheet-item";
-        row.dataset.projectId = String(project.id);
-        const main = document.createElement("div");
-        main.className = "project-sheet-item-main";
-        const name = document.createElement("p");
-        name.className = "project-sheet-item-name";
-        name.textContent = project.name;
-        const meta = document.createElement("div");
-        meta.className = "project-sheet-item-meta";
         const bits = [
             project.isFinished ? "Finished" : "Active",
             project.assetCount + " assets",
             project.workflowCount + " workflows",
+            project.pipelineCount + " pipelines",
             project.jobCount + " jobs"
         ];
-        meta.textContent = bits.join(" · ");
-        main.append(name, meta);
+        if (typeof Controls.createSheetListItem === "function") {
+            return Controls.createSheetListItem({
+                name: project.name,
+                dataset: { projectId: project.id },
+                meta: bits.join(" · "),
+                actions: [
+                    {
+                        label: "Open",
+                        tone: "green",
+                        onClick: () => enterProjectMode(project)
+                    },
+                    {
+                        label: "View",
+                        tone: "gold",
+                        onClick: () => openProjectView(project.id)
+                    }
+                ]
+            });
+        }
+        const row = document.createElement("article");
+        row.className = "jobs-sheet-item";
+        row.dataset.projectId = String(project.id);
+        const main = document.createElement("div");
+        main.className = "jobs-sheet-main";
+        const nameRow = document.createElement("div");
+        nameRow.className = "jobs-sheet-name-row";
+        const name = document.createElement("p");
+        name.className = "jobs-sheet-name";
+        name.textContent = project.name;
+        nameRow.append(name);
+        const meta = document.createElement("div");
+        meta.className = "jobs-sheet-meta";
+        const status = document.createElement("span");
+        status.className = "jobs-sheet-status";
+        status.textContent = bits.join(" · ");
+        meta.append(status);
+        main.append(nameRow, meta);
         const actions = document.createElement("div");
-        actions.className = "project-sheet-item-actions";
-        const openBtn = typeof Controls.createCtaButton === "function"
-            ? Controls.createCtaButton({
-                label: "Open",
-                tone: "green",
-                onClick: () => enterProjectMode(project)
-            })
-            : (() => {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.className = "app-cta app-cta-green";
-                button.textContent = "Open";
-                button.addEventListener("click", () => enterProjectMode(project));
-                return button;
-            })();
-        const viewBtn = typeof Controls.createCtaButton === "function"
-            ? Controls.createCtaButton({
-                label: "View",
-                tone: "gold",
-                onClick: () => openProjectView(project.id)
-            })
-            : (() => {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.className = "app-cta";
-                button.textContent = "View";
-                button.addEventListener("click", () => openProjectView(project.id));
-                return button;
-            })();
+        actions.className = "jobs-sheet-actions";
+        const openBtn = document.createElement("button");
+        openBtn.type = "button";
+        openBtn.className = "app-cta app-cta-green";
+        openBtn.textContent = "Open";
+        openBtn.addEventListener("click", () => enterProjectMode(project));
+        const viewBtn = document.createElement("button");
+        viewBtn.type = "button";
+        viewBtn.className = "app-cta";
+        viewBtn.textContent = "View";
+        viewBtn.addEventListener("click", () => openProjectView(project.id));
         actions.append(openBtn, viewBtn);
         row.append(main, actions);
         return row;
@@ -13442,6 +14093,7 @@
                 appendInfoFieldRow(grid, "Status", project.isFinished ? "Finished" : "Active");
                 appendInfoFieldRow(grid, "Jobs", String(project.jobCount));
                 appendInfoFieldRow(grid, "Workflows", String(project.workflowCount));
+                appendInfoFieldRow(grid, "Pipelines", String(project.pipelineCount));
                 appendInfoFieldRow(grid, "Source assets", String(project.sourceAssetCount));
                 appendInfoFieldRow(grid, "Output assets", String(project.outputAssetCount));
             });
@@ -13512,6 +14164,7 @@
         if (projectDeleteSourceAssets) projectDeleteSourceAssets.checked = false;
         if (projectDeleteOutputAssets) projectDeleteOutputAssets.checked = false;
         if (projectDeleteWorkflows) projectDeleteWorkflows.checked = false;
+        if (projectDeletePipelines) projectDeletePipelines.checked = false;
         projectDeleteDialog.hidden = false;
     }
 
@@ -13524,7 +14177,8 @@
         const body = {
             deleteSourceAssets: Boolean(projectDeleteSourceAssets && projectDeleteSourceAssets.checked),
             deleteOutputAssets: Boolean(projectDeleteOutputAssets && projectDeleteOutputAssets.checked),
-            deleteWorkflows: Boolean(projectDeleteWorkflows && projectDeleteWorkflows.checked)
+            deleteWorkflows: Boolean(projectDeleteWorkflows && projectDeleteWorkflows.checked),
+            deletePipelines: Boolean(projectDeletePipelines && projectDeletePipelines.checked)
         };
         if (projectDeleteConfirm) {
             projectDeleteConfirm.disabled = true;
@@ -13804,6 +14458,1818 @@
     }
 
     syncProjectModeChrome();
+
+    // —— Pipelines feature ——
+    // Setup wizard configures stages / HandoffJson pins and never starts jobs.
+    // PauseAfterEachStage is per Run (toggle beside Run); stored on stage jobs.
+    // Continue/Cancel uses afterJobId (no PipelineRuns table).
+    let pipelineSheetItems = [];
+    let pipelineSheetTicket = 0;
+    let pipelineSetupId = 0;
+    let pipelineSetupStep = 1;
+    let pipelineSetupStageDrafts = [];
+    let pipelineWorkflowChoices = [];
+    let openPipelineView = null;
+    let openPipelineViewPanel = "info";
+    /** @type {Set<number>} Pipelines waiting on Continue (pause-after-each-stage). */
+    const pipelinePausedIds = new Set();
+    /** @type {Map<number, object>} Cached stage jobs for the active Progress panel (this run only). */
+    const pipelineProgressJobCache = new Map();
+    let pipelineProgressTicket = 0;
+    let activePipelineRunJobId = 0;
+    let activePipelineRunId = 0;
+    /** Per-active-run: Pause after each stage (from Run toggle / server). */
+    let activePipelineRunPause = false;
+    let pipelinePollTimer = 0;
+    let pipelineContinueBusy = false;
+    /** Poll cadence for pipeline progress (ms). */
+    const PIPELINE_POLL_MS_FIRST = 800;
+    const PIPELINE_POLL_MS_LIVE = 1500;
+    const PIPELINE_POLL_MS_HTTP_RETRY = 2000;
+    const PIPELINE_POLL_MS_ERROR = 2500;
+    const PIPELINE_RUN_STATUS = Object.freeze({
+        running: "running",
+        paused: "paused",
+        completed: "completed",
+        failed: "failed",
+        cancelled: "cancelled"
+    });
+
+    function pipelineRunPauseFlag(run, job) {
+        return Boolean(run && (run.pauseAfterEachStage ?? run.PauseAfterEachStage))
+            || Boolean(job && (job.pipelinePauseAfterEachStage ?? job.PipelinePauseAfterEachStage))
+            || activePipelineRunPause
+            || pipelineWizardPause;
+    }
+
+    function normalizePipeline(row) {
+        const stagesRaw = (row && (row.stages ?? row.Stages)) || [];
+        const stages = Array.isArray(stagesRaw)
+            ? stagesRaw.map((s) => ({
+                stageOrder: Number(s && (s.stageOrder ?? s.StageOrder)) || 0,
+                workflowId: Number(s && (s.workflowId ?? s.WorkflowId)) || 0,
+                workflowName: String((s && (s.workflowName ?? s.WorkflowName)) || "").trim(),
+                workflowHasPrompt: Boolean(s && (s.workflowHasPrompt ?? s.WorkflowHasPrompt)),
+                handoffPins: normalizeHandoffPins(s && (s.handoffPins ?? s.HandoffPins))
+            }))
+            : [];
+        return {
+            id: Number(row && (row.id ?? row.Id)) || 0,
+            name: String((row && (row.name ?? row.Name)) || "").trim(),
+            description: (row && (row.description ?? row.Description)) || null,
+            createdAt: Number(row && (row.createdAt ?? row.CreatedAt)) || 0,
+            updatedAt: Number(row && (row.updatedAt ?? row.UpdatedAt)) || 0,
+            stageCount: Number(row && (row.stageCount ?? row.StageCount)) || stages.length,
+            stageWorkflowNames: (() => {
+                const raw = (row && (row.stageWorkflowNames ?? row.StageWorkflowNames)) || [];
+                if (!Array.isArray(raw)) {
+                    return [];
+                }
+                return raw.map((name) => String(name || "").trim());
+            })(),
+            stages: stages
+        };
+    }
+
+    function normalizeHandoffPins(raw) {
+        if (!Array.isArray(raw)) {
+            return [];
+        }
+        return raw.map((pin) => {
+            const from = (pin && (pin.from ?? pin.From)) || {};
+            const to = (pin && (pin.to ?? pin.To)) || {};
+            return {
+                from: {
+                    nodeId: String(from.nodeId ?? from.NodeId ?? "").trim(),
+                    slot: Number(from.slot ?? from.Slot) || 0
+                },
+                to: {
+                    nodeId: String(to.nodeId ?? to.NodeId ?? "").trim(),
+                    slot: Number(to.slot ?? to.Slot) || 0
+                }
+            };
+        }).filter((p) => p.from.nodeId && p.to.nodeId);
+    }
+
+    function closePipelineSheet() {
+        if (pipelineSheet) {
+            pipelineSheet.hidden = true;
+        }
+    }
+
+    function closePipelineSetup() {
+        if (pipelineSetup) {
+            pipelineSetup.hidden = true;
+        }
+        pipelineSetupId = 0;
+        pipelineSetupStep = 1;
+        pipelineSetupStageDrafts = [];
+    }
+
+    function closePipelineView() {
+        if (pipelineViewDialog) {
+            pipelineViewDialog.hidden = true;
+        }
+        const closedId = openPipelineView && Number(openPipelineView.id) || 0;
+        openPipelineView = null;
+        // Keep poll + this-run Progress while still running/paused so reopen can restore.
+        if (!pipelineHasLiveProgress(closedId)) {
+            stopPipelinePoll();
+            clearPipelineProgressRun();
+        }
+        selectPipelinePanel("info");
+    }
+
+    /** Idle Progress: empty list, no run bar. Progress nav stays available. */
+    function clearPipelineProgressRun() {
+        pipelineProgressJobCache.clear();
+        pipelineProgressTicket += 1;
+        activePipelineRunId = 0;
+        activePipelineRunJobId = 0;
+        activePipelineRunPause = false;
+        if (pipelineRunBar) {
+            pipelineRunBar.hidden = true;
+        }
+        if (pipelineRunContinue) {
+            pipelineRunContinue.hidden = true;
+        }
+        if (pipelineRunCancel) {
+            pipelineRunCancel.hidden = true;
+        }
+        if (pipelineProgressList) {
+            pipelineProgressList.replaceChildren();
+        }
+        if (pipelineProgressEmpty) {
+            pipelineProgressEmpty.hidden = false;
+        }
+        syncPipelineInfoActionsVisibility();
+    }
+
+    /** True while this pipeline's run is active (job id / poll) or paused for Continue. */
+    function pipelineHasLiveProgress(pipelineId) {
+        const id = Number(pipelineId) || 0;
+        if (!(id > 0)) {
+            return false;
+        }
+        if (pipelinePausedIds.has(id)) {
+            return true;
+        }
+        if (Number(activePipelineRunId) !== id) {
+            return false;
+        }
+        return Boolean(pipelinePollTimer) || activePipelineRunJobId > 0;
+    }
+
+    /**
+     * Rehydrate Progress + Continue after reopening View during a live/paused run.
+     * Idle opens leave Progress empty.
+     */
+    async function restorePipelineProgressOnOpen(pipelineId) {
+        const id = Number(pipelineId) || 0;
+        if (!(id > 0) || !pipelineHasLiveProgress(id)) {
+            // Idle for this pipeline — leave another pipeline's live run alone.
+            if (!activePipelineRunId || Number(activePipelineRunId) === id) {
+                clearPipelineProgressRun();
+            }
+            return;
+        }
+        const jobId = Number(activePipelineRunJobId) || 0;
+        if (!(jobId > 0)) {
+            if (pipelinePausedIds.has(id)) {
+                selectPipelinePanel("progress");
+            }
+            return;
+        }
+        try {
+            const response = await fetch(
+                "/api/pipelines/" + id + "/progress?jobId=" + encodeURIComponent(jobId)
+            );
+            if (!response.ok) {
+                if (pipelinePausedIds.has(id)) {
+                    selectPipelinePanel("progress");
+                }
+                return;
+            }
+            const run = await response.json();
+            applyPipelineRunUi(run);
+            if (pipelinePausedIds.has(id) || String(run.status ?? run.Status) === "paused") {
+                selectPipelinePanel("progress");
+            } else if (!pipelinePollTimer) {
+                pollPipelineProgress(id, jobId);
+            }
+        } catch (error) {
+            if (pipelinePausedIds.has(id)) {
+                selectPipelinePanel("progress");
+            }
+        }
+    }
+
+    function syncPipelineInfoActionsVisibility() {
+        if (!pipelineInfoActions) {
+            return;
+        }
+        // Info chrome (Pause/Run/Edit/Delete) only on Info; Progress focuses on jobs + Continue.
+        pipelineInfoActions.hidden = openPipelineViewPanel === "progress";
+    }
+
+    function selectPipelinePanel(panelId) {
+        const selected = panelId === "progress" ? "progress" : "info";
+        openPipelineViewPanel = selected;
+        for (const button of pipelineNavButtons) {
+            button.setAttribute(
+                "aria-pressed",
+                (button.dataset.pipelinePanel || "") === selected ? "true" : "false"
+            );
+        }
+        for (const panel of pipelinePanels) {
+            panel.hidden = (panel.dataset.pipelinePanel || "") !== selected;
+        }
+        syncPipelineInfoActionsVisibility();
+        if (selected === "progress") {
+            renderPipelineProgressList();
+        }
+    }
+
+    function setPipelinePaused(pipelineId, paused) {
+        const id = Number(pipelineId) || 0;
+        if (!(id > 0)) {
+            return;
+        }
+        const before = pipelinePausedIds.has(id);
+        if (paused) {
+            pipelinePausedIds.add(id);
+        } else {
+            pipelinePausedIds.delete(id);
+        }
+        if (before === paused) {
+            return;
+        }
+        if (pipelineSheet && !pipelineSheet.hidden) {
+            renderPipelineSheet();
+        }
+    }
+
+    function normalizeCloudJobRow(row) {
+        if (!row || typeof row !== "object") {
+            return null;
+        }
+        return {
+            id: Number(row.id ?? row.Id) || 0,
+            cloudJobId: String((row.cloudJobId ?? row.CloudJobId) || ""),
+            status: String((row.status ?? row.Status) || "unknown"),
+            progress: row.progress ?? row.Progress,
+            progressMessage: (row.progressMessage ?? row.ProgressMessage) || null,
+            progressStep: row.progressStep ?? row.ProgressStep,
+            progressSteps: row.progressSteps ?? row.ProgressSteps,
+            progressNodesDone: row.progressNodesDone ?? row.ProgressNodesDone,
+            progressNodesTotal: row.progressNodesTotal ?? row.ProgressNodesTotal,
+            progressCurrentNodeClass: (row.progressCurrentNodeClass ?? row.ProgressCurrentNodeClass) || null,
+            errorMessage: (row.errorMessage ?? row.ErrorMessage) || null,
+            createdAt: Number(row.createdAt ?? row.CreatedAt) || 0,
+            creditsUsed: row.creditsUsed ?? row.CreditsUsed,
+            ingestedAssetIds: row.ingestedAssetIds ?? row.IngestedAssetIds,
+            pipelineId: row.pipelineId ?? row.PipelineId,
+            pipelineStageOrder: row.pipelineStageOrder ?? row.PipelineStageOrder,
+            outputs: row.outputs ?? row.Outputs,
+            sourceWorkflowName: (row.sourceWorkflowName ?? row.SourceWorkflowName) || ""
+        };
+    }
+
+    function renderPipelineProgressList() {
+        if (!pipelineProgressList) {
+            return;
+        }
+        const jobs = Array.from(pipelineProgressJobCache.values())
+            .filter((job) => job && job.id > 0)
+            .sort((a, b) => {
+                const ao = Number(a.pipelineStageOrder);
+                const bo = Number(b.pipelineStageOrder);
+                if (Number.isFinite(ao) && Number.isFinite(bo) && ao !== bo) {
+                    return ao - bo;
+                }
+                return (a.id || 0) - (b.id || 0);
+            });
+        pipelineProgressList.replaceChildren();
+        if (!jobs.length) {
+            if (pipelineProgressEmpty) {
+                pipelineProgressEmpty.hidden = false;
+            }
+            return;
+        }
+        if (pipelineProgressEmpty) {
+            pipelineProgressEmpty.hidden = true;
+        }
+        for (const job of jobs) {
+            // Reuse Jobs tab row chrome (status, live progress, View → job sheet).
+            pipelineProgressList.append(buildJobsSheetItem(job));
+        }
+    }
+
+    async function syncPipelineProgressJobs(run) {
+        if (!run) {
+            return;
+        }
+        const ticket = ++pipelineProgressTicket;
+        const stages = Array.isArray(run.stages)
+            ? run.stages
+            : (Array.isArray(run.Stages) ? run.Stages : []);
+        const currentJob = normalizeCloudJobRow(run.currentJob ?? run.CurrentJob);
+        if (currentJob && currentJob.id > 0) {
+            pipelineProgressJobCache.set(currentJob.id, currentJob);
+        }
+        const ids = [];
+        for (const stage of stages) {
+            const jobId = Number(stage && (stage.jobId ?? stage.JobId)) || 0;
+            if (jobId > 0) {
+                ids.push(jobId);
+            }
+        }
+        const uniqueIds = Array.from(new Set(ids));
+        await Promise.all(uniqueIds.map(async (jobId) => {
+            if (currentJob && currentJob.id === jobId) {
+                return;
+            }
+            if (pipelineProgressJobCache.has(jobId)
+                && !isCloudJobLive(pipelineProgressJobCache.get(jobId))) {
+                return;
+            }
+            try {
+                const response = await fetch("/api/cloud-jobs/" + jobId);
+                if (!response.ok) {
+                    return;
+                }
+                const job = normalizeCloudJobRow(await response.json());
+                if (job && job.id > 0) {
+                    pipelineProgressJobCache.set(job.id, job);
+                }
+            } catch (error) {
+                // Keep cached row if refresh fails.
+            }
+        }));
+        if (ticket !== pipelineProgressTicket) {
+            return;
+        }
+        // Drop jobs not in this run (stale from a prior run).
+        const keep = new Set(uniqueIds);
+        if (currentJob && currentJob.id > 0) {
+            keep.add(currentJob.id);
+        }
+        for (const id of Array.from(pipelineProgressJobCache.keys())) {
+            if (!keep.has(id)) {
+                pipelineProgressJobCache.delete(id);
+            }
+        }
+        if (openPipelineViewPanel === "progress") {
+            renderPipelineProgressList();
+        }
+    }
+
+    function stopPipelinePoll() {
+        if (pipelinePollTimer) {
+            window.clearTimeout(pipelinePollTimer);
+            pipelinePollTimer = 0;
+        }
+    }
+
+    async function openPipelineSheet() {
+        if (!pipelineSheet) {
+            return;
+        }
+        collapseLibraryMenuPanels();
+        pipelineSheet.hidden = false;
+        if (pipelineSheetSearch) {
+            pipelineSheetSearch.value = "";
+        }
+        await loadPipelineSheet();
+    }
+
+    async function loadPipelineSheet() {
+        if (!pipelineSheetList) {
+            return;
+        }
+        const ticket = ++pipelineSheetTicket;
+        const params = new URLSearchParams();
+        params.set("pageNumber", "1");
+        params.set("pageSize", "200");
+        const q = pipelineSheetSearch ? pipelineSheetSearch.value.trim() : "";
+        if (q) {
+            params.set("search", q);
+        }
+        if (isProjectModeActive() && activeProject && activeProject.id > 0) {
+            params.set("projectId", String(activeProject.id));
+        }
+        try {
+            const response = await fetch("/api/pipelines?" + params.toString());
+            if (ticket !== pipelineSheetTicket) {
+                return;
+            }
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not load pipelines."), {
+                    title: "Pipelines"
+                });
+                return;
+            }
+            const payload = await response.json();
+            if (ticket !== pipelineSheetTicket) {
+                return;
+            }
+            const rows = Array.isArray(payload && payload.items)
+                ? payload.items
+                : (Array.isArray(payload && payload.Items) ? payload.Items : []);
+            pipelineSheetItems = rows.map(normalizePipeline);
+            renderPipelineSheet();
+            if (pipelineSheetCount) {
+                const total = Number(payload && (payload.totalCount ?? payload.TotalCount)) || rows.length;
+                pipelineSheetCount.hidden = !q;
+                pipelineSheetCount.textContent = q ? String(total) : "";
+            }
+        } catch (error) {
+            if (ticket !== pipelineSheetTicket) {
+                return;
+            }
+            showErrorToast("Could not load pipelines.", { title: "Pipelines" });
+        }
+    }
+
+    function renderPipelineSheet() {
+        if (!pipelineSheetList) {
+            return;
+        }
+        pipelineSheetList.replaceChildren();
+        if (!pipelineSheetItems.length) {
+            if (pipelineSheetEmpty) {
+                pipelineSheetEmpty.hidden = false;
+            }
+            return;
+        }
+        if (pipelineSheetEmpty) {
+            pipelineSheetEmpty.hidden = true;
+        }
+        for (const pipeline of pipelineSheetItems) {
+            pipelineSheetList.append(buildPipelineSheetItem(pipeline));
+        }
+    }
+
+    function pipelineStageChainLabel(pipeline) {
+        const names = Array.isArray(pipeline.stageWorkflowNames)
+            ? pipeline.stageWorkflowNames.map((n) => String(n || "").trim()).filter(Boolean)
+            : [];
+        if (names.length) {
+            return names.join(" → ");
+        }
+        const fromStages = Array.isArray(pipeline.stages)
+            ? pipeline.stages
+                .slice()
+                .sort((a, b) => (a.stageOrder || 0) - (b.stageOrder || 0))
+                .map((s) => String(s.workflowName || "").trim())
+                .filter(Boolean)
+            : [];
+        return fromStages.length ? fromStages.join(" → ") : "";
+    }
+
+    function buildPipelineSheetItem(pipeline) {
+        const stageCount = Number(pipeline.stageCount) || 0;
+        const chain = pipelineStageChainLabel(pipeline);
+        const isPaused = pipelinePausedIds.has(Number(pipeline.id));
+        const meta = [
+            {
+                text: stageCount === 1 ? "1 stage" : (stageCount + " stages"),
+                className: "jobs-sheet-status"
+            }
+        ];
+        if (chain) {
+            meta.push({
+                text: chain,
+                className: "jobs-sheet-stage-chain"
+            });
+        }
+        const pausedPill = isPaused
+            ? (() => {
+                const mark = document.createElement("span");
+                mark.className = "pipeline-paused-pill";
+                mark.title = "Waiting for Continue";
+                mark.textContent = "Paused";
+                return mark;
+            })()
+            : null;
+        if (typeof Controls.createSheetListItem === "function") {
+            return Controls.createSheetListItem({
+                name: pipeline.name,
+                dataset: { pipelineId: pipeline.id },
+                className: isPaused ? "is-pipeline-paused" : "",
+                nameExtras: pausedPill ? [pausedPill] : [],
+                meta: meta,
+                actions: [
+                    {
+                        label: "View",
+                        tone: "gold",
+                        onClick: () => openPipelineViewDialog(pipeline.id)
+                    }
+                ]
+            });
+        }
+        const row = document.createElement("article");
+        row.className = "jobs-sheet-item" + (isPaused ? " is-pipeline-paused" : "");
+        row.dataset.pipelineId = String(pipeline.id);
+        const main = document.createElement("div");
+        main.className = "jobs-sheet-main";
+        const nameRow = document.createElement("div");
+        nameRow.className = "jobs-sheet-name-row";
+        const name = document.createElement("p");
+        name.className = "jobs-sheet-name";
+        name.textContent = pipeline.name;
+        nameRow.append(name);
+        if (pausedPill) {
+            nameRow.append(pausedPill);
+        }
+        const metaEl = document.createElement("div");
+        metaEl.className = "jobs-sheet-meta";
+        for (const bit of meta) {
+            const span = document.createElement("span");
+            span.className = bit.className;
+            span.textContent = bit.text;
+            metaEl.append(span);
+        }
+        main.append(nameRow, metaEl);
+        const actions = document.createElement("div");
+        actions.className = "jobs-sheet-actions";
+        const viewBtn = document.createElement("button");
+        viewBtn.type = "button";
+        viewBtn.className = "app-cta";
+        viewBtn.textContent = "View";
+        viewBtn.addEventListener("click", () => openPipelineViewDialog(pipeline.id));
+        actions.append(viewBtn);
+        row.append(main, actions);
+        return row;
+    }
+
+    async function ensureWorkflowChoices() {
+        if (pipelineWorkflowChoices.length) {
+            return pipelineWorkflowChoices;
+        }
+        try {
+            const response = await fetch("/api/workflows?pageNumber=1&pageSize=200");
+            if (!response.ok) {
+                return [];
+            }
+            const payload = await response.json();
+            const rows = Array.isArray(payload && payload.items)
+                ? payload.items
+                : (Array.isArray(payload && payload.Items) ? payload.Items : []);
+            pipelineWorkflowChoices = rows.map((row) => ({
+                id: Number(row && (row.id ?? row.Id)) || 0,
+                name: String((row && (row.name ?? row.Name)) || "").trim(),
+                hasPrompt: Boolean(row && (row.hasPrompt ?? row.HasPrompt))
+            })).filter((w) => w.id > 0);
+        } catch (error) {
+            pipelineWorkflowChoices = [];
+        }
+        return pipelineWorkflowChoices;
+    }
+
+    async function openPipelineSetup(editId) {
+        if (typeof projectModeBlocksAdd === "function" && projectModeBlocksAdd()) {
+            return;
+        }
+        pipelineSetupId = Number(editId) || 0;
+        pipelineSetupStep = 1;
+        await ensureWorkflowChoices();
+        if (pipelineSetupTitle) {
+            pipelineSetupTitle.textContent = pipelineSetupId > 0 ? "Edit pipeline" : "New pipeline";
+        }
+        if (pipelineSetupId > 0) {
+            try {
+                const response = await fetch("/api/pipelines/" + pipelineSetupId);
+                if (!response.ok) {
+                    showErrorToast(await errorMessage(response, "Could not load pipeline."), {
+                        title: "Pipelines"
+                    });
+                    return;
+                }
+                const detail = normalizePipeline(await response.json());
+                if (pipelineSetupName) {
+                    pipelineSetupName.value = detail.name;
+                }
+                if (pipelineSetupDescription) {
+                    pipelineSetupDescription.value = detail.description || "";
+                }
+                pipelineSetupStageDrafts = detail.stages.map((s) => ({
+                    workflowId: s.workflowId,
+                    handoffPins: s.handoffPins.slice()
+                }));
+            } catch (error) {
+                showErrorToast("Could not load pipeline.", { title: "Pipelines" });
+                return;
+            }
+        } else {
+            if (pipelineSetupName) {
+                pipelineSetupName.value = "";
+            }
+            if (pipelineSetupDescription) {
+                pipelineSetupDescription.value = "";
+            }
+            pipelineSetupStageDrafts = [
+                { workflowId: 0, handoffPins: [] },
+                { workflowId: 0, handoffPins: [] }
+            ];
+        }
+        showPipelineSetupStep(1);
+        renderPipelineSetupStages();
+        if (pipelineSetup) {
+            pipelineSetup.hidden = false;
+        }
+        if (pipelineSetupName) {
+            pipelineSetupName.focus();
+        }
+    }
+
+    function showPipelineSetupStep(step) {
+        pipelineSetupStep = step;
+        if (pipelineSetupStep1) {
+            pipelineSetupStep1.hidden = step !== 1;
+        }
+        if (pipelineSetupStep2) {
+            pipelineSetupStep2.hidden = step !== 2;
+        }
+        if (pipelineSetupStepLabel1) {
+            pipelineSetupStepLabel1.classList.toggle("is-active", step === 1);
+            pipelineSetupStepLabel1.classList.toggle("is-done", step > 1);
+            if (step === 1) {
+                pipelineSetupStepLabel1.setAttribute("aria-current", "step");
+            } else {
+                pipelineSetupStepLabel1.removeAttribute("aria-current");
+            }
+        }
+        if (pipelineSetupStepLabel2) {
+            pipelineSetupStepLabel2.classList.toggle("is-active", step === 2);
+            pipelineSetupStepLabel2.classList.toggle("is-done", false);
+            if (step === 2) {
+                pipelineSetupStepLabel2.setAttribute("aria-current", "step");
+            } else {
+                pipelineSetupStepLabel2.removeAttribute("aria-current");
+            }
+        }
+        if (pipelineSetupBack) {
+            pipelineSetupBack.hidden = step === 1;
+        }
+        if (pipelineSetupNext) {
+            pipelineSetupNext.hidden = step !== 1;
+        }
+        if (pipelineSetupSave) {
+            pipelineSetupSave.hidden = step !== 2;
+        }
+    }
+
+    /** Prompt nodes for pin pickers — title / class_type primary, id secondary. */
+    function listPipelinePromptNodes(prompt) {
+        if (!prompt || typeof prompt !== "object" || Array.isArray(prompt)) {
+            return [];
+        }
+        const nodes = [];
+        for (const [nodeId, node] of Object.entries(prompt)) {
+            if (!node || typeof node !== "object" || Array.isArray(node)) {
+                continue;
+            }
+            const meta = node._meta && typeof node._meta === "object" && !Array.isArray(node._meta)
+                ? node._meta
+                : null;
+            const title = String((meta && (meta.title || meta.Title)) || node.title || "").trim();
+            const classType = String(node.class_type || node.classType || "").trim();
+            nodes.push({
+                nodeId: String(nodeId),
+                title: title,
+                classType: classType,
+                label: formatPipelineNodeLabel(title, classType, nodeId)
+            });
+        }
+        return nodes;
+    }
+
+    function formatPipelineNodeLabel(title, classType, nodeId) {
+        const primary = title || classType || ("Node #" + nodeId);
+        if (title && classType) {
+            return primary + " · " + classType;
+        }
+        if (!title && classType) {
+            return classType + "  #" + nodeId;
+        }
+        return primary + "  #" + nodeId;
+    }
+
+    function fillPipelineNodeSelect(select, nodes, selectedId, blankLabel) {
+        if (typeof Controls.applySelectChrome === "function") {
+            Controls.applySelectChrome(select, "pipeline-setup-select");
+        } else {
+            select.classList.add("app-select", "pipeline-setup-select");
+        }
+        select.replaceChildren();
+        const blank = document.createElement("option");
+        blank.value = "";
+        blank.textContent = blankLabel;
+        select.append(blank);
+        const seen = new Set();
+        for (const node of nodes) {
+            const opt = document.createElement("option");
+            opt.value = node.nodeId;
+            opt.textContent = node.label;
+            if (node.classType) {
+                opt.title = node.classType + " #" + node.nodeId;
+            }
+            if (node.nodeId === selectedId) {
+                opt.selected = true;
+            }
+            select.append(opt);
+            seen.add(node.nodeId);
+        }
+        if (selectedId && !seen.has(selectedId)) {
+            const opt = document.createElement("option");
+            opt.value = selectedId;
+            opt.textContent = "Missing node #" + selectedId;
+            opt.selected = true;
+            select.append(opt);
+        }
+    }
+
+    function buildPipelinePinColumn(options) {
+        const col = document.createElement("div");
+        col.className = "pipeline-setup-pin-col";
+        const role = document.createElement("span");
+        role.className = "pipeline-setup-pin-col-label";
+        role.textContent = options.role;
+        const stage = document.createElement("span");
+        stage.className = "pipeline-setup-pin-col-stage";
+        stage.textContent = options.stageLabel;
+        const fields = document.createElement("div");
+        fields.className = "pipeline-setup-pin-col-fields";
+        fields.append(options.select, options.slot);
+        col.append(role, stage, fields);
+        return col;
+    }
+
+    function renderPipelineSetupStages() {
+        if (!pipelineSetupStages) {
+            return;
+        }
+        pipelineSetupStages.replaceChildren();
+        pipelineSetupStageDrafts.forEach((draft, index) => {
+            const row = document.createElement("div");
+            row.className = "pipeline-setup-stage";
+            const label = document.createElement("span");
+            label.className = "pipeline-setup-stage-label";
+            label.textContent = "Stage " + index;
+            const select = typeof Controls.createSelect === "function"
+                ? Controls.createSelect({
+                    className: "pipeline-setup-select",
+                    ariaLabel: "Workflow for stage " + index
+                })
+                : (() => {
+                    const el = document.createElement("select");
+                    el.className = "app-select pipeline-setup-select";
+                    el.setAttribute("aria-label", "Workflow for stage " + index);
+                    return el;
+                })();
+            const blank = document.createElement("option");
+            blank.value = "";
+            blank.textContent = "Select workflow…";
+            select.append(blank);
+            for (const wf of pipelineWorkflowChoices) {
+                const opt = document.createElement("option");
+                opt.value = String(wf.id);
+                opt.textContent = wf.name + (wf.hasPrompt ? "" : " (no Prompt)");
+                opt.disabled = !wf.hasPrompt;
+                if (wf.id === draft.workflowId) {
+                    opt.selected = true;
+                }
+                select.append(opt);
+            }
+            select.addEventListener("change", () => {
+                draft.workflowId = Number(select.value) || 0;
+                if (index > 0 && (!draft.handoffPins || !draft.handoffPins.length)) {
+                    draft.handoffPins = [{
+                        from: { nodeId: "", slot: 0 },
+                        to: { nodeId: "", slot: 0 }
+                    }];
+                }
+            });
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "app-cta app-cta-red";
+            remove.textContent = "Remove";
+            remove.disabled = pipelineSetupStageDrafts.length <= 1;
+            remove.addEventListener("click", () => {
+                if (pipelineSetupStageDrafts.length <= 1) {
+                    return;
+                }
+                pipelineSetupStageDrafts.splice(index, 1);
+                renderPipelineSetupStages();
+            });
+            row.append(label, select, remove);
+            pipelineSetupStages.append(row);
+        });
+    }
+
+    async function renderPipelineSetupPins() {
+        if (!pipelineSetupPins) {
+            return;
+        }
+        pipelineSetupPins.replaceChildren();
+        if (pipelineSetupStageDrafts.length < 2) {
+            if (pipelineSetupPinsEmpty) {
+                pipelineSetupPinsEmpty.hidden = false;
+            }
+            return;
+        }
+        if (pipelineSetupPinsEmpty) {
+            pipelineSetupPinsEmpty.hidden = true;
+        }
+
+        for (let i = 1; i < pipelineSetupStageDrafts.length; i++) {
+            const prevId = pipelineSetupStageDrafts[i - 1].workflowId;
+            const currId = pipelineSetupStageDrafts[i].workflowId;
+            const prevWf = pipelineWorkflowChoices.find((w) => w.id === prevId);
+            const currWf = pipelineWorkflowChoices.find((w) => w.id === currId);
+            const section = document.createElement("div");
+            section.className = "pipeline-setup-pin-block";
+            const blockHead = document.createElement("div");
+            blockHead.className = "pipeline-setup-pin-block-head";
+            const heading = document.createElement("h4");
+            heading.className = "recipe-heading";
+            heading.textContent = "Stage " + (i - 1) + " → Stage " + i;
+            const meta = document.createElement("span");
+            meta.className = "pipeline-setup-pin-block-meta";
+            meta.textContent = [
+                (prevWf && prevWf.name) || (prevId > 0 ? ("#" + prevId) : "pick workflow"),
+                "→",
+                (currWf && currWf.name) || (currId > 0 ? ("#" + currId) : "pick workflow")
+            ].join(" ");
+            blockHead.append(heading, meta);
+            section.append(blockHead);
+
+            let giverNodes = [];
+            let receiverNodes = [];
+            try {
+                if (prevId > 0) {
+                    const prevPrompt = await fetch("/api/workflows/" + prevId + "/prompt");
+                    if (prevPrompt.ok) {
+                        const body = await prevPrompt.json();
+                        giverNodes = listPipelinePromptNodes(body.prompt ?? body.Prompt);
+                    }
+                }
+                if (currId > 0) {
+                    const currPrompt = await fetch("/api/workflows/" + currId + "/prompt");
+                    if (currPrompt.ok) {
+                        const body = await currPrompt.json();
+                        receiverNodes = listPipelinePromptNodes(body.prompt ?? body.Prompt);
+                    }
+                }
+            } catch (error) {
+                // Soft-fail — dropdowns stay empty until workflows resolve.
+            }
+
+            if (!pipelineSetupStageDrafts[i].handoffPins.length) {
+                pipelineSetupStageDrafts[i].handoffPins = [{
+                    from: { nodeId: "", slot: 0 },
+                    to: { nodeId: "", slot: 0 }
+                }];
+            }
+
+            pipelineSetupStageDrafts[i].handoffPins.forEach((pin, pinIndex) => {
+                const card = document.createElement("article");
+                card.className = "pipeline-setup-pin-card";
+                const cardHead = document.createElement("div");
+                cardHead.className = "pipeline-setup-pin-card-head";
+                const cardTitle = document.createElement("h5");
+                cardTitle.className = "pipeline-setup-pin-card-title";
+                cardTitle.textContent = "Link " + (pinIndex + 1);
+                const removePin = document.createElement("button");
+                removePin.type = "button";
+                removePin.className = "app-cta app-cta-red";
+                removePin.textContent = "Remove";
+                removePin.addEventListener("click", () => {
+                    pipelineSetupStageDrafts[i].handoffPins.splice(pinIndex, 1);
+                    renderPipelineSetupPins();
+                });
+                cardHead.append(cardTitle, removePin);
+
+                const link = document.createElement("div");
+                link.className = "pipeline-setup-pin-link";
+
+                const fromSelect = typeof Controls.createSelect === "function"
+                    ? Controls.createSelect({
+                        className: "pipeline-setup-select",
+                        ariaLabel: "Giver node stage " + (i - 1)
+                    })
+                    : document.createElement("select");
+                if (!fromSelect.getAttribute("aria-label")) {
+                    fromSelect.setAttribute("aria-label", "Giver node stage " + (i - 1));
+                }
+                fillPipelineNodeSelect(fromSelect, giverNodes, pin.from.nodeId, "Select giver node…");
+                fromSelect.addEventListener("change", () => {
+                    pin.from.nodeId = fromSelect.value.trim();
+                });
+                const fromSlot = document.createElement("input");
+                fromSlot.type = "number";
+                fromSlot.className = "pipeline-setup-slot";
+                fromSlot.min = "0";
+                fromSlot.value = String(pin.from.slot || 0);
+                fromSlot.setAttribute("aria-label", "Giver output slot");
+                fromSlot.title = "Output slot";
+                fromSlot.addEventListener("change", () => {
+                    pin.from.slot = Math.max(0, Number(fromSlot.value) || 0);
+                });
+
+                const arrow = document.createElement("div");
+                arrow.className = "pipeline-setup-pin-arrow";
+                arrow.setAttribute("aria-hidden", "true");
+                arrow.textContent = "→";
+
+                const toSelect = typeof Controls.createSelect === "function"
+                    ? Controls.createSelect({
+                        className: "pipeline-setup-select",
+                        ariaLabel: "Receiver node stage " + i
+                    })
+                    : document.createElement("select");
+                if (!toSelect.getAttribute("aria-label")) {
+                    toSelect.setAttribute("aria-label", "Receiver node stage " + i);
+                }
+                fillPipelineNodeSelect(toSelect, receiverNodes, pin.to.nodeId, "Select receiver node…");
+                toSelect.addEventListener("change", () => {
+                    pin.to.nodeId = toSelect.value.trim();
+                });
+                const toSlot = document.createElement("input");
+                toSlot.type = "number";
+                toSlot.className = "pipeline-setup-slot";
+                toSlot.min = "0";
+                toSlot.value = String(pin.to.slot || 0);
+                toSlot.setAttribute("aria-label", "Receiver input slot");
+                toSlot.title = "Input slot";
+                toSlot.addEventListener("change", () => {
+                    pin.to.slot = Math.max(0, Number(toSlot.value) || 0);
+                });
+
+                link.append(
+                    buildPipelinePinColumn({
+                        role: "Giver",
+                        stageLabel: "Stage " + (i - 1) + " output",
+                        select: fromSelect,
+                        slot: fromSlot
+                    }),
+                    arrow,
+                    buildPipelinePinColumn({
+                        role: "Receiver",
+                        stageLabel: "Stage " + i + " input",
+                        select: toSelect,
+                        slot: toSlot
+                    })
+                );
+                card.append(cardHead, link);
+                section.append(card);
+            });
+
+            const addPin = document.createElement("button");
+            addPin.type = "button";
+            addPin.className = "app-cta";
+            addPin.textContent = "Add link";
+            addPin.addEventListener("click", () => {
+                pipelineSetupStageDrafts[i].handoffPins.push({
+                    from: { nodeId: "", slot: 0 },
+                    to: { nodeId: "", slot: 0 }
+                });
+                renderPipelineSetupPins();
+            });
+            section.append(addPin);
+            pipelineSetupPins.append(section);
+        }
+    }
+
+    function collectPipelineSetupBody() {
+        const name = pipelineSetupName ? pipelineSetupName.value.trim() : "";
+        const description = pipelineSetupDescription ? pipelineSetupDescription.value : "";
+        const stages = pipelineSetupStageDrafts.map((draft, index) => ({
+            workflowId: draft.workflowId,
+            handoffPins: index === 0
+                ? []
+                : (draft.handoffPins || []).map((pin) => ({
+                    from: { nodeId: pin.from.nodeId, slot: pin.from.slot || 0 },
+                    to: { nodeId: pin.to.nodeId, slot: pin.to.slot || 0 }
+                }))
+        }));
+        return { name, description, stages };
+    }
+
+    async function savePipelineSetup() {
+        const body = collectPipelineSetupBody();
+        if (body.name.length < 5 || body.name.length > 50) {
+            showErrorToast("Pipeline name must be 5–50 characters.", { title: "Pipelines" });
+            return;
+        }
+        if (!body.stages.length || body.stages.some((s) => !(s.workflowId > 0))) {
+            showErrorToast("Each stage needs a workflow with a Prompt.", { title: "Pipelines" });
+            return;
+        }
+        const editing = pipelineSetupId > 0;
+        try {
+            const response = await fetch(
+                editing ? "/api/pipelines/" + pipelineSetupId : "/api/pipelines",
+                {
+                    method: editing ? "PUT" : "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(body)
+                }
+            );
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, editing ? "Could not update pipeline." : "Could not create pipeline."), {
+                    title: "Pipelines"
+                });
+                return;
+            }
+            let createdId = pipelineSetupId;
+            if (!editing) {
+                const created = normalizePipeline(await response.json());
+                createdId = created.id;
+                if (typeof autoLinkNewMembersToActiveProject === "function") {
+                    await autoLinkNewMembersToActiveProject("pipeline", [createdId]);
+                }
+            }
+            closePipelineSetup();
+            showInfoToast(editing ? "Pipeline updated." : "Pipeline saved. Run when ready.", {
+                title: "Pipelines",
+                success: true
+            });
+            if (pipelineSheet && !pipelineSheet.hidden) {
+                await loadPipelineSheet();
+            }
+            if (createdId > 0) {
+                await openPipelineViewDialog(createdId);
+            }
+        } catch (error) {
+            showErrorToast("Could not save pipeline.", { title: "Pipelines" });
+        }
+    }
+
+    function ensurePipelineRunPauseSwitch() {
+        if (!pipelineRunPauseHost || pipelineRunPauseWired) {
+            if (pipelineRunPauseHost && !pipelineRunPause) {
+                pipelineRunPause = pipelineRunPauseHost.querySelector("input[type='checkbox']");
+            }
+            return;
+        }
+        const opts = {
+            id: "pipeline-run-pause",
+            checked: false,
+            labelHtml: "Pause after<br>each stage",
+            ariaLabel: "Pause after each stage",
+            className: "pipeline-run-pause-switch"
+        };
+        if (typeof Controls.mountSwitch === "function") {
+            pipelineRunPause = Controls.mountSwitch(pipelineRunPauseHost, opts);
+        } else if (typeof Controls.createSwitch === "function") {
+            pipelineRunPauseHost.replaceChildren();
+            const switchEl = Controls.createSwitch(opts);
+            pipelineRunPauseHost.append(switchEl);
+            pipelineRunPause = switchEl._input || switchEl.querySelector("input[type='checkbox']");
+        } else {
+            return;
+        }
+        pipelineRunPauseWired = true;
+    }
+
+    async function openPipelineViewDialog(id) {
+        try {
+            const response = await fetch("/api/pipelines/" + id);
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not open pipeline."), {
+                    title: "Pipelines"
+                });
+                return;
+            }
+            fillPipelineView(normalizePipeline(await response.json()));
+            if (pipelineViewDialog) {
+                pipelineViewDialog.hidden = false;
+            }
+            // Paused / mid-run: restore Progress nav + Continue (or resume poll).
+            await restorePipelineProgressOnOpen(id);
+        } catch (error) {
+            showErrorToast("Could not open pipeline.", { title: "Pipelines" });
+        }
+    }
+
+    function fillPipelineView(pipeline) {
+        openPipelineView = pipeline;
+        // Progress nav is always available. Idle / other pipeline → empty panel.
+        // Do not wipe another pipeline's in-memory live run when opening this one.
+        const viewId = Number(pipeline && pipeline.id) || 0;
+        if (pipelineHasLiveProgress(viewId)) {
+            // Keep this-run Progress cache.
+        } else if (!activePipelineRunId || Number(activePipelineRunId) === viewId) {
+            clearPipelineProgressRun();
+        } else {
+            if (pipelineProgressList) {
+                pipelineProgressList.replaceChildren();
+            }
+            if (pipelineProgressEmpty) {
+                pipelineProgressEmpty.hidden = false;
+            }
+            if (pipelineRunBar) {
+                pipelineRunBar.hidden = true;
+            }
+        }
+        if (pipelineViewName) {
+            pipelineViewName.textContent = pipeline.name || "—";
+        }
+        if (pipelineViewDescription) {
+            const text = String(pipeline.description || "").trim();
+            pipelineViewDescription.hidden = !text;
+            pipelineViewDescription.textContent = text || "";
+        }
+        if (pipelineInfoFields) {
+            pipelineInfoFields.replaceChildren();
+            appendInfoSection(pipelineInfoFields, "Pipeline", "recipe-file", (grid) => {
+                appendInfoFieldRow(grid, "Stages", String(pipeline.stageCount || pipeline.stages.length));
+            });
+        }
+        ensurePipelineRunPauseSwitch();
+        if (pipelineRunPause && !pipelineHasLiveProgress(pipeline && pipeline.id)) {
+            pipelineRunPause.checked = false;
+        }
+        if (pipelineViewStages) {
+            pipelineViewStages.replaceChildren();
+            const stages = Array.isArray(pipeline.stages)
+                ? pipeline.stages.slice().sort(
+                    (a, b) => (a.stageOrder || 0) - (b.stageOrder || 0)
+                )
+                : [];
+            if (stages.length) {
+                const heading = document.createElement("h3");
+                heading.className = "pipeline-view-stages-heading recipe-heading recipe-file";
+                heading.textContent = "Stages";
+                pipelineViewStages.append(heading);
+            }
+            stages.forEach((stage, index) => {
+                const order = Number(stage.stageOrder);
+                const displayOrder = Number.isFinite(order) ? order + 1 : (index + 1);
+                const workflowName = String(
+                    stage.workflowName || ("Workflow #" + (stage.workflowId || "?"))
+                ).trim();
+                const pinCount = Array.isArray(stage.handoffPins) ? stage.handoffPins.length : 0;
+
+                const row = document.createElement("article");
+                row.className = "pipeline-view-stage";
+                row.dataset.stageOrder = String(Number.isFinite(order) ? order : index);
+
+                const badge = document.createElement("span");
+                badge.className = "pipeline-view-stage-index";
+                badge.textContent = String(displayOrder);
+                badge.setAttribute("aria-hidden", "true");
+
+                const main = document.createElement("div");
+                main.className = "pipeline-view-stage-main";
+
+                const title = document.createElement("p");
+                title.className = "pipeline-view-stage-name";
+                title.textContent = workflowName;
+
+                const meta = document.createElement("div");
+                meta.className = "pipeline-view-stage-meta";
+                const stageLabel = document.createElement("span");
+                stageLabel.textContent = "Stage " + displayOrder;
+                meta.append(stageLabel);
+                if (index === 0) {
+                    const start = document.createElement("span");
+                    start.textContent = "Starts the chain";
+                    meta.append(start);
+                } else {
+                    const pins = document.createElement("span");
+                    pins.textContent = pinCount === 1
+                        ? "1 handoff pin"
+                        : (pinCount + " handoff pins");
+                    meta.append(pins);
+                }
+
+                main.append(title, meta);
+                row.append(badge, main);
+                pipelineViewStages.append(row);
+            });
+        }
+    }
+
+    function applyPipelineRunUi(run) {
+        if (!run) {
+            return;
+        }
+        const status = String((run.status ?? run.Status) || "");
+        const canContinue = Boolean(run.canContinue ?? run.CanContinue);
+        const currentJob = run.currentJob ?? run.CurrentJob;
+        const pause = pipelineRunPauseFlag(run, currentJob);
+        if (pause) {
+            activePipelineRunPause = true;
+        }
+        const pipelineId = Number(run.pipelineId ?? run.PipelineId)
+            || (openPipelineView && openPipelineView.id)
+            || activePipelineRunId
+            || 0;
+        activePipelineRunJobId = Number(currentJob && (currentJob.id ?? currentJob.Id)) || activePipelineRunJobId;
+        if (pipelineId > 0) {
+            activePipelineRunId = pipelineId;
+        }
+
+        const terminal = status === PIPELINE_RUN_STATUS.completed
+            || status === PIPELINE_RUN_STATUS.failed
+            || status === PIPELINE_RUN_STATUS.cancelled;
+
+        if (terminal) {
+            if (pipelineId > 0) {
+                setPipelinePaused(pipelineId, false);
+            }
+            activePipelineRunPause = false;
+            // Idle Progress: empty panel (nav stays).
+            clearPipelineProgressRun();
+            return;
+        }
+
+        if (pipelineId > 0) {
+            activePipelineRunId = pipelineId;
+        }
+
+        if (pipelineRunBar) {
+            pipelineRunBar.hidden = false;
+        }
+        if (pipelineRunStatus) {
+            const order = Number(run.currentStageOrder ?? run.CurrentStageOrder) || 0;
+            const count = Number(run.stageCount ?? run.StageCount) || 0;
+            pipelineRunStatus.textContent = "Stage " + (order + 1) + " / " + count + " · " + status;
+        }
+        if (pipelineRunContinue) {
+            pipelineRunContinue.hidden = !canContinue;
+        }
+        if (pipelineRunCancel) {
+            pipelineRunCancel.hidden = false;
+        }
+
+        // Paused pill on Pipelines list while waiting for Continue.
+        if (pipelineId > 0) {
+            setPipelinePaused(
+                pipelineId,
+                canContinue && (status === PIPELINE_RUN_STATUS.paused || pause)
+            );
+        }
+
+        void syncPipelineProgressJobs(run);
+    }
+
+    async function startPipelineRun() {
+        // Run opens the multi-stage wizard — jobs start only after the final step.
+        await openPipelineRunWizard();
+    }
+
+    async function openPipelineRunWizard() {
+        if (!openPipelineView || !(openPipelineView.id > 0) || !cloudWizard || cloudRunBusy || cloudWizardLoading) {
+            return;
+        }
+        if (!Array.isArray(openPipelineView.stages) || openPipelineView.stages.length === 0) {
+            showErrorToast("Pipeline has no stages.", { title: "Pipelines" });
+            return;
+        }
+        if (!comfyCloudConfigured) {
+            showErrorToast("Add a Comfy API key or local base URL in Settings first.", {
+                title: "Pipelines"
+            });
+            return;
+        }
+
+        ensurePipelineRunPauseSwitch();
+        const pause = Boolean(pipelineRunPause && pipelineRunPause.checked);
+        const stages = openPipelineView.stages.slice().sort(
+            (a, b) => (a.stageOrder || 0) - (b.stageOrder || 0)
+        );
+
+        cloudWizardLoading = true;
+        showBatchToast({
+            kind: "cloud-prompt",
+            title: "Loading pipeline…",
+            detail: openPipelineView.name || "Preparing runner",
+            indeterminate: true
+        });
+
+        try {
+            const loaded = [];
+            for (const stage of stages) {
+                const workflowId = Number(stage.workflowId) || 0;
+                if (!(workflowId > 0)) {
+                    hideBatchToastIf("cloud-prompt");
+                    showErrorToast("Each stage needs a workflow.", { title: "Pipelines" });
+                    return;
+                }
+                const response = await fetch("/api/workflows/" + workflowId + "/prompt");
+                if (!response.ok) {
+                    hideBatchToastIf("cloud-prompt");
+                    showErrorToast(await errorMessage(response, "Could not load stage Prompt."), {
+                        title: "Pipelines"
+                    });
+                    return;
+                }
+                const data = await response.json();
+                const prompt = data && data.prompt && typeof data.prompt === "object"
+                    ? structuredClone(data.prompt)
+                    : (data && data.Prompt && typeof data.Prompt === "object"
+                        ? structuredClone(data.Prompt)
+                        : null);
+                if (!prompt) {
+                    hideBatchToastIf("cloud-prompt");
+                    showErrorToast(
+                        "Stage " + ((stage.stageOrder || 0) + 1) + " has no Prompt.",
+                        { title: "Pipelines" }
+                    );
+                    return;
+                }
+                loaded.push({
+                    workflowId: workflowId,
+                    name: String(stage.workflowName || ("workflow #" + workflowId)).trim(),
+                    prompt: prompt,
+                    bindings: new Map()
+                });
+            }
+
+            cloudWizardAsset = { id: openPipelineView.id, name: openPipelineView.name };
+            cloudWizardSource = "pipeline";
+            cloudWizardMode = "pipeline";
+            pipelineRunStageDrafts = null;
+            pipelineWizardId = openPipelineView.id;
+            pipelineWizardName = openPipelineView.name || "";
+            pipelineWizardStages = loaded;
+            pipelineWizardStageIndex = 0;
+            pipelineWizardPause = pause;
+            cloudWizardInputBindings = new Map();
+            cloudWizardPrompt = loaded[0].prompt
+                ? structuredClone(loaded[0].prompt)
+                : null;
+
+            if (cloudWizardTitle) {
+                cloudWizardTitle.textContent = "Run pipeline"
+                    + (pipelineWizardName ? (" · " + pipelineWizardName) : "");
+            }
+            if (cloudWizardComment) {
+                cloudWizardComment.value = "";
+            }
+            if (cloudWizardNsfw) {
+                cloudWizardNsfw.checked = false;
+            }
+            clearEditorTags(cloudWizardIngestForm);
+            rebuildPipelineWizardSteps();
+            renderCloudWizardNodes();
+            cloudWizardStep = 1;
+            syncCloudWizardChrome();
+            hideBatchToastIf("cloud-prompt");
+            cloudWizard.hidden = false;
+        } catch (error) {
+            hideBatchToastIf("cloud-prompt");
+            showErrorToast("Could not open pipeline Run wizard.", { title: "Pipelines" });
+            resetCloudWizardPipelineState();
+        } finally {
+            cloudWizardLoading = false;
+            setComfySidebarActions(!sidebar.hidden);
+        }
+    }
+
+    function pollPipelineProgress(pipelineId, jobId) {
+        stopPipelinePoll();
+        if (!(pipelineId > 0) || !(jobId > 0)) {
+            return;
+        }
+        const tick = async () => {
+            try {
+                const response = await fetch(
+                    "/api/pipelines/" + pipelineId + "/progress?jobId=" + encodeURIComponent(jobId)
+                );
+                if (!response.ok) {
+                    pipelinePollTimer = window.setTimeout(tick, PIPELINE_POLL_MS_HTTP_RETRY);
+                    return;
+                }
+                const run = await response.json();
+                applyPipelineRunUi(run);
+                const status = String(run.status ?? run.Status ?? "");
+                const canContinue = Boolean(run.canContinue ?? run.CanContinue);
+                const job = run.currentJob ?? run.CurrentJob;
+                const pause = pipelineRunPauseFlag(run, job);
+                if (pause) {
+                    activePipelineRunPause = true;
+                }
+                const jobStatus = String(job && (job.status ?? job.Status) || "");
+
+                // Paused gate: wait for Continue — never auto-advance or auto-open outputs.
+                if (status === PIPELINE_RUN_STATUS.paused
+                    || (jobStatus === "succeeded" && canContinue && pause)) {
+                    stopPipelinePoll();
+                    setPipelinePaused(pipelineId, true);
+                    activePipelineRunPause = true;
+                    showInfoToast("Stage ready — Continue or Cancel pipeline.", {
+                        title: "Pipelines"
+                    });
+                    return;
+                }
+                if (jobStatus === "succeeded" && canContinue && !pause && !pipelineContinueBusy) {
+                    await continuePipelineRun();
+                    return;
+                }
+                if (status === PIPELINE_RUN_STATUS.completed
+                    || status === PIPELINE_RUN_STATUS.failed
+                    || status === PIPELINE_RUN_STATUS.cancelled) {
+                    stopPipelinePoll();
+                    pipelineRunStageDrafts = null;
+                    setPipelinePaused(pipelineId, false);
+                    activePipelineRunPause = false;
+                    clearPipelineProgressRun();
+                    if (status === PIPELINE_RUN_STATUS.completed) {
+                        // User opens job View themselves — no auto sidebar/Preview.
+                        showInfoToast("Pipeline completed.", { title: "Pipelines", success: true });
+                    }
+                    return;
+                }
+                if (job && !ComfyCloudJobLogicIsTerminal(jobStatus)) {
+                    pipelinePollTimer = window.setTimeout(tick, PIPELINE_POLL_MS_LIVE);
+                }
+            } catch (error) {
+                pipelinePollTimer = window.setTimeout(tick, PIPELINE_POLL_MS_ERROR);
+            }
+        };
+        pipelinePollTimer = window.setTimeout(tick, PIPELINE_POLL_MS_FIRST);
+    }
+
+    function ComfyCloudJobLogicIsTerminal(status) {
+        const s = String(status || "").toLowerCase();
+        return s === "succeeded" || s === "failed" || s === "canceled" || s === "cancelled"
+            || s === "expired" || s === "error";
+    }
+
+    function normalizeJob(job) {
+        if (!job) {
+            return job;
+        }
+        // openCloudJobPreview expects camelCase outputs/id.
+        if (!job.outputs && job.Outputs) {
+            job.outputs = job.Outputs;
+        }
+        if (!job.id && job.Id) {
+            job.id = job.Id;
+        }
+        return job;
+    }
+
+    function applyContinuedPipelineRun(pipelineId, run) {
+        applyPipelineRunUi(run);
+        const job = run && (run.currentJob ?? run.CurrentJob);
+        const nextJobId = Number(job && (job.id ?? job.Id)) || 0;
+        if (nextJobId > 0) {
+            activePipelineRunJobId = nextJobId;
+        }
+        if (pipelineId > 0 && activePipelineRunJobId > 0) {
+            pollPipelineProgress(pipelineId, activePipelineRunJobId);
+        }
+        return nextJobId > 0;
+    }
+
+    /**
+     * After Continue, progress keyed by the prior stage still reports canContinue.
+     * Detect an already-created next-stage job via run.stages[].jobId and adopt it
+     * so a raced/retried Continue that already succeeded does not toast failure.
+     */
+    async function recoverContinuedPipelineRun(pipelineId, afterJobId) {
+        if (!(pipelineId > 0) || !(afterJobId > 0)) {
+            return false;
+        }
+        try {
+            const progress = await fetch(
+                "/api/pipelines/" + pipelineId
+                    + "/progress?jobId=" + encodeURIComponent(afterJobId)
+            );
+            if (!progress.ok) {
+                return false;
+            }
+            const run = await progress.json();
+            const currentOrder = Number(run.currentStageOrder ?? run.CurrentStageOrder);
+            if (!Number.isFinite(currentOrder)) {
+                return false;
+            }
+            const stages = Array.isArray(run.stages)
+                ? run.stages
+                : (Array.isArray(run.Stages) ? run.Stages : []);
+            let nextJobId = 0;
+            for (const stage of stages) {
+                const order = Number(stage && (stage.stageOrder ?? stage.StageOrder));
+                const jobId = Number(stage && (stage.jobId ?? stage.JobId)) || 0;
+                if (order === currentOrder + 1 && jobId > 0) {
+                    nextJobId = jobId;
+                    break;
+                }
+            }
+            if (!(nextJobId > 0) || nextJobId === afterJobId) {
+                return false;
+            }
+            const nextProgress = await fetch(
+                "/api/pipelines/" + pipelineId
+                    + "/progress?jobId=" + encodeURIComponent(nextJobId)
+            );
+            if (!nextProgress.ok) {
+                activePipelineRunJobId = nextJobId;
+                pollPipelineProgress(pipelineId, nextJobId);
+                return true;
+            }
+            return applyContinuedPipelineRun(pipelineId, await nextProgress.json());
+        } catch (recoverError) {
+            return false;
+        }
+    }
+
+    async function continuePipelineRun() {
+        // Prefer open View; fall back to active run so auto-Continue works if View was closed.
+        const pipelineId = (openPipelineView && openPipelineView.id)
+            || activePipelineRunId
+            || 0;
+        const afterJobId = activePipelineRunJobId;
+        if (!(pipelineId > 0) || !(afterJobId > 0) || pipelineContinueBusy) {
+            return;
+        }
+        pipelineContinueBusy = true;
+        setPipelinePaused(pipelineId, false);
+        const pipeName = (openPipelineView && openPipelineView.name) || "Pipeline";
+        showBatchToast({
+            kind: "pipeline-continue",
+            title: "Starting next stage…",
+            detail: pipeName,
+            indeterminate: true
+        });
+        const body = { afterJobId: afterJobId };
+        if (isProjectModeActive() && activeProject && activeProject.id > 0 && !activeProject.isFinished) {
+            body.projectId = activeProject.id;
+        }
+        const settleContinueOk = () => {
+            settleBatchToast({
+                kind: "pipeline-continue",
+                state: "success",
+                title: "Next stage started",
+                detail: pipeName,
+                ratio: 1,
+                pctText: "100%"
+            });
+        };
+        const failContinueToast = async (message) => {
+            hideBatchToastIf("pipeline-continue");
+            showErrorToast(message || "Could not continue pipeline.", { title: "Pipelines" });
+        };
+        try {
+            // Attach next stage’s wizard Prompt/bindings when still in memory.
+            let nextStageOrder = -1;
+            try {
+                const progress = await fetch(
+                    "/api/pipelines/" + pipelineId
+                        + "/progress?jobId=" + encodeURIComponent(afterJobId)
+                );
+                if (progress.ok) {
+                    const run = await progress.json();
+                    const order = Number(run.currentStageOrder ?? run.CurrentStageOrder);
+                    if (Number.isFinite(order)) {
+                        nextStageOrder = order + 1;
+                    }
+                }
+            } catch (progressError) {
+                // Continue still works with workflow Prompt defaults.
+            }
+            if (nextStageOrder >= 0
+                && Array.isArray(pipelineRunStageDrafts)
+                && pipelineRunStageDrafts[nextStageOrder]) {
+                const draft = pipelineRunStageDrafts[nextStageOrder];
+                if (draft.prompt) {
+                    body.workflow = draft.prompt;
+                }
+                if (Array.isArray(draft.inputs) && draft.inputs.length) {
+                    body.inputs = draft.inputs;
+                }
+            }
+
+            const response = await fetch("/api/pipelines/" + pipelineId + "/continue", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body)
+            });
+            if (!response.ok) {
+                // Duplicate Continue / race: next stage may already exist — adopt it.
+                if (await recoverContinuedPipelineRun(pipelineId, afterJobId)) {
+                    settleContinueOk();
+                    return;
+                }
+                await failContinueToast(await errorMessage(response, "Could not continue pipeline."));
+                return;
+            }
+            let run;
+            try {
+                run = await response.json();
+            } catch (parseError) {
+                if (await recoverContinuedPipelineRun(pipelineId, afterJobId)) {
+                    settleContinueOk();
+                    return;
+                }
+                await failContinueToast("Could not continue pipeline.");
+                return;
+            }
+            if (!applyContinuedPipelineRun(pipelineId, run)) {
+                if (await recoverContinuedPipelineRun(pipelineId, afterJobId)) {
+                    settleContinueOk();
+                    return;
+                }
+                await failContinueToast("Could not continue pipeline.");
+                return;
+            }
+            settleContinueOk();
+        } catch (error) {
+            // Request may have succeeded server-side (handoff is slow) while the client
+            // saw a network/parse failure — recover before toasting.
+            if (await recoverContinuedPipelineRun(pipelineId, afterJobId)) {
+                settleContinueOk();
+                return;
+            }
+            await failContinueToast("Could not continue pipeline.");
+        } finally {
+            pipelineContinueBusy = false;
+        }
+    }
+
+    async function cancelPipelineRun() {
+        const pipelineId = (openPipelineView && openPipelineView.id)
+            || activePipelineRunId
+            || 0;
+        if (!(pipelineId > 0) || !(activePipelineRunJobId > 0)) {
+            return;
+        }
+        try {
+            const response = await fetch("/api/pipelines/" + pipelineId + "/cancel", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ jobId: activePipelineRunJobId })
+            });
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not cancel pipeline."), {
+                    title: "Pipelines"
+                });
+                return;
+            }
+            const run = await response.json();
+            applyPipelineRunUi(run);
+            stopPipelinePoll();
+            pipelineRunStageDrafts = null;
+            setPipelinePaused(pipelineId, false);
+            activePipelineRunPause = false;
+            clearPipelineProgressRun();
+            showInfoToast("Pipeline cancelled. Completed stages remain in Jobs.", {
+                title: "Pipelines"
+            });
+        } catch (error) {
+            showErrorToast("Could not cancel pipeline.", { title: "Pipelines" });
+        }
+    }
+
+    function confirmDeleteOpenPipeline() {
+        if (!openPipelineView || !(openPipelineView.id > 0)) {
+            return;
+        }
+        pipelineRemovalId = Number(openPipelineView.id) || 0;
+        if (isProjectModeActive() && activeProject && activeProject.id > 0) {
+            showConfirm(
+                "pipeline",
+                "Remove from project?",
+                "This pipeline will be removed from the project (not deleted from the library).",
+                "Remove"
+            );
+            return;
+        }
+        const name = String(openPipelineView.name || "").trim();
+        showConfirm(
+            "pipeline",
+            "Delete this pipeline?",
+            name
+                ? ("\u201c" + name + "\u201d will be deleted. Stage workflows stay in the library.")
+                : "This pipeline will be deleted. Stage workflows stay in the library.",
+            "Delete"
+        );
+    }
+
+    if (pipelinesOpen) {
+        pipelinesOpen.addEventListener("click", () => openPipelineSheet());
+    }
+    if (pipelineSheetClose) {
+        pipelineSheetClose.addEventListener("click", () => closePipelineSheet());
+    }
+    if (pipelineSheetCreate) {
+        pipelineSheetCreate.addEventListener("click", () => openPipelineSetup(0));
+    }
+    if (pipelineSheetSearch) {
+        pipelineSheetSearch.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                loadPipelineSheet();
+            }
+        });
+        const clear = pipelineSheetSearch.closest(".search-field");
+        if (clear) {
+            const btn = clear.querySelector(".search-clear");
+            if (btn) {
+                btn.addEventListener("click", () => {
+                    pipelineSheetSearch.value = "";
+                    loadPipelineSheet();
+                });
+            }
+        }
+    }
+    if (pipelineSheet) {
+        pipelineSheet.addEventListener("click", (event) => {
+            if (event.target === pipelineSheet) {
+                closePipelineSheet();
+            }
+        });
+    }
+    if (pipelineSetupClose) {
+        pipelineSetupClose.addEventListener("click", () => closePipelineSetup());
+    }
+    if (pipelineSetupCancel) {
+        pipelineSetupCancel.addEventListener("click", () => closePipelineSetup());
+    }
+    if (pipelineSetupAddStage) {
+        pipelineSetupAddStage.addEventListener("click", () => {
+            pipelineSetupStageDrafts.push({
+                workflowId: 0,
+                handoffPins: [{ from: { nodeId: "", slot: 0 }, to: { nodeId: "", slot: 0 } }]
+            });
+            renderPipelineSetupStages();
+        });
+    }
+    if (pipelineSetupNext) {
+        pipelineSetupNext.addEventListener("click", async () => {
+            const body = collectPipelineSetupBody();
+            if (body.name.length < 5 || body.name.length > 50) {
+                showErrorToast("Pipeline name must be 5–50 characters.", { title: "Pipelines" });
+                return;
+            }
+            if (!body.stages.length || body.stages.some((s) => !(s.workflowId > 0))) {
+                showErrorToast("Each stage needs a workflow with a Prompt.", { title: "Pipelines" });
+                return;
+            }
+            showPipelineSetupStep(2);
+            await renderPipelineSetupPins();
+        });
+    }
+    if (pipelineSetupBack) {
+        pipelineSetupBack.addEventListener("click", () => {
+            showPipelineSetupStep(1);
+            renderPipelineSetupStages();
+        });
+    }
+    if (pipelineSetupSave) {
+        pipelineSetupSave.addEventListener("click", () => savePipelineSetup());
+    }
+    if (pipelineSetup) {
+        pipelineSetup.addEventListener("click", (event) => {
+            if (event.target === pipelineSetup) {
+                closePipelineSetup();
+            }
+        });
+    }
+    if (pipelineViewClose) {
+        pipelineViewClose.addEventListener("click", () => closePipelineView());
+    }
+    if (pipelineViewMenu) {
+        pipelineViewMenu.addEventListener("click", (event) => {
+            const button = event.target.closest("[data-pipeline-panel].job-nav");
+            if (!button || !pipelineViewMenu.contains(button)) {
+                return;
+            }
+            selectPipelinePanel(button.dataset.pipelinePanel || "info");
+        });
+    }
+    if (pipelineViewRun) {
+        pipelineViewRun.addEventListener("click", () => startPipelineRun());
+    }
+    if (pipelineViewEdit) {
+        pipelineViewEdit.addEventListener("click", () => {
+            if (openPipelineView && openPipelineView.id > 0) {
+                openPipelineSetup(openPipelineView.id);
+            }
+        });
+    }
+    if (pipelineViewDelete) {
+        pipelineViewDelete.addEventListener("click", () => confirmDeleteOpenPipeline());
+    }
+    if (pipelineRunContinue) {
+        pipelineRunContinue.addEventListener("click", () => continuePipelineRun());
+    }
+    if (pipelineRunCancel) {
+        pipelineRunCancel.addEventListener("click", () => cancelPipelineRun());
+    }
+    if (pipelineViewDialog) {
+        pipelineViewDialog.addEventListener("click", (event) => {
+            if (event.target === pipelineViewDialog) {
+                closePipelineView();
+            }
+        });
+    }
 
     async function errorMessage(response, fallback) {
         try {
