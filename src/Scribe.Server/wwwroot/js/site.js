@@ -242,7 +242,6 @@
     const pipelineViewEdit = document.querySelector("#pipeline-view-edit");
     const pipelineViewDelete = document.querySelector("#pipeline-view-delete");
     const pipelineViewClose = document.querySelector("#pipeline-view-close");
-    const pipelineViewProgressNav = document.querySelector("#pipeline-view-progress-nav");
     const pipelineNavButtons = Array.from(
         document.querySelectorAll("#pipeline-view-menu [data-pipeline-panel].job-nav")
     );
@@ -12808,8 +12807,10 @@
                 : (cloudWizardComment ? String(cloudWizardComment.value || "").trim() : null) || null
         };
 
+        // Capture before closeCloudWizardForced() clears pipelineWizardPause.
+        const pauseAfterEachStage = Boolean(pipelineWizardPause);
         const body = {
-            pauseAfterEachStage: Boolean(pipelineWizardPause),
+            pauseAfterEachStage: pauseAfterEachStage,
             workflow: stage0.prompt,
             inputs: stage0.inputs || [],
             tags: cloudPreviewMeta.tags,
@@ -12847,7 +12848,7 @@
             clearPipelineProgressRun();
             activePipelineRunId = pipelineId;
             activePipelineRunJobId = Number(job && (job.id ?? job.Id)) || 0;
-            activePipelineRunPause = Boolean(pipelineWizardPause)
+            activePipelineRunPause = pauseAfterEachStage
                 || Boolean(run.pauseAfterEachStage ?? run.PauseAfterEachStage);
             if (!openPipelineView || Number(openPipelineView.id) !== pipelineId) {
                 await openPipelineViewDialog(pipelineId);
@@ -15980,7 +15981,10 @@
     }
 
     async function continuePipelineRun() {
-        const pipelineId = openPipelineView && openPipelineView.id;
+        // Prefer open View; fall back to active run so auto-Continue works if View was closed.
+        const pipelineId = (openPipelineView && openPipelineView.id)
+            || activePipelineRunId
+            || 0;
         const afterJobId = activePipelineRunJobId;
         if (!(pipelineId > 0) || !(afterJobId > 0) || pipelineContinueBusy) {
             return;
@@ -16090,11 +16094,14 @@
     }
 
     async function cancelPipelineRun() {
-        if (!openPipelineView || !(openPipelineView.id > 0) || !(activePipelineRunJobId > 0)) {
+        const pipelineId = (openPipelineView && openPipelineView.id)
+            || activePipelineRunId
+            || 0;
+        if (!(pipelineId > 0) || !(activePipelineRunJobId > 0)) {
             return;
         }
         try {
-            const response = await fetch("/api/pipelines/" + openPipelineView.id + "/cancel", {
+            const response = await fetch("/api/pipelines/" + pipelineId + "/cancel", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ jobId: activePipelineRunJobId })
@@ -16106,7 +16113,6 @@
                 return;
             }
             const run = await response.json();
-            const pipelineId = openPipelineView.id;
             applyPipelineRunUi(run);
             stopPipelinePoll();
             pipelineRunStageDrafts = null;
@@ -16232,7 +16238,7 @@
     if (pipelineViewMenu) {
         pipelineViewMenu.addEventListener("click", (event) => {
             const button = event.target.closest("[data-pipeline-panel].job-nav");
-            if (!button || !pipelineViewMenu.contains(button) || button.hidden) {
+            if (!button || !pipelineViewMenu.contains(button)) {
                 return;
             }
             selectPipelinePanel(button.dataset.pipelinePanel || "info");

@@ -95,12 +95,15 @@ namespace Scribe.Server
         }
 
         /// <summary>
-        /// Latest job for a pipeline stage order (used to make Continue idempotent).
+        /// Latest job for a pipeline stage order (Continue idempotency).
+        /// When <paramref name="createdAtMin"/> is set, only jobs in the same run window
+        /// (CreatedAt &gt;= prior stage) are considered — never a prior run’s stage.
         /// </summary>
         public async Task<ComfyCloudJobViewModel?> FindLatestForPipelineStageAsync(
             long pipelineId,
             int stageOrder,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            long? createdAtMin = null)
         {
             if (pipelineId <= 0 || stageOrder < 0)
             {
@@ -111,16 +114,24 @@ namespace Scribe.Server
             await connection.OpenAsync(cancellationToken);
 
             await using var read = connection.CreateCommand();
+            var minFilter = createdAtMin is > 0
+                ? $" AND j.{TComfyCloudJobs_CreatedAt} >= $createdAtMin"
+                : "";
             read.CommandText = $"""
                 SELECT {JobDetailSelectColumns}
                 {JobFromClause}
                 WHERE j.{TComfyCloudJobs_PipelineId} = $pipelineId
                   AND j.{TComfyCloudJobs_PipelineStageOrder} = $stageOrder
+                  {minFilter}
                 ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC, j.{TComfyCloudJobs_Id} DESC
                 LIMIT 1
                 """;
             read.Parameters.AddWithValue("$pipelineId", pipelineId);
             read.Parameters.AddWithValue("$stageOrder", stageOrder);
+            if (createdAtMin is > 0)
+            {
+                read.Parameters.AddWithValue("$createdAtMin", createdAtMin.Value);
+            }
 
             using var reader = await read.ExecuteReaderAsync(cancellationToken);
             if (!await reader.ReadAsync(cancellationToken))

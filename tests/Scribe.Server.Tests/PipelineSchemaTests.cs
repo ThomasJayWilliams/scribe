@@ -290,6 +290,59 @@ public class PipelineSchemaTests : IDisposable
     }
 
     [Fact]
+    public async Task GetRunFromJob_WhenNextStageExists_ClearsCanContinue()
+    {
+        var (a, b) = await CreateTwoWorkflowsAsync("next-gate-a", "next-gate-b");
+        var pipe = await _commands.CreateAsync(
+            TwoStageRequest("next-gate-pipe", a.Id, b.Id),
+            CancellationToken.None);
+
+        var stage0 = await _jobCommands.InsertAsync(
+            "cloud-next-0", null, "succeeded", null, ApiPromptA, CancellationToken.None,
+            sourceWorkflowId: a.Id, pipelineId: pipe.Id, pipelineStageOrder: 0,
+            pipelinePauseAfterEachStage: true);
+        await Task.Delay(5);
+        var stage1 = await _jobCommands.InsertAsync(
+            "cloud-next-1", null, "running", null, ApiPromptB, CancellationToken.None,
+            sourceWorkflowId: b.Id, pipelineId: pipe.Id, pipelineStageOrder: 1,
+            pipelinePauseAfterEachStage: true);
+
+        var current = await _jobQueries.GetByIdAsync(stage0, CancellationToken.None);
+        var run = await _queries.GetRunFromJobAsync(current, CancellationToken.None);
+
+        Assert.False(run.CanContinue);
+        Assert.Equal(PipelineRunStatuses.Running, run.Status);
+        Assert.Equal(stage1, run.Stages.Single(s => s.StageOrder == 1).JobId);
+    }
+
+    [Fact]
+    public async Task FindLatestForPipelineStage_HonorsCreatedAtMin()
+    {
+        var (a, b) = await CreateTwoWorkflowsAsync("idem-a", "idem-b");
+        var pipe = await _commands.CreateAsync(
+            TwoStageRequest("idem-pipe", a.Id, b.Id),
+            CancellationToken.None);
+
+        var old1 = await _jobCommands.InsertAsync(
+            "cloud-idem-old-1", null, "succeeded", null, ApiPromptB, CancellationToken.None,
+            sourceWorkflowId: b.Id, pipelineId: pipe.Id, pipelineStageOrder: 1);
+        await Task.Delay(5);
+        var new0 = await _jobCommands.InsertAsync(
+            "cloud-idem-new-0", null, "succeeded", null, ApiPromptA, CancellationToken.None,
+            sourceWorkflowId: a.Id, pipelineId: pipe.Id, pipelineStageOrder: 0);
+        var new0Job = await _jobQueries.GetByIdAsync(new0, CancellationToken.None);
+
+        var latestAny = await _jobQueries.FindLatestForPipelineStageAsync(
+            pipe.Id, 1, CancellationToken.None);
+        Assert.NotNull(latestAny);
+        Assert.Equal(old1, latestAny!.Id);
+
+        var latestInRun = await _jobQueries.FindLatestForPipelineStageAsync(
+            pipe.Id, 1, CancellationToken.None, createdAtMin: new0Job.CreatedAt);
+        Assert.Null(latestInRun);
+    }
+
+    [Fact]
     public async Task ProjectLink_AndListScopedByProjectId()
     {
         var project = await _projectCommands.CreateAsync(

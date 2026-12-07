@@ -240,7 +240,34 @@ namespace Scribe.Server
             var pauseAfterEachStage = currentJob.PipelinePauseAfterEachStage == true;
             var chainStatus = PipelineRunStatuses.Running;
             var canContinue = false;
-            if (string.Equals(currentJob.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+            // Prefer an already-started next stage in this run window over a Continue gate.
+            var hasNextInRun = jobByStage.TryGetValue(currentOrder + 1, out var nextInRun)
+                && nextInRun is not null
+                && nextInRun.Id > 0
+                && nextInRun.Id != currentJob.Id;
+
+            if (hasNextInRun)
+            {
+                canContinue = false;
+                if (string.Equals(nextInRun!.Status, "succeeded", StringComparison.OrdinalIgnoreCase)
+                    && currentOrder + 2 >= pipeline.Stages.Count)
+                {
+                    chainStatus = PipelineRunStatuses.Completed;
+                }
+                else if (ComfyCloudJobLogic.IsTerminal(nextInRun.Status)
+                    && !string.Equals(nextInRun.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+                {
+                    chainStatus = string.Equals(nextInRun.Status, "canceled", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(nextInRun.Status, "cancelled", StringComparison.OrdinalIgnoreCase)
+                        ? PipelineRunStatuses.Cancelled
+                        : PipelineRunStatuses.Failed;
+                }
+                else
+                {
+                    chainStatus = PipelineRunStatuses.Running;
+                }
+            }
+            else if (string.Equals(currentJob.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
             {
                 if (currentOrder + 1 >= pipeline.Stages.Count)
                 {

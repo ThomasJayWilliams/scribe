@@ -575,10 +575,13 @@ namespace Scribe.Server
             }
 
             // Idempotent Continue: double-click / retry / raced poll must not spawn a second
-            // next-stage job or toast failure after the first Continue already succeeded.
+            // next-stage job. Scope to this run window (CreatedAt >= prior stage).
             var existingNext = await _jobQueries.FindLatestForPipelineStageAsync(
-                pipelineId, nextOrder, cancellationToken);
-            if (existingNext is not null && existingNext.CreatedAt >= previousJob.CreatedAt)
+                pipelineId,
+                nextOrder,
+                cancellationToken,
+                createdAtMin: previousJob.CreatedAt);
+            if (existingNext is not null)
             {
                 var freshExisting = await RefreshJobAsync(existingNext.Id, cancellationToken);
                 return await _pipelineQueries.GetRunFromJobAsync(

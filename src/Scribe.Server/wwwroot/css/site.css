@@ -6361,7 +6361,7 @@ button:focus-visible {
     cursor: pointer;
 }
 
-/* Author display:flex beats UA [hidden] — Progress stays off until a live run. */
+/* Author display:flex beats UA [hidden] — honor hidden on any job-nav (e.g. future panels). */
 .job-menu .job-nav[hidden] {
     display: none !important;
 }
