@@ -469,7 +469,7 @@ namespace Scribe.Server
                 ORDER BY {TComfyCloudJobs_PipelineStageOrder} ASC,
                     {TComfyCloudJobs_CreatedAt} ASC,
                     {TComfyCloudJobs_Id} ASC
-                LIMIT 64
+                LIMIT {PipelineLimits.RunJobWindowLimit}
                 """;
             read.Parameters.AddWithValue("$pipelineId", pipelineId);
             read.Parameters.AddWithValue("$rootCreated", rootCreated);

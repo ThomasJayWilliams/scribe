@@ -23,7 +23,9 @@ async function createWorkflow(request: APIRequestContext, name: string, prompt: 
 }
 
 test.describe("Pipelines library", () => {
+  // Seaweed boot on cold start can eat most of the default 90s budget.
   test("navbar opens sheet; API create + view shows stages", async ({ page, request }) => {
+    test.setTimeout(180_000);
     const stamp = Date.now().toString(36);
     const wfA = await createWorkflow(request, `pw-pipe-a-${stamp}`, ApiPromptA);
     const wfB = await createWorkflow(request, `pw-pipe-b-${stamp}`, ApiPromptB);
@@ -54,9 +56,9 @@ test.describe("Pipelines library", () => {
 
     const sheet = page.locator("#pipeline-sheet");
     await expect(sheet).toBeVisible();
-    const row = page.locator(`.project-sheet-item[data-pipeline-id="${id}"]`);
+    const row = page.locator(`.jobs-sheet-item[data-pipeline-id="${id}"]`);
     await expect(row).toBeVisible({ timeout: 30_000 });
-    await expect(row.locator(".project-sheet-item-name")).toContainText(name);
+    await expect(row.locator(".jobs-sheet-name")).toContainText(name);
 
     await row.getByRole("button", { name: "View" }).click();
     const view = page.locator("#pipeline-view-dialog");
@@ -67,8 +69,24 @@ test.describe("Pipelines library", () => {
     await expect(view.locator("#pipeline-run-pause")).toBeAttached();
     await expect(view.locator("#pipeline-view-stages .pipeline-view-stage")).toHaveCount(2);
 
-    // Run opens the multi-stage wizard — does not start jobs immediately.
-    // (Requires Comfy configured; when not, toast and wizard stays closed.)
+    // Progress nav is always visible; idle Progress is empty.
+    const progressNav = view.locator("#pipeline-view-progress-nav");
+    await expect(progressNav).toBeVisible();
+    await progressNav.click();
+    await expect(progressNav).toHaveAttribute("aria-pressed", "true");
+    await expect(view.locator("#pipeline-panel-progress")).toBeVisible();
+    await expect(view.locator("#pipeline-progress-empty")).toBeVisible();
+    await expect(view.locator("#pipeline-progress-list .jobs-sheet-item")).toHaveCount(0);
+    await view.locator("#pipeline-view-menu [data-pipeline-panel='info']").click();
+    await expect(view.locator("#pipeline-view-menu [data-pipeline-panel='info']")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    // Close View so sheet New is actionable (View sits above the sheet).
+    await view.locator("#pipeline-view-close").click();
+    await expect(view).toBeHidden();
+
     // Full-size setup wizard opens without starting a job (Save path only).
     await page.locator("#pipeline-sheet-create").click();
     const setup = page.locator("#pipeline-setup");

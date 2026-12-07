@@ -11,4 +11,13 @@ namespace Scribe.Server
         public const string Failed = "failed";
         public const string Cancelled = "cancelled";
     }
+
+    /// <summary>Named limits for pipeline CRUD / progress queries.</summary>
+    public static class PipelineLimits
+    {
+        public const int MaxStages = 32;
+        /// <summary>Max jobs scanned when resolving a run window around an anchor job.</summary>
+        public const int RunJobWindowLimit = 64;
+        public const int DescriptionMaxLength = 500;
+    }
 }

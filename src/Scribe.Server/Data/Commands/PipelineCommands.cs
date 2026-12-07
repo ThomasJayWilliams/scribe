@@ -363,11 +363,11 @@ namespace Scribe.Server
                 return [];
             }
 
-            if (stages.Count > 32)
+            if (stages.Count > PipelineLimits.MaxStages)
             {
                 throw new ServerException(
                     ErrorCode.PipelineStagesInvalid,
-                    "Pipeline supports at most 32 stages.",
+                    $"Pipeline supports at most {PipelineLimits.MaxStages} stages.",
                     StatusCodes.Status400BadRequest);
             }
 
@@ -484,11 +484,11 @@ namespace Scribe.Server
                 return null;
             }
 
-            if (trimmed.Length > 500)
+            if (trimmed.Length > PipelineLimits.DescriptionMaxLength)
             {
                 throw new ServerException(
                     ErrorCode.PipelineNameInvalid,
-                    "Pipeline description must be at most 500 characters.",
+                    $"Pipeline description must be at most {PipelineLimits.DescriptionMaxLength} characters.",
                     StatusCodes.Status400BadRequest);
             }
 

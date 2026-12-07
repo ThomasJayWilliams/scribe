@@ -32,9 +32,9 @@ test.describe("Projects library", () => {
 
     const sheet = page.locator("#project-sheet");
     await expect(sheet).toBeVisible();
-    const row = page.locator(`.project-sheet-item[data-project-id="${id}"]`);
+    const row = page.locator(`.jobs-sheet-item[data-project-id="${id}"]`);
     await expect(row).toBeVisible({ timeout: 30_000 });
-    await expect(row.locator(".project-sheet-item-name")).toContainText(name);
+    await expect(row.locator(".jobs-sheet-name")).toContainText(name);
 
     await row.getByRole("button", { name: "Open" }).click();
     await expect(page.locator("html")).toHaveClass(/is-project-mode/);
@@ -125,7 +125,7 @@ test.describe("Projects library", () => {
 
     await waitForAppReady(page);
     await page.locator("#projects-open").click();
-    const row = page.locator(`.project-sheet-item[data-project-id="${id}"]`);
+    const row = page.locator(`.jobs-sheet-item[data-project-id="${id}"]`);
     await expect(row).toBeVisible({ timeout: 30_000 });
     await row.getByRole("button", { name: "Open" }).click();
     await expect(page.locator("html")).toHaveClass(/is-project-mode/);
