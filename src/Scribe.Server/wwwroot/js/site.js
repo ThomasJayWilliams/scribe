@@ -3405,7 +3405,7 @@
     }
 
     function applyModelVersionSidebarSearch(list, needle) {
-        // Leave model title/tags and non-version sections alone (always visible).
+        // Title/tags stay visible; every recipe section filters fields and may hide.
         if (sidebarTitle && sidebarTitle.dataset.searchText != null) {
             sidebarTitle.textContent = String(sidebarTitle.dataset.searchText || "");
         }
@@ -3426,19 +3426,27 @@
             if (!detail || detail.tagName !== "DD") {
                 continue;
             }
-            const versionScoped = heading.dataset.modelVersionSearch === "1"
-                || detail.dataset.modelVersionSearch === "1";
-            if (!versionScoped) {
+            const sectionHits = applyModelVersionSectionSearch(heading, detail, needle);
+            hits += sectionHits;
+            if (!needle) {
                 heading.hidden = false;
                 detail.hidden = false;
-                clearModelSectionSearchPaint(heading, detail);
                 continue;
             }
-            const sectionHits = applyModelVersionSectionSearch(heading, detail, needle);
-            const show = !needle || sectionHits > 0;
+            const htmlSection = detail.classList.contains("model-description-html");
+            if (htmlSection) {
+                const show = sectionHits > 0;
+                heading.hidden = !show;
+                detail.hidden = !show;
+                continue;
+            }
+            const visibleFields = Array.from(
+                detail.querySelectorAll(":scope > .recipe-grid > li")
+            ).filter((row) => !row.hidden);
+            // Hide sections with no matching fields (even if heading/corpus hit).
+            const show = visibleFields.length > 0;
             heading.hidden = !show;
             detail.hidden = !show;
-            hits += sectionHits;
         }
 
         hits += applySidebarVersionDetailSearch(needle);
@@ -3452,30 +3460,19 @@
         return hits;
     }
 
-    function clearModelSectionSearchPaint(heading, detail) {
-        const headingRaw = headingSearchText(heading);
-        paintHeadingSearch(heading, headingRaw, "");
-        if (detail.classList.contains("model-description-html")) {
-            return;
-        }
-        applyRecipeGridSearch(detail, "", 0);
-    }
-
     function applyModelVersionSectionSearch(heading, detail, needle) {
         let hits = 0;
         const headingRaw = headingSearchText(heading);
         const headingHits = countNeedleHits(headingRaw, needle);
-        paintHeadingSearch(heading, headingRaw, needle);
+        paintHeadingSearch(heading, headingRaw, needle || "");
         hits += headingHits;
 
-        // Full selected-version corpus (columns + raw CivitAIPayload JSON, etc.).
         const corpus = String(
             detail.dataset.searchCorpus
             || heading.dataset.searchCorpus
             || ""
         );
-        const corpusHits = countNeedleHits(corpus, needle);
-        hits += corpusHits;
+        hits += countNeedleHits(corpus, needle);
 
         if (detail.classList.contains("model-description-html")) {
             const raw = String(detail.dataset.searchText || "");
@@ -3483,8 +3480,8 @@
             return hits;
         }
 
-        // Heading/corpus match should keep all rows visible for context.
-        hits += applyRecipeGridSearch(detail, needle, headingHits + corpusHits);
+        // parentHits=0 so each field hides independently across every section.
+        hits += applyRecipeGridSearch(detail, needle, 0);
         return hits;
     }
 
@@ -17311,13 +17308,70 @@
         sidebarPanelMetadata.append(term, detail);
     }
 
+    function formatFileSizeFromKb(sizeKB) {
+        const kb = Number(sizeKB);
+        if (!Number.isFinite(kb) || kb < 0) {
+            return "";
+        }
+        const mb = kb / 1024;
+        if (mb >= 1024) {
+            return (mb / 1024).toFixed(2) + " GB";
+        }
+        if (mb >= 1) {
+            return mb.toFixed(1) + " MB";
+        }
+        return kb.toFixed(0) + " KB";
+    }
+
+    function fileToDisplayValue(file) {
+        if (!file || typeof file !== "object") {
+            return null;
+        }
+        const value = {};
+        if (file.name) {
+            value.name = String(file.name);
+        }
+        if (file.type) {
+            value.type = String(file.type);
+        }
+        if (file.sizeKB != null) {
+            const size = formatFileSizeFromKb(file.sizeKB);
+            if (size) {
+                value.size = size;
+            }
+        }
+        if (file.primary) {
+            value.primary = "Yes";
+        }
+        if (file.downloadUrl) {
+            value.downloadUrl = String(file.downloadUrl);
+        }
+        if (file.hashes && typeof file.hashes === "object" && !Array.isArray(file.hashes)) {
+            const hashes = {};
+            for (const [hashName, hashValue] of Object.entries(file.hashes)) {
+                if (hashValue != null && hashValue !== "") {
+                    hashes[hashName] = String(hashValue);
+                }
+            }
+            if (Object.keys(hashes).length) {
+                value.hashes = hashes;
+            }
+        }
+        if (file.metadata && typeof file.metadata === "object") {
+            value.metadata = file.metadata;
+        } else if (file.metadata != null && file.metadata !== "") {
+            value.metadata = String(file.metadata);
+        }
+        return Object.keys(value).length ? value : null;
+    }
+
     function appendModelFilesSection(files, options) {
         if (!sidebarPanelMetadata || !Array.isArray(files) || !files.length) {
             return;
         }
-        const rows = [];
+        const displayFiles = [];
         const corpusBits = [];
-        files.forEach((file, index) => {
+        files.forEach((file) => {
             if (!file || typeof file !== "object") {
                 return;
             }
@@ -17326,42 +17380,19 @@
             } catch (error) {
                 // ignore
             }
-            const bits = [];
-            if (file.type) {
-                bits.push(String(file.type));
+            const value = fileToDisplayValue(file);
+            if (value) {
+                displayFiles.push(value);
             }
-            if (file.sizeKB != null) {
-                const mb = Number(file.sizeKB) / 1024;
-                bits.push(mb >= 1 ? (mb.toFixed(1) + " MB") : (Number(file.sizeKB).toFixed(0) + " KB"));
-            }
-            if (file.primary) {
-                bits.push("primary");
-            }
-            if (file.hashes && typeof file.hashes === "object") {
-                for (const [hashName, hashValue] of Object.entries(file.hashes)) {
-                    if (hashValue != null && hashValue !== "") {
-                        bits.push(String(hashName) + " " + String(hashValue));
-                    }
-                }
-            }
-            if (file.metadata != null) {
-                const metaText = formatModelJsonValue(file.metadata);
-                if (metaText) {
-                    bits.push(metaText);
-                }
-            }
-            if (file.downloadUrl) {
-                bits.push(String(file.downloadUrl));
-            }
-            const label = file.name
-                ? String(file.name)
-                : ("File " + (index + 1));
-            const value = bits.join(" · ");
-            if (!value && !file.name) {
-                return;
-            }
-            rows.push({ label: label, value: value || "—" });
         });
+        if (!displayFiles.length) {
+            return;
+        }
+        // One structured object row per file (nested recipe-grid), not a JSON dump.
+        const rows = displayFiles.map((value, index) => ({
+            label: value.name || ("File " + (index + 1)),
+            value: value
+        }));
         appendModelSection("Files", rows, {
             versionSearch: true,
             searchCorpus: [
@@ -17408,19 +17439,26 @@
         if (!payload || typeof payload !== "object") {
             return rows;
         }
-        const skip = usedKeys instanceof Set ? usedKeys : new Set(usedKeys || []);
-        // Dedicated sections already cover these.
-        skip.add("description");
-        skip.add("files");
+        const skip = new Set();
+        for (const key of usedKeys instanceof Set ? usedKeys : (usedKeys || [])) {
+            skip.add(String(key).toLowerCase());
+        }
+        // Dedicated sections / intentionally omitted from Version display.
+        for (const key of [
+            "description",
+            "files",
+            "stats",
+            "index",
+            "publishedat",
+            "flags",
+            "covered",
+            "coverednext",
+            "images"
+        ]) {
+            skip.add(key);
+        }
         for (const [key, value] of Object.entries(payload)) {
-            if (skip.has(key)) {
-                continue;
-            }
-            if (key === "stats") {
-                const stats = formatCivitAiStats(value) || formatModelJsonValue(value);
-                if (stats) {
-                    rows.push({ label: "Stats", value: stats });
-                }
+            if (skip.has(String(key).toLowerCase())) {
                 continue;
             }
             if (key === "model" && value && typeof value === "object" && !Array.isArray(value)) {
@@ -17472,11 +17510,6 @@
                 ["Availability", "availability"],
                 ["Mode", "mode"],
                 ["Supports generation", "supportsGeneration"],
-                ["Allow no credit", "allowNoCredit"],
-                ["Allow commercial use", "allowCommercialUse"],
-                ["Allow derivatives", "allowDerivatives"],
-                ["Allow different license", "allowDifferentLicense"],
-                ["Stats", "stats", formatCivitAiStats],
                 ["Base model(s)", "modelVersions", (list) => {
                     if (!Array.isArray(list)) {
                         return "";
@@ -17521,14 +17554,13 @@
                     ["Availability", "availability"],
                     ["NSFW level", "nsfwLevel"],
                     ["Download URL", "downloadUrl"],
-                    ["Trained words", "trainedWords"],
-                    ["Stats", "stats", formatCivitAiStats]
+                    ["Trained words", "trainedWords"]
                 ];
                 for (const entry of preferredFields) {
                     usedPayloadKeys.add(entry[1]);
                 }
                 versionRows.push(...collectPayloadFieldRows(versionPayload, preferredFields));
-                // Every remaining CivitAIPayload key (images, hashes, nested model, …).
+                // Remaining CivitAIPayload keys (minus Stats/Index/Images/…).
                 versionRows.push(...collectRemainingVersionPayloadRows(versionPayload, usedPayloadKeys));
             }
             appendModelSection("Version", versionRows, {
