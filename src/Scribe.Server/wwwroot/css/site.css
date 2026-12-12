@@ -447,9 +447,8 @@ main {
     grid-column: 1;
 }
 
-/* Models sidebar: drop Actions / search / tab chrome; keep CivitAI link slot. */
+/* Models sidebar: drop Actions / tab chrome; keep search + CivitAI link slot. */
 .sidebar.is-model-mode .sidebar-actions,
-.sidebar.is-model-mode .find-line,
 .sidebar.is-model-mode #sidebar-payload-tabs {
     display: none !important;
 }

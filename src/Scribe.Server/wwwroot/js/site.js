@@ -2829,6 +2829,13 @@
             top.classList.remove("is-asset", "is-model");
         }
         sidebarTags.replaceChildren();
+        if (sidebar) {
+            delete sidebar.dataset.sidebarSearchMode;
+        }
+        if (sidebarFind) {
+            sidebarFind.placeholder = "Search...";
+            sidebarFind.setAttribute("aria-label", "Search");
+        }
         sidebarLinkedJobTicket += 1;
         sidebarUsedModelsTicket += 1;
         sidebarLinkedJobId = 0;
@@ -3349,11 +3356,22 @@
         return button;
     }
 
+    function isModelVersionSidebarSearch() {
+        return Boolean(sidebar && sidebar.dataset.sidebarSearchMode === "model-version");
+    }
+
     function applyPromptSearch(list, query, input) {
-        // Client-side only: filter/highlight everything in the asset detail
-        // sidebar except the search field itself (no server round-trip).
+        // Client-side only: filter/highlight sidebar detail (no server round-trip).
+        // Models mode: only the selected version’s fields / payload / files.
         const needle = String(query || "").trim().toLowerCase();
         let hits = 0;
+
+        if (isModelVersionSidebarSearch()) {
+            hits = applyModelVersionSidebarSearch(list, needle);
+            markSearch(input, !needle || hits > 0);
+            showFindCount(input, hits);
+            return;
+        }
 
         hits += applySidebarTitleSearch(needle);
         hits += applySidebarTagsSearch(needle);
@@ -3366,6 +3384,105 @@
 
         markSearch(input, !needle || hits > 0);
         showFindCount(input, hits);
+    }
+
+    function applyModelVersionSidebarSearch(list, needle) {
+        // Leave model title/tags and non-version sections alone (always visible).
+        if (sidebarTitle && sidebarTitle.dataset.searchText != null) {
+            sidebarTitle.textContent = String(sidebarTitle.dataset.searchText || "");
+        }
+        if (sidebarTags) {
+            for (const tag of sidebarTags.querySelectorAll(".tag:not(.tag-more)")) {
+                const raw = String(tag.dataset.searchText || tag.textContent || "");
+                tag.dataset.searchText = raw;
+                writeHighlightedText(tag, raw, "");
+                tag.hidden = false;
+            }
+            layoutTagRow(sidebarTags);
+        }
+
+        let hits = 0;
+        if (list) {
+            const headings = Array.from(list.querySelectorAll(":scope > dt.recipe-heading"));
+            for (const heading of headings) {
+                const detail = heading.nextElementSibling;
+                if (!detail || detail.tagName !== "DD") {
+                    continue;
+                }
+                const versionScoped = heading.dataset.modelVersionSearch === "1"
+                    || detail.dataset.modelVersionSearch === "1";
+                if (!versionScoped) {
+                    heading.hidden = false;
+                    detail.hidden = false;
+                    clearModelSectionSearchPaint(heading, detail);
+                    continue;
+                }
+                const sectionHits = applyModelVersionSectionSearch(heading, detail, needle);
+                const show = !needle || sectionHits > 0;
+                heading.hidden = !show;
+                detail.hidden = !show;
+                hits += sectionHits;
+            }
+        }
+
+        hits += applySidebarVersionDetailSearch(needle);
+
+        if (!needle && list) {
+            clearSidebarSearchHighlights(list);
+            if (sidebarVersionDetail) {
+                clearSidebarSearchHighlights(sidebarVersionDetail);
+            }
+        }
+        return hits;
+    }
+
+    function clearModelSectionSearchPaint(heading, detail) {
+        const headingRaw = headingSearchText(heading);
+        paintHeadingSearch(heading, headingRaw, "");
+        if (detail.classList.contains("model-description-html")) {
+            return;
+        }
+        applyRecipeGridSearch(detail, "", 0);
+    }
+
+    function applyModelVersionSectionSearch(heading, detail, needle) {
+        let hits = 0;
+        const headingRaw = headingSearchText(heading);
+        const headingHits = countNeedleHits(headingRaw, needle);
+        paintHeadingSearch(heading, headingRaw, needle);
+        hits += headingHits;
+
+        if (detail.classList.contains("model-description-html")) {
+            const raw = String(detail.dataset.searchText || "");
+            hits += countNeedleHits(raw, needle);
+            return hits;
+        }
+
+        hits += applyRecipeGridSearch(detail, needle, headingHits);
+        return hits;
+    }
+
+    function applySidebarVersionDetailSearch(needle) {
+        if (!sidebarVersionDetail || sidebarVersionDetail.hidden) {
+            return 0;
+        }
+        const meta = sidebarVersionDetail.querySelector(".sidebar-version-meta");
+        if (!meta) {
+            return 0;
+        }
+        const raw = String(meta.dataset.searchText || meta.textContent || "");
+        if (!meta.dataset.searchText) {
+            meta.dataset.searchText = raw;
+        }
+        if (!needle) {
+            writeHighlightedText(meta, raw, "");
+            meta.hidden = false;
+            return 0;
+        }
+        const count = countNeedleHits(raw, needle);
+        writeHighlightedText(meta, raw, count > 0 ? needle : "");
+        // Keep meta visible for context even when query misses — do not hide chrome.
+        return count;
     }
 
     function clearSidebarSearchHighlights(list) {
@@ -3868,9 +3985,12 @@
         }
         if (sidebar) {
             sidebar.classList.remove("is-model-mode");
+            delete sidebar.dataset.sidebarSearchMode;
         }
         if (sidebarFind) {
             sidebarFind.hidden = false;
+            sidebarFind.placeholder = "Search...";
+            sidebarFind.setAttribute("aria-label", "Search");
         }
         const civitaiLinkEl = document.querySelector("#sidebar-civitai-link");
         if (civitaiLinkEl) {
@@ -17041,7 +17161,7 @@
         return rows;
     }
 
-    function appendModelSection(title, rows) {
+    function appendModelSection(title, rows, options) {
         if (!sidebarPanelMetadata || !rows || !rows.length) {
             return;
         }
@@ -17049,12 +17169,19 @@
         if (!usable.length) {
             return;
         }
+        const versionSearch = Boolean(options && options.versionSearch);
         const term = document.createElement("dt");
         term.className = "recipe-heading recipe-model";
         term.dataset.searchText = String(title || "");
+        if (versionSearch) {
+            term.dataset.modelVersionSearch = "1";
+        }
         term.textContent = title;
         const detail = document.createElement("dd");
         detail.className = "recipe-card recipe-model";
+        if (versionSearch) {
+            detail.dataset.modelVersionSearch = "1";
+        }
         const grid = document.createElement("ul");
         grid.className = "recipe-grid";
         for (const row of usable) {
@@ -17064,7 +17191,7 @@
         sidebarPanelMetadata.append(term, detail);
     }
 
-    function appendModelHtmlSection(title, htmlSource) {
+    function appendModelHtmlSection(title, htmlSource, options) {
         if (!sidebarPanelMetadata) {
             return;
         }
@@ -17072,12 +17199,19 @@
         if (!html) {
             return;
         }
+        const versionSearch = Boolean(options && options.versionSearch);
         const term = document.createElement("dt");
         term.className = "recipe-heading recipe-model";
         term.dataset.searchText = String(title || "");
+        if (versionSearch) {
+            term.dataset.modelVersionSearch = "1";
+        }
         term.textContent = title;
         const detail = document.createElement("dd");
         detail.className = "recipe-card recipe-model model-description-html";
+        if (versionSearch) {
+            detail.dataset.modelVersionSearch = "1";
+        }
         detail.dataset.searchText = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
         detail.innerHTML = html;
         sidebarPanelMetadata.append(term, detail);
@@ -17120,7 +17254,7 @@
             }
             rows.push({ label: label, value: value || "—" });
         });
-        appendModelSection("Files", rows);
+        appendModelSection("Files", rows, { versionSearch: true });
     }
 
     function fillModelPayload(detail) {
@@ -17128,6 +17262,9 @@
         showSidebarModelTitle(detail.name || ("Model #" + detail.id));
         fillTagRow(sidebarTags, modelTagEntries(detail));
         requestAnimationFrame(() => layoutTagRows(sidebar));
+        if (sidebar) {
+            sidebar.dataset.sidebarSearchMode = "model-version";
+        }
         if (!sidebarPanelMetadata) {
             return;
         }
@@ -17203,11 +17340,12 @@
                     ["Stats", "stats", formatCivitAiStats]
                 ]));
             }
-            appendModelSection("Version", versionRows);
+            appendModelSection("Version", versionRows, { versionSearch: true });
             if (versionPayload) {
                 appendModelHtmlSection(
                     "Version description",
-                    typeof versionPayload.description === "string" ? versionPayload.description : ""
+                    typeof versionPayload.description === "string" ? versionPayload.description : "",
+                    { versionSearch: true }
                 );
                 appendModelFilesSection(versionPayload.files);
             }
@@ -17216,6 +17354,9 @@
         setSidebarPayloadTab("metadata");
         if (sidebarPayloadTabs) {
             sidebarPayloadTabs.hidden = true;
+        }
+        if (sidebarFind) {
+            applyPromptSearch(sidebarPayload, sidebarFind.value, sidebarFind);
         }
     }
 
@@ -17241,7 +17382,9 @@
         if (version.releaseDate) {
             bits.push(formatModelRelease(version.releaseDate));
         }
-        meta.textContent = bits.length ? bits.join(" · ") : "—";
+        const metaText = bits.length ? bits.join(" · ") : "—";
+        meta.dataset.searchText = metaText;
+        meta.textContent = metaText;
         sidebarVersionDetail.append(meta);
         if (isCivitAiLockedModel(detail)) {
             return;
@@ -17453,8 +17596,21 @@
         if (sidebarActionsToggle) {
             sidebarActionsToggle.hidden = onModel;
         }
+        if (sidebar) {
+            if (onModel) {
+                sidebar.dataset.sidebarSearchMode = "model-version";
+            } else {
+                delete sidebar.dataset.sidebarSearchMode;
+            }
+        }
         if (sidebarFind) {
-            sidebarFind.hidden = onModel;
+            // Models keep the find bar; scope is selected-version fields only.
+            sidebarFind.hidden = onModel ? editing : false;
+            sidebarFind.placeholder = onModel ? "Search version…" : "Search...";
+            sidebarFind.setAttribute("aria-label", onModel ? "Search selected version" : "Search");
+            if (onModel && !editing) {
+                applyPromptSearch(sidebarPayload, sidebarFind.value, sidebarFind);
+            }
         }
         if (cloudRunButton) {
             cloudRunButton.hidden = true;
