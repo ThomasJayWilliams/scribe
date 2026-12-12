@@ -3086,6 +3086,34 @@
         return item;
     }
 
+    function isHttpUrlValue(value) {
+        if (typeof value !== "string") {
+            return false;
+        }
+        return /^https?:\/\/\S+$/i.test(value.trim());
+    }
+
+    function appendRecipeValueChip(host, value, className) {
+        const text = String(value);
+        const trimmed = text.trim();
+        if (isHttpUrlValue(trimmed)) {
+            const link = document.createElement("a");
+            link.className = ["recipe-value", "download-link", className || ""].filter(Boolean).join(" ");
+            link.href = trimmed;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.dataset.searchText = text;
+            link.textContent = text;
+            host.append(link);
+            return;
+        }
+        const chip = document.createElement("span");
+        chip.className = ["recipe-value", className || ""].filter(Boolean).join(" ");
+        chip.dataset.searchText = text;
+        chip.textContent = text;
+        host.append(chip);
+    }
+
     function appendStructuredValue(host, value) {
         if (value == null) {
             return;
@@ -3104,12 +3132,7 @@
                     appendStructuredValue(nest, entry);
                     list.append(nest);
                 } else {
-                    const chip = document.createElement("span");
-                    chip.className = "recipe-value node-array-item";
-                    const text = String(entry);
-                    chip.dataset.searchText = text;
-                    chip.textContent = text;
-                    list.append(chip);
+                    appendRecipeValueChip(list, entry, "node-array-item");
                 }
             });
             host.append(list);
@@ -3124,12 +3147,7 @@
             host.append(nest);
             return;
         }
-        const chip = document.createElement("span");
-        chip.className = "recipe-value";
-        const text = String(value);
-        chip.dataset.searchText = text;
-        chip.textContent = text;
-        host.append(chip);
+        appendRecipeValueChip(host, value);
     }
 
     function searchTextFromValue(value) {
@@ -17346,22 +17364,7 @@
         if (file.downloadUrl) {
             value.downloadUrl = String(file.downloadUrl);
         }
-        if (file.hashes && typeof file.hashes === "object" && !Array.isArray(file.hashes)) {
-            const hashes = {};
-            for (const [hashName, hashValue] of Object.entries(file.hashes)) {
-                if (hashValue != null && hashValue !== "") {
-                    hashes[hashName] = String(hashValue);
-                }
-            }
-            if (Object.keys(hashes).length) {
-                value.hashes = hashes;
-            }
-        }
-        if (file.metadata && typeof file.metadata === "object") {
-            value.metadata = file.metadata;
-        } else if (file.metadata != null && file.metadata !== "") {
-            value.metadata = String(file.metadata);
-        }
+        // Hashes / Metadata omitted from Files display.
         return Object.keys(value).length ? value : null;
     }
 
