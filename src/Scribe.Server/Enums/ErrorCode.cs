@@ -54,6 +54,19 @@
         PipelineStagesInvalid,
         PipelineHandoffInvalid,
         PipelineRunNotActive,
-        PipelineRunCancelled
+        PipelineRunCancelled,
+        ModelNotFound,
+        ModelNameInvalid,
+        ModelNameOccupied,
+        ModelAddRequestBodyIsNull,
+        ModelVersionNotFound,
+        ModelVersionNameInvalid,
+        ModelVersionFilenameInvalid,
+        ModelTypeInvalid,
+        ModelVersionCivitAiIdOccupied,
+        ModelCivitAiIdOccupied,
+        ModelThumbnailInvalid,
+        ModelVersionReleaseDateInvalid,
+        CivitAiApiKeyInvalid
     }
 }

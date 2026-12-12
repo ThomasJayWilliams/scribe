@@ -56,6 +56,7 @@ namespace Scribe.Server
         public const string TSeaweedFS_Id = "Id";
         public const string TSeaweedFS_ActiveAssetDirectory = "ActiveAssetDirectory";
         public const string TSeaweedFS_ActiveThumbnailDirectory = "ActiveThumbnailDirectory";
+        public const string TSeaweedFS_ActiveModelThumbnailDirectory = "ActiveModelThumbnailDirectory";
         public const string TSeaweedFS_TotalAssetsDiskUsage = "TotalAssetsDiskUsage";
 
         public const string TAppSettings = "AppSettings";
@@ -64,6 +65,27 @@ namespace Scribe.Server
 
         public const string AppSetting_ComfyCloudApiKey = "ComfyCloudApiKey";
         public const string AppSetting_ComfyCloudBaseUrl = "ComfyCloudBaseUrl";
+        public const string AppSetting_CivitAiApiKey = "CivitAiApiKey";
+
+        public const string TModels = "Models";
+        public const string TModels_Id = "Id";
+        public const string TModels_Name = "Name";
+        public const string TModels_IsNSFW = "IsNSFW";
+        public const string TModels_Description = "Description";
+        public const string TModels_CivitAIId = "CivitAIId";
+        public const string TModels_CivitAIURL = "CivitAIURL";
+
+        public const string TModelVersions = "ModelVersions";
+        public const string TModelVersions_Id = "Id";
+        public const string TModelVersions_Name = "Name";
+        public const string TModelVersions_ModelId = "ModelId";
+        public const string TModelVersions_ThumbnailStorageKey = "ThumbnailStorageKey";
+        public const string TModelVersions_ModelType = "ModelType";
+        public const string TModelVersions_TriggerWords = "TriggerWords";
+        public const string TModelVersions_Filename = "Filename";
+        public const string TModelVersions_CivitAIId = "CivitAIId";
+        public const string TModelVersions_CivitAIURL = "CivitAIURL";
+        public const string TModelVersions_ReleaseDate = "ReleaseDate";
 
         /// <summary>Tab-close behavior: shutdown | ask | keep (default keep).</summary>
         public const string AppSetting_TabCloseMode = "TabCloseMode";

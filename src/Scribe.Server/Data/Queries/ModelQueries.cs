@@ -1,0 +1,272 @@
+using System.Text;
+using Microsoft.Data.Sqlite;
+using static Scribe.Server.DataConstants;
+
+namespace Scribe.Server
+{
+    public sealed class ModelQueries
+    {
+        private readonly string _connectionString;
+
+        public ModelQueries(ScribeDBOptions options)
+        {
+            _connectionString = SqliteHelper.BuildConnectionString(options.DatabasePath);
+        }
+
+        public async Task<PagedResponse<ModelShortViewModel>> ListAsync(
+            ModelListRequest request,
+            CancellationToken cancellationToken)
+        {
+            var pageSize = request.PageSize <= 0 ? 50 : Math.Clamp(request.PageSize, 1, 200);
+            var pageNumber = request.PageNumber <= 0 ? 1 : request.PageNumber;
+            var offset = pageSize * (pageNumber - 1);
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            var sql = new StringBuilder();
+            sql.Append($"""
+                WITH LatestVersion AS (
+                    SELECT
+                        v.{TModelVersions_ModelId} AS ModelId,
+                        v.{TModelVersions_Id} AS VersionId,
+                        v.{TModelVersions_Name} AS VersionName,
+                        v.{TModelVersions_ModelType} AS ModelType,
+                        v.{TModelVersions_ThumbnailStorageKey} AS ThumbnailStorageKey,
+                        ROW_NUMBER() OVER (
+                            PARTITION BY v.{TModelVersions_ModelId}
+                            ORDER BY
+                                CASE WHEN v.{TModelVersions_ReleaseDate} IS NULL OR trim(v.{TModelVersions_ReleaseDate}) = '' THEN 1 ELSE 0 END,
+                                v.{TModelVersions_ReleaseDate} DESC,
+                                v.{TModelVersions_Id} DESC
+                        ) AS rn
+                    FROM {TModelVersions} AS v
+                )
+                SELECT
+                    m.{TModels_Id},
+                    m.{TModels_Name},
+                    m.{TModels_IsNSFW},
+                    lv.ThumbnailStorageKey,
+                    lv.VersionName,
+                    lv.ModelType,
+                    lv.VersionId,
+                    COUNT(*) OVER() AS TotalCount
+                FROM {TModels} AS m
+                LEFT JOIN LatestVersion AS lv
+                    ON lv.ModelId = m.{TModels_Id} AND lv.rn = 1
+                """);
+
+            var where = new List<string>();
+            if (request.HideNSFW)
+            {
+                where.Add($"m.{TModels_IsNSFW} = 0");
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.Search))
+            {
+                where.Add($"""
+                    (
+                        m.{TModels_Name} LIKE $like
+                        OR IFNULL(m.{TModels_Description}, '') LIKE $like
+                        OR CAST(m.{TModels_CivitAIId} AS TEXT) LIKE $like
+                        OR EXISTS (
+                            SELECT 1 FROM {TModelVersions} AS sv
+                            WHERE sv.{TModelVersions_ModelId} = m.{TModels_Id}
+                              AND (
+                                  sv.{TModelVersions_Name} LIKE $like
+                                  OR sv.{TModelVersions_Filename} LIKE $like
+                                  OR IFNULL(sv.{TModelVersions_TriggerWords}, '') LIKE $like
+                                  OR CAST(sv.{TModelVersions_CivitAIId} AS TEXT) LIKE $like
+                              )
+                        )
+                    )
+                    """);
+                read.Parameters.AddWithValue("$like", "%" + request.Search.Trim() + "%");
+            }
+
+            if (where.Count > 0)
+            {
+                sql.Append(" WHERE ").Append(string.Join(" AND ", where));
+            }
+
+            sql.Append($"""
+                 ORDER BY m.{TModels_Id} DESC
+                LIMIT $pageSize OFFSET $offset
+                """);
+            read.Parameters.AddWithValue("$pageSize", pageSize);
+            read.Parameters.AddWithValue("$offset", offset);
+            read.CommandText = sql.ToString();
+
+            var items = new List<ModelShortViewModel>();
+            var totalCount = 0;
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                items.Add(new ModelShortViewModel
+                {
+                    Id = reader.GetInt64(0),
+                    Name = reader.GetString(1),
+                    IsNSFW = reader.GetInt16(2) > 0,
+                    ThumbnailStorageKey = reader.IsDBNull(3) ? null : reader.GetString(3),
+                    LatestVersionName = reader.IsDBNull(4) ? null : reader.GetString(4),
+                    LatestModelType = reader.IsDBNull(5) ? null : reader.GetString(5),
+                    LatestVersionId = reader.IsDBNull(6) ? null : reader.GetInt64(6)
+                });
+                totalCount = reader.GetInt32(7);
+            }
+
+            return new PagedResponse<ModelShortViewModel>
+            {
+                Items = items,
+                TotalCount = totalCount
+            };
+        }
+
+        public async Task<ModelViewModel> GetByIdAsync(long id, CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(id))
+            {
+                throw new ServerException(
+                    ErrorCode.IdIsInvalid,
+                    "Model id is invalid.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TModels_Id}, {TModels_Name}, {TModels_IsNSFW}, {TModels_Description},
+                    {TModels_CivitAIId}, {TModels_CivitAIURL}
+                FROM {TModels}
+                WHERE {TModels_Id} = $id
+                """;
+            read.Parameters.AddWithValue("$id", id);
+
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                throw new ServerException(
+                    ErrorCode.ModelNotFound,
+                    "Model is not found.",
+                    StatusCodes.Status404NotFound);
+            }
+
+            var model = new ModelViewModel
+            {
+                Id = reader.GetInt64(0),
+                Name = reader.GetString(1),
+                IsNSFW = reader.GetInt16(2) > 0,
+                Description = reader.IsDBNull(3) ? null : reader.GetString(3),
+                CivitAIId = reader.IsDBNull(4) ? null : reader.GetInt64(4),
+                CivitAIURL = reader.IsDBNull(5) ? null : reader.GetString(5)
+            };
+            await reader.CloseAsync();
+
+            var versions = await ListVersionsAsync(connection, id, cancellationToken);
+            var latest = PickLatest(versions);
+            return model with
+            {
+                Versions = versions,
+                ThumbnailStorageKey = latest?.ThumbnailStorageKey,
+                LatestVersionId = latest?.Id
+            };
+        }
+
+        public async Task<ModelVersionViewModel> GetVersionAsync(
+            long modelId,
+            long versionId,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(modelId) || !CommonValidator.IsIdValid(versionId))
+            {
+                throw new ServerException(
+                    ErrorCode.IdIsInvalid,
+                    "Model or version id is invalid.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TModelVersions_Id}, {TModelVersions_ModelId}, {TModelVersions_Name},
+                    {TModelVersions_ThumbnailStorageKey}, {TModelVersions_ModelType},
+                    {TModelVersions_TriggerWords}, {TModelVersions_Filename},
+                    {TModelVersions_CivitAIId}, {TModelVersions_CivitAIURL},
+                    {TModelVersions_ReleaseDate}
+                FROM {TModelVersions}
+                WHERE {TModelVersions_Id} = $versionId
+                  AND {TModelVersions_ModelId} = $modelId
+                """;
+            read.Parameters.AddWithValue("$versionId", versionId);
+            read.Parameters.AddWithValue("$modelId", modelId);
+
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                throw new ServerException(
+                    ErrorCode.ModelVersionNotFound,
+                    "Model version is not found.",
+                    StatusCodes.Status404NotFound);
+            }
+
+            return ReadVersion(reader);
+        }
+
+        internal static async Task<List<ModelVersionViewModel>> ListVersionsAsync(
+            SqliteConnection connection,
+            long modelId,
+            CancellationToken cancellationToken)
+        {
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TModelVersions_Id}, {TModelVersions_ModelId}, {TModelVersions_Name},
+                    {TModelVersions_ThumbnailStorageKey}, {TModelVersions_ModelType},
+                    {TModelVersions_TriggerWords}, {TModelVersions_Filename},
+                    {TModelVersions_CivitAIId}, {TModelVersions_CivitAIURL},
+                    {TModelVersions_ReleaseDate}
+                FROM {TModelVersions}
+                WHERE {TModelVersions_ModelId} = $modelId
+                ORDER BY
+                    CASE WHEN {TModelVersions_ReleaseDate} IS NULL OR trim({TModelVersions_ReleaseDate}) = '' THEN 1 ELSE 0 END,
+                    {TModelVersions_ReleaseDate} DESC,
+                    {TModelVersions_Id} DESC
+                """;
+            read.Parameters.AddWithValue("$modelId", modelId);
+
+            var versions = new List<ModelVersionViewModel>();
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                versions.Add(ReadVersion(reader));
+            }
+
+            return versions;
+        }
+
+        internal static ModelVersionViewModel? PickLatest(IReadOnlyList<ModelVersionViewModel> versions)
+            => versions.Count == 0 ? null : versions[0];
+
+        internal static ModelVersionViewModel ReadVersion(SqliteDataReader reader)
+        {
+            return new ModelVersionViewModel
+            {
+                Id = reader.GetInt64(0),
+                ModelId = reader.GetInt64(1),
+                Name = reader.GetString(2),
+                ThumbnailStorageKey = reader.IsDBNull(3) ? null : reader.GetString(3),
+                ModelType = reader.GetString(4),
+                TriggerWords = reader.IsDBNull(5) ? null : reader.GetString(5),
+                Filename = reader.GetString(6),
+                CivitAIId = reader.IsDBNull(7) ? null : reader.GetInt64(7),
+                CivitAIURL = reader.IsDBNull(8) ? null : reader.GetString(8),
+                ReleaseDate = reader.IsDBNull(9) ? null : reader.GetString(9)
+            };
+        }
+
+    }
+}

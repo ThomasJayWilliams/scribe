@@ -1,0 +1,52 @@
+namespace Scribe.Server
+{
+    public sealed record ModelShortViewModel
+    {
+        public long Id { get; init; }
+        public string Name { get; init; } = "";
+        public bool IsNSFW { get; init; }
+        public string? ThumbnailStorageKey { get; init; }
+        public string? LatestVersionName { get; init; }
+        public string? LatestModelType { get; init; }
+        public long? LatestVersionId { get; init; }
+    }
+
+    public sealed record ModelVersionViewModel
+    {
+        public long Id { get; init; }
+        public long ModelId { get; init; }
+        public string Name { get; init; } = "";
+        public string? ThumbnailStorageKey { get; init; }
+        public string ModelType { get; init; } = "";
+        public string? TriggerWords { get; init; }
+        public string Filename { get; init; } = "";
+        public long? CivitAIId { get; init; }
+        public string? CivitAIURL { get; init; }
+        /// <summary>ISO-8601 UTC when set (CivitAI publishedAt / manual).</summary>
+        public string? ReleaseDate { get; init; }
+    }
+
+    public sealed record ModelViewModel
+    {
+        public long Id { get; init; }
+        public string Name { get; init; } = "";
+        public bool IsNSFW { get; init; }
+        public string? Description { get; init; }
+        public long? CivitAIId { get; init; }
+        public string? CivitAIURL { get; init; }
+        public IReadOnlyList<ModelVersionViewModel> Versions { get; init; } = [];
+        public string? ThumbnailStorageKey { get; init; }
+        public long? LatestVersionId { get; init; }
+    }
+
+    public sealed record CivitAiSettingsStatus
+    {
+        public bool Configured { get; init; }
+        public string? MaskedKey { get; init; }
+    }
+
+    public sealed record CivitAiApiKeyRequest
+    {
+        public string? ApiKey { get; init; }
+    }
+}
