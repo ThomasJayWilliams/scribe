@@ -303,14 +303,15 @@ namespace Scribe.Server
         }
 
         /// <summary>
-        /// Match library versions by Filename (NOCASE). Accepts paths; also matches basenames.
-        /// Dedupes by version id. Cap 100 distinct input names.
+        /// Match library versions by Filename (NOCASE). Inputs may be paths; matching uses
+        /// basenames (exact IN for the index) plus path-suffix LIKE for stored paths.
+        /// Dedupes by version id. Cap 100 distinct basenames.
         /// </summary>
         public async Task<IReadOnlyList<ModelFilenameMatchViewModel>> FindByFilenamesAsync(
             IReadOnlyList<string>? filenames,
             CancellationToken cancellationToken)
         {
-            var expanded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var basenames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var raw in filenames ?? Array.Empty<string>())
             {
                 var trimmed = (raw ?? string.Empty).Trim();
@@ -319,20 +320,20 @@ namespace Scribe.Server
                     continue;
                 }
 
-                expanded.Add(trimmed);
                 var baseName = Basename(trimmed);
-                if (!string.IsNullOrWhiteSpace(baseName))
+                if (string.IsNullOrWhiteSpace(baseName))
                 {
-                    expanded.Add(baseName);
+                    continue;
                 }
 
-                if (expanded.Count >= 100)
+                basenames.Add(baseName);
+                if (basenames.Count >= 100)
                 {
                     break;
                 }
             }
 
-            if (expanded.Count == 0)
+            if (basenames.Count == 0)
             {
                 return [];
             }
@@ -353,32 +354,37 @@ namespace Scribe.Server
                     m.{TModels_IsNSFW}
                 FROM {TModelVersions} AS v
                 INNER JOIN {TModels} AS m ON m.{TModels_Id} = v.{TModelVersions_ModelId}
-                WHERE
+                WHERE (
                 """);
 
-            var names = expanded.ToList();
+            var names = basenames.ToList();
+            // Exact IN uses IX_ModelVersions_Filename; LIKE covers stored path forms.
+            sql.Append($"v.{TModelVersions_Filename} IN (");
             for (var i = 0; i < names.Count; i++)
             {
                 if (i > 0)
                 {
-                    sql.Append(" OR ");
+                    sql.Append(", ");
                 }
 
                 var p = "$fn" + i.ToString();
-                // Exact filename, or stored path ending with /basename or \basename.
-                sql.Append($"""
-                    (
-                        v.{TModelVersions_Filename} = {p} COLLATE NOCASE
-                        OR v.{TModelVersions_Filename} LIKE '%/' || {p} COLLATE NOCASE
-                        OR v.{TModelVersions_Filename} LIKE '%\\' || {p} COLLATE NOCASE
-                    )
-                    """);
+                sql.Append(p);
                 read.Parameters.AddWithValue(p, names[i]);
             }
 
-            sql.Append($"""
-                 ORDER BY m.{TModels_Name} COLLATE NOCASE, v.{TModelVersions_Name} COLLATE NOCASE
-                """);
+            sql.Append(')');
+            for (var i = 0; i < names.Count; i++)
+            {
+                var p = "$fn" + i.ToString();
+                sql.Append(" OR v.").Append(TModelVersions_Filename)
+                    .Append(" LIKE '%/' || ").Append(p);
+                sql.Append(" OR v.").Append(TModelVersions_Filename)
+                    .Append(" LIKE '%\\' || ").Append(p);
+            }
+
+            sql.Append(") ORDER BY m.").Append(TModels_Name)
+                .Append(" COLLATE NOCASE, v.").Append(TModelVersions_Name)
+                .Append(" COLLATE NOCASE");
             read.CommandText = sql.ToString();
 
             var matches = new List<ModelFilenameMatchViewModel>();

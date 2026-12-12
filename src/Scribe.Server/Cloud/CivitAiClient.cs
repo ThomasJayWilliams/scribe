@@ -61,6 +61,7 @@ namespace Scribe.Server
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            // One parse: keep raw for DB, DTO for mapping, version slices without Root.Clone().
             var rawJson = document.RootElement.GetRawText();
             var model = JsonSerializer.Deserialize<CivitAiModelDto>(rawJson, JsonOptions);
             if (model is null || model.Id <= 0)
@@ -71,7 +72,8 @@ namespace Scribe.Server
                     StatusCodes.Status502BadGateway);
             }
 
-            return new CivitAiModelFetch(model, rawJson, document.RootElement.Clone());
+            var versionPayloads = ExtractVersionPayloads(document.RootElement);
+            return new CivitAiModelFetch(model, rawJson, versionPayloads);
         }
 
         public async Task<CivitAiModelVersionDto> GetModelVersionAsync(
@@ -163,11 +165,41 @@ namespace Scribe.Server
                     imageUrl);
             }
 
+            const long maxImageBytes = 40L * 1024 * 1024;
+            var contentLength = response.Content.Headers.ContentLength;
+            if (contentLength is > maxImageBytes)
+            {
+                _logger.LogWarning(
+                    "CivitAI image too large ({Bytes} bytes) for {Url}",
+                    contentLength.Value,
+                    imageUrl);
+                response.Dispose();
+                return null;
+            }
+
             var memory = new MemoryStream();
             try
             {
                 await using var network = await response.Content.ReadAsStreamAsync(cancellationToken);
-                await network.CopyToAsync(memory, cancellationToken);
+                var buffer = new byte[81920];
+                long total = 0;
+                int read;
+                while ((read = await network.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken)) > 0)
+                {
+                    total += read;
+                    if (total > maxImageBytes)
+                    {
+                        _logger.LogWarning(
+                            "CivitAI image exceeded {Max} bytes for {Url}",
+                            maxImageBytes,
+                            imageUrl);
+                        await memory.DisposeAsync();
+                        return null;
+                    }
+
+                    await memory.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                }
+
                 memory.Position = 0;
                 return memory;
             }
@@ -180,6 +212,30 @@ namespace Scribe.Server
             {
                 response.Dispose();
             }
+        }
+
+        private static IReadOnlyDictionary<long, string> ExtractVersionPayloads(JsonElement root)
+        {
+            var map = new Dictionary<long, string>();
+            if (!root.TryGetProperty("modelVersions", out var versions)
+                || versions.ValueKind != JsonValueKind.Array)
+            {
+                return map;
+            }
+
+            foreach (var entry in versions.EnumerateArray())
+            {
+                if (!entry.TryGetProperty("id", out var idEl)
+                    || !idEl.TryGetInt64(out var id)
+                    || id <= 0)
+                {
+                    continue;
+                }
+
+                map[id] = entry.GetRawText();
+            }
+
+            return map;
         }
 
         private static HttpRequestMessage BuildRequest(HttpMethod method, string url, string? apiKey)
@@ -222,7 +278,7 @@ namespace Scribe.Server
     public sealed record CivitAiModelFetch(
         CivitAiModelDto Model,
         string RawJson,
-        JsonElement Root);
+        IReadOnlyDictionary<long, string> VersionPayloads);
 
     public sealed class CivitAiModelDto
     {

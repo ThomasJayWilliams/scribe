@@ -81,6 +81,7 @@
         </div>
         <section id="sidebar-versions" class="sidebar-versions is-model" hidden>
             <div class="sidebar-version-pills" id="sidebar-version-pills" role="listbox" aria-label="Model versions"></div>
+            <div id="sidebar-version-detail" class="sidebar-version-detail" hidden></div>
             <button type="button" id="model-version-add" class="app-cta app-cta-green">Add version</button>
         </section>
         <div class="sidebar-stage">
@@ -117,7 +118,6 @@
                 <dl id="sidebar-panel-workflow" class="sidebar-payload-panel" data-sidebar-tab="workflow" hidden></dl>
                 <dl id="sidebar-panel-links" class="sidebar-payload-panel" data-sidebar-tab="links" hidden></dl>
             </div>
-            <div id="sidebar-version-detail" class="sidebar-version-detail" hidden></div>
         </div>
         <form id="edit-form" hidden novalidate>
             <section class="edit-section">
@@ -378,7 +378,7 @@
                 </div>
                 <div id="models-dashboard" class="models-dashboard" hidden>
                     <div id="model-cards" class="cards"></div>
-                    <p id="models-empty" class="library-empty" hidden>No models yet. Add one from the library menu.</p>
+                    <p id="models-empty" class="library-empty" hidden>No models yet. Add one with the Add button.</p>
                 </div>
             </div>
         </div>
@@ -846,7 +846,7 @@
                     <h3 class="settings-panel-title">CivitAI</h3>
                     <div class="settings-block">
                         <h4 class="settings-block-heading">API key</h4>
-                        <p class="settings-hint">Paste a personal API key from your CivitAI account settings. Stored only on the Scribe server — never in the browser. Fetch/import is not wired yet; this stores the key for later.</p>
+                        <p class="settings-hint">Paste a personal API key from your CivitAI account settings. Stored only on the Scribe server — never in the browser. Required for civitai.red URLs and preferred when importing from Models → Add.</p>
                         <p id="civitai-status" class="settings-cloud-status" aria-live="polite">Checking…</p>
                         <div class="settings-block-row settings-cloud-key-row">
                             <input id="civitai-key" type="password" maxlength="200" autocomplete="off" placeholder="CivitAI API key" aria-label="CivitAI API key" />

@@ -82,7 +82,29 @@ namespace Scribe.Server
             insert.Parameters.AddWithValue("$civitUrl", SqliteHelper.DbNullIfWhiteSpace(civitUrl));
             insert.Parameters.AddWithValue("$civitPayload", SqliteHelper.DbNullIfWhiteSpace(civitPayload));
 
-            var id = Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken));
+            long id;
+            try
+            {
+                id = Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken));
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                // Race after pre-check: map UNIQUE(Name) / UNIQUE(CivitAIId) to 409.
+                if (civitId is not null
+                    && ex.Message.Contains(TModels_CivitAIId, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ServerException(
+                        ErrorCode.ModelCivitAiIdOccupied,
+                        "A model with that CivitAI id already exists.",
+                        StatusCodes.Status409Conflict);
+                }
+
+                throw new ServerException(
+                    ErrorCode.ModelNameOccupied,
+                    "A model with that name already exists.",
+                    StatusCodes.Status409Conflict);
+            }
+
             await AttachTagsAsync(id, request.Tags, cancellationToken);
             return await _queries.GetByIdAsync(id, cancellationToken);
         }

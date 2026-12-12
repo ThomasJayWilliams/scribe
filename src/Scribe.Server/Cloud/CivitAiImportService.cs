@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using static Scribe.Server.DataConstants;
 
@@ -120,7 +119,15 @@ namespace Scribe.Server
             var description = NormalizeHtmlDescription(remote.Description);
             var modelType = NormalizeModelType(remote.Type);
             var versions = remote.ModelVersions ?? [];
-            var versionPayloads = ExtractVersionPayloads(fetch.Root);
+            var versionPayloads = fetch.VersionPayloads;
+
+            if (versions.Count == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.CivitAiFetchFailed,
+                    "CivitAI model has no versions to import.",
+                    StatusCodes.Status502BadGateway);
+            }
 
             // Always import the whole model (all versions), even when the URL named one version.
             try
@@ -138,6 +145,8 @@ namespace Scribe.Server
                     cancellationToken);
 
                 var importedVersions = 0;
+                var occupancySkips = 0;
+                ServerException? firstHardFailure = null;
                 foreach (var version in versions)
                 {
                     if (version.Id <= 0)
@@ -165,6 +174,7 @@ namespace Scribe.Server
                         when (ex.Code is ErrorCode.ModelVersionCivitAiIdOccupied
                             or ErrorCode.ModelVersionFilenameOccupied)
                     {
+                        occupancySkips++;
                         _logger.LogInformation(
                             "Skipping CivitAI version {VersionId}: already in library ({Code}).",
                             version.Id,
@@ -172,6 +182,7 @@ namespace Scribe.Server
                     }
                     catch (ServerException ex)
                     {
+                        firstHardFailure ??= ex;
                         _logger.LogWarning(
                             ex,
                             "Failed to import CivitAI version {VersionId} for model {ModelId}",
@@ -180,14 +191,21 @@ namespace Scribe.Server
                     }
                 }
 
-                if (importedVersions == 0 && versions.Count > 0)
+                if (importedVersions == 0)
                 {
-                    // Model row exists but every version collided — treat as duplicate library hit.
                     await _modelCommands.DeleteAsync(created.Id, cancellationToken);
+                    if (occupancySkips > 0 && firstHardFailure is null)
+                    {
+                        throw new ServerException(
+                            ErrorCode.DuplicateModel,
+                            "That CivitAI model is already in the library.",
+                            StatusCodes.Status409Conflict);
+                    }
+
                     throw new ServerException(
-                        ErrorCode.DuplicateModel,
-                        "That CivitAI model is already in the library.",
-                        StatusCodes.Status409Conflict);
+                        ErrorCode.CivitAiFetchFailed,
+                        firstHardFailure?.Message ?? "Could not import any versions from CivitAI.",
+                        StatusCodes.Status502BadGateway);
                 }
 
                 return await _modelQueries.GetByIdAsync(created.Id, cancellationToken);
@@ -260,35 +278,31 @@ namespace Scribe.Server
                 Filename = PickFilename(version.Files, version.Id),
                 CivitAIId = version.Id,
                 CivitAIURL = CivitAiUrlParser.BuildVersionPageUrl(civitModelId, version.Id),
-                ReleaseDate = string.IsNullOrWhiteSpace(version.PublishedAt)
-                    ? null
-                    : version.PublishedAt.Trim(),
+                // Soft-parse: bad publishedAt must not abort the whole import.
+                ReleaseDate = SoftReleaseDate(version.PublishedAt),
                 CivitAIPayload = string.IsNullOrWhiteSpace(versionJson) ? null : versionJson
             };
         }
 
-        private static Dictionary<long, string> ExtractVersionPayloads(JsonElement root)
+        private static string? SoftReleaseDate(string? value)
         {
-            var map = new Dictionary<long, string>();
-            if (!root.TryGetProperty("modelVersions", out var versions)
-                || versions.ValueKind != JsonValueKind.Array)
+            var trimmed = value?.Trim();
+            if (string.IsNullOrWhiteSpace(trimmed))
             {
-                return map;
+                return null;
             }
 
-            foreach (var entry in versions.EnumerateArray())
+            if (DateTimeOffset.TryParse(
+                    trimmed,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal
+                    | System.Globalization.DateTimeStyles.AdjustToUniversal,
+                    out var dto))
             {
-                if (!entry.TryGetProperty("id", out var idEl)
-                    || !idEl.TryGetInt64(out var id)
-                    || id <= 0)
-                {
-                    continue;
-                }
-
-                map[id] = entry.GetRawText();
+                return dto.UtcDateTime.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
             }
 
-            return map;
+            return null;
         }
 
         private static string NormalizeModelType(string? type)

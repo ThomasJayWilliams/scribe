@@ -3116,6 +3116,16 @@ main {
     min-width: 0;
 }
 
+.sidebar-versions .sidebar-version-detail {
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 0;
+    min-width: 0;
+}
+
 .sidebar-version-detail {
     display: flex;
     flex-direction: column;
@@ -4622,8 +4632,8 @@ button:focus-visible {
 .version-chip.is-selected,
 .card button.version-chip.is-selected,
 .sidebar button.version-chip.is-selected {
-    color: var(--ink);
-    border-color: var(--ink);
+    color: var(--accent);
+    border-color: var(--accent);
 }
 
 

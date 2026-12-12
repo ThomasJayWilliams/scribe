@@ -6390,7 +6390,8 @@
     }
 
     function revealKey(id) {
-        return "asset:" + id;
+        // Namespace by library so Asset #N and Model #N do not share blur state.
+        return (dashboardMode === "models" ? "model:" : "asset:") + id;
     }
 
     function closeLightbox() {
@@ -8734,7 +8735,8 @@
         if (!Number.isFinite(id) || id <= 0) {
             return;
         }
-        setDashboardMode("models", { explore: true });
+        // keepId so Models refresh does not close the sidebar openModel is about to show.
+        setDashboardMode("models", { explore: true, keepId: id });
         if (window.__scribeModels && typeof window.__scribeModels.open === "function") {
             window.__scribeModels.open({
                 id: id,
@@ -8961,6 +8963,16 @@
 
         if (models) {
             if (window.__scribeModels) {
+                if (options && options.explore) {
+                    // Used-models Explore: quiet gallery refresh without clobbering openModel.
+                    const keepId = options.keepId;
+                    window.__scribeModels.refresh({
+                        keepId: keepId || undefined,
+                        keepOpen: Boolean(keepId),
+                        quiet: true
+                    });
+                    return;
+                }
                 window.__scribeModels.refresh();
             }
             return;
@@ -17111,7 +17123,7 @@
                 const filtered = Boolean(appliedSearch || (tagFilter && tagFilter.value));
                 modelsEmpty.textContent = filtered
                     ? "No models match."
-                    : "No models yet. Add one from the library menu.";
+                    : "No models yet. Add one with the Add button.";
             }
         }
         if (modelsDashboard) {
@@ -17397,7 +17409,7 @@
         return rows;
     }
 
-    function appendModelSection(title, rows, options) {
+    function appendModelSection(title, rows) {
         if (!sidebarPanelMetadata || !rows || !rows.length) {
             return;
         }
@@ -17405,26 +17417,12 @@
         if (!usable.length) {
             return;
         }
-        const versionSearch = Boolean(options && options.versionSearch);
-        const searchCorpus = options && options.searchCorpus
-            ? String(options.searchCorpus)
-            : "";
         const term = document.createElement("dt");
         term.className = "recipe-heading recipe-model";
         term.dataset.searchText = String(title || "");
-        if (versionSearch) {
-            term.dataset.modelVersionSearch = "1";
-        }
         term.textContent = title;
         const detail = document.createElement("dd");
         detail.className = "recipe-card recipe-model";
-        if (versionSearch) {
-            detail.dataset.modelVersionSearch = "1";
-        }
-        if (searchCorpus) {
-            detail.dataset.searchCorpus = searchCorpus;
-            term.dataset.searchCorpus = searchCorpus;
-        }
         const grid = document.createElement("ul");
         grid.className = "recipe-grid";
         for (const row of usable) {
@@ -17434,7 +17432,7 @@
         sidebarPanelMetadata.append(term, detail);
     }
 
-    function appendModelHtmlSection(title, htmlSource, options) {
+    function appendModelHtmlSection(title, htmlSource) {
         if (!sidebarPanelMetadata) {
             return;
         }
@@ -17442,30 +17440,15 @@
         if (!html) {
             return;
         }
-        const versionSearch = Boolean(options && options.versionSearch);
-        const searchCorpus = options && options.searchCorpus
-            ? String(options.searchCorpus)
-            : "";
         const term = document.createElement("dt");
         term.className = "recipe-heading recipe-model";
         term.dataset.searchText = String(title || "");
-        if (versionSearch) {
-            term.dataset.modelVersionSearch = "1";
-        }
         term.textContent = title;
         const detail = document.createElement("dd");
         detail.className = "recipe-card recipe-model model-description-html";
-        if (versionSearch) {
-            detail.dataset.modelVersionSearch = "1";
-        }
         const plain = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
         detail.dataset.searchText = plain;
         detail.dataset.searchHtml = html;
-        if (searchCorpus || plain) {
-            const corpus = [searchCorpus, plain].filter(Boolean).join("\n");
-            detail.dataset.searchCorpus = corpus;
-            term.dataset.searchCorpus = corpus;
-        }
         detail.innerHTML = html;
         sidebarPanelMetadata.append(term, detail);
     }
@@ -17512,20 +17495,14 @@
         return Object.keys(value).length ? value : null;
     }
 
-    function appendModelFilesSection(files, options) {
+    function appendModelFilesSection(files) {
         if (!sidebarPanelMetadata || !Array.isArray(files) || !files.length) {
             return;
         }
         const displayFiles = [];
-        const corpusBits = [];
         files.forEach((file) => {
             if (!file || typeof file !== "object") {
                 return;
-            }
-            try {
-                corpusBits.push(JSON.stringify(file));
-            } catch (error) {
-                // ignore
             }
             const value = fileToDisplayValue(file);
             if (value) {
@@ -17540,45 +17517,7 @@
             label: value.name || ("File " + (index + 1)),
             value: value
         }));
-        appendModelSection("Files", rows, {
-            versionSearch: true,
-            searchCorpus: [
-                options && options.searchCorpus ? String(options.searchCorpus) : "",
-                corpusBits.join("\n")
-            ].filter(Boolean).join("\n")
-        });
-    }
-
-    function buildSelectedVersionSearchCorpus(version, versionPayload) {
-        if (!version) {
-            return "";
-        }
-        const parts = [];
-        const push = (value) => {
-            if (value == null || value === "") {
-                return;
-            }
-            parts.push(String(value));
-        };
-        push(version.name);
-        push(version.modelType);
-        push(version.filename);
-        push(version.triggerWords);
-        push(version.releaseDate ? formatModelRelease(version.releaseDate) : version.releaseDate);
-        push(version.civitAIId);
-        push(version.civitAIURL);
-        push(version.imageStorageKey || version.image);
-        push(version.thumbnailStorageKey || version.thumbnail);
-        if (typeof version.civitAIPayload === "string" && version.civitAIPayload.trim()) {
-            push(version.civitAIPayload);
-        } else if (versionPayload) {
-            try {
-                push(JSON.stringify(versionPayload));
-            } catch (error) {
-                // ignore
-            }
-        }
-        return parts.join("\n");
+        appendModelSection("Files", rows);
     }
 
     function collectRemainingVersionPayloadRows(payload, usedKeys) {
@@ -17675,7 +17614,6 @@
         appendModelSection("Model", modelRows);
 
         if (version) {
-            const versionCorpus = buildSelectedVersionSearchCorpus(version, versionPayload);
             const versionRows = [
                 { label: "Name", value: version.name || "" },
                 { label: "Model type", value: version.modelType || "" },
@@ -17710,17 +17648,13 @@
                 // Remaining CivitAIPayload keys (minus Stats/Index/Images/…).
                 versionRows.push(...collectRemainingVersionPayloadRows(versionPayload, usedPayloadKeys));
             }
-            appendModelSection("Version", versionRows, {
-                versionSearch: true,
-                searchCorpus: versionCorpus
-            });
+            appendModelSection("Version", versionRows);
             if (versionPayload) {
                 appendModelHtmlSection(
                     "Version description",
-                    typeof versionPayload.description === "string" ? versionPayload.description : "",
-                    { versionSearch: true, searchCorpus: versionCorpus }
+                    typeof versionPayload.description === "string" ? versionPayload.description : ""
                 );
-                appendModelFilesSection(versionPayload.files, { searchCorpus: versionCorpus });
+                appendModelFilesSection(versionPayload.files);
             }
         }
 
@@ -17925,6 +17859,10 @@
                 selectedModelVersionId = resolveLatestModelVersionId(detail);
             }
             presentModelMedia(detail);
+            // Mirror top-bar search into sidebar find (same as Assets openAsset).
+            if (appliedSearch && sidebarFind) {
+                sidebarFind.value = appliedSearch;
+            }
             fillModelPayload(detail);
             renderSidebarVersions(detail);
             syncModelSidebarChrome(false);
@@ -17982,7 +17920,7 @@
         if (sidebarFind) {
             // Models keep the find bar; scope is selected-version fields only.
             sidebarFind.hidden = onModel ? editing : false;
-            sidebarFind.placeholder = onModel ? "Search version…" : "Search...";
+            sidebarFind.placeholder = onModel ? "Search model…" : "Search...";
             sidebarFind.setAttribute("aria-label", onModel ? "Search selected version" : "Search");
             if (onModel && !editing) {
                 applyPromptSearch(sidebarPayload, sidebarFind.value, sidebarFind);
@@ -18636,26 +18574,14 @@
     if (modelCreateForm) {
         modelCreateForm.addEventListener("submit", (event) => submitModelCreate(event));
     }
-    if (modelCreateDialog) {
-        modelCreateDialog.addEventListener("click", (event) => {
-            if (event.target === modelCreateDialog) {
-                closeModelCreate();
-            }
-        });
-    }
+    bindOverlayBackdropClose(modelCreateDialog, closeModelCreate);
     if (modelVersionCancel) {
         modelVersionCancel.addEventListener("click", () => closeModelVersionDialog());
     }
     if (modelVersionForm) {
         modelVersionForm.addEventListener("submit", (event) => submitModelVersion(event));
     }
-    if (modelVersionDialog) {
-        modelVersionDialog.addEventListener("click", (event) => {
-            if (event.target === modelVersionDialog) {
-                closeModelVersionDialog();
-            }
-        });
-    }
+    bindOverlayBackdropClose(modelVersionDialog, closeModelVersionDialog);
     if (modelVersionAdd) {
         modelVersionAdd.addEventListener("click", () => {
             if (activeModel) {
