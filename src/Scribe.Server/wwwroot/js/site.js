@@ -560,6 +560,7 @@
     let jobsHistoryPollPaused = false;
     let jobsActionBusy = false;
     let dashboardMode = "assets";
+    document.documentElement.dataset.dashboardMode = dashboardMode;
     /** @type {{ id: number, name: string, description?: string|null, isFinished?: boolean } | null} */
     let activeProject = null;
     let projectAssetRole = "Source";
@@ -8262,6 +8263,8 @@
 
         const modeChanged = mode !== dashboardMode;
         dashboardMode = mode;
+        // Root data attr drives full-app accent theme CSS vars (Project Mode still wins).
+        document.documentElement.dataset.dashboardMode = mode;
         const jobs = mode === "jobs";
         const workflows = mode === "workflows";
         const models = mode === "models";
