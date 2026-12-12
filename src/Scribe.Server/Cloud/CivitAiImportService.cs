@@ -162,11 +162,13 @@ namespace Scribe.Server
                             cancellationToken);
                     }
                     catch (ServerException ex)
-                        when (ex.Code is ErrorCode.ModelVersionCivitAiIdOccupied)
+                        when (ex.Code is ErrorCode.ModelVersionCivitAiIdOccupied
+                            or ErrorCode.ModelVersionFilenameOccupied)
                     {
                         _logger.LogInformation(
-                            "Skipping CivitAI version {VersionId}: already in library.",
-                            version.Id);
+                            "Skipping CivitAI version {VersionId}: already in library ({Code}).",
+                            version.Id,
+                            ex.Code);
                     }
                     catch (ServerException ex)
                     {
@@ -255,7 +257,7 @@ namespace Scribe.Server
                     : version.Name.Trim(),
                 ModelType = modelType,
                 TriggerWords = JoinTriggerWords(version.TrainedWords),
-                Filename = PickFilename(version.Files),
+                Filename = PickFilename(version.Files, version.Id),
                 CivitAIId = version.Id,
                 CivitAIURL = CivitAiUrlParser.BuildVersionPageUrl(civitModelId, version.Id),
                 ReleaseDate = string.IsNullOrWhiteSpace(version.PublishedAt)
@@ -330,11 +332,11 @@ namespace Scribe.Server
             return parts.Count == 0 ? null : string.Join(", ", parts);
         }
 
-        private static string PickFilename(IReadOnlyList<CivitAiFileDto>? files)
+        private static string PickFilename(IReadOnlyList<CivitAiFileDto>? files, long civitVersionId)
         {
             if (files is null || files.Count == 0)
             {
-                return "(no file)";
+                return $"(no file · civit:{civitVersionId})";
             }
 
             var primary = files.FirstOrDefault(f => f.Primary && !string.IsNullOrWhiteSpace(f.Name));
@@ -352,7 +354,9 @@ namespace Scribe.Server
             }
 
             var any = files.FirstOrDefault(f => !string.IsNullOrWhiteSpace(f.Name));
-            return any?.Name?.Trim() is { Length: > 0 } name ? name : "(no file)";
+            return any?.Name?.Trim() is { Length: > 0 } name
+                ? name
+                : $"(no file · civit:{civitVersionId})";
         }
 
         private static string? PickImageUrl(IReadOnlyList<CivitAiImageDto>? images)

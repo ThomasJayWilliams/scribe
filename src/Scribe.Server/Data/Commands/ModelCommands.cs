@@ -293,6 +293,7 @@ namespace Scribe.Server
             }
 
             await EnsureVersionCivitIdAvailableAsync(connection, civitId, excludeId: null, cancellationToken);
+            await EnsureFilenameAvailableAsync(connection, filename, excludeId: null, cancellationToken);
 
             await using var insert = connection.CreateCommand();
             insert.CommandText = $"""
@@ -324,7 +325,19 @@ namespace Scribe.Server
             insert.Parameters.AddWithValue("$releaseDate", SqliteHelper.DbNullIfWhiteSpace(releaseDate));
             insert.Parameters.AddWithValue("$civitPayload", SqliteHelper.DbNullIfWhiteSpace(civitPayload));
 
-            var versionId = Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken));
+            long versionId;
+            try
+            {
+                versionId = Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken));
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new ServerException(
+                    ErrorCode.ModelVersionFilenameOccupied,
+                    "Another model version already uses that filename.",
+                    StatusCodes.Status409Conflict);
+            }
+
             return await _queries.GetVersionAsync(modelId, versionId, cancellationToken);
         }
 
@@ -406,6 +419,7 @@ namespace Scribe.Server
             }
 
             await EnsureVersionCivitIdAvailableAsync(connection, civitId, excludeId: versionId, cancellationToken);
+            await EnsureFilenameAvailableAsync(connection, filename, excludeId: versionId, cancellationToken);
 
             await using var update = connection.CreateCommand();
             if (clearImage)
@@ -450,7 +464,17 @@ namespace Scribe.Server
             update.Parameters.AddWithValue("$releaseDate", SqliteHelper.DbNullIfWhiteSpace(releaseDate));
             update.Parameters.AddWithValue("$versionId", versionId);
             update.Parameters.AddWithValue("$modelId", modelId);
-            await update.ExecuteNonQueryAsync(cancellationToken);
+            try
+            {
+                await update.ExecuteNonQueryAsync(cancellationToken);
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new ServerException(
+                    ErrorCode.ModelVersionFilenameOccupied,
+                    "Another model version already uses that filename.",
+                    StatusCodes.Status409Conflict);
+            }
 
             if (clearImage)
             {
@@ -1097,6 +1121,41 @@ namespace Scribe.Server
                 throw new ServerException(
                     ErrorCode.ModelVersionCivitAiIdOccupied,
                     "Another model version already uses that CivitAI id.",
+                    StatusCodes.Status409Conflict);
+            }
+        }
+
+        private static async Task EnsureFilenameAvailableAsync(
+            SqliteConnection connection,
+            string filename,
+            long? excludeId,
+            CancellationToken cancellationToken)
+        {
+            await using var read = connection.CreateCommand();
+            read.CommandText = excludeId is null
+                ? $"""
+                    SELECT {TModelVersions_Id} FROM {TModelVersions}
+                    WHERE {TModelVersions_Filename} = $filename COLLATE NOCASE
+                    LIMIT 1
+                    """
+                : $"""
+                    SELECT {TModelVersions_Id} FROM {TModelVersions}
+                    WHERE {TModelVersions_Filename} = $filename COLLATE NOCASE
+                      AND {TModelVersions_Id} <> $excludeId
+                    LIMIT 1
+                    """;
+            read.Parameters.AddWithValue("$filename", filename);
+            if (excludeId is not null)
+            {
+                read.Parameters.AddWithValue("$excludeId", excludeId.Value);
+            }
+
+            var occupied = await read.ExecuteScalarAsync(cancellationToken);
+            if (occupied is not null && occupied is not DBNull)
+            {
+                throw new ServerException(
+                    ErrorCode.ModelVersionFilenameOccupied,
+                    "Another model version already uses that filename.",
                     StatusCodes.Status409Conflict);
             }
         }

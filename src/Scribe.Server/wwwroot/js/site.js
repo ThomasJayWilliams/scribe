@@ -601,6 +601,7 @@
     let cloudPollJobId = 0;
     let sidebarLinkedJobId = 0;
     let sidebarLinkedJobTicket = 0;
+    let sidebarUsedModelsTicket = 0;
     /** Compare helpers live only in job-compare.js (ScribeJobCompare). Soft fallbacks caused silent empty UI. */
     const JobCompare = (function resolveJobCompare() {
         const api = globalThis.ScribeJobCompare;
@@ -2763,9 +2764,10 @@
             empty.textContent = "No workflow nodes on this asset.";
             workflowHost.append(empty);
         }
-        // Links come from the linked Cloud job (Job + optional Workflow).
+        // Links come from the linked Cloud job (Job + optional Workflow) plus Used models.
         // Save-from-asset is fire-and-forget — no workflow↔asset backlink.
         refreshSidebarJobSection(item && item.id);
+        refreshSidebarUsedModels(item);
         setSidebarPayloadTab(sidebarActiveTab || "metadata");
         applyPromptSearch(sidebarPayload, sidebarFind.value, sidebarFind);
     }
@@ -2828,10 +2830,12 @@
         }
         sidebarTags.replaceChildren();
         sidebarLinkedJobTicket += 1;
+        sidebarUsedModelsTicket += 1;
         sidebarLinkedJobId = 0;
         sidebarLinkedWorkflowId = 0;
         removeSidebarJobSection();
         removeSidebarWorkflowLinkSection();
+        removeSidebarUsedModelsSection();
     }
 
     function showSidebarTags(item) {
@@ -8292,6 +8296,170 @@
             renderSidebarJobSection(job, id);
         } catch (error) {
             // Keep cached Job section if present.
+        }
+    }
+
+    function collectSafetensorsFilenames(nodes) {
+        const found = new Set();
+        function walk(value) {
+            if (typeof value === "string") {
+                const trimmed = value.trim();
+                if (!/\.safetensors$/i.test(trimmed)) {
+                    return;
+                }
+                found.add(trimmed);
+                const base = trimmed.split(/[/\\]/).pop();
+                if (base) {
+                    found.add(base);
+                }
+                return;
+            }
+            if (Array.isArray(value)) {
+                for (const entry of value) {
+                    walk(entry);
+                }
+                return;
+            }
+            if (value && typeof value === "object") {
+                for (const entry of Object.values(value)) {
+                    walk(entry);
+                }
+            }
+        }
+        for (const node of Array.isArray(nodes) ? nodes : []) {
+            walk(node && node.inputs);
+        }
+        return Array.from(found);
+    }
+
+    function removeSidebarUsedModelsSection() {
+        const host = sidebarPanelLinks || sidebarPayload;
+        if (!host) {
+            return;
+        }
+        for (const node of Array.from(host.querySelectorAll(".recipe-used-models"))) {
+            node.remove();
+        }
+    }
+
+    function renderSidebarUsedModels(matches) {
+        removeSidebarUsedModelsSection();
+        const host = sidebarPanelLinks || sidebarPayload;
+        const list = Array.isArray(matches) ? matches : [];
+        if (!host || !list.length) {
+            return;
+        }
+        const term = document.createElement("dt");
+        term.className = "recipe-heading recipe-model recipe-used-models";
+        term.dataset.searchText = "Used models";
+        term.textContent = "Used models";
+        const detail = document.createElement("dd");
+        detail.className = "recipe-card recipe-model recipe-used-models";
+        const grid = document.createElement("ul");
+        grid.className = "recipe-grid";
+        const searchBits = ["Used models"];
+        for (const match of list) {
+            const modelId = Number(match.modelId || match.ModelId) || 0;
+            const versionId = Number(match.versionId || match.VersionId) || 0;
+            const modelName = String(match.modelName || match.ModelName || ("Model #" + modelId));
+            const versionName = String(match.versionName || match.VersionName || "");
+            const filename = String(match.filename || match.Filename || "");
+            const modelType = String(match.modelType || match.ModelType || "");
+            const labelParts = [modelName];
+            if (versionName) {
+                labelParts.push(versionName);
+            }
+            if (modelType) {
+                labelParts.push(modelType);
+            }
+            const label = labelParts.join(" · ");
+            const row = document.createElement("li");
+            row.classList.add("is-multiline", "used-model-row");
+            const key = document.createElement("span");
+            key.className = "recipe-key";
+            key.dataset.searchText = filename || modelName;
+            key.textContent = filename || "Model";
+            const hostValue = document.createElement("div");
+            hostValue.className = "recipe-value-host";
+            const wrap = document.createElement("div");
+            wrap.className = "recipe-job-source";
+            const nameEl = document.createElement("span");
+            nameEl.className = "recipe-value recipe-job-source-name";
+            nameEl.dataset.searchText = label;
+            nameEl.textContent = label;
+            wrap.append(nameEl);
+            if (modelId > 0) {
+                const viewBtn = sectionAction({
+                    label: "View",
+                    ariaLabel: "View model " + modelName,
+                    onClick: () => openUsedModelFromAssetLinks(modelId, modelName, versionId)
+                });
+                wrap.append(viewBtn);
+            }
+            hostValue.dataset.searchText = label;
+            hostValue.append(wrap);
+            row.dataset.searchText = [filename, label].join(" ").trim();
+            row.append(key, hostValue);
+            grid.append(row);
+            searchBits.push(filename, label);
+        }
+        detail.append(grid);
+        detail.dataset.searchText = searchBits.join(" ").trim();
+        host.append(term, detail);
+    }
+
+    function openUsedModelFromAssetLinks(modelId, modelName, versionId) {
+        const id = Number(modelId);
+        if (!Number.isFinite(id) || id <= 0) {
+            return;
+        }
+        setDashboardMode("models", { explore: true });
+        if (window.__scribeModels && typeof window.__scribeModels.open === "function") {
+            window.__scribeModels.open({
+                id: id,
+                name: modelName || ("Model #" + id),
+                latestVersionId: versionId || null,
+                versionId: versionId || null
+            });
+            return;
+        }
+        showErrorToast("Models library is not ready.", { title: "Used models" });
+    }
+
+    async function refreshSidebarUsedModels(item) {
+        const ticket = ++sidebarUsedModelsTicket;
+        removeSidebarUsedModelsSection();
+        const filenames = collectSafetensorsFilenames(item && item.nodes);
+        if (!filenames.length) {
+            return;
+        }
+        try {
+            const response = await fetch("/api/models/by-filenames", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ filenames: filenames })
+            });
+            if (ticket !== sidebarUsedModelsTicket) {
+                return;
+            }
+            if (!response.ok) {
+                showErrorToast(
+                    await errorMessage(response, "Could not match used models."),
+                    { title: "Used models" }
+                );
+                return;
+            }
+            const matches = await response.json();
+            if (ticket !== sidebarUsedModelsTicket) {
+                return;
+            }
+            renderSidebarUsedModels(matches);
+            applyPromptSearch(sidebarPayload, sidebarFind.value, sidebarFind);
+        } catch (error) {
+            if (ticket !== sidebarUsedModelsTicket) {
+                return;
+            }
+            showErrorToast("Could not match used models.", { title: "Used models" });
         }
     }
 
@@ -17197,7 +17365,8 @@
         exitModelEdit();
         activeItem = null;
         activeModel = null;
-        selectedModelVersionId = item.latestVersionId || null;
+        const preferredVersionId = item.versionId || item.latestVersionId || null;
+        selectedModelVersionId = preferredVersionId;
         renderPlace(null);
         if (place) {
             place.hidden = true;
@@ -17231,7 +17400,14 @@
             }
             activeModel = detail;
             revealed = revealedIds.has(revealKey(detail.id));
-            selectedModelVersionId = resolveLatestModelVersionId(detail);
+            if (
+                preferredVersionId != null
+                && (detail.versions || []).some((entry) => String(entry.id) === String(preferredVersionId))
+            ) {
+                selectedModelVersionId = preferredVersionId;
+            } else {
+                selectedModelVersionId = resolveLatestModelVersionId(detail);
+            }
             presentModelMedia(detail);
             fillModelPayload(detail);
             renderSidebarVersions(detail);
@@ -17992,6 +18168,7 @@
         isActive: isModelsDashboardActive,
         refresh: refreshModels,
         resetPage: function () { modelPage = 1; },
+        open: openModel,
         openCreate: openModelCreate,
         enterEdit: enterModelEdit,
         exitEdit: exitModelEdit,

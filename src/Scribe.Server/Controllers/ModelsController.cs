@@ -50,6 +50,20 @@ namespace Scribe.Server
             return Ok(await _queries.GetByIdAsync(id, cancellationToken));
         }
 
+        /// <summary>
+        /// Resolve ModelVersions by Filename (for Asset Links “Used models”).
+        /// Body: <c>{ "filenames": ["foo.safetensors", ...] }</c> — paths OK; basenames matched.
+        /// </summary>
+        [HttpPost("by-filenames")]
+        [Consumes("application/json")]
+        [ProducesResponseType(typeof(IReadOnlyList<ModelFilenameMatchViewModel>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> FindByFilenamesAsync(
+            [FromBody] ModelFilenamesRequest? request,
+            CancellationToken cancellationToken)
+        {
+            return Ok(await _queries.FindByFilenamesAsync(request?.Filenames, cancellationToken));
+        }
+
         [HttpPost]
         [Consumes("application/json")]
         [ProducesResponseType(typeof(ModelViewModel), StatusCodes.Status200OK)]

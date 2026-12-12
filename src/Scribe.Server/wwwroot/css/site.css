@@ -3151,6 +3151,14 @@ main {
     white-space: normal;
 }
 
+.sidebar-payload .used-model-row .recipe-job-source {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
 .sidebar-payload .model-description-html a {
     color: var(--accent);
 }

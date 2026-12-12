@@ -49,6 +49,23 @@ namespace Scribe.Server
         public long? LatestVersionId { get; init; }
     }
 
+    /// <summary>Asset Links “Used models” match: version Filename → library model.</summary>
+    public sealed record ModelFilenameMatchViewModel
+    {
+        public long ModelId { get; init; }
+        public string ModelName { get; init; } = "";
+        public long VersionId { get; init; }
+        public string VersionName { get; init; } = "";
+        public string Filename { get; init; } = "";
+        public string ModelType { get; init; } = "";
+        public bool IsNSFW { get; init; }
+    }
+
+    public sealed class ModelFilenamesRequest
+    {
+        public string[]? Filenames { get; set; }
+    }
+
     public sealed record CivitAiSettingsStatus
     {
         public bool Configured { get; init; }

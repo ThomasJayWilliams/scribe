@@ -62,6 +62,7 @@
         ModelVersionNotFound,
         ModelVersionNameInvalid,
         ModelVersionFilenameInvalid,
+        ModelVersionFilenameOccupied,
         ModelTypeInvalid,
         ModelVersionCivitAiIdOccupied,
         ModelCivitAiIdOccupied,

@@ -123,6 +123,8 @@ namespace Scribe.Server
                     ON {TModels}({TModels_Name});
                 CREATE INDEX IF NOT EXISTS IX_ModelVersions_ModelId
                     ON {TModelVersions}({TModelVersions_ModelId});
+                CREATE INDEX IF NOT EXISTS IX_ModelVersions_Filename
+                    ON {TModelVersions}({TModelVersions_Filename});
                 CREATE INDEX IF NOT EXISTS IX_ModelVersions_ReleaseDate_Id
                     ON {TModelVersions}({TModelVersions_ReleaseDate} DESC, {TModelVersions_Id} DESC);
                 CREATE INDEX IF NOT EXISTS IX_ModelTags_TagId
@@ -560,7 +562,7 @@ namespace Scribe.Server
                     {TModelVersions_ThumbnailStorageKey} TEXT NULL,
                     {TModelVersions_ModelType} TEXT NOT NULL,
                     {TModelVersions_TriggerWords} TEXT NULL COLLATE NOCASE,
-                    {TModelVersions_Filename} TEXT NOT NULL COLLATE NOCASE,
+                    {TModelVersions_Filename} TEXT NOT NULL COLLATE NOCASE UNIQUE,
                     {TModelVersions_CivitAIId} INTEGER NULL UNIQUE,
                     {TModelVersions_CivitAIURL} TEXT NULL,
                     {TModelVersions_ReleaseDate} TEXT NULL,

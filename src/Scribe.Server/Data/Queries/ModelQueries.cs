@@ -302,6 +302,118 @@ namespace Scribe.Server
             return map;
         }
 
+        /// <summary>
+        /// Match library versions by Filename (NOCASE). Accepts paths; also matches basenames.
+        /// Dedupes by version id. Cap 100 distinct input names.
+        /// </summary>
+        public async Task<IReadOnlyList<ModelFilenameMatchViewModel>> FindByFilenamesAsync(
+            IReadOnlyList<string>? filenames,
+            CancellationToken cancellationToken)
+        {
+            var expanded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var raw in filenames ?? Array.Empty<string>())
+            {
+                var trimmed = (raw ?? string.Empty).Trim();
+                if (trimmed.Length == 0)
+                {
+                    continue;
+                }
+
+                expanded.Add(trimmed);
+                var baseName = Basename(trimmed);
+                if (!string.IsNullOrWhiteSpace(baseName))
+                {
+                    expanded.Add(baseName);
+                }
+
+                if (expanded.Count >= 100)
+                {
+                    break;
+                }
+            }
+
+            if (expanded.Count == 0)
+            {
+                return [];
+            }
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            var sql = new StringBuilder();
+            sql.Append($"""
+                SELECT
+                    m.{TModels_Id},
+                    m.{TModels_Name},
+                    v.{TModelVersions_Id},
+                    v.{TModelVersions_Name},
+                    v.{TModelVersions_Filename},
+                    v.{TModelVersions_ModelType},
+                    m.{TModels_IsNSFW}
+                FROM {TModelVersions} AS v
+                INNER JOIN {TModels} AS m ON m.{TModels_Id} = v.{TModelVersions_ModelId}
+                WHERE
+                """);
+
+            var names = expanded.ToList();
+            for (var i = 0; i < names.Count; i++)
+            {
+                if (i > 0)
+                {
+                    sql.Append(" OR ");
+                }
+
+                var p = "$fn" + i.ToString();
+                // Exact filename, or stored path ending with /basename or \basename.
+                sql.Append($"""
+                    (
+                        v.{TModelVersions_Filename} = {p} COLLATE NOCASE
+                        OR v.{TModelVersions_Filename} LIKE '%/' || {p} COLLATE NOCASE
+                        OR v.{TModelVersions_Filename} LIKE '%\\' || {p} COLLATE NOCASE
+                    )
+                    """);
+                read.Parameters.AddWithValue(p, names[i]);
+            }
+
+            sql.Append($"""
+                 ORDER BY m.{TModels_Name} COLLATE NOCASE, v.{TModelVersions_Name} COLLATE NOCASE
+                """);
+            read.CommandText = sql.ToString();
+
+            var matches = new List<ModelFilenameMatchViewModel>();
+            var seenVersions = new HashSet<long>();
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var versionId = reader.GetInt64(2);
+                if (!seenVersions.Add(versionId))
+                {
+                    continue;
+                }
+
+                matches.Add(new ModelFilenameMatchViewModel
+                {
+                    ModelId = reader.GetInt64(0),
+                    ModelName = reader.GetString(1),
+                    VersionId = versionId,
+                    VersionName = reader.GetString(3),
+                    Filename = reader.GetString(4),
+                    ModelType = reader.GetString(5),
+                    IsNSFW = reader.GetInt64(6) != 0
+                });
+            }
+
+            return matches;
+        }
+
+        private static string Basename(string path)
+        {
+            var normalized = path.Replace('\\', '/');
+            var slash = normalized.LastIndexOf('/');
+            return slash < 0 ? normalized : normalized[(slash + 1)..];
+        }
+
         public async Task<ModelVersionViewModel> GetVersionAsync(
             long modelId,
             long versionId,
