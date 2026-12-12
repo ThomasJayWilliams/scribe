@@ -1,5 +1,4 @@
-using System.Net;
-using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using static Scribe.Server.DataConstants;
 
@@ -83,10 +82,10 @@ namespace Scribe.Server
                 modelId = version.ModelId;
             }
 
-            CivitAiModelDto remote;
+            CivitAiModelFetch fetch;
             try
             {
-                remote = await _client.GetModelAsync(
+                fetch = await _client.GetModelAsync(
                     modelId,
                     apiBase,
                     keyForRequests,
@@ -113,12 +112,15 @@ namespace Scribe.Server
                     StatusCodes.Status504GatewayTimeout);
             }
 
+            var remote = fetch.Model;
             var name = string.IsNullOrWhiteSpace(remote.Name)
                 ? $"CivitAI {remote.Id}"
                 : remote.Name.Trim();
-            var description = StripHtml(remote.Description);
+            // Keep CivitAI HTML description; SPA sanitizes on render.
+            var description = NormalizeHtmlDescription(remote.Description);
             var modelType = NormalizeModelType(remote.Type);
             var versions = remote.ModelVersions ?? [];
+            var versionPayloads = ExtractVersionPayloads(fetch.Root);
 
             // Always import the whole model (all versions), even when the URL named one version.
             try
@@ -130,7 +132,8 @@ namespace Scribe.Server
                         IsNSFW = remote.Nsfw,
                         Description = description,
                         CivitAIId = remote.Id,
-                        CivitAIURL = CivitAiUrlParser.BuildModelPageUrl(remote.Id)
+                        CivitAIURL = CivitAiUrlParser.BuildModelPageUrl(remote.Id),
+                        CivitAIPayload = fetch.RawJson
                     },
                     cancellationToken);
 
@@ -144,12 +147,14 @@ namespace Scribe.Server
 
                     try
                     {
+                        versionPayloads.TryGetValue(version.Id, out var versionJson);
                         var localVersion = await _modelCommands.CreateVersionAsync(
                             created.Id,
-                            MapVersionCreate(remote.Id, modelType, version),
-                            cancellationToken);
+                            MapVersionCreate(remote.Id, modelType, version, versionJson),
+                            cancellationToken,
+                            allowCivitAiImport: true);
                         importedVersions++;
-                        await TryAttachVersionThumbnailAsync(
+                        await TryAttachVersionImageAsync(
                             created.Id,
                             localVersion.Id,
                             version,
@@ -197,7 +202,7 @@ namespace Scribe.Server
             }
         }
 
-        private async Task TryAttachVersionThumbnailAsync(
+        private async Task TryAttachVersionImageAsync(
             long modelId,
             long versionId,
             CivitAiModelVersionDto version,
@@ -221,17 +226,18 @@ namespace Scribe.Server
                     return;
                 }
 
-                await _modelCommands.SetVersionThumbnailFromStreamAsync(
+                await _modelCommands.SetVersionImageFromStreamAsync(
                     modelId,
                     versionId,
                     stream,
-                    cancellationToken);
+                    cancellationToken,
+                    allowCivitAiImport: true);
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(
                     ex,
-                    "Could not store thumbnail for CivitAI version {VersionId}",
+                    "Could not store image for CivitAI version {VersionId}",
                     version.Id);
             }
         }
@@ -239,7 +245,8 @@ namespace Scribe.Server
         private static ModelVersionCreateRequest MapVersionCreate(
             long civitModelId,
             string modelType,
-            CivitAiModelVersionDto version)
+            CivitAiModelVersionDto version,
+            string? versionJson)
         {
             return new ModelVersionCreateRequest
             {
@@ -253,8 +260,33 @@ namespace Scribe.Server
                 CivitAIURL = CivitAiUrlParser.BuildVersionPageUrl(civitModelId, version.Id),
                 ReleaseDate = string.IsNullOrWhiteSpace(version.PublishedAt)
                     ? null
-                    : version.PublishedAt.Trim()
+                    : version.PublishedAt.Trim(),
+                CivitAIPayload = string.IsNullOrWhiteSpace(versionJson) ? null : versionJson
             };
+        }
+
+        private static Dictionary<long, string> ExtractVersionPayloads(JsonElement root)
+        {
+            var map = new Dictionary<long, string>();
+            if (!root.TryGetProperty("modelVersions", out var versions)
+                || versions.ValueKind != JsonValueKind.Array)
+            {
+                return map;
+            }
+
+            foreach (var entry in versions.EnumerateArray())
+            {
+                if (!entry.TryGetProperty("id", out var idEl)
+                    || !idEl.TryGetInt64(out var id)
+                    || id <= 0)
+                {
+                    continue;
+                }
+
+                map[id] = entry.GetRawText();
+            }
+
+            return map;
         }
 
         private static string NormalizeModelType(string? type)
@@ -341,27 +373,23 @@ namespace Scribe.Server
             return imageOnly.Count == 0 ? null : imageOnly[0].Url;
         }
 
-        private static string? StripHtml(string? html)
+        private static string? NormalizeHtmlDescription(string? html)
         {
             if (string.IsNullOrWhiteSpace(html))
             {
                 return null;
             }
 
-            var text = WebUtility.HtmlDecode(html);
-            text = Regex.Replace(text, "<br\\s*/?>", "\n", RegexOptions.IgnoreCase);
-            text = Regex.Replace(text, "</p\\s*>", "\n", RegexOptions.IgnoreCase);
-            text = Regex.Replace(text, "<[^>]+>", " ");
-            text = Regex.Replace(text, "[ \\t\\f\\v]+", " ");
-            text = Regex.Replace(text, "(\\r?\\n){3,}", "\n\n");
-            text = text.Trim();
-            if (text.Length == 0)
+            var trimmed = html.Trim();
+            // Soft cap for SQLite/UI; keep HTML intact for SPA sanitize/render.
+            if (trimmed.Length > 200_000)
             {
-                return null;
+                trimmed = trimmed[..200_000];
             }
 
-            // Keep description bounded for SQLite/UI.
-            return text.Length <= 8000 ? text : text[..8000];
+            // Drop empty tag-only blobs.
+            var textProbe = Regex.Replace(trimmed, "<[^>]+>", " ").Trim();
+            return textProbe.Length == 0 ? null : trimmed;
         }
     }
 }

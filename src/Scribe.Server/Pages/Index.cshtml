@@ -44,6 +44,14 @@
                             <button type="button" id="sidebar-add-to-project" role="menuitem" disabled>Add to Project</button>
                         </div>
                     </div>
+                    <a id="sidebar-civitai-link" class="app-cta civitai-link" hidden target="_blank" rel="noopener noreferrer" aria-label="Open on CivitAI">
+                        <span>CivitAI</span>
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M14 5h5v5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                            <path d="M10 14 L19 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                            <path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                    </a>
                     <button type="button" id="sidebar-cloud-run" hidden>Run on Cloud</button>
                     <span class="find-line search-field">
                         <input id="sidebar-find" class="sidebar-find" type="search" placeholder="Search..." aria-label="Search" />
@@ -63,6 +71,10 @@
                 </div>
             </div>
         </div>
+        <section id="sidebar-versions" class="sidebar-versions is-model" hidden>
+            <div class="sidebar-version-pills" id="sidebar-version-pills" role="listbox" aria-label="Model versions"></div>
+            <button type="button" id="model-version-add" class="app-cta app-cta-green">Add version</button>
+        </section>
         <div class="sidebar-stage">
             <div id="sidebar-media" class="sidebar-media"></div>
             <button type="button" id="reveal" class="reveal" hidden aria-pressed="false" aria-label="Show this asset">
@@ -97,14 +109,7 @@
                 <dl id="sidebar-panel-workflow" class="sidebar-payload-panel" data-sidebar-tab="workflow" hidden></dl>
                 <dl id="sidebar-panel-links" class="sidebar-payload-panel" data-sidebar-tab="links" hidden></dl>
             </div>
-            <section id="sidebar-versions" class="sidebar-versions is-model" hidden>
-                <div class="sidebar-versions-head">
-                    <h3 class="recipe-heading recipe-model">Version</h3>
-                    <button type="button" id="model-version-add" class="app-cta app-cta-green">Add version</button>
-                </div>
-                <select id="model-version-select" aria-label="Model version"></select>
-                <div id="sidebar-version-detail" class="sidebar-version-detail"></div>
-            </section>
+            <div id="sidebar-version-detail" class="sidebar-version-detail" hidden></div>
         </div>
         <form id="edit-form" hidden novalidate>
             <section class="edit-section">
@@ -135,7 +140,7 @@
                     <div class="tag-editor-host" data-tone="asset" data-browse-only="true"></div>
                 </div>
             </section>
-            <section class="edit-section">
+            <section id="model-edit-fields" class="edit-section">
                 <h3 class="recipe-heading recipe-model">Model</h3>
                 <div class="recipe-card recipe-model">
                     <label>Name
@@ -557,10 +562,10 @@
             <label>CivitAI URL
                 <input id="model-version-civitai-url" type="url" maxlength="500" autocomplete="off" spellcheck="false" aria-label="CivitAI version URL" />
             </label>
-            <label>Thumbnail
-                <input id="model-version-thumb" type="file" accept="image/*" aria-label="Version thumbnail image" />
+            <label>Preview image
+                <input id="model-version-thumb" type="file" accept="image/*" aria-label="Version preview image" />
             </label>
-            <p id="model-version-thumb-hint" class="settings-hint">Images only. Stored as a Filer thumbnail (model file blobs are not stored).</p>
+            <p id="model-version-thumb-hint" class="settings-hint">Images only. Stores a full Filer image plus a WebP thumbnail (model weight blobs are not stored).</p>
             <div class="add-switch-row" id="model-version-clear-thumb-row" hidden>
                 <div id="model-version-clear-thumb-host" class="switch-host"></div>
             </div>

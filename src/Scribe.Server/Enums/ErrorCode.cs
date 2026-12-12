@@ -66,6 +66,8 @@
         ModelVersionCivitAiIdOccupied,
         ModelCivitAiIdOccupied,
         ModelThumbnailInvalid,
+        ModelImageInvalid,
+        ModelCivitAiLocked,
         ModelVersionReleaseDateInvalid,
         CivitAiApiKeyInvalid,
         CivitAiApiKeyRequired,

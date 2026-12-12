@@ -24,7 +24,7 @@ namespace Scribe.Server
             _logger = logger;
         }
 
-        public async Task<CivitAiModelDto> GetModelAsync(
+        public async Task<CivitAiModelFetch> GetModelAsync(
             long modelId,
             string apiBase,
             string? apiKey,
@@ -60,10 +60,9 @@ namespace Scribe.Server
             }
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            var model = await JsonSerializer.DeserializeAsync<CivitAiModelDto>(
-                stream,
-                JsonOptions,
-                cancellationToken);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            var rawJson = document.RootElement.GetRawText();
+            var model = JsonSerializer.Deserialize<CivitAiModelDto>(rawJson, JsonOptions);
             if (model is null || model.Id <= 0)
             {
                 throw new ServerException(
@@ -72,7 +71,7 @@ namespace Scribe.Server
                     StatusCodes.Status502BadGateway);
             }
 
-            return model;
+            return new CivitAiModelFetch(model, rawJson, document.RootElement.Clone());
         }
 
         public async Task<CivitAiModelVersionDto> GetModelVersionAsync(
@@ -220,6 +219,11 @@ namespace Scribe.Server
         }
     }
 
+    public sealed record CivitAiModelFetch(
+        CivitAiModelDto Model,
+        string RawJson,
+        JsonElement Root);
+
     public sealed class CivitAiModelDto
     {
         public long Id { get; set; }
@@ -228,6 +232,9 @@ namespace Scribe.Server
         public string? Type { get; set; }
         public bool Nsfw { get; set; }
         public List<CivitAiModelVersionDto>? ModelVersions { get; set; }
+
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? ExtensionData { get; set; }
     }
 
     public sealed class CivitAiModelVersionDto
@@ -235,11 +242,17 @@ namespace Scribe.Server
         public long Id { get; set; }
         public long ModelId { get; set; }
         public string? Name { get; set; }
+        public string? Description { get; set; }
+        public string? BaseModel { get; set; }
         public string? PublishedAt { get; set; }
+        public string? DownloadUrl { get; set; }
         public List<string>? TrainedWords { get; set; }
         public List<CivitAiFileDto>? Files { get; set; }
         public List<CivitAiImageDto>? Images { get; set; }
         public CivitAiNestedModelDto? Model { get; set; }
+
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? ExtensionData { get; set; }
     }
 
     public sealed class CivitAiNestedModelDto
@@ -247,13 +260,22 @@ namespace Scribe.Server
         public string? Name { get; set; }
         public string? Type { get; set; }
         public bool Nsfw { get; set; }
+
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? ExtensionData { get; set; }
     }
 
     public sealed class CivitAiFileDto
     {
+        public long? Id { get; set; }
         public string? Name { get; set; }
         public string? Type { get; set; }
+        public double? SizeKB { get; set; }
         public bool Primary { get; set; }
+        public string? DownloadUrl { get; set; }
+
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? ExtensionData { get; set; }
     }
 
     public sealed class CivitAiImageDto
@@ -261,5 +283,10 @@ namespace Scribe.Server
         public string? Url { get; set; }
         public string? Type { get; set; }
         public int? NsfwLevel { get; set; }
+        public int? Width { get; set; }
+        public int? Height { get; set; }
+
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? ExtensionData { get; set; }
     }
 }

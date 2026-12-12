@@ -151,18 +151,32 @@ namespace Scribe.Server
             return NoContent();
         }
 
-        [HttpPost("{modelId:long}/versions/{versionId:long}/thumbnail")]
+        /// <summary>
+        /// Upload a full preview image for a version (stores image + generated WebP thumbnail).
+        /// </summary>
+        [HttpPost("{modelId:long}/versions/{versionId:long}/image")]
         [Consumes("multipart/form-data")]
         [ProducesResponseType(typeof(ModelVersionViewModel), StatusCodes.Status200OK)]
-        public async Task<IActionResult> UploadThumbnailAsync(
+        public async Task<IActionResult> UploadImageAsync(
             [FromRoute] long modelId,
             [FromRoute] long versionId,
             [FromForm] IFormFile? file,
             CancellationToken cancellationToken)
         {
-            return Ok(await _commands.UploadVersionThumbnailAsync(
+            return Ok(await _commands.UploadVersionImageAsync(
                 modelId, versionId, file, cancellationToken));
         }
+
+        /// <summary>Legacy alias for <see cref="UploadImageAsync"/>.</summary>
+        [HttpPost("{modelId:long}/versions/{versionId:long}/thumbnail")]
+        [Consumes("multipart/form-data")]
+        [ProducesResponseType(typeof(ModelVersionViewModel), StatusCodes.Status200OK)]
+        public Task<IActionResult> UploadThumbnailAsync(
+            [FromRoute] long modelId,
+            [FromRoute] long versionId,
+            [FromForm] IFormFile? file,
+            CancellationToken cancellationToken)
+            => UploadImageAsync(modelId, versionId, file, cancellationToken);
 
         /// <summary>Documented CivitAI ModelType enum values accepted by Scribe.</summary>
         [HttpGet("model-types")]

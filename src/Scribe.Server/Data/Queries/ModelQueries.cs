@@ -65,10 +65,13 @@ namespace Scribe.Server
 
             if (!string.IsNullOrWhiteSpace(request.Search))
             {
+                // Name/description/ids/type/triggers/filename + tag names + CivitAI payload JSON text.
                 where.Add($"""
                     (
                         m.{TModels_Name} LIKE $like
                         OR IFNULL(m.{TModels_Description}, '') LIKE $like
+                        OR IFNULL(m.{TModels_CivitAIURL}, '') LIKE $like
+                        OR IFNULL(m.{TModels_CivitAIPayload}, '') LIKE $like
                         OR CAST(m.{TModels_CivitAIId} AS TEXT) LIKE $like
                         OR EXISTS (
                             SELECT 1 FROM {TModelVersions} AS sv
@@ -76,7 +79,10 @@ namespace Scribe.Server
                               AND (
                                   sv.{TModelVersions_Name} LIKE $like
                                   OR sv.{TModelVersions_Filename} LIKE $like
+                                  OR sv.{TModelVersions_ModelType} LIKE $like
                                   OR IFNULL(sv.{TModelVersions_TriggerWords}, '') LIKE $like
+                                  OR IFNULL(sv.{TModelVersions_CivitAIURL}, '') LIKE $like
+                                  OR IFNULL(sv.{TModelVersions_CivitAIPayload}, '') LIKE $like
                                   OR CAST(sv.{TModelVersions_CivitAIId} AS TEXT) LIKE $like
                               )
                         )
@@ -172,7 +178,7 @@ namespace Scribe.Server
             await using var read = connection.CreateCommand();
             read.CommandText = $"""
                 SELECT {TModels_Id}, {TModels_Name}, {TModels_IsNSFW}, {TModels_Description},
-                    {TModels_CivitAIId}, {TModels_CivitAIURL}
+                    {TModels_CivitAIId}, {TModels_CivitAIURL}, {TModels_CivitAIPayload}
                 FROM {TModels}
                 WHERE {TModels_Id} = $id
                 """;
@@ -194,7 +200,8 @@ namespace Scribe.Server
                 IsNSFW = reader.GetInt16(2) > 0,
                 Description = reader.IsDBNull(3) ? null : reader.GetString(3),
                 CivitAIId = reader.IsDBNull(4) ? null : reader.GetInt64(4),
-                CivitAIURL = reader.IsDBNull(5) ? null : reader.GetString(5)
+                CivitAIURL = reader.IsDBNull(5) ? null : reader.GetString(5),
+                CivitAIPayload = reader.IsDBNull(6) ? null : reader.GetString(6)
             };
             await reader.CloseAsync();
 
@@ -206,6 +213,7 @@ namespace Scribe.Server
                 Tags = tags,
                 Versions = versions,
                 ThumbnailStorageKey = latest?.ThumbnailStorageKey,
+                ImageStorageKey = latest?.ImageStorageKey,
                 LatestVersionId = latest?.Id
             };
         }
@@ -313,10 +321,10 @@ namespace Scribe.Server
             await using var read = connection.CreateCommand();
             read.CommandText = $"""
                 SELECT {TModelVersions_Id}, {TModelVersions_ModelId}, {TModelVersions_Name},
-                    {TModelVersions_ThumbnailStorageKey}, {TModelVersions_ModelType},
-                    {TModelVersions_TriggerWords}, {TModelVersions_Filename},
+                    {TModelVersions_ImageStorageKey}, {TModelVersions_ThumbnailStorageKey},
+                    {TModelVersions_ModelType}, {TModelVersions_TriggerWords}, {TModelVersions_Filename},
                     {TModelVersions_CivitAIId}, {TModelVersions_CivitAIURL},
-                    {TModelVersions_ReleaseDate}
+                    {TModelVersions_ReleaseDate}, {TModelVersions_CivitAIPayload}
                 FROM {TModelVersions}
                 WHERE {TModelVersions_Id} = $versionId
                   AND {TModelVersions_ModelId} = $modelId
@@ -344,10 +352,10 @@ namespace Scribe.Server
             await using var read = connection.CreateCommand();
             read.CommandText = $"""
                 SELECT {TModelVersions_Id}, {TModelVersions_ModelId}, {TModelVersions_Name},
-                    {TModelVersions_ThumbnailStorageKey}, {TModelVersions_ModelType},
-                    {TModelVersions_TriggerWords}, {TModelVersions_Filename},
+                    {TModelVersions_ImageStorageKey}, {TModelVersions_ThumbnailStorageKey},
+                    {TModelVersions_ModelType}, {TModelVersions_TriggerWords}, {TModelVersions_Filename},
                     {TModelVersions_CivitAIId}, {TModelVersions_CivitAIURL},
-                    {TModelVersions_ReleaseDate}
+                    {TModelVersions_ReleaseDate}, {TModelVersions_CivitAIPayload}
                 FROM {TModelVersions}
                 WHERE {TModelVersions_ModelId} = $modelId
                 ORDER BY
@@ -377,13 +385,15 @@ namespace Scribe.Server
                 Id = reader.GetInt64(0),
                 ModelId = reader.GetInt64(1),
                 Name = reader.GetString(2),
-                ThumbnailStorageKey = reader.IsDBNull(3) ? null : reader.GetString(3),
-                ModelType = reader.GetString(4),
-                TriggerWords = reader.IsDBNull(5) ? null : reader.GetString(5),
-                Filename = reader.GetString(6),
-                CivitAIId = reader.IsDBNull(7) ? null : reader.GetInt64(7),
-                CivitAIURL = reader.IsDBNull(8) ? null : reader.GetString(8),
-                ReleaseDate = reader.IsDBNull(9) ? null : reader.GetString(9)
+                ImageStorageKey = reader.IsDBNull(3) ? null : reader.GetString(3),
+                ThumbnailStorageKey = reader.IsDBNull(4) ? null : reader.GetString(4),
+                ModelType = reader.GetString(5),
+                TriggerWords = reader.IsDBNull(6) ? null : reader.GetString(6),
+                Filename = reader.GetString(7),
+                CivitAIId = reader.IsDBNull(8) ? null : reader.GetInt64(8),
+                CivitAIURL = reader.IsDBNull(9) ? null : reader.GetString(9),
+                ReleaseDate = reader.IsDBNull(10) ? null : reader.GetString(10),
+                CivitAIPayload = reader.IsDBNull(11) ? null : reader.GetString(11)
             };
         }
 

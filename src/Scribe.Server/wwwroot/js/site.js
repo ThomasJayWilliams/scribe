@@ -3868,9 +3868,19 @@
         if (sidebarFind) {
             sidebarFind.hidden = false;
         }
+        const civitaiLinkEl = document.querySelector("#sidebar-civitai-link");
+        if (civitaiLinkEl) {
+            civitaiLinkEl.hidden = true;
+            civitaiLinkEl.removeAttribute("href");
+        }
         const sidebarVersionsEl = document.querySelector("#sidebar-versions");
         if (sidebarVersionsEl) {
             sidebarVersionsEl.hidden = true;
+        }
+        const versionDetailEl = document.querySelector("#sidebar-version-detail");
+        if (versionDetailEl) {
+            versionDetailEl.hidden = true;
+            versionDetailEl.replaceChildren();
         }
         const modelEditFormEl = document.querySelector("#model-edit-form");
         if (modelEditFormEl) {
@@ -16265,6 +16275,7 @@
         checked: false
     });
     const modelEditForm = document.querySelector("#model-edit-form");
+    const modelEditFields = document.querySelector("#model-edit-fields");
     const modelEditName = document.querySelector("#model-edit-name");
     const modelEditDescription = document.querySelector("#model-edit-description");
     const modelEditCivitaiId = document.querySelector("#model-edit-civitai-id");
@@ -16276,8 +16287,9 @@
         checked: false
     });
     const sidebarVersions = document.querySelector("#sidebar-versions");
-    const modelVersionSelect = document.querySelector("#model-version-select");
+    const sidebarVersionPills = document.querySelector("#sidebar-version-pills");
     const sidebarVersionDetail = document.querySelector("#sidebar-version-detail");
+    const sidebarCivitaiLink = document.querySelector("#sidebar-civitai-link");
     const modelVersionAdd = document.querySelector("#model-version-add");
     const modelVersionDialog = document.querySelector("#model-version-dialog");
     const modelVersionForm = document.querySelector("#model-version-form");
@@ -16293,7 +16305,7 @@
     const modelVersionClearThumbRow = document.querySelector("#model-version-clear-thumb-row");
     const modelVersionClearThumbInput = mountAppSwitch("#model-version-clear-thumb-host", {
         id: "model-version-clear-thumb",
-        label: "Clear thumbnail",
+        label: "Clear preview image",
         checked: false
     });
     const modelVersionCancel = document.querySelector("#model-version-cancel");
@@ -16315,13 +16327,8 @@
     let modelSidebarEditing = false;
     let civitAiFetchBusy = false;
 
-    if (typeof Controls.applySelectChrome === "function") {
-        if (modelVersionType) {
-            Controls.applySelectChrome(modelVersionType);
-        }
-        if (modelVersionSelect) {
-            Controls.applySelectChrome(modelVersionSelect);
-        }
+    if (typeof Controls.applySelectChrome === "function" && modelVersionType) {
+        Controls.applySelectChrome(modelVersionType);
     }
     if (typeof Controls.wireCtaButtons === "function") {
         Controls.wireCtaButtons([
@@ -16331,6 +16338,7 @@
             [document.querySelector("#model-version-submit"), "green"],
             [modelVersionCancel, "red"],
             [modelVersionAdd, "green"],
+            [sidebarCivitaiLink, "gold"],
             [civitaiSave, "gold"],
             [civitaiClear, "red"]
         ].filter((pair) => pair[0]));
@@ -16376,6 +16384,8 @@
                 id: Number(version.id),
                 modelId: Number(version.modelId),
                 name: String(version.name || "").trim(),
+                image: filerUrl(version.imageStorageKey),
+                imageStorageKey: version.imageStorageKey || "",
                 thumbnail: filerUrl(version.thumbnailStorageKey),
                 thumbnailStorageKey: version.thumbnailStorageKey || "",
                 modelType: String(version.modelType || ""),
@@ -16383,7 +16393,8 @@
                 filename: String(version.filename || ""),
                 civitAIId: version.civitAIId == null ? null : Number(version.civitAIId),
                 civitAIURL: version.civitAIURL || "",
-                releaseDate: version.releaseDate || ""
+                releaseDate: version.releaseDate || "",
+                civitAIPayload: version.civitAIPayload || ""
             }))
             : [];
         return {
@@ -16393,6 +16404,7 @@
             description: item.description || "",
             civitAIId: item.civitAIId == null ? null : Number(item.civitAIId),
             civitAIURL: item.civitAIURL || "",
+            civitAIPayload: item.civitAIPayload || "",
             tags: Array.isArray(item.tags)
                 ? item.tags.map((tag) => ({
                     id: tag && tag.id != null ? Number(tag.id) : null,
@@ -16401,10 +16413,91 @@
                 })).filter((tag) => tag.name)
                 : [],
             versions: versions,
+            image: filerUrl(item.imageStorageKey),
+            imageStorageKey: item.imageStorageKey || "",
             thumbnail: filerUrl(item.thumbnailStorageKey),
             thumbnailStorageKey: item.thumbnailStorageKey || "",
             latestVersionId: item.latestVersionId == null ? null : Number(item.latestVersionId)
         };
+    }
+
+    function sanitizeModelHtml(html) {
+        const raw = String(html || "").trim();
+        if (!raw) {
+            return "";
+        }
+        const template = document.createElement("template");
+        template.innerHTML = raw;
+        const allowed = new Set([
+            "A", "B", "BR", "CODE", "DIV", "EM", "H1", "H2", "H3", "H4", "H5", "H6",
+            "I", "LI", "OL", "P", "PRE", "SPAN", "STRONG", "UL", "BLOCKQUOTE"
+        ]);
+        const walk = (node) => {
+            const children = Array.from(node.childNodes);
+            for (const child of children) {
+                if (child.nodeType === Node.ELEMENT_NODE) {
+                    if (!allowed.has(child.tagName)) {
+                        while (child.firstChild) {
+                            node.insertBefore(child.firstChild, child);
+                        }
+                        child.remove();
+                        continue;
+                    }
+                    for (const attr of Array.from(child.attributes)) {
+                        const name = attr.name.toLowerCase();
+                        if (name.startsWith("on") || name === "style") {
+                            child.removeAttribute(attr.name);
+                            continue;
+                        }
+                        if (child.tagName === "A" && name === "href") {
+                            const href = String(attr.value || "").trim();
+                            if (!/^(https?:|mailto:|#)/i.test(href)) {
+                                child.removeAttribute(attr.name);
+                            } else {
+                                child.setAttribute("target", "_blank");
+                                child.setAttribute("rel", "noopener noreferrer");
+                            }
+                            continue;
+                        }
+                        if (!(child.tagName === "A" && (name === "href" || name === "title" || name === "target" || name === "rel"))) {
+                            child.removeAttribute(attr.name);
+                        }
+                    }
+                    walk(child);
+                } else if (child.nodeType !== Node.TEXT_NODE) {
+                    child.remove();
+                }
+            }
+        };
+        walk(template.content);
+        return template.innerHTML;
+    }
+
+    function selectedModelVersion(detail) {
+        const versions = (detail && detail.versions) || [];
+        return versions.find((entry) => String(entry.id) === String(selectedModelVersionId))
+            || versions[0]
+            || null;
+    }
+
+    function syncSidebarCivitaiLink(detail) {
+        if (!sidebarCivitaiLink) {
+            return;
+        }
+        const version = selectedModelVersion(detail);
+        const href = String(
+            (version && version.civitAIURL)
+            || (detail && detail.civitAIURL)
+            || ""
+        ).trim();
+        if (!href || !(detail && isModelsDashboardActive())) {
+            sidebarCivitaiLink.hidden = true;
+            sidebarCivitaiLink.removeAttribute("href");
+            return;
+        }
+        sidebarCivitaiLink.hidden = false;
+        sidebarCivitaiLink.href = href;
+        sidebarCivitaiLink.title = "Open on CivitAI";
     }
 
     function modelQuery() {
@@ -16481,7 +16574,7 @@
             card.append(frame);
         }
         const name = document.createElement("p");
-        name.className = "card-name";
+        name.className = "recipe-heading recipe-title recipe-model";
         name.textContent = item.name || ("Model #" + item.id);
         name.addEventListener("click", (event) => {
             event.preventDefault();
@@ -16610,17 +16703,17 @@
         }
         sidebarMedia.replaceChildren();
         delete sidebarMedia.dataset.placeholder;
-        const version = (detail.versions || []).find(
-            (entry) => String(entry.id) === String(selectedModelVersionId)
-        ) || (detail.versions || [])[0];
-        const url = (version && version.thumbnail) || detail.thumbnail || "";
+        const version = selectedModelVersion(detail);
+        const fullUrl = (version && version.image) || detail.image || "";
+        const thumbUrl = (version && version.thumbnail) || detail.thumbnail || "";
+        const url = fullUrl || thumbUrl;
         if (!url) {
             return;
         }
         const image = document.createElement("img");
         image.alt = detail.name || "Model";
         image.src = url;
-        image.addEventListener("click", () => openLightbox(url, image.alt));
+        image.addEventListener("click", () => openLightbox(fullUrl || url, image.alt));
         sidebarMedia.append(image);
     }
 
@@ -16647,8 +16740,18 @@
         if (!sidebarPanelMetadata) {
             return;
         }
+        const descDt = document.createElement("dt");
+        descDt.textContent = "Description";
+        const descDd = document.createElement("dd");
+        const html = sanitizeModelHtml(detail.description || "");
+        if (html) {
+            descDd.className = "model-description-html";
+            descDd.innerHTML = html;
+        } else {
+            descDd.textContent = "—";
+        }
+        sidebarPanelMetadata.append(descDt, descDd);
         const rows = [
-            ["Description", detail.description || "—"],
             ["CivitAI id", detail.civitAIId == null ? "—" : String(detail.civitAIId)],
             ["CivitAI URL", detail.civitAIURL || "—"],
             ["Versions", String((detail.versions || []).length)]
@@ -16720,18 +16823,20 @@
         if (modelVersionAdd) {
             modelVersionAdd.hidden = locked;
         }
-        if (!modelVersionSelect) {
+        if (!sidebarVersionPills) {
+            renderSidebarVersionDetail(detail, selectedModelVersion(detail));
+            syncSidebarCivitaiLink(detail);
             return;
         }
+        sidebarVersionPills.replaceChildren();
         if (!versions.length) {
             selectedModelVersionId = null;
-            modelVersionSelect.replaceChildren();
-            modelVersionSelect.disabled = true;
-            const empty = document.createElement("option");
-            empty.value = "";
-            empty.textContent = "No versions yet";
-            modelVersionSelect.append(empty);
+            const empty = document.createElement("span");
+            empty.className = "settings-hint";
+            empty.textContent = "No versions yet.";
+            sidebarVersionPills.append(empty);
             renderSidebarVersionDetail(detail, null);
+            syncSidebarCivitaiLink(detail);
             return;
         }
         if (
@@ -16740,22 +16845,29 @@
         ) {
             selectedModelVersionId = resolveLatestModelVersionId(detail);
         }
-        modelVersionSelect.disabled = false;
-        modelVersionSelect.replaceChildren();
         for (const version of versions) {
-            const opt = document.createElement("option");
-            opt.value = String(version.id);
-            opt.textContent = version.name || ("Version #" + version.id);
-            if (String(version.id) === String(selectedModelVersionId)) {
-                opt.selected = true;
-            }
-            modelVersionSelect.append(opt);
+            const pill = document.createElement("button");
+            pill.type = "button";
+            pill.className = "version-chip"
+                + (String(version.id) === String(selectedModelVersionId) ? " is-selected" : "");
+            pill.setAttribute("role", "option");
+            pill.setAttribute(
+                "aria-selected",
+                String(version.id) === String(selectedModelVersionId) ? "true" : "false"
+            );
+            pill.textContent = version.name || ("Version #" + version.id);
+            pill.addEventListener("click", () => {
+                selectedModelVersionId = version.id;
+                presentModelMedia(detail);
+                renderSidebarVersions(detail);
+                applyBlur();
+            });
+            sidebarVersionPills.append(pill);
         }
-        const selected = versions.find(
-            (entry) => String(entry.id) === String(selectedModelVersionId)
-        ) || versions[0];
+        const selected = selectedModelVersion(detail);
         selectedModelVersionId = selected ? selected.id : null;
         renderSidebarVersionDetail(detail, selected || null);
+        syncSidebarCivitaiLink(detail);
     }
 
     function formatModelRelease(value) {
@@ -16906,10 +17018,18 @@
             discardButton.hidden = !(onModel && editing);
         }
         sidebar.classList.toggle("is-editing", onModel && editing);
-        if (onModel && !editing && activeModel) {
+        if (onModel && activeModel) {
             if (modelVersionAdd) {
-                modelVersionAdd.hidden = isCivitAiLockedModel(activeModel);
+                modelVersionAdd.hidden = editing || isCivitAiLockedModel(activeModel);
             }
+            if (!editing) {
+                syncSidebarCivitaiLink(activeModel);
+            } else if (sidebarCivitaiLink) {
+                sidebarCivitaiLink.hidden = true;
+            }
+        } else if (sidebarCivitaiLink) {
+            sidebarCivitaiLink.hidden = true;
+            sidebarCivitaiLink.removeAttribute("href");
         }
     }
 
@@ -16917,17 +17037,25 @@
         if (!activeModel) {
             return;
         }
+        const locked = isCivitAiLockedModel(activeModel);
+        if (modelEditFields) {
+            modelEditFields.hidden = locked;
+        }
         if (modelEditName) {
             modelEditName.value = activeModel.name || "";
+            modelEditName.disabled = locked;
         }
         if (modelEditDescription) {
             modelEditDescription.value = activeModel.description || "";
+            modelEditDescription.disabled = locked;
         }
         if (modelEditCivitaiId) {
             modelEditCivitaiId.value = activeModel.civitAIId == null ? "" : String(activeModel.civitAIId);
+            modelEditCivitaiId.disabled = locked;
         }
         if (modelEditCivitaiUrl) {
             modelEditCivitaiUrl.value = activeModel.civitAIURL || "";
+            modelEditCivitaiUrl.disabled = locked;
         }
         if (modelEditNsfwInput) {
             modelEditNsfwInput.checked = Boolean(activeModel.nsfw);
@@ -16940,6 +17068,21 @@
         modelSidebarEditing = false;
         if (modelEditForm) {
             modelEditForm.hidden = true;
+        }
+        if (modelEditFields) {
+            modelEditFields.hidden = false;
+        }
+        if (modelEditName) {
+            modelEditName.disabled = false;
+        }
+        if (modelEditDescription) {
+            modelEditDescription.disabled = false;
+        }
+        if (modelEditCivitaiId) {
+            modelEditCivitaiId.disabled = false;
+        }
+        if (modelEditCivitaiUrl) {
+            modelEditCivitaiUrl.disabled = false;
         }
         if (saveButton) {
             saveButton.setAttribute("form", "edit-form");
@@ -16960,18 +17103,29 @@
         if (!activeModel) {
             return;
         }
-        const name = modelEditName ? modelEditName.value.trim() : "";
+        const locked = isCivitAiLockedModel(activeModel);
+        const name = locked
+            ? (activeModel.name || "")
+            : (modelEditName ? modelEditName.value.trim() : "");
         if (!name) {
             showErrorToast("Model name is required.", { title: "Save" });
             return;
         }
-        const civitRaw = modelEditCivitaiId ? modelEditCivitaiId.value.trim() : "";
+        const civitRaw = locked
+            ? ""
+            : (modelEditCivitaiId ? modelEditCivitaiId.value.trim() : "");
         const body = {
             name: name,
             isNSFW: Boolean(modelEditNsfwInput && modelEditNsfwInput.checked),
-            description: modelEditDescription ? modelEditDescription.value.trim() : "",
-            civitAIId: civitRaw ? Number(civitRaw) : null,
-            civitAIURL: modelEditCivitaiUrl ? modelEditCivitaiUrl.value.trim() : "",
+            description: locked
+                ? (activeModel.description || "")
+                : (modelEditDescription ? modelEditDescription.value.trim() : ""),
+            civitAIId: locked
+                ? activeModel.civitAIId
+                : (civitRaw ? Number(civitRaw) : null),
+            civitAIURL: locked
+                ? (activeModel.civitAIURL || "")
+                : (modelEditCivitaiUrl ? modelEditCivitaiUrl.value.trim() : ""),
             tags: tagsOf(document.querySelector("#model-edit-form"))
         };
         try {
@@ -17135,7 +17289,8 @@
             modelVersionThumb.value = "";
         }
         if (modelVersionClearThumbRow) {
-            modelVersionClearThumbRow.hidden = !(version && version.thumbnailStorageKey);
+            modelVersionClearThumbRow.hidden = !(version
+                && (version.imageStorageKey || version.thumbnailStorageKey));
         }
         if (modelVersionClearThumbInput) {
             modelVersionClearThumbInput.checked = false;
@@ -17179,7 +17334,7 @@
             civitAIId: civitRaw ? Number(civitRaw) : null,
             civitAIURL: modelVersionCivitaiUrl ? modelVersionCivitaiUrl.value.trim() : "",
             releaseDate: releaseIso,
-            clearThumbnail: Boolean(modelVersionClearThumbInput && modelVersionClearThumbInput.checked)
+            clearImage: Boolean(modelVersionClearThumbInput && modelVersionClearThumbInput.checked)
         };
         try {
             let versionId = modelEditVersionId;
@@ -17212,14 +17367,14 @@
             if (file) {
                 const form = new FormData();
                 form.append("file", file);
-                const thumbResponse = await fetch(
-                    "/api/models/" + activeModel.id + "/versions/" + versionId + "/thumbnail",
+                const imageResponse = await fetch(
+                    "/api/models/" + activeModel.id + "/versions/" + versionId + "/image",
                     { method: "POST", body: form }
                 );
-                if (!thumbResponse.ok) {
+                if (!imageResponse.ok) {
                     showErrorToast(
-                        await errorMessage(thumbResponse, "Version saved, but thumbnail upload failed."),
-                        { title: "Thumbnail" }
+                        await errorMessage(imageResponse, "Version saved, but image upload failed."),
+                        { title: "Image" }
                     );
                 }
             }
@@ -17497,18 +17652,6 @@
             if (event.target === modelVersionDialog) {
                 closeModelVersionDialog();
             }
-        });
-    }
-    if (modelVersionSelect) {
-        modelVersionSelect.addEventListener("change", () => {
-            if (!activeModel) {
-                return;
-            }
-            const nextId = Number(modelVersionSelect.value);
-            selectedModelVersionId = Number.isFinite(nextId) ? nextId : null;
-            presentModelMedia(activeModel);
-            renderSidebarVersions(activeModel);
-            applyBlur();
         });
     }
     if (modelVersionAdd) {

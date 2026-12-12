@@ -21,6 +21,8 @@ namespace Scribe.Server
         public string? Description { get; set; }
         public long? CivitAIId { get; set; }
         public string? CivitAIURL { get; set; }
+        /// <summary>Full CivitAI model JSON when imported.</summary>
+        public string? CivitAIPayload { get; set; }
         /// <summary>Tag names; omitted/empty → no tags. Same catalog as assets/workflows.</summary>
         public string[]? Tags { get; set; }
     }
@@ -29,6 +31,7 @@ namespace Scribe.Server
     /// Full replace of editable Model fields (SPA sends the complete form).
     /// Null/blank Description and CivitAI fields clear those columns.
     /// Tags omitted/empty clears ModelTags (same clearing semantics as assets).
+    /// CivitAI-imported models accept only IsNSFW + Tags (other fields ignored / locked).
     /// </summary>
     public sealed class ModelUpdateRequest
     {
@@ -49,11 +52,13 @@ namespace Scribe.Server
         public long? CivitAIId { get; set; }
         public string? CivitAIURL { get; set; }
         public string? ReleaseDate { get; set; }
+        /// <summary>Full CivitAI modelVersion JSON when imported.</summary>
+        public string? CivitAIPayload { get; set; }
     }
 
     /// <summary>
     /// Full replace of editable version fields (SPA sends the complete form).
-    /// Null/blank optional fields clear those columns. Thumbnail is separate (upload/clear).
+    /// Null/blank optional fields clear those columns. Image/thumbnail are separate (upload/clear).
     /// </summary>
     public sealed class ModelVersionUpdateRequest
     {
@@ -64,6 +69,9 @@ namespace Scribe.Server
         public long? CivitAIId { get; set; }
         public string? CivitAIURL { get; set; }
         public string? ReleaseDate { get; set; }
+        /// <summary>When true, clears both ImageStorageKey and ThumbnailStorageKey.</summary>
+        public bool ClearImage { get; set; }
+        /// <summary>Legacy alias; treated as ClearImage when true.</summary>
         public bool ClearThumbnail { get; set; }
     }
 }
