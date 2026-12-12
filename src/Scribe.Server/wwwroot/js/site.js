@@ -3288,6 +3288,76 @@
         return hits;
     }
 
+    function restoreModelDescriptionHtml(root) {
+        if (!root) {
+            return;
+        }
+        if (root.dataset.searchHtml != null) {
+            root.innerHTML = root.dataset.searchHtml;
+            return;
+        }
+        let mark;
+        while ((mark = root.querySelector("mark.prompt-hit"))) {
+            mark.replaceWith(document.createTextNode(mark.textContent || ""));
+        }
+        root.normalize();
+    }
+
+    /**
+     * Highlight needle matches inside sanitized HTML by wrapping text-node
+     * slices in <mark class="prompt-hit">. Restores from dataset.searchHtml first.
+     */
+    function highlightHtmlTextNodes(root, query) {
+        if (!root) {
+            return 0;
+        }
+        restoreModelDescriptionHtml(root);
+        const needle = String(query || "").trim().toLowerCase();
+        if (!needle) {
+            return 0;
+        }
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const textNodes = [];
+        let node;
+        while ((node = walker.nextNode())) {
+            if (node.parentElement && node.parentElement.closest("mark.prompt-hit")) {
+                continue;
+            }
+            textNodes.push(node);
+        }
+        let hits = 0;
+        for (const textNode of textNodes) {
+            const source = String(textNode.nodeValue || "");
+            if (!source) {
+                continue;
+            }
+            const lower = source.toLowerCase();
+            if (lower.indexOf(needle) === -1) {
+                continue;
+            }
+            const frag = document.createDocumentFragment();
+            let index = 0;
+            while (index < source.length) {
+                const hit = lower.indexOf(needle, index);
+                if (hit === -1) {
+                    frag.append(document.createTextNode(source.slice(index)));
+                    break;
+                }
+                if (hit > index) {
+                    frag.append(document.createTextNode(source.slice(index, hit)));
+                }
+                const mark = document.createElement("mark");
+                mark.className = "prompt-hit";
+                mark.textContent = source.slice(hit, hit + needle.length);
+                frag.append(mark);
+                hits += 1;
+                index = hit + needle.length;
+            }
+            textNode.parentNode.replaceChild(frag, textNode);
+        }
+        return hits;
+    }
+
     function countNeedleHits(value, needle) {
         if (!needle) {
             return 0;
@@ -3493,8 +3563,7 @@
         hits += countNeedleHits(corpus, needle);
 
         if (detail.classList.contains("model-description-html")) {
-            const raw = String(detail.dataset.searchText || "");
-            hits += countNeedleHits(raw, needle);
+            hits += highlightHtmlTextNodes(detail, needle);
             return hits;
         }
 
@@ -3529,10 +3598,17 @@
     function clearSidebarSearchHighlights(list) {
         const roots = [sidebarTitle, sidebarTags, list].filter(Boolean);
         for (const root of roots) {
+            for (const htmlHost of root.querySelectorAll(".model-description-html")) {
+                restoreModelDescriptionHtml(htmlHost);
+            }
             let mark;
             while ((mark = root.querySelector("mark.prompt-hit"))) {
                 const parent = mark.parentElement;
-                if (parent && parent.dataset.searchText != null) {
+                if (parent && parent.classList.contains("model-description-html")) {
+                    restoreModelDescriptionHtml(parent);
+                    continue;
+                }
+                if (parent && parent.dataset.searchText != null && !parent.classList.contains("model-description-html")) {
                     parent.textContent = parent.dataset.searchText;
                     continue;
                 }
@@ -17301,6 +17377,7 @@
         }
         const plain = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
         detail.dataset.searchText = plain;
+        detail.dataset.searchHtml = html;
         if (searchCorpus || plain) {
             const corpus = [searchCorpus, plain].filter(Boolean).join("\n");
             detail.dataset.searchCorpus = corpus;
