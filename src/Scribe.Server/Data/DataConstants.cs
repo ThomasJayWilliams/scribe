@@ -87,6 +87,10 @@ namespace Scribe.Server
         public const string TModelVersions_CivitAIURL = "CivitAIURL";
         public const string TModelVersions_ReleaseDate = "ReleaseDate";
 
+        public const string TModelTags = "ModelTags";
+        public const string TModelTags_ModelId = "ModelId";
+        public const string TModelTags_TagId = "TagId";
+
         /// <summary>Tab-close behavior: shutdown | ask | keep (default keep).</summary>
         public const string AppSetting_TabCloseMode = "TabCloseMode";
 

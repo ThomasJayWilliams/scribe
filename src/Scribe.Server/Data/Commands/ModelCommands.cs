@@ -13,6 +13,7 @@ namespace Scribe.Server
         private readonly SeaweedFSClient _seaweedFSClient;
         private readonly ThumbnailGenerator _thumbnailGenerator;
         private readonly ModelQueries _queries;
+        private readonly TagCommands _tagCommands;
         private readonly ILogger<ModelCommands> _logger;
 
         private readonly SemaphoreSlim _storageDirLock = new(1, 1);
@@ -24,12 +25,14 @@ namespace Scribe.Server
             SeaweedFSClient seaweedFSClient,
             ThumbnailGenerator thumbnailGenerator,
             ModelQueries queries,
+            TagCommands tagCommands,
             ILogger<ModelCommands> logger)
         {
             _connectionString = SqliteHelper.BuildConnectionString(options.DatabasePath);
             _seaweedFSClient = seaweedFSClient;
             _thumbnailGenerator = thumbnailGenerator;
             _queries = queries;
+            _tagCommands = tagCommands;
             _logger = logger;
         }
 
@@ -74,6 +77,7 @@ namespace Scribe.Server
             insert.Parameters.AddWithValue("$civitUrl", SqliteHelper.DbNullIfWhiteSpace(civitUrl));
 
             var id = Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken));
+            await AttachTagsAsync(id, request.Tags, cancellationToken);
             return await _queries.GetByIdAsync(id, cancellationToken);
         }
 
@@ -127,6 +131,24 @@ namespace Scribe.Server
             update.Parameters.AddWithValue("$civitUrl", SqliteHelper.DbNullIfWhiteSpace(civitUrl));
             update.Parameters.AddWithValue("$id", id);
             await update.ExecuteNonQueryAsync(cancellationToken);
+
+            // Tags omitted → clear (same clearing semantics as assets/workflows).
+            await AttachTagsAsync(id, request.Tags, cancellationToken);
+        }
+
+        private async Task AttachTagsAsync(
+            long modelId,
+            string[]? tags,
+            CancellationToken cancellationToken)
+        {
+            long[]? ids = null;
+            if (tags is { Length: > 0 })
+            {
+                var created = await _tagCommands.InsertManyTagsAsync(tags, cancellationToken);
+                ids = created.Select(t => t.Id).ToArray();
+            }
+
+            await _tagCommands.UpdateModelTagsAsync(modelId, ids, cancellationToken);
         }
 
         public async Task DeleteAsync(long id, CancellationToken cancellationToken)

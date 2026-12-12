@@ -9,6 +9,7 @@ namespace Scribe.Server
         public string? LatestVersionName { get; init; }
         public string? LatestModelType { get; init; }
         public long? LatestVersionId { get; init; }
+        public IReadOnlyList<TagViewModel> Tags { get; set; } = [];
     }
 
     public sealed record ModelVersionViewModel
@@ -34,6 +35,7 @@ namespace Scribe.Server
         public string? Description { get; init; }
         public long? CivitAIId { get; init; }
         public string? CivitAIURL { get; init; }
+        public IReadOnlyList<TagViewModel> Tags { get; set; } = [];
         public IReadOnlyList<ModelVersionViewModel> Versions { get; init; } = [];
         public string? ThumbnailStorageKey { get; init; }
         public long? LatestVersionId { get; init; }

@@ -3020,16 +3020,50 @@ main {
     background: transparent;
 }
 
-/* Mode layout: hide Assets-only / Assets+Workflows chrome on other tabs. */
+/* Mode layout: hide Assets-only chrome on other tabs. */
 .viewer.is-workflows .assets-only,
 .viewer.is-jobs .assets-only,
 .viewer.is-models .assets-only {
     display: none !important;
 }
 
+.viewer.is-workflows .assets-models-only,
+.viewer.is-jobs .assets-models-only {
+    display: none !important;
+}
+
+.viewer.is-workflows .assets-type-only,
+.viewer.is-jobs .assets-type-only,
+.viewer.is-models .assets-type-only {
+    display: none !important;
+}
+
 /* Jobs has no Add flow — hide the shared library Add. */
 .viewer.is-jobs .library-add {
     display: none !important;
+}
+
+.add-dialog .add-or {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 4px 0 2px;
+    color: var(--muted);
+    font: 700 0.72rem/1 "Segoe UI", sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.add-dialog .add-or::before,
+.add-dialog .add-or::after {
+    content: "";
+    flex: 1 1 auto;
+    height: 1px;
+    background: rgba(var(--accent-rgb), 0.35);
+}
+
+.add-dialog .add-or span {
+    flex: 0 0 auto;
 }
 
 .sidebar-versions-head {

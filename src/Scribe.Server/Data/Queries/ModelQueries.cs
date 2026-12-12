@@ -80,9 +80,26 @@ namespace Scribe.Server
                                   OR CAST(sv.{TModelVersions_CivitAIId} AS TEXT) LIKE $like
                               )
                         )
+                        OR EXISTS (
+                            SELECT 1 FROM {TModelTags} AS mt
+                            JOIN {TTags} AS t ON t.{TTags_Id} = mt.{TModelTags_TagId}
+                            WHERE mt.{TModelTags_ModelId} = m.{TModels_Id}
+                              AND t.{TTags_Name} LIKE $like
+                        )
                     )
                     """);
                 read.Parameters.AddWithValue("$like", "%" + request.Search.Trim() + "%");
+            }
+
+            if (request.TagId is > 0)
+            {
+                where.Add($"""
+                    EXISTS (
+                        SELECT 1 FROM {TModelTags} AS mt
+                        WHERE mt.{TModelTags_ModelId} = m.{TModels_Id}
+                          AND mt.{TModelTags_TagId} = $tagId)
+                    """);
+                read.Parameters.AddWithValue("$tagId", request.TagId.Value);
             }
 
             if (where.Count > 0)
@@ -98,27 +115,43 @@ namespace Scribe.Server
             read.Parameters.AddWithValue("$offset", offset);
             read.CommandText = sql.ToString();
 
-            var items = new List<ModelShortViewModel>();
+            var rows = new List<(ModelShortViewModel Item, long Id)>();
             var totalCount = 0;
-            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
+            await using (var reader = await read.ExecuteReaderAsync(cancellationToken))
             {
-                items.Add(new ModelShortViewModel
+                while (await reader.ReadAsync(cancellationToken))
                 {
-                    Id = reader.GetInt64(0),
-                    Name = reader.GetString(1),
-                    IsNSFW = reader.GetInt16(2) > 0,
-                    ThumbnailStorageKey = reader.IsDBNull(3) ? null : reader.GetString(3),
-                    LatestVersionName = reader.IsDBNull(4) ? null : reader.GetString(4),
-                    LatestModelType = reader.IsDBNull(5) ? null : reader.GetString(5),
-                    LatestVersionId = reader.IsDBNull(6) ? null : reader.GetInt64(6)
-                });
-                totalCount = reader.GetInt32(7);
+                    var id = reader.GetInt64(0);
+                    rows.Add((new ModelShortViewModel
+                    {
+                        Id = id,
+                        Name = reader.GetString(1),
+                        IsNSFW = reader.GetInt16(2) > 0,
+                        ThumbnailStorageKey = reader.IsDBNull(3) ? null : reader.GetString(3),
+                        LatestVersionName = reader.IsDBNull(4) ? null : reader.GetString(4),
+                        LatestModelType = reader.IsDBNull(5) ? null : reader.GetString(5),
+                        LatestVersionId = reader.IsDBNull(6) ? null : reader.GetInt64(6),
+                        Tags = []
+                    }, id));
+                    totalCount = reader.GetInt32(7);
+                }
+            }
+
+            if (rows.Count > 0)
+            {
+                var tagsByModel = await ReadTagsForIdsAsync(
+                    connection,
+                    rows.Select(r => r.Id).ToArray(),
+                    cancellationToken);
+                foreach (var (item, id) in rows)
+                {
+                    item.Tags = tagsByModel.TryGetValue(id, out var tags) ? tags : [];
+                }
             }
 
             return new PagedResponse<ModelShortViewModel>
             {
-                Items = items,
+                Items = rows.Select(r => r.Item).ToList(),
                 TotalCount = totalCount
             };
         }
@@ -167,12 +200,98 @@ namespace Scribe.Server
 
             var versions = await ListVersionsAsync(connection, id, cancellationToken);
             var latest = PickLatest(versions);
+            var tags = await ReadTagsAsync(connection, id, cancellationToken);
             return model with
             {
+                Tags = tags,
                 Versions = versions,
                 ThumbnailStorageKey = latest?.ThumbnailStorageKey,
                 LatestVersionId = latest?.Id
             };
+        }
+
+        private static async Task<IReadOnlyList<TagViewModel>> ReadTagsAsync(
+            SqliteConnection connection,
+            long modelId,
+            CancellationToken cancellationToken)
+        {
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT t.{TTags_Id}, t.{TTags_Name}, t.{TTags_Color}
+                FROM {TModelTags} AS mt
+                JOIN {TTags} AS t ON t.{TTags_Id} = mt.{TModelTags_TagId}
+                WHERE mt.{TModelTags_ModelId} = $id
+                ORDER BY t.{TTags_Name} COLLATE NOCASE
+                """;
+            read.Parameters.AddWithValue("$id", modelId);
+
+            var tags = new List<TagViewModel>();
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                tags.Add(new TagViewModel
+                {
+                    Id = reader.GetInt64(0),
+                    Name = reader.GetString(1),
+                    Color = reader.GetString(2)
+                });
+            }
+
+            return tags;
+        }
+
+        private static async Task<Dictionary<long, List<TagViewModel>>> ReadTagsForIdsAsync(
+            SqliteConnection connection,
+            long[] modelIds,
+            CancellationToken cancellationToken)
+        {
+            var map = modelIds.ToDictionary(id => id, _ => new List<TagViewModel>());
+            if (modelIds.Length == 0)
+            {
+                return map;
+            }
+
+            await using var read = connection.CreateCommand();
+            var sql = new StringBuilder();
+            sql.Append($"""
+                SELECT mt.{TModelTags_ModelId}, t.{TTags_Id}, t.{TTags_Name}, t.{TTags_Color}
+                FROM {TModelTags} AS mt
+                JOIN {TTags} AS t ON t.{TTags_Id} = mt.{TModelTags_TagId}
+                WHERE mt.{TModelTags_ModelId} IN (
+                """);
+            for (var i = 0; i < modelIds.Length; i++)
+            {
+                if (i > 0)
+                {
+                    sql.Append(", ");
+                }
+
+                var key = "$id_" + i;
+                sql.Append(key);
+                read.Parameters.AddWithValue(key, modelIds[i]);
+            }
+
+            sql.Append($") ORDER BY t.{TTags_Name} COLLATE NOCASE");
+            read.CommandText = sql.ToString();
+
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var modelId = reader.GetInt64(0);
+                if (!map.TryGetValue(modelId, out var list))
+                {
+                    continue;
+                }
+
+                list.Add(new TagViewModel
+                {
+                    Id = reader.GetInt64(1),
+                    Name = reader.GetString(2),
+                    Color = reader.GetString(3)
+                });
+            }
+
+            return map;
         }
 
         public async Task<ModelVersionViewModel> GetVersionAsync(

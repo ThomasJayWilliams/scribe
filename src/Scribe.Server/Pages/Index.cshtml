@@ -122,6 +122,12 @@
         </form>
         <form id="model-edit-form" hidden novalidate>
             <section class="edit-section">
+                <h3 class="recipe-heading">Tags</h3>
+                <div class="recipe-card recipe-model">
+                    <div class="tag-editor-host" data-tone="asset" data-browse-only="true"></div>
+                </div>
+            </section>
+            <section class="edit-section">
                 <h3 class="recipe-heading recipe-model">Model</h3>
                 <div class="recipe-card recipe-model">
                     <label>Name
@@ -232,7 +238,7 @@
                 <div id="batch-panel" class="batch-panel" hidden>
                     <button type="button" id="batch-delete" aria-pressed="false">Delete</button>
                 </div>
-                <button type="button" id="filters-toggle" class="assets-only" aria-expanded="false" aria-controls="filter-panel">
+                <button type="button" id="filters-toggle" class="assets-models-only" aria-expanded="false" aria-controls="filter-panel">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M4 7 H20 M4 12 H20 M4 17 H20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
                         <circle cx="9" cy="7" r="2.1" fill="currentColor" />
@@ -241,8 +247,8 @@
                     </svg>
                     <span>Filters</span>
                 </button>
-                <div id="filter-panel" class="filter-panel assets-only" hidden>
-                    <label>Type
+                <div id="filter-panel" class="filter-panel assets-models-only" hidden>
+                    <label class="assets-type-only">Type
                         <select id="file-type">
                             <option value="">All</option>
                             <option value="image">Images</option>
@@ -256,14 +262,14 @@
                     </label>
                     <button type="button" id="filters-clear">Clear</button>
                 </div>
-                <button type="button" id="tags-toggle" class="assets-only" aria-expanded="false" aria-controls="tags-panel">
+                <button type="button" id="tags-toggle" class="assets-models-only" aria-expanded="false" aria-controls="tags-panel">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M4.5 7.5 H12.2 L19.5 14.2 L13.8 19.9 L4.5 11.2 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
                         <circle cx="8.4" cy="10.6" r="1.15" fill="currentColor" />
                     </svg>
                     <span>Tags</span>
                 </button>
-                <div id="tags-panel" class="batch-panel assets-only" hidden>
+                <div id="tags-panel" class="batch-panel assets-models-only" hidden>
                     <button type="button" id="batch-edit-toggle" aria-pressed="false">Batch Edit</button>
                     <button type="button" id="tags-open">Browse</button>
                 </div>
@@ -497,7 +503,7 @@
         <section class="add-section">
             <h3 class="add-heading">Model</h3>
             <label>Name
-                <input id="model-create-name" type="text" maxlength="200" autocomplete="off" spellcheck="false" aria-label="Model name" required />
+                <input id="model-create-name" type="text" maxlength="200" autocomplete="off" spellcheck="false" aria-label="Model name" />
             </label>
             <label>Description
                 <textarea id="model-create-description" rows="4" aria-label="Model description"></textarea>
@@ -505,14 +511,18 @@
             <div class="add-switch-row">
                 <div id="model-create-nsfw-host" class="switch-host"></div>
             </div>
+            <div class="tag-editor-host" data-tone="asset" data-browse-only="true"></div>
             <p class="settings-hint">Add versions and thumbnails from the model sidebar after create.</p>
         </section>
+        <div class="add-or" role="separator" aria-label="Or">
+            <span>OR</span>
+        </div>
         <section class="add-section">
             <h3 class="add-heading">CivitAI</h3>
             <label>Model or version URL
                 <input id="models-civitai-url" type="url" maxlength="500" autocomplete="off" spellcheck="false" placeholder="https://civitai.com/models/…" aria-label="CivitAI model or version URL" />
             </label>
-            <p class="settings-hint">Import the whole model and versions from CivitAI instead of creating manually.</p>
+            <p class="settings-hint">Import ignores the manual fields above and fetches the whole model + versions.</p>
             <button type="button" id="models-civitai-upload" class="app-cta">Upload from CivitAI</button>
         </section>
         <div class="dialog-actions">

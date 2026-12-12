@@ -5010,7 +5010,21 @@
         batchPickCount.textContent = count === 1 ? "1 selected" : count + " selected";
     }
 
+    function selectModeCards() {
+        if (dashboardMode === "models") {
+            const modelCardsEl = document.querySelector("#model-cards");
+            return modelCardsEl
+                ? Array.from(modelCardsEl.querySelectorAll(".card"))
+                : [];
+        }
+        return Array.from(cards.querySelectorAll(".card"));
+    }
+
     function enterSelectMode() {
+        if (dashboardMode === "jobs" || dashboardMode === "workflows") {
+            showInfoToast("Batch Edit tags works on Assets and Models.", { title: "Tags" });
+            return;
+        }
         leaveBatchPick();
         closeSidebar();
         selectMode = true;
@@ -5031,7 +5045,7 @@
         if (selectNsfwOff) {
             selectNsfwOff.hidden = nsfwOff;
         }
-        for (const card of cards.querySelectorAll(".card")) {
+        for (const card of selectModeCards()) {
             const check = card.querySelector(".card-check");
             if (check) {
                 check.hidden = false;
@@ -5058,7 +5072,7 @@
         if (selectNsfwOff) {
             selectNsfwOff.hidden = false;
         }
-        for (const card of cards.querySelectorAll(".card")) {
+        for (const card of selectModeCards()) {
             const check = card.querySelector(".card-check");
             if (check) {
                 check.hidden = true;
@@ -5074,7 +5088,7 @@
 
     function clearSelection() {
         selectedIds.clear();
-        for (const card of cards.querySelectorAll(".card")) {
+        for (const card of selectModeCards()) {
             card.classList.remove("is-picked");
             syncCardCheck(card, false);
         }
@@ -5188,6 +5202,32 @@
         }
     }
 
+    async function fetchModelDetailForTags(id) {
+        const response = await fetch("/api/models/" + id);
+        if (!response.ok) {
+            throw new Error(await errorMessage(response, "The model could not be loaded."));
+        }
+        return normalizeModelDetail(await response.json());
+    }
+
+    async function putModelDetailForTags(id, detail, nextTags) {
+        const response = await fetch("/api/models/" + id, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                name: detail.name || "",
+                isNSFW: Boolean(detail.nsfw),
+                description: detail.description || "",
+                civitAIId: detail.civitAIId,
+                civitAIURL: detail.civitAIURL || "",
+                tags: nextTags
+            })
+        });
+        if (!response.ok) {
+            throw new Error(await errorMessage(response, "The model could not be saved."));
+        }
+    }
+
     async function applyBulkTags() {
         if (!selectMode || selectedIds.size === 0 || selectBusy || !bulkTagMode) {
             return;
@@ -5204,6 +5244,9 @@
         }
         const ids = [...selectedIds];
         const mode = bulkTagMode;
+        const onModels = dashboardMode === "models";
+        const entityLabel = onModels ? "model" : "asset";
+        const entityLabelPlural = onModels ? "models" : "assets";
         const removeKeys = new Set(tags.map((name) => name.toLowerCase()));
         setSelectBarBusy(true);
         if (bulkTagApply) {
@@ -5224,28 +5267,49 @@
         try {
             for (const id of ids) {
                 try {
-                    const detail = await fetchAssetDetail(id);
-                    const current = tagNamesOf(detail);
-                    let next;
-                    if (mode === "remove") {
-                        next = current.filter((name) => !removeKeys.has(name.toLowerCase()));
-                    } else {
-                        next = current.slice();
-                        const seen = new Set(current.map((name) => name.toLowerCase()));
-                        for (const name of tags) {
-                            const key = name.toLowerCase();
-                            if (seen.has(key)) {
-                                continue;
+                    if (onModels) {
+                        const detail = await fetchModelDetailForTags(id);
+                        const current = tagNamesOf(detail);
+                        let next;
+                        if (mode === "remove") {
+                            next = current.filter((name) => !removeKeys.has(name.toLowerCase()));
+                        } else {
+                            next = current.slice();
+                            const seen = new Set(current.map((name) => name.toLowerCase()));
+                            for (const name of tags) {
+                                const key = name.toLowerCase();
+                                if (seen.has(key)) {
+                                    continue;
+                                }
+                                seen.add(key);
+                                next.push(name);
                             }
-                            seen.add(key);
-                            next.push(name);
                         }
+                        await putModelDetailForTags(id, detail, next);
+                    } else {
+                        const detail = await fetchAssetDetail(id);
+                        const current = tagNamesOf(detail);
+                        let next;
+                        if (mode === "remove") {
+                            next = current.filter((name) => !removeKeys.has(name.toLowerCase()));
+                        } else {
+                            next = current.slice();
+                            const seen = new Set(current.map((name) => name.toLowerCase()));
+                            for (const name of tags) {
+                                const key = name.toLowerCase();
+                                if (seen.has(key)) {
+                                    continue;
+                                }
+                                seen.add(key);
+                                next.push(name);
+                            }
+                        }
+                        await putAssetDetail(id, {
+                            comment: detail.comment || "",
+                            isNSFW: Boolean(detail.nsfw),
+                            tags: next
+                        });
                     }
-                    await putAssetDetail(id, {
-                        comment: detail.comment || "",
-                        isNSFW: Boolean(detail.nsfw),
-                        tags: next
-                    });
                 } catch (error) {
                     failed += 1;
                     lastError = error && error.message ? error.message : lastError;
@@ -5260,11 +5324,15 @@
                 });
             }
             await loadTagCatalog();
-            await refresh({ keepSelect: true, keepOpen: true });
+            if (onModels) {
+                await refreshModels({ keepPick: true });
+            } else {
+                await refresh({ keepSelect: true, keepOpen: true });
+            }
             if (failed) {
                 const failText = failed === ids.length
-                    ? (lastError || "The selected assets could not be updated.")
-                    : failed + " of " + ids.length + " assets could not be updated.";
+                    ? (lastError || ("The selected " + entityLabelPlural + " could not be updated."))
+                    : failed + " of " + ids.length + " " + entityLabelPlural + " could not be updated.";
                 settleBatchToast({
                     kind: "bulk-tag",
                     state: failed === ids.length ? "error" : "partial",
@@ -5275,8 +5343,12 @@
                 });
             } else {
                 const okText = mode === "remove"
-                    ? (ids.length === 1 ? "Tag removed from 1 asset." : "Tag removed from " + ids.length + " assets.")
-                    : (ids.length === 1 ? "Tag added to 1 asset." : "Tag added to " + ids.length + " assets.");
+                    ? (ids.length === 1
+                        ? "Tag removed from 1 " + entityLabel + "."
+                        : "Tag removed from " + ids.length + " " + entityLabelPlural + ".")
+                    : (ids.length === 1
+                        ? "Tag added to 1 " + entityLabel + "."
+                        : "Tag added to " + ids.length + " " + entityLabelPlural + ".");
                 settleBatchToast({
                     kind: "bulk-tag",
                     state: "success",
@@ -6101,6 +6173,8 @@
         mountTagEditor(workflowEditForm);
         mountTagEditor(bulkTagForm);
         mountTagEditor(cloudWizardIngestForm);
+        mountTagEditor(document.querySelector("#model-create-form"));
+        mountTagEditor(document.querySelector("#model-edit-form"));
     }
 
     function mountTagEditor(form) {
@@ -11019,12 +11093,21 @@
             const explore = ctaButton({ label: "Explore", tone: "gold", className: "tag-sheet-action tag-sheet-explore" });
             explore.addEventListener("click", () => {
                 closeTagSheet();
-                setDashboardMode("assets", { explore: true });
+                // Stay on Models when exploring from that tab; otherwise Assets (default).
+                const targetMode = dashboardMode === "models" ? "models" : "assets";
+                setDashboardMode(targetMode, { explore: true });
                 tagFilter.value = String(id);
-                filterPanel.hidden = false;
-                filtersToggle.setAttribute("aria-expanded", "true");
-                assetPage = 1;
-                refresh();
+                if (filterPanel && filtersToggle) {
+                    filterPanel.hidden = false;
+                    filtersToggle.setAttribute("aria-expanded", "true");
+                }
+                if (targetMode === "models") {
+                    modelPage = 1;
+                    refreshModels();
+                } else {
+                    assetPage = 1;
+                    refresh();
+                }
             });
             const edit = ctaButton({ label: "Edit", tone: "gold", className: "tag-sheet-action tag-sheet-edit" });
             edit.disabled = tagSheetBusy;
@@ -16265,6 +16348,13 @@
             description: item.description || "",
             civitAIId: item.civitAIId == null ? null : Number(item.civitAIId),
             civitAIURL: item.civitAIURL || "",
+            tags: Array.isArray(item.tags)
+                ? item.tags.map((tag) => ({
+                    id: tag && tag.id != null ? Number(tag.id) : null,
+                    name: String(tag && tag.name || "").trim(),
+                    color: tag && tag.color || ""
+                })).filter((tag) => tag.name)
+                : [],
             versions: versions,
             thumbnail: filerUrl(item.thumbnailStorageKey),
             thumbnailStorageKey: item.thumbnailStorageKey || "",
@@ -16281,6 +16371,9 @@
         params.set("pageSize", String(PAGE_SIZE));
         if (nsfwHideInput && nsfwHideInput.checked) {
             params.set("hideNSFW", "true");
+        }
+        if (tagFilter && tagFilter.value) {
+            params.set("tagId", tagFilter.value);
         }
         return "?" + params.toString();
     }
@@ -16304,7 +16397,8 @@
         if (modelsEmpty) {
             modelsEmpty.hidden = count !== 0;
             if (count === 0) {
-                modelsEmpty.textContent = appliedSearch
+                const filtered = Boolean(appliedSearch || (tagFilter && tagFilter.value));
+                modelsEmpty.textContent = filtered
                     ? "No models match."
                     : "No models yet. Add one from the library menu.";
             }
@@ -16323,6 +16417,10 @@
         const open = () => {
             if (batchPickBusy) {
                 togglePick(card);
+                return;
+            }
+            if (selectMode) {
+                toggleSelection(card);
                 return;
             }
             openModel(item, card);
@@ -16347,8 +16445,15 @@
         });
         card.append(name);
         card.append(checkButton(card));
-        if (batchPickBusy && batchPicked.has(card.dataset.id)) {
+        const picked = (selectMode && selectedIds.has(card.dataset.id))
+            || (batchPickBusy && batchPicked.has(card.dataset.id));
+        if (picked) {
             card.classList.add("is-picked");
+        }
+        const check = card.querySelector(".card-check");
+        if (check) {
+            check.hidden = !(selectMode || batchPickBusy);
+            syncCardCheck(card, picked);
         }
         return card;
     }
@@ -16466,21 +16571,29 @@
         sidebarMedia.append(image);
     }
 
+    function modelTagEntries(detail) {
+        const entries = [];
+        if (detail && detail.nsfw) {
+            entries.push({ text: "NSFW", kind: "nsfw" });
+        }
+        for (const tag of (detail && detail.tags) || []) {
+            const name = String(tag && tag.name || "").trim();
+            if (!name) {
+                continue;
+            }
+            entries.push({ text: name, kind: "custom", color: tag.color || "", id: tag.id });
+        }
+        return entries;
+    }
+
     function fillModelPayload(detail) {
         clearSidebarPayloadPanels();
         if (sidebarTitle) {
             sidebarTitle.hidden = false;
             sidebarTitle.textContent = detail.name || ("Model #" + detail.id);
         }
-        if (sidebarTags) {
-            sidebarTags.replaceChildren();
-            if (detail.nsfw) {
-                const mark = document.createElement("span");
-                mark.className = "tag tag-nsfw";
-                mark.textContent = "NSFW";
-                sidebarTags.append(mark);
-            }
-        }
+        fillTagRow(sidebarTags, modelTagEntries(detail));
+        requestAnimationFrame(() => layoutTagRows(sidebar));
         if (!sidebarPanelMetadata) {
             return;
         }
@@ -16710,6 +16823,7 @@
         if (modelEditNsfwInput) {
             modelEditNsfwInput.checked = Boolean(activeModel.nsfw);
         }
+        loadEditorTags(document.querySelector("#model-edit-form"), activeModel);
         syncModelSidebarChrome(true);
     }
 
@@ -16748,7 +16862,8 @@
             isNSFW: Boolean(modelEditNsfwInput && modelEditNsfwInput.checked),
             description: modelEditDescription ? modelEditDescription.value.trim() : "",
             civitAIId: civitRaw ? Number(civitRaw) : null,
-            civitAIURL: modelEditCivitaiUrl ? modelEditCivitaiUrl.value.trim() : ""
+            civitAIURL: modelEditCivitaiUrl ? modelEditCivitaiUrl.value.trim() : "",
+            tags: tagsOf(document.querySelector("#model-edit-form"))
         };
         try {
             const response = await fetch("/api/models/" + activeModel.id, {
@@ -16794,6 +16909,7 @@
         if (modelsCivitaiUpload) {
             modelsCivitaiUpload.disabled = false;
         }
+        clearEditorTags(document.querySelector("#model-create-form"));
         overlayOpen(modelCreateDialog, true);
         if (modelCreateName) {
             modelCreateName.focus();
@@ -16808,6 +16924,12 @@
 
     async function submitModelCreate(event) {
         event.preventDefault();
+        const civitUrl = modelsCivitaiUrl ? modelsCivitaiUrl.value.trim() : "";
+        // CivitAI path is fetch-only — ignore manual fields when a URL is present.
+        if (civitUrl) {
+            await uploadFromCivitAiUrl();
+            return;
+        }
         const name = modelCreateName ? modelCreateName.value.trim() : "";
         if (!name) {
             showErrorToast("Model name is required.", { title: "Add model" });
@@ -16816,7 +16938,8 @@
         const body = {
             name: name,
             isNSFW: Boolean(modelCreateNsfwInput && modelCreateNsfwInput.checked),
-            description: modelCreateDescription ? modelCreateDescription.value.trim() : ""
+            description: modelCreateDescription ? modelCreateDescription.value.trim() : "",
+            tags: tagsOf(document.querySelector("#model-create-form"))
         };
         try {
             const response = await fetch("/api/models", {

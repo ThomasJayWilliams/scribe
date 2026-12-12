@@ -4,6 +4,7 @@ namespace Scribe.Server
     {
         public string? Search { get; set; }
         public bool HideNSFW { get; set; }
+        public long? TagId { get; set; }
         public int PageSize { get; set; } = 50;
         public int PageNumber { get; set; } = 1;
     }
@@ -20,11 +21,14 @@ namespace Scribe.Server
         public string? Description { get; set; }
         public long? CivitAIId { get; set; }
         public string? CivitAIURL { get; set; }
+        /// <summary>Tag names; omitted/empty → no tags. Same catalog as assets/workflows.</summary>
+        public string[]? Tags { get; set; }
     }
 
     /// <summary>
     /// Full replace of editable Model fields (SPA sends the complete form).
     /// Null/blank Description and CivitAI fields clear those columns.
+    /// Tags omitted/empty clears ModelTags (same clearing semantics as assets).
     /// </summary>
     public sealed class ModelUpdateRequest
     {
@@ -33,6 +37,7 @@ namespace Scribe.Server
         public string? Description { get; set; }
         public long? CivitAIId { get; set; }
         public string? CivitAIURL { get; set; }
+        public string[]? Tags { get; set; }
     }
 
     public sealed class ModelVersionCreateRequest

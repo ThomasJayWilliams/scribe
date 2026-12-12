@@ -40,6 +40,7 @@ namespace Scribe.Server
                 InitializeProjectPipelines(con);
                 InitializeModels(con);
                 InitializeModelVersions(con);
+                InitializeModelTags(con);
                 InitializeHotPathIndexes(con);
             }
             catch
@@ -124,6 +125,10 @@ namespace Scribe.Server
                     ON {TModelVersions}({TModelVersions_ModelId});
                 CREATE INDEX IF NOT EXISTS IX_ModelVersions_ReleaseDate_Id
                     ON {TModelVersions}({TModelVersions_ReleaseDate} DESC, {TModelVersions_Id} DESC);
+                CREATE INDEX IF NOT EXISTS IX_ModelTags_TagId
+                    ON {TModelTags}({TModelTags_TagId});
+                CREATE INDEX IF NOT EXISTS IX_ModelTags_ModelId
+                    ON {TModelTags}({TModelTags_ModelId});
                 """;
             indexes.ExecuteNonQuery();
         }
@@ -554,6 +559,19 @@ namespace Scribe.Server
                     {TModelVersions_CivitAIId} INTEGER NULL UNIQUE,
                     {TModelVersions_CivitAIURL} TEXT NULL,
                     {TModelVersions_ReleaseDate} TEXT NULL
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        private static void InitializeModelTags(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TModelTags} (
+                    {TModelTags_ModelId} INTEGER NOT NULL REFERENCES {TModels}({TModels_Id}) ON DELETE CASCADE,
+                    {TModelTags_TagId} INTEGER NOT NULL REFERENCES {TTags}({TTags_Id}) ON DELETE CASCADE,
+                    PRIMARY KEY ({TModelTags_ModelId}, {TModelTags_TagId})
                 );
                 """;
             command.ExecuteNonQuery();
