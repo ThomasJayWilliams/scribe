@@ -3386,6 +3386,24 @@
         showFindCount(input, hits);
     }
 
+    function listSidebarRecipeHeadings(list) {
+        if (!list) {
+            return [];
+        }
+        // Models/Assets put sections inside .sidebar-payload-panel <dl>s, not as
+        // direct children of #sidebar-payload — :scope > alone misses every field.
+        const direct = Array.from(list.querySelectorAll(":scope > dt.recipe-heading"));
+        if (direct.length) {
+            return direct;
+        }
+        const panelRoot = sidebarPanelMetadata && list.contains(sidebarPanelMetadata)
+            ? sidebarPanelMetadata
+            : list;
+        return Array.from(panelRoot.querySelectorAll(
+            ":scope > dt.recipe-heading, .sidebar-payload-panel > dt.recipe-heading"
+        ));
+    }
+
     function applyModelVersionSidebarSearch(list, needle) {
         // Leave model title/tags and non-version sections alone (always visible).
         if (sidebarTitle && sidebarTitle.dataset.searchText != null) {
@@ -3402,27 +3420,25 @@
         }
 
         let hits = 0;
-        if (list) {
-            const headings = Array.from(list.querySelectorAll(":scope > dt.recipe-heading"));
-            for (const heading of headings) {
-                const detail = heading.nextElementSibling;
-                if (!detail || detail.tagName !== "DD") {
-                    continue;
-                }
-                const versionScoped = heading.dataset.modelVersionSearch === "1"
-                    || detail.dataset.modelVersionSearch === "1";
-                if (!versionScoped) {
-                    heading.hidden = false;
-                    detail.hidden = false;
-                    clearModelSectionSearchPaint(heading, detail);
-                    continue;
-                }
-                const sectionHits = applyModelVersionSectionSearch(heading, detail, needle);
-                const show = !needle || sectionHits > 0;
-                heading.hidden = !show;
-                detail.hidden = !show;
-                hits += sectionHits;
+        const headings = listSidebarRecipeHeadings(list);
+        for (const heading of headings) {
+            const detail = heading.nextElementSibling;
+            if (!detail || detail.tagName !== "DD") {
+                continue;
             }
+            const versionScoped = heading.dataset.modelVersionSearch === "1"
+                || detail.dataset.modelVersionSearch === "1";
+            if (!versionScoped) {
+                heading.hidden = false;
+                detail.hidden = false;
+                clearModelSectionSearchPaint(heading, detail);
+                continue;
+            }
+            const sectionHits = applyModelVersionSectionSearch(heading, detail, needle);
+            const show = !needle || sectionHits > 0;
+            heading.hidden = !show;
+            detail.hidden = !show;
+            hits += sectionHits;
         }
 
         hits += applySidebarVersionDetailSearch(needle);
@@ -3452,13 +3468,23 @@
         paintHeadingSearch(heading, headingRaw, needle);
         hits += headingHits;
 
+        // Full selected-version corpus (columns + raw CivitAIPayload JSON, etc.).
+        const corpus = String(
+            detail.dataset.searchCorpus
+            || heading.dataset.searchCorpus
+            || ""
+        );
+        const corpusHits = countNeedleHits(corpus, needle);
+        hits += corpusHits;
+
         if (detail.classList.contains("model-description-html")) {
             const raw = String(detail.dataset.searchText || "");
             hits += countNeedleHits(raw, needle);
             return hits;
         }
 
-        hits += applyRecipeGridSearch(detail, needle, headingHits);
+        // Heading/corpus match should keep all rows visible for context.
+        hits += applyRecipeGridSearch(detail, needle, headingHits + corpusHits);
         return hits;
     }
 
@@ -3558,7 +3584,7 @@
             return 0;
         }
         let hits = 0;
-        const headings = Array.from(list.querySelectorAll(":scope > dt.recipe-heading"));
+        const headings = listSidebarRecipeHeadings(list);
         for (const heading of headings) {
             const detail = heading.nextElementSibling;
             if (!detail || detail.tagName !== "DD") {
@@ -17222,6 +17248,9 @@
             return;
         }
         const versionSearch = Boolean(options && options.versionSearch);
+        const searchCorpus = options && options.searchCorpus
+            ? String(options.searchCorpus)
+            : "";
         const term = document.createElement("dt");
         term.className = "recipe-heading recipe-model";
         term.dataset.searchText = String(title || "");
@@ -17233,6 +17262,10 @@
         detail.className = "recipe-card recipe-model";
         if (versionSearch) {
             detail.dataset.modelVersionSearch = "1";
+        }
+        if (searchCorpus) {
+            detail.dataset.searchCorpus = searchCorpus;
+            term.dataset.searchCorpus = searchCorpus;
         }
         const grid = document.createElement("ul");
         grid.className = "recipe-grid";
@@ -17252,6 +17285,9 @@
             return;
         }
         const versionSearch = Boolean(options && options.versionSearch);
+        const searchCorpus = options && options.searchCorpus
+            ? String(options.searchCorpus)
+            : "";
         const term = document.createElement("dt");
         term.className = "recipe-heading recipe-model";
         term.dataset.searchText = String(title || "");
@@ -17264,19 +17300,31 @@
         if (versionSearch) {
             detail.dataset.modelVersionSearch = "1";
         }
-        detail.dataset.searchText = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        const plain = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        detail.dataset.searchText = plain;
+        if (searchCorpus || plain) {
+            const corpus = [searchCorpus, plain].filter(Boolean).join("\n");
+            detail.dataset.searchCorpus = corpus;
+            term.dataset.searchCorpus = corpus;
+        }
         detail.innerHTML = html;
         sidebarPanelMetadata.append(term, detail);
     }
 
-    function appendModelFilesSection(files) {
+    function appendModelFilesSection(files, options) {
         if (!sidebarPanelMetadata || !Array.isArray(files) || !files.length) {
             return;
         }
         const rows = [];
+        const corpusBits = [];
         files.forEach((file, index) => {
             if (!file || typeof file !== "object") {
                 return;
+            }
+            try {
+                corpusBits.push(JSON.stringify(file));
+            } catch (error) {
+                // ignore
             }
             const bits = [];
             if (file.type) {
@@ -17289,10 +17337,18 @@
             if (file.primary) {
                 bits.push("primary");
             }
-            if (file.hashes && file.hashes.SHA256) {
-                bits.push("SHA256 " + String(file.hashes.SHA256).slice(0, 12) + "…");
-            } else if (file.hashes && file.hashes.AutoV2) {
-                bits.push("AutoV2 " + String(file.hashes.AutoV2));
+            if (file.hashes && typeof file.hashes === "object") {
+                for (const [hashName, hashValue] of Object.entries(file.hashes)) {
+                    if (hashValue != null && hashValue !== "") {
+                        bits.push(String(hashName) + " " + String(hashValue));
+                    }
+                }
+            }
+            if (file.metadata != null) {
+                const metaText = formatModelJsonValue(file.metadata);
+                if (metaText) {
+                    bits.push(metaText);
+                }
             }
             if (file.downloadUrl) {
                 bits.push(String(file.downloadUrl));
@@ -17306,7 +17362,82 @@
             }
             rows.push({ label: label, value: value || "—" });
         });
-        appendModelSection("Files", rows, { versionSearch: true });
+        appendModelSection("Files", rows, {
+            versionSearch: true,
+            searchCorpus: [
+                options && options.searchCorpus ? String(options.searchCorpus) : "",
+                corpusBits.join("\n")
+            ].filter(Boolean).join("\n")
+        });
+    }
+
+    function buildSelectedVersionSearchCorpus(version, versionPayload) {
+        if (!version) {
+            return "";
+        }
+        const parts = [];
+        const push = (value) => {
+            if (value == null || value === "") {
+                return;
+            }
+            parts.push(String(value));
+        };
+        push(version.name);
+        push(version.modelType);
+        push(version.filename);
+        push(version.triggerWords);
+        push(version.releaseDate ? formatModelRelease(version.releaseDate) : version.releaseDate);
+        push(version.civitAIId);
+        push(version.civitAIURL);
+        push(version.imageStorageKey || version.image);
+        push(version.thumbnailStorageKey || version.thumbnail);
+        if (typeof version.civitAIPayload === "string" && version.civitAIPayload.trim()) {
+            push(version.civitAIPayload);
+        } else if (versionPayload) {
+            try {
+                push(JSON.stringify(versionPayload));
+            } catch (error) {
+                // ignore
+            }
+        }
+        return parts.join("\n");
+    }
+
+    function collectRemainingVersionPayloadRows(payload, usedKeys) {
+        const rows = [];
+        if (!payload || typeof payload !== "object") {
+            return rows;
+        }
+        const skip = usedKeys instanceof Set ? usedKeys : new Set(usedKeys || []);
+        // Dedicated sections already cover these.
+        skip.add("description");
+        skip.add("files");
+        for (const [key, value] of Object.entries(payload)) {
+            if (skip.has(key)) {
+                continue;
+            }
+            if (key === "stats") {
+                const stats = formatCivitAiStats(value) || formatModelJsonValue(value);
+                if (stats) {
+                    rows.push({ label: "Stats", value: stats });
+                }
+                continue;
+            }
+            if (key === "model" && value && typeof value === "object" && !Array.isArray(value)) {
+                for (const [subKey, subValue] of Object.entries(value)) {
+                    const formatted = formatModelJsonValue(subValue);
+                    if (formatted) {
+                        rows.push({ label: "model." + subKey, value: formatted });
+                    }
+                }
+                continue;
+            }
+            const formatted = formatModelJsonValue(value);
+            if (formatted) {
+                rows.push({ label: key, value: formatted });
+            }
+        }
+        return rows;
     }
 
     function fillModelPayload(detail) {
@@ -17364,6 +17495,7 @@
         appendModelSection("Model", modelRows);
 
         if (version) {
+            const versionCorpus = buildSelectedVersionSearchCorpus(version, versionPayload);
             const versionRows = [
                 { label: "Name", value: version.name || "" },
                 { label: "Model type", value: version.modelType || "" },
@@ -17379,8 +17511,9 @@
                 },
                 { label: "CivitAI URL", value: version.civitAIURL || "" }
             ];
+            const usedPayloadKeys = new Set();
             if (versionPayload) {
-                versionRows.push(...collectPayloadFieldRows(versionPayload, [
+                const preferredFields = [
                     ["Base model", "baseModel"],
                     ["Base model type", "baseModelType"],
                     ["AIR", "air"],
@@ -17390,16 +17523,25 @@
                     ["Download URL", "downloadUrl"],
                     ["Trained words", "trainedWords"],
                     ["Stats", "stats", formatCivitAiStats]
-                ]));
+                ];
+                for (const entry of preferredFields) {
+                    usedPayloadKeys.add(entry[1]);
+                }
+                versionRows.push(...collectPayloadFieldRows(versionPayload, preferredFields));
+                // Every remaining CivitAIPayload key (images, hashes, nested model, …).
+                versionRows.push(...collectRemainingVersionPayloadRows(versionPayload, usedPayloadKeys));
             }
-            appendModelSection("Version", versionRows, { versionSearch: true });
+            appendModelSection("Version", versionRows, {
+                versionSearch: true,
+                searchCorpus: versionCorpus
+            });
             if (versionPayload) {
                 appendModelHtmlSection(
                     "Version description",
                     typeof versionPayload.description === "string" ? versionPayload.description : "",
-                    { versionSearch: true }
+                    { versionSearch: true, searchCorpus: versionCorpus }
                 );
-                appendModelFilesSection(versionPayload.files);
+                appendModelFilesSection(versionPayload.files, { searchCorpus: versionCorpus });
             }
         }
 
