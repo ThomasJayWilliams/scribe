@@ -9,6 +9,11 @@
     const PAGE_SIZE = Number(config.pageSize) > 0 ? Number(config.pageSize) : 50;
     const ControlsEarly = window.ScribeControls || {};
 
+    // Replace static Index .app-x partials with createDismissX before caching refs.
+    if (typeof ControlsEarly.wireDismissXButtons === "function") {
+        ControlsEarly.wireDismissXButtons(document);
+    }
+
     function mountAppSwitch(hostId, options) {
         const host = document.querySelector(hostId);
         if (!host) {
@@ -663,6 +668,98 @@
     let lightboxDrag = null;
     let lightboxIgnoreClick = false;
     const Controls = window.ScribeControls || {};
+
+    function ctaButton(options) {
+        if (typeof Controls.createCtaButton === "function") {
+            return Controls.createCtaButton(options);
+        }
+        const button = document.createElement("button");
+        button.type = options && options.type || "button";
+        const tone = options && options.tone;
+        button.className = [
+            "app-cta",
+            tone === "green" ? "app-cta-green" : "",
+            tone === "red" ? "app-cta-red" : "",
+            options && options.className || ""
+        ].filter(Boolean).join(" ");
+        button.textContent = (options && options.label) || "";
+        if (options && options.disabled) {
+            button.disabled = true;
+        }
+        if (options && typeof options.onClick === "function") {
+            button.addEventListener("click", options.onClick);
+        }
+        return button;
+    }
+
+    function sectionAction(options) {
+        if (typeof Controls.createSectionAction === "function") {
+            return Controls.createSectionAction(options);
+        }
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "section-action-pill";
+        button.textContent = (options && options.label) || "View";
+        button.setAttribute("aria-label", (options && (options.ariaLabel || options.label)) || "View");
+        if (options && typeof options.onClick === "function") {
+            button.addEventListener("click", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                options.onClick(event);
+            });
+        }
+        return button;
+    }
+
+    function textInput(options) {
+        if (typeof Controls.createTextInput === "function") {
+            return Controls.createTextInput(options);
+        }
+        const input = document.createElement("input");
+        input.type = (options && options.type) || "text";
+        if (options && options.className) {
+            input.className = options.className;
+        }
+        if (options && options.value != null) {
+            input.value = String(options.value);
+        }
+        if (options && options.ariaLabel) {
+            input.setAttribute("aria-label", options.ariaLabel);
+        }
+        if (options && options.readOnly) {
+            input.readOnly = true;
+        }
+        if (options && options.disabled) {
+            input.disabled = true;
+        }
+        return input;
+    }
+
+    function checkbox(options) {
+        if (typeof Controls.createCheckbox === "function") {
+            return Controls.createCheckbox(options);
+        }
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.checked = Boolean(options && options.checked);
+        input.disabled = Boolean(options && options.disabled);
+        if (options && typeof options.onChange === "function") {
+            input.addEventListener("change", () => options.onChange(input.checked, input));
+        }
+        return input;
+    }
+
+    function overlayOpen(overlay, open) {
+        if (typeof Controls.setOverlayOpen === "function") {
+            Controls.setOverlayOpen(overlay, open);
+            return;
+        }
+        if (!overlay) {
+            return;
+        }
+        overlay.hidden = !open;
+    }
+
     if (typeof Controls.applySelectChrome === "function") {
         Controls.applySelectChrome(typeInput);
         Controls.applySelectChrome(tagFilter);
@@ -3792,14 +3889,14 @@
         leaveSelectMode();
         if (uploadBusy) {
             // Background multi-file upload still running — show the live queue.
-            uploadDialog.hidden = false;
+            overlayOpen(uploadDialog, true);
             renderUploadQueue();
             return;
         }
         if (typeof projectModeBlocksAdd === "function" && projectModeBlocksAdd()) {
             return;
         }
-        uploadDialog.hidden = false;
+        overlayOpen(uploadDialog, true);
         uploadBackground = false;
         uploadComment.value = "";
         uploadNsfw.checked = false;
@@ -3819,7 +3916,7 @@
     function closeUpload() {
         if (uploadBusy) {
             if (uploadBackground) {
-                uploadDialog.hidden = true;
+                overlayOpen(uploadDialog, false);
                 return;
             }
             showErrorToast("Wait for the current upload to finish. Failed assets can be retried after.", {
@@ -3827,7 +3924,7 @@
             });
             return;
         }
-        uploadDialog.hidden = true;
+        overlayOpen(uploadDialog, false);
         uploadBackground = false;
         uploadSubmit.disabled = false;
         uploadDrop.classList.remove("is-dragover");
@@ -3840,7 +3937,7 @@
 
     function concealUploadForBackground() {
         uploadBackground = true;
-        uploadDialog.hidden = true;
+        overlayOpen(uploadDialog, false);
         uploadDrop.classList.remove("is-dragover");
         clearUploadPreview();
     }
@@ -4019,23 +4116,25 @@
             const actions = document.createElement("div");
             actions.className = "upload-queue-item-actions";
             if (item.status === "failed") {
-                const retry = document.createElement("button");
-                retry.type = "button";
-                retry.className = "upload-queue-retry";
+                const retry = ctaButton({
+                    label: "Retry",
+                    tone: "gold",
+                    className: "upload-queue-retry",
+                    disabled: uploadBusy
+                });
                 retry.dataset.uploadAction = "retry";
                 retry.dataset.uploadId = String(item.id);
-                retry.textContent = "Retry";
-                retry.disabled = uploadBusy;
                 actions.append(retry);
             }
             if (item.status !== "uploading" && item.status !== "processing") {
-                const remove = document.createElement("button");
-                remove.type = "button";
-                remove.className = "upload-queue-remove";
+                const remove = ctaButton({
+                    label: "Remove",
+                    tone: "red",
+                    className: "upload-queue-remove"
+                });
                 remove.dataset.uploadAction = "remove";
                 remove.dataset.uploadId = String(item.id);
                 remove.setAttribute("aria-label", "Remove " + (item.file.name || "asset"));
-                remove.textContent = "Remove";
                 actions.append(remove);
             }
             row.append(actions);
@@ -4688,7 +4787,7 @@
                 // Do not reopen the Add modal — sticky toast + Details replaces it.
                 uploadBusy = false;
                 uploadBackground = false;
-                uploadDialog.hidden = true;
+                overlayOpen(uploadDialog, false);
                 uploadQueue = [];
                 uploadSharedTags = [];
                 uploadSharedNsfw = false;
@@ -5191,11 +5290,11 @@
         confirmText.textContent = text;
         confirmDelete.textContent = action || "Delete";
         confirmDelete.disabled = false;
-        confirmDialog.hidden = false;
+        overlayOpen(confirmDialog, true);
     }
 
     function closeConfirm() {
-        confirmDialog.hidden = true;
+        overlayOpen(confirmDialog, false);
         confirmDelete.disabled = false;
         removalKind = "library";
     }
@@ -5285,14 +5384,15 @@
             rowHost.append(body);
             const assetId = Number(row && row.assetId) || 0;
             if (tone === "skip" && assetId > 0) {
-                const view = document.createElement("button");
-                view.type = "button";
-                view.className = "upload-fail-view";
-                view.textContent = "View";
-                view.addEventListener("click", () => {
-                    // Keep the details dialog open underneath; elevate the asset sidebar.
-                    setAssetOverDialog(true);
-                    openAsset({ id: assetId });
+                const view = ctaButton({
+                    label: "View",
+                    tone: "gold",
+                    className: "upload-fail-view",
+                    onClick: () => {
+                        // Keep the details dialog open underneath; elevate the asset sidebar.
+                        setAssetOverDialog(true);
+                        openAsset({ id: assetId });
+                    }
                 });
                 rowHost.append(view);
             }
@@ -6120,7 +6220,7 @@
         leaveSelectMode();
         const selected = panelId || "comfy-cloud";
         selectSettingsPanel(selected);
-        settingsSheet.hidden = false;
+        overlayOpen(settingsSheet, true);
         if (selected === "server") {
             if (serverShutdown) {
                 serverShutdown.focus();
@@ -6199,7 +6299,7 @@
         if (!jobSheet) {
             return;
         }
-        jobSheet.hidden = true;
+        overlayOpen(jobSheet, false);
         openJobModalJob = null;
         bumpJobModalTicket();
         if (jobInfoFields) {
@@ -6250,7 +6350,7 @@
         }
         const preferredPanel = options && options.panel === "assets" ? "assets" : "info";
         selectJobPanel(preferredPanel);
-        jobSheet.hidden = false;
+        overlayOpen(jobSheet, true);
         if (jobSheetClose) {
             jobSheetClose.focus();
         }
@@ -6643,16 +6743,7 @@
         }
         jobInfoActions.replaceChildren();
         const append = (label, tone, onClick) => {
-            const button = typeof Controls.createCtaButton === "function"
-                ? Controls.createCtaButton({ label: label, tone: tone, onClick: onClick })
-                : (() => {
-                    const el = document.createElement("button");
-                    el.type = "button";
-                    el.className = tone === "red" ? "app-cta app-cta-red" : "app-cta";
-                    el.textContent = label;
-                    el.addEventListener("click", onClick);
-                    return el;
-                })();
+            const button = ctaButton({ label: label, tone: tone, onClick: onClick });
             jobInfoActions.append(button);
         };
         // Project Mode: jobs are read-only — no Cancel / Rerun. View/Open stay elsewhere.
@@ -6933,16 +7024,7 @@
         if (!host) {
             return;
         }
-        const button = typeof Controls.createCtaButton === "function"
-            ? Controls.createCtaButton({ label: label, tone: "gold", onClick: onClick })
-            : (() => {
-                const el = document.createElement("button");
-                el.type = "button";
-                el.className = "app-cta";
-                el.textContent = label;
-                el.addEventListener("click", onClick);
-                return el;
-            })();
+        const button = ctaButton({ label: label, tone: "gold", onClick: onClick });
         host.append(button);
         host.hidden = false;
     }
@@ -6975,20 +7057,11 @@
             || (isProjectModeActive() && activeProject && activeProject.isFinished)) {
             return;
         }
-        const saveBtn = typeof Controls.createCtaButton === "function"
-            ? Controls.createCtaButton({
+        const saveBtn = ctaButton({
                 label: "Save Output To Library",
                 tone: "green",
                 onClick: () => saveJobOutputFromAssets(job.id)
-            })
-            : (() => {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.className = "app-cta app-cta-green";
-                button.textContent = "Save Output To Library";
-                button.addEventListener("click", () => saveJobOutputFromAssets(job.id));
-                return button;
-            })();
+            });
         jobAssetOutputActions.append(saveBtn);
         jobAssetOutputActions.hidden = false;
     }
@@ -7784,18 +7857,15 @@
         term.dataset.searchText = "Job";
         const title = document.createElement("span");
         title.textContent = "Job";
-        const viewJob = document.createElement("button");
-        viewJob.type = "button";
-        viewJob.className = "section-action-pill";
-        viewJob.setAttribute("aria-label", "View job");
-        viewJob.textContent = "View";
-        viewJob.addEventListener("click", (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (sidebarLinkedJobId > 0) {
-                // Job modal on top of the current asset sidebar.
-                setAssetOverJob(false);
-                openJobSheet(sidebarLinkedJobId);
+        const viewJob = sectionAction({
+            label: "View",
+            ariaLabel: "View job",
+            onClick: () => {
+                if (sidebarLinkedJobId > 0) {
+                    // Job modal on top of the current asset sidebar.
+                    setAssetOverJob(false);
+                    openJobSheet(sidebarLinkedJobId);
+                }
             }
         });
         term.append(title, viewJob);
@@ -7847,15 +7917,10 @@
             sourceLabel.textContent = sourceName;
             sourceWrap.append(sourceLabel);
             if (sourceId > 0) {
-                const viewSource = document.createElement("button");
-                viewSource.type = "button";
-                viewSource.className = "section-action-pill";
-                viewSource.setAttribute("aria-label", "View source asset");
-                viewSource.textContent = "View";
-                viewSource.addEventListener("click", (event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    openSidebarSourceFromJobSection(sourceId);
+                const viewSource = sectionAction({
+                    label: "View",
+                    ariaLabel: "View source asset",
+                    onClick: () => openSidebarSourceFromJobSection(sourceId)
                 });
                 sourceWrap.append(viewSource);
             }
@@ -7891,16 +7956,13 @@
         term.dataset.searchText = "Workflow";
         const title = document.createElement("span");
         title.textContent = "Workflow";
-        const viewBtn = document.createElement("button");
-        viewBtn.type = "button";
-        viewBtn.className = "section-action-pill";
-        viewBtn.setAttribute("aria-label", "View workflow");
-        viewBtn.textContent = "View";
-        viewBtn.addEventListener("click", (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (sidebarLinkedWorkflowId > 0) {
-                openWorkflowViewModal(sidebarLinkedWorkflowId);
+        const viewBtn = sectionAction({
+            label: "View",
+            ariaLabel: "View workflow",
+            onClick: () => {
+                if (sidebarLinkedWorkflowId > 0) {
+                    openWorkflowViewModal(sidebarLinkedWorkflowId);
+                }
             }
         });
         term.append(title, viewBtn);
@@ -7974,7 +8036,7 @@
     }
 
     function closeSettingsSheet() {
-        settingsSheet.hidden = true;
+        overlayOpen(settingsSheet, false);
         if (comfyCloudKeyInput) {
             comfyCloudKeyInput.value = "";
         }
@@ -8297,45 +8359,28 @@
     }
 
     function buildWorkflowsSheetItem(workflow) {
-        const row = document.createElement("article");
-        row.className = "jobs-sheet-item is-workflow";
-        row.dataset.workflowId = String(workflow.id);
-        row.dataset.id = String(workflow.id);
-
-        const main = document.createElement("div");
-        main.className = "jobs-sheet-main";
-        const nameRow = document.createElement("div");
-        nameRow.className = "jobs-sheet-name-row";
-        const name = document.createElement("p");
-        name.className = "jobs-sheet-name";
-        name.textContent = workflow.name || ("Workflow #" + workflow.id);
-        nameRow.append(name);
         const tagEntries = (workflow.tags || [])
             .map((tag) => {
-                const text = String(tag && (tag.name || tag.Name) || "").trim();
-                if (!text) {
+                const label = String(tag && (tag.name || tag.Name) || "").trim();
+                if (!label) {
                     return null;
                 }
                 return {
-                    text: text,
+                    text: label,
                     kind: "custom",
                     color: tag && (tag.color || tag.Color) || "",
                     id: tag && (tag.id || tag.Id)
                 };
             })
             .filter(Boolean);
+        let tagsExtra = null;
         if (tagEntries.length) {
-            const tags = document.createElement("div");
-            tags.className = "tags jobs-sheet-tags";
+            tagsExtra = document.createElement("div");
+            tagsExtra.className = "tags jobs-sheet-tags";
             for (const entry of tagEntries) {
-                tags.append(createTag(entry, false));
+                tagsExtra.append(createTag(entry, false));
             }
-            nameRow.append(tags);
         }
-        const meta = document.createElement("div");
-        meta.className = "jobs-sheet-meta";
-        const flags = document.createElement("span");
-        flags.className = "jobs-sheet-status";
         const bits = [];
         if (workflow.hasPrompt) {
             bits.push("Prompt");
@@ -8343,85 +8388,67 @@
         if (workflow.hasWorkflow) {
             bits.push("Workflow");
         }
+        const flags = document.createElement("span");
+        flags.className = "jobs-sheet-status";
         flags.textContent = bits.join(" · ") || "Empty";
         const time = document.createElement("span");
         time.className = "jobs-sheet-time";
         time.textContent = formatUploadDate(workflow.updatedAt || workflow.createdAt);
-        meta.append(flags, time);
-        main.append(nameRow, meta);
-        // Row click toggles selection in Batch Delete mode (same as asset cards).
-        main.addEventListener("click", () => {
-            if (batchPickBusy && isWorkflowsDashboardActive()) {
-                togglePick(row);
-            }
-        });
-        row.append(main);
-
-        row.append(checkButton(row));
-        const picked = batchPickBusy && batchPicked.has(row.dataset.id);
-        if (picked) {
-            row.classList.add("is-picked");
-        }
-
-        const actions = document.createElement("div");
-        actions.className = "jobs-sheet-actions";
-        const viewBtn = typeof Controls.createCtaButton === "function"
-            ? Controls.createCtaButton({
+        const actions = [
+            {
                 label: "View",
                 tone: "gold",
                 onClick: () => {
                     if (batchPickBusy && isWorkflowsDashboardActive()) {
-                        togglePick(row);
+                        const row = workflowsSheetList
+                            && workflowsSheetList.querySelector(
+                                '.jobs-sheet-item[data-id="' + workflow.id + '"]'
+                            );
+                        if (row) {
+                            togglePick(row);
+                        }
                         return;
                     }
                     openWorkflowViewModal(workflow.id);
                 }
-            })
-            : (() => {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.className = "app-cta";
-                button.textContent = "View";
-                button.addEventListener("click", () => {
+            }
+        ];
+        if (workflow.hasPrompt && comfyCloudConfigured) {
+            actions.push({
+                label: "Run",
+                tone: "gold",
+                onClick: () => {
                     if (batchPickBusy && isWorkflowsDashboardActive()) {
-                        togglePick(row);
+                        const row = workflowsSheetList
+                            && workflowsSheetList.querySelector(
+                                '.jobs-sheet-item[data-id="' + workflow.id + '"]'
+                            );
+                        if (row) {
+                            togglePick(row);
+                        }
                         return;
                     }
-                    openWorkflowViewModal(workflow.id);
-                });
-                return button;
-            })();
-        actions.append(viewBtn);
-        if (workflow.hasPrompt && comfyCloudConfigured) {
-            const runBtn = typeof Controls.createCtaButton === "function"
-                ? Controls.createCtaButton({
-                    label: "Run",
-                    tone: "gold",
-                    onClick: () => {
-                        if (batchPickBusy && isWorkflowsDashboardActive()) {
-                            togglePick(row);
-                            return;
-                        }
-                        openCloudWizard(workflow, { source: "workflow" });
-                    }
-                })
-                : (() => {
-                    const button = document.createElement("button");
-                    button.type = "button";
-                    button.className = "app-cta";
-                    button.textContent = "Run";
-                    button.addEventListener("click", () => {
-                        if (batchPickBusy && isWorkflowsDashboardActive()) {
-                            togglePick(row);
-                            return;
-                        }
-                        openCloudWizard(workflow, { source: "workflow" });
-                    });
-                    return button;
-                })();
-            actions.append(runBtn);
+                    openCloudWizard(workflow, { source: "workflow" });
+                }
+            });
         }
-        row.append(actions);
+        const row = Controls.createSheetListItem({
+            name: workflow.name || ("Workflow #" + workflow.id),
+            className: "is-workflow",
+            dataset: { workflowId: workflow.id, id: workflow.id },
+            nameExtras: tagsExtra ? [tagsExtra] : [],
+            metaNodes: [flags, time],
+            actions: actions,
+            onMainClick: () => {
+                if (batchPickBusy && isWorkflowsDashboardActive()) {
+                    togglePick(row);
+                }
+            }
+        });
+        row.append(checkButton(row));
+        if (batchPickBusy && batchPicked.has(row.dataset.id)) {
+            row.classList.add("is-picked");
+        }
         return row;
     }
 
@@ -9037,7 +9064,7 @@
                 workflowNodesPayload.replaceChildren();
             }
             selectWorkflowPanel("info");
-            workflowViewDialog.hidden = false;
+            overlayOpen(workflowViewDialog, true);
             if (workflowViewClose) {
                 workflowViewClose.focus();
             }
@@ -9050,7 +9077,7 @@
         if (!workflowViewDialog) {
             return;
         }
-        workflowViewDialog.hidden = true;
+        overlayOpen(workflowViewDialog, false);
         openWorkflowView = null;
         openWorkflowViewPanel = "info";
         setWorkflowEditing(false);
@@ -9563,21 +9590,12 @@
             // Project Mode: jobs are read-only — no Cancel.
             row.classList.add("is-live");
             if (cloudJobCanCancel(job) && !isProjectModeActive()) {
-                const cancelBtn = typeof Controls.createCtaButton === "function"
-                    ? Controls.createCtaButton({
+                const cancelBtn = ctaButton({
                         label: "Cancel",
                         tone: "red",
                         className: "jobs-sheet-cancel",
                         onClick: () => cancelCloudJobFromHistory(job.id)
-                    })
-                    : (() => {
-                        const button = document.createElement("button");
-                        button.type = "button";
-                        button.className = "app-cta app-cta-red jobs-sheet-cancel";
-                        button.textContent = "Cancel";
-                        button.addEventListener("click", () => cancelCloudJobFromHistory(job.id));
-                        return button;
-                    })();
+                    });
                 nameRow.append(cancelBtn);
             }
         }
@@ -9631,20 +9649,11 @@
 
         const actions = document.createElement("div");
         actions.className = "jobs-sheet-actions";
-        const viewBtn = typeof Controls.createCtaButton === "function"
-            ? Controls.createCtaButton({
+        const viewBtn = ctaButton({
                 label: "View",
                 tone: "gold",
                 onClick: () => openJobSheet(job.id)
-            })
-            : (() => {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.className = "app-cta";
-                button.textContent = "View";
-                button.addEventListener("click", () => openJobSheet(job.id));
-                return button;
-            })();
+            });
         actions.append(viewBtn);
         row.append(actions);
         return row;
@@ -10602,15 +10611,16 @@
         row.className = "tag-sheet-row";
         row.dataset.id = String(id);
         if (editingRow) {
-            const input = document.createElement("input");
-            input.type = "text";
-            input.className = "tag-sheet-rename";
-            input.maxLength = 30;
-            input.autocomplete = "off";
-            input.spellcheck = false;
-            input.value = tagSheetDraft;
-            input.addEventListener("input", () => {
-                tagSheetDraft = input.value;
+            const input = textInput({
+                type: "text",
+                className: "tag-sheet-rename",
+                maxLength: 30,
+                autocomplete: "off",
+                spellcheck: false,
+                value: tagSheetDraft,
+                onInput: (value) => {
+                    tagSheetDraft = value;
+                }
             });
             input.addEventListener("keydown", (event) => {
                 if (event.key === "Enter") {
@@ -10641,26 +10651,10 @@
         const actions = document.createElement("div");
         actions.className = "tag-sheet-actions";
         if (editingRow) {
-            const save = typeof Controls.createCtaButton === "function"
-                ? Controls.createCtaButton({ label: "Save", tone: "green", className: "tag-sheet-save" })
-                : (() => {
-                    const button = document.createElement("button");
-                    button.type = "button";
-                    button.className = "app-cta app-cta-green tag-sheet-save";
-                    button.textContent = "Save";
-                    return button;
-                })();
+            const save = ctaButton({ label: "Save", tone: "green", className: "tag-sheet-save" });
             save.disabled = tagSheetBusy;
             save.addEventListener("click", () => saveTagRename(id));
-            const cancel = typeof Controls.createCtaButton === "function"
-                ? Controls.createCtaButton({ label: "Cancel", tone: "red", className: "tag-sheet-cancel" })
-                : (() => {
-                    const button = document.createElement("button");
-                    button.type = "button";
-                    button.className = "app-cta app-cta-red tag-sheet-cancel";
-                    button.textContent = "Cancel";
-                    return button;
-                })();
+            const cancel = ctaButton({ label: "Cancel", tone: "red", className: "tag-sheet-cancel" });
             cancel.disabled = tagSheetBusy;
             cancel.addEventListener("click", () => {
                 tagSheetEditing = 0;
@@ -10669,15 +10663,7 @@
             });
             actions.append(save, cancel);
         } else {
-            const explore = typeof Controls.createCtaButton === "function"
-                ? Controls.createCtaButton({ label: "Explore", tone: "gold", className: "tag-sheet-action tag-sheet-explore" })
-                : (() => {
-                    const button = document.createElement("button");
-                    button.type = "button";
-                    button.className = "app-cta tag-sheet-action tag-sheet-explore";
-                    button.textContent = "Explore";
-                    return button;
-                })();
+            const explore = ctaButton({ label: "Explore", tone: "gold", className: "tag-sheet-action tag-sheet-explore" });
             explore.addEventListener("click", () => {
                 closeTagSheet();
                 setDashboardMode("assets", { explore: true });
@@ -10687,30 +10673,14 @@
                 assetPage = 1;
                 refresh();
             });
-            const edit = typeof Controls.createCtaButton === "function"
-                ? Controls.createCtaButton({ label: "Edit", tone: "gold", className: "tag-sheet-action tag-sheet-edit" })
-                : (() => {
-                    const button = document.createElement("button");
-                    button.type = "button";
-                    button.className = "app-cta tag-sheet-action tag-sheet-edit";
-                    button.textContent = "Edit";
-                    return button;
-                })();
+            const edit = ctaButton({ label: "Edit", tone: "gold", className: "tag-sheet-action tag-sheet-edit" });
             edit.disabled = tagSheetBusy;
             edit.addEventListener("click", () => {
                 tagSheetEditing = id;
                 tagSheetDraft = name;
                 renderTagSheet({ focusEdit: true });
             });
-            const remove = typeof Controls.createCtaButton === "function"
-                ? Controls.createCtaButton({ label: "Delete", tone: "red", className: "tag-sheet-action tag-sheet-delete" })
-                : (() => {
-                    const button = document.createElement("button");
-                    button.type = "button";
-                    button.className = "app-cta app-cta-red tag-sheet-action tag-sheet-delete";
-                    button.textContent = "Delete";
-                    return button;
-                })();
+            const remove = ctaButton({ label: "Delete", tone: "red", className: "tag-sheet-action tag-sheet-delete" });
             remove.disabled = tagSheetBusy;
             remove.addEventListener("click", () => {
                 tagRemovalId = id;
@@ -12089,10 +12059,7 @@
 
         const actions = document.createElement("div");
         actions.className = "cloud-wizard-asset-actions";
-        const libraryBtn = document.createElement("button");
-        libraryBtn.type = "button";
-        libraryBtn.className = "app-cta";
-        libraryBtn.textContent = "Select from assets";
+        const libraryBtn = ctaButton({ label: "Select from assets", tone: "gold" });
         actions.append(libraryBtn);
 
         const paint = () => {
@@ -12367,19 +12334,11 @@
             selectAsset();
         });
 
-        const view = window.ScribeControls && typeof window.ScribeControls.createCtaButton === "function"
-            ? window.ScribeControls.createCtaButton({
+        const view = window.ScribeControls && ctaButton({
                 label: "View",
                 tone: "gold",
                 className: "cloud-asset-picker-view"
-            })
-            : (() => {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.className = "app-cta cloud-asset-picker-view";
-                button.textContent = "View";
-                return button;
-            })();
+            });
         view.addEventListener("click", (event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -12396,19 +12355,21 @@
         if (isCloudLinkRef(value)) {
             const row = document.createElement("div");
             row.className = "cloud-wizard-link";
-            const nodeInput = document.createElement("input");
-            nodeInput.type = "text";
-            nodeInput.value = String(value[0]);
-            nodeInput.readOnly = readOnly;
-            nodeInput.disabled = readOnly;
-            nodeInput.setAttribute("aria-label", "Linked node id");
-            const slotInput = document.createElement("input");
-            slotInput.type = "number";
-            slotInput.className = "cloud-wizard-link-slot";
-            slotInput.value = String(value[1]);
-            slotInput.readOnly = readOnly;
-            slotInput.disabled = readOnly;
-            slotInput.setAttribute("aria-label", "Linked output slot");
+            const nodeInput = textInput({
+                type: "text",
+                value: value[0],
+                readOnly: readOnly,
+                disabled: readOnly,
+                ariaLabel: "Linked node id"
+            });
+            const slotInput = textInput({
+                type: "number",
+                className: "cloud-wizard-link-slot",
+                value: value[1],
+                readOnly: readOnly,
+                disabled: readOnly,
+                ariaLabel: "Linked output slot"
+            });
             if (!readOnly) {
                 const sync = () => {
                     const nodeId = nodeInput.value;
@@ -12496,28 +12457,27 @@
             field.classList.add("is-readonly");
         }
         if (typeof value === "boolean") {
-            const input = document.createElement("input");
-            input.type = "checkbox";
-            input.checked = value;
-            input.disabled = readOnly;
-            if (!readOnly) {
-                input.addEventListener("change", () => assign(input.checked));
-            }
+            const input = checkbox({
+                checked: value,
+                disabled: readOnly,
+                onChange: readOnly ? undefined : (checked) => assign(checked)
+            });
             field.append(input);
             return field;
         }
         if (typeof value === "number") {
-            const input = document.createElement("input");
-            input.type = "number";
-            input.step = "any";
-            input.value = String(value);
-            input.readOnly = readOnly;
-            if (!readOnly) {
-                input.addEventListener("input", () => {
-                    const next = input.value === "" ? 0 : Number(input.value);
-                    assign(Number.isFinite(next) ? next : value);
-                });
-            }
+            const input = textInput({
+                type: "number",
+                step: "any",
+                value: value,
+                readOnly: readOnly,
+                onInput: readOnly
+                    ? undefined
+                    : (raw) => {
+                        const next = raw === "" ? 0 : Number(raw);
+                        assign(Number.isFinite(next) ? next : value);
+                    }
+            });
             field.append(input);
             return field;
         }
@@ -12553,13 +12513,12 @@
                 })();
             field.append(area);
         } else {
-            const input = document.createElement("input");
-            input.type = "text";
-            input.value = text;
-            input.readOnly = readOnly;
-            if (!readOnly) {
-                input.addEventListener("input", () => assign(input.value));
-            }
+            const input = textInput({
+                type: "text",
+                value: text,
+                readOnly: readOnly,
+                onInput: readOnly ? undefined : (raw) => assign(raw)
+            });
             field.append(input);
         }
         return field;
@@ -13502,58 +13461,23 @@
             project.pipelineCount + " pipelines",
             project.jobCount + " jobs"
         ];
-        if (typeof Controls.createSheetListItem === "function") {
-            return Controls.createSheetListItem({
-                name: project.name,
-                dataset: { projectId: project.id },
-                meta: bits.join(" · "),
-                actions: [
-                    {
-                        label: "Open",
-                        tone: "green",
-                        onClick: () => enterProjectMode(project)
-                    },
-                    {
-                        label: "View",
-                        tone: "gold",
-                        onClick: () => openProjectView(project.id)
-                    }
-                ]
-            });
-        }
-        const row = document.createElement("article");
-        row.className = "jobs-sheet-item";
-        row.dataset.projectId = String(project.id);
-        const main = document.createElement("div");
-        main.className = "jobs-sheet-main";
-        const nameRow = document.createElement("div");
-        nameRow.className = "jobs-sheet-name-row";
-        const name = document.createElement("p");
-        name.className = "jobs-sheet-name";
-        name.textContent = project.name;
-        nameRow.append(name);
-        const meta = document.createElement("div");
-        meta.className = "jobs-sheet-meta";
-        const status = document.createElement("span");
-        status.className = "jobs-sheet-status";
-        status.textContent = bits.join(" · ");
-        meta.append(status);
-        main.append(nameRow, meta);
-        const actions = document.createElement("div");
-        actions.className = "jobs-sheet-actions";
-        const openBtn = document.createElement("button");
-        openBtn.type = "button";
-        openBtn.className = "app-cta app-cta-green";
-        openBtn.textContent = "Open";
-        openBtn.addEventListener("click", () => enterProjectMode(project));
-        const viewBtn = document.createElement("button");
-        viewBtn.type = "button";
-        viewBtn.className = "app-cta";
-        viewBtn.textContent = "View";
-        viewBtn.addEventListener("click", () => openProjectView(project.id));
-        actions.append(openBtn, viewBtn);
-        row.append(main, actions);
-        return row;
+        return Controls.createSheetListItem({
+            name: project.name,
+            dataset: { projectId: project.id },
+            meta: bits.join(" · "),
+            actions: [
+                {
+                    label: "Open",
+                    tone: "green",
+                    onClick: () => enterProjectMode(project)
+                },
+                {
+                    label: "View",
+                    tone: "gold",
+                    onClick: () => openProjectView(project.id)
+                }
+            ]
+        });
     }
 
     function openProjectCreate() {
@@ -14549,55 +14473,20 @@
                 return mark;
             })()
             : null;
-        if (typeof Controls.createSheetListItem === "function") {
-            return Controls.createSheetListItem({
-                name: pipeline.name,
-                dataset: { pipelineId: pipeline.id },
-                className: isPaused ? "is-pipeline-paused" : "",
-                nameExtras: pausedPill ? [pausedPill] : [],
-                meta: meta,
-                actions: [
-                    {
-                        label: "View",
-                        tone: "gold",
-                        onClick: () => openPipelineViewDialog(pipeline.id)
-                    }
-                ]
-            });
-        }
-        const row = document.createElement("article");
-        row.className = "jobs-sheet-item" + (isPaused ? " is-pipeline-paused" : "");
-        row.dataset.pipelineId = String(pipeline.id);
-        const main = document.createElement("div");
-        main.className = "jobs-sheet-main";
-        const nameRow = document.createElement("div");
-        nameRow.className = "jobs-sheet-name-row";
-        const name = document.createElement("p");
-        name.className = "jobs-sheet-name";
-        name.textContent = pipeline.name;
-        nameRow.append(name);
-        if (pausedPill) {
-            nameRow.append(pausedPill);
-        }
-        const metaEl = document.createElement("div");
-        metaEl.className = "jobs-sheet-meta";
-        for (const bit of meta) {
-            const span = document.createElement("span");
-            span.className = bit.className;
-            span.textContent = bit.text;
-            metaEl.append(span);
-        }
-        main.append(nameRow, metaEl);
-        const actions = document.createElement("div");
-        actions.className = "jobs-sheet-actions";
-        const viewBtn = document.createElement("button");
-        viewBtn.type = "button";
-        viewBtn.className = "app-cta";
-        viewBtn.textContent = "View";
-        viewBtn.addEventListener("click", () => openPipelineViewDialog(pipeline.id));
-        actions.append(viewBtn);
-        row.append(main, actions);
-        return row;
+        return Controls.createSheetListItem({
+            name: pipeline.name,
+            dataset: { pipelineId: pipeline.id },
+            className: isPaused ? "is-pipeline-paused" : "",
+            nameExtras: pausedPill ? [pausedPill] : [],
+            meta: meta,
+            actions: [
+                {
+                    label: "View",
+                    tone: "gold",
+                    onClick: () => openPipelineViewDialog(pipeline.id)
+                }
+            ]
+        });
     }
 
     async function ensureWorkflowChoices() {
@@ -14848,17 +14737,17 @@
                     }];
                 }
             });
-            const remove = document.createElement("button");
-            remove.type = "button";
-            remove.className = "app-cta app-cta-red";
-            remove.textContent = "Remove";
-            remove.disabled = pipelineSetupStageDrafts.length <= 1;
-            remove.addEventListener("click", () => {
-                if (pipelineSetupStageDrafts.length <= 1) {
-                    return;
+            const remove = ctaButton({
+                label: "Remove",
+                tone: "red",
+                disabled: pipelineSetupStageDrafts.length <= 1,
+                onClick: () => {
+                    if (pipelineSetupStageDrafts.length <= 1) {
+                        return;
+                    }
+                    pipelineSetupStageDrafts.splice(index, 1);
+                    renderPipelineSetupStages();
                 }
-                pipelineSetupStageDrafts.splice(index, 1);
-                renderPipelineSetupStages();
             });
             row.append(label, select, remove);
             pipelineSetupStages.append(row);
@@ -14938,13 +14827,13 @@
                 const cardTitle = document.createElement("h5");
                 cardTitle.className = "pipeline-setup-pin-card-title";
                 cardTitle.textContent = "Link " + (pinIndex + 1);
-                const removePin = document.createElement("button");
-                removePin.type = "button";
-                removePin.className = "app-cta app-cta-red";
-                removePin.textContent = "Remove";
-                removePin.addEventListener("click", () => {
-                    pipelineSetupStageDrafts[i].handoffPins.splice(pinIndex, 1);
-                    renderPipelineSetupPins();
+                const removePin = ctaButton({
+                    label: "Remove",
+                    tone: "red",
+                    onClick: () => {
+                        pipelineSetupStageDrafts[i].handoffPins.splice(pinIndex, 1);
+                        renderPipelineSetupPins();
+                    }
                 });
                 cardHead.append(cardTitle, removePin);
 
@@ -14964,15 +14853,16 @@
                 fromSelect.addEventListener("change", () => {
                     pin.from.nodeId = fromSelect.value.trim();
                 });
-                const fromSlot = document.createElement("input");
-                fromSlot.type = "number";
-                fromSlot.className = "pipeline-setup-slot";
-                fromSlot.min = "0";
-                fromSlot.value = String(pin.from.slot || 0);
-                fromSlot.setAttribute("aria-label", "Giver output slot");
-                fromSlot.title = "Output slot";
-                fromSlot.addEventListener("change", () => {
-                    pin.from.slot = Math.max(0, Number(fromSlot.value) || 0);
+                const fromSlot = textInput({
+                    type: "number",
+                    className: "pipeline-setup-slot",
+                    min: 0,
+                    value: pin.from.slot || 0,
+                    ariaLabel: "Giver output slot",
+                    title: "Output slot",
+                    onChange: (value) => {
+                        pin.from.slot = Math.max(0, Number(value) || 0);
+                    }
                 });
 
                 const arrow = document.createElement("div");
@@ -14993,15 +14883,16 @@
                 toSelect.addEventListener("change", () => {
                     pin.to.nodeId = toSelect.value.trim();
                 });
-                const toSlot = document.createElement("input");
-                toSlot.type = "number";
-                toSlot.className = "pipeline-setup-slot";
-                toSlot.min = "0";
-                toSlot.value = String(pin.to.slot || 0);
-                toSlot.setAttribute("aria-label", "Receiver input slot");
-                toSlot.title = "Input slot";
-                toSlot.addEventListener("change", () => {
-                    pin.to.slot = Math.max(0, Number(toSlot.value) || 0);
+                const toSlot = textInput({
+                    type: "number",
+                    className: "pipeline-setup-slot",
+                    min: 0,
+                    value: pin.to.slot || 0,
+                    ariaLabel: "Receiver input slot",
+                    title: "Input slot",
+                    onChange: (value) => {
+                        pin.to.slot = Math.max(0, Number(value) || 0);
+                    }
                 });
 
                 link.append(
@@ -15023,16 +14914,16 @@
                 section.append(card);
             });
 
-            const addPin = document.createElement("button");
-            addPin.type = "button";
-            addPin.className = "app-cta";
-            addPin.textContent = "Add link";
-            addPin.addEventListener("click", () => {
-                pipelineSetupStageDrafts[i].handoffPins.push({
-                    from: { nodeId: "", slot: 0 },
-                    to: { nodeId: "", slot: 0 }
-                });
-                renderPipelineSetupPins();
+            const addPin = ctaButton({
+                label: "Add link",
+                tone: "gold",
+                onClick: () => {
+                    pipelineSetupStageDrafts[i].handoffPins.push({
+                        from: { nodeId: "", slot: 0 },
+                        to: { nodeId: "", slot: 0 }
+                    });
+                    renderPipelineSetupPins();
+                }
             });
             section.append(addPin);
             pipelineSetupPins.append(section);

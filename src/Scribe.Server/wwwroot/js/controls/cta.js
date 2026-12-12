@@ -66,4 +66,31 @@
             root.applyCtaTone(entry[0], entry[1] || "gold");
         }
     };
+
+    /**
+     * Compact sidebar Links "View" pill (.section-action-pill) — not a full M3 CTA.
+     * @param {{
+     *   label?: string,
+     *   ariaLabel?: string,
+     *   className?: string,
+     *   onClick?: Function
+     * }} [options]
+     * @returns {HTMLButtonElement}
+     */
+    root.createSectionAction = function createSectionAction(options) {
+        options = options || {};
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = ["section-action-pill", options.className || ""].filter(Boolean).join(" ");
+        button.textContent = options.label || "View";
+        button.setAttribute("aria-label", options.ariaLabel || options.label || "View");
+        if (typeof options.onClick === "function") {
+            button.addEventListener("click", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                options.onClick(event);
+            });
+        }
+        return button;
+    };
 })();

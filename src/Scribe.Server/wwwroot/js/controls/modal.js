@@ -22,6 +22,7 @@
 
     /**
      * Show / hide a modal overlay while toggling aria-hidden.
+     * Used by SPA dialog open/close (confirm, upload, settings, job/workflow sheets).
      * @param {HTMLElement|null} overlay
      * @param {boolean} open
      */
