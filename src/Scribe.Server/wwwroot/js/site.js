@@ -16792,39 +16792,6 @@
         }
     }
 
-    function appendModelPayloadRow(label, value, options) {
-        if (!sidebarPanelMetadata || value == null || value === "") {
-            return;
-        }
-        const asHtml = Boolean(options && options.html);
-        const dt = document.createElement("dt");
-        dt.textContent = label;
-        const dd = document.createElement("dd");
-        if (asHtml) {
-            const html = sanitizeModelHtml(String(value));
-            if (!html) {
-                return;
-            }
-            dd.className = "model-description-html";
-            dd.innerHTML = html;
-        } else {
-            dd.textContent = String(value);
-        }
-        sidebarPanelMetadata.append(dt, dd);
-    }
-
-    function appendModelPayloadHeading(text) {
-        if (!sidebarPanelMetadata) {
-            return;
-        }
-        const dt = document.createElement("dt");
-        dt.className = "recipe-heading recipe-model";
-        dt.textContent = text;
-        const dd = document.createElement("dd");
-        dd.textContent = "";
-        sidebarPanelMetadata.append(dt, dd);
-    }
-
     function formatModelJsonValue(value) {
         if (value == null) {
             return "";
@@ -16863,27 +16830,6 @@
         return String(value);
     }
 
-    function appendPayloadObjectFields(payload, fields) {
-        if (!payload || typeof payload !== "object") {
-            return;
-        }
-        for (const [label, key, transform] of fields) {
-            let value = payload[key];
-            const asHtml = transform === "html";
-            if (typeof transform === "function") {
-                value = transform(value, payload);
-            } else if (!asHtml) {
-                value = formatModelJsonValue(value);
-            } else if (typeof value !== "string") {
-                value = formatModelJsonValue(value);
-            }
-            if (value == null || value === "") {
-                continue;
-            }
-            appendModelPayloadRow(label, value, asHtml ? { html: true } : null);
-        }
-    }
-
     function formatCivitAiStats(stats) {
         if (!stats || typeof stats !== "object") {
             return "";
@@ -16907,18 +16853,78 @@
         return bits.join(" · ");
     }
 
-    function formatCivitAiFiles(files) {
-        if (!Array.isArray(files) || !files.length) {
-            return "";
+    function collectPayloadFieldRows(payload, fields) {
+        const rows = [];
+        if (!payload || typeof payload !== "object") {
+            return rows;
         }
-        return files.map((file) => {
+        for (const [label, key, transform] of fields) {
+            let value = payload[key];
+            if (typeof transform === "function") {
+                value = transform(value, payload);
+            } else {
+                value = formatModelJsonValue(value);
+            }
+            if (value == null || value === "") {
+                continue;
+            }
+            rows.push({ label: label, value: value });
+        }
+        return rows;
+    }
+
+    function appendModelSection(title, rows) {
+        if (!sidebarPanelMetadata || !rows || !rows.length) {
+            return;
+        }
+        const usable = rows.filter((row) => row && row.value != null && row.value !== "");
+        if (!usable.length) {
+            return;
+        }
+        const term = document.createElement("dt");
+        term.className = "recipe-heading recipe-model";
+        term.dataset.searchText = String(title || "");
+        term.textContent = title;
+        const detail = document.createElement("dd");
+        detail.className = "recipe-card recipe-model";
+        const grid = document.createElement("ul");
+        grid.className = "recipe-grid";
+        for (const row of usable) {
+            grid.append(buildNodeInputRow(row.label, row.value));
+        }
+        detail.append(grid);
+        sidebarPanelMetadata.append(term, detail);
+    }
+
+    function appendModelHtmlSection(title, htmlSource) {
+        if (!sidebarPanelMetadata) {
+            return;
+        }
+        const html = sanitizeModelHtml(htmlSource || "");
+        if (!html) {
+            return;
+        }
+        const term = document.createElement("dt");
+        term.className = "recipe-heading recipe-model";
+        term.dataset.searchText = String(title || "");
+        term.textContent = title;
+        const detail = document.createElement("dd");
+        detail.className = "recipe-card recipe-model model-description-html";
+        detail.dataset.searchText = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        detail.innerHTML = html;
+        sidebarPanelMetadata.append(term, detail);
+    }
+
+    function appendModelFilesSection(files) {
+        if (!sidebarPanelMetadata || !Array.isArray(files) || !files.length) {
+            return;
+        }
+        const rows = [];
+        files.forEach((file, index) => {
             if (!file || typeof file !== "object") {
-                return "";
+                return;
             }
             const bits = [];
-            if (file.name) {
-                bits.push(String(file.name));
-            }
             if (file.type) {
                 bits.push(String(file.type));
             }
@@ -16934,8 +16940,19 @@
             } else if (file.hashes && file.hashes.AutoV2) {
                 bits.push("AutoV2 " + String(file.hashes.AutoV2));
             }
-            return bits.join(" · ");
-        }).filter(Boolean).join("\n");
+            if (file.downloadUrl) {
+                bits.push(String(file.downloadUrl));
+            }
+            const label = file.name
+                ? String(file.name)
+                : ("File " + (index + 1));
+            const value = bits.join(" · ");
+            if (!value && !file.name) {
+                return;
+            }
+            rows.push({ label: label, value: value || "—" });
+        });
+        appendModelSection("Files", rows);
     }
 
     function fillModelPayload(detail) {
@@ -16950,14 +16967,16 @@
         const modelPayload = parseModelJson(detail.civitAIPayload);
         const versionPayload = parseModelJson(version && version.civitAIPayload);
 
-        appendModelPayloadHeading("Model");
-        appendModelPayloadRow("Description", detail.description || "", { html: true });
-        appendModelPayloadRow("NSFW", detail.nsfw ? "Yes" : "No");
-        appendModelPayloadRow("CivitAI id", detail.civitAIId == null ? "" : String(detail.civitAIId));
-        appendModelPayloadRow("CivitAI URL", detail.civitAIURL || "");
-        appendModelPayloadRow("Versions", String((detail.versions || []).length));
+        appendModelHtmlSection("Description", detail.description || "");
+
+        const modelRows = [
+            { label: "NSFW", value: detail.nsfw ? "Yes" : "No" },
+            { label: "CivitAI id", value: detail.civitAIId == null ? "" : String(detail.civitAIId) },
+            { label: "CivitAI URL", value: detail.civitAIURL || "" },
+            { label: "Versions", value: String((detail.versions || []).length) }
+        ];
         if (modelPayload) {
-            appendPayloadObjectFields(modelPayload, [
+            modelRows.push(...collectPayloadFieldRows(modelPayload, [
                 ["Type", "type"],
                 ["Creator", "creator"],
                 ["Tags", "tags"],
@@ -16983,26 +17002,28 @@
                     }
                     return bases.join(", ");
                 }]
-            ]);
+            ]));
         }
+        appendModelSection("Model", modelRows);
 
         if (version) {
-            appendModelPayloadHeading("Selected version");
-            appendModelPayloadRow("Name", version.name || "");
-            appendModelPayloadRow("Model type", version.modelType || "");
-            appendModelPayloadRow("Filename", version.filename || "");
-            appendModelPayloadRow("Trigger words", version.triggerWords || "");
-            appendModelPayloadRow(
-                "Release date",
-                version.releaseDate ? formatModelRelease(version.releaseDate) : ""
-            );
-            appendModelPayloadRow(
-                "CivitAI id",
-                version.civitAIId == null ? "" : String(version.civitAIId)
-            );
-            appendModelPayloadRow("CivitAI URL", version.civitAIURL || "");
+            const versionRows = [
+                { label: "Name", value: version.name || "" },
+                { label: "Model type", value: version.modelType || "" },
+                { label: "Filename", value: version.filename || "" },
+                { label: "Trigger words", value: version.triggerWords || "" },
+                {
+                    label: "Release date",
+                    value: version.releaseDate ? formatModelRelease(version.releaseDate) : ""
+                },
+                {
+                    label: "CivitAI id",
+                    value: version.civitAIId == null ? "" : String(version.civitAIId)
+                },
+                { label: "CivitAI URL", value: version.civitAIURL || "" }
+            ];
             if (versionPayload) {
-                appendPayloadObjectFields(versionPayload, [
+                versionRows.push(...collectPayloadFieldRows(versionPayload, [
                     ["Base model", "baseModel"],
                     ["Base model type", "baseModelType"],
                     ["AIR", "air"],
@@ -17010,11 +17031,17 @@
                     ["Availability", "availability"],
                     ["NSFW level", "nsfwLevel"],
                     ["Download URL", "downloadUrl"],
-                    ["Description", "description", "html"],
                     ["Trained words", "trainedWords"],
-                    ["Stats", "stats", formatCivitAiStats],
-                    ["Files", "files", formatCivitAiFiles]
-                ]);
+                    ["Stats", "stats", formatCivitAiStats]
+                ]));
+            }
+            appendModelSection("Version", versionRows);
+            if (versionPayload) {
+                appendModelHtmlSection(
+                    "Version description",
+                    typeof versionPayload.description === "string" ? versionPayload.description : ""
+                );
+                appendModelFilesSection(versionPayload.files);
             }
         }
 

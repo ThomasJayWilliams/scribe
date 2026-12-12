@@ -3113,7 +3113,7 @@ main {
     flex: 1 1 auto;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     min-width: 0;
 }
 
@@ -4602,13 +4602,13 @@ button:focus-visible {
     align-self: center;
     width: auto;
     margin: 0;
-    padding: 1px 8px;
+    padding: 6px 14px;
     border: 1px solid var(--line);
     border-radius: 999px;
     background: transparent;
     box-shadow: none;
     color: var(--muted);
-    font: 600 0.72rem/1.5 "Segoe UI", sans-serif;
+    font: 600 0.88rem/1.35 "Segoe UI", sans-serif;
     cursor: pointer;
 }
 
