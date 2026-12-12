@@ -2411,7 +2411,6 @@ main {
 
 .library-menu #filters-toggle[aria-expanded="true"],
 .library-menu #batch-toggle[aria-expanded="true"],
-.library-menu #upload-open[aria-expanded="true"],
 .library-menu #tags-toggle[aria-expanded="true"] {
     color: var(--accent);
     border-left-color: var(--accent);
