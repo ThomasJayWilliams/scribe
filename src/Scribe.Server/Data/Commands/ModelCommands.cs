@@ -6,6 +6,7 @@ namespace Scribe.Server
 {
     public sealed class ModelCommands
     {
+        public const string ModelImageDirName = "model-images";
         public const string ModelThumbnailDirName = "model-thumbnails";
         public const byte MaxFilesPerDir = AssetCommands.MaxFilesPerDir;
 
@@ -17,7 +18,9 @@ namespace Scribe.Server
         private readonly ILogger<ModelCommands> _logger;
 
         private readonly SemaphoreSlim _storageDirLock = new(1, 1);
+        private long _cachedModelImageDir;
         private long _cachedModelThumbDir;
+        private int _cachedModelImageCount = -1;
         private int _cachedModelThumbCount = -1;
 
         public ModelCommands(
@@ -52,6 +55,7 @@ namespace Scribe.Server
             var description = NormalizeOptionalText(request.Description);
             var civitUrl = NormalizeOptionalText(request.CivitAIURL);
             var civitId = NormalizeOptionalId(request.CivitAIId);
+            var civitPayload = NormalizeOptionalText(request.CivitAIPayload);
 
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(cancellationToken);
@@ -66,8 +70,9 @@ namespace Scribe.Server
                     {TModels_IsNSFW},
                     {TModels_Description},
                     {TModels_CivitAIId},
-                    {TModels_CivitAIURL}
-                ) VALUES ($name, $isNsfw, $description, $civitId, $civitUrl)
+                    {TModels_CivitAIURL},
+                    {TModels_CivitAIPayload}
+                ) VALUES ($name, $isNsfw, $description, $civitId, $civitUrl, $civitPayload)
                 RETURNING {TModels_Id}
                 """;
             insert.Parameters.AddWithValue("$name", name);
@@ -75,6 +80,7 @@ namespace Scribe.Server
             insert.Parameters.AddWithValue("$description", SqliteHelper.DbNullIfWhiteSpace(description));
             insert.Parameters.AddWithValue("$civitId", SqliteHelper.DbNullIfNull(civitId));
             insert.Parameters.AddWithValue("$civitUrl", SqliteHelper.DbNullIfWhiteSpace(civitUrl));
+            insert.Parameters.AddWithValue("$civitPayload", SqliteHelper.DbNullIfWhiteSpace(civitPayload));
 
             var id = Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken));
             await AttachTagsAsync(id, request.Tags, cancellationToken);
@@ -102,35 +108,52 @@ namespace Scribe.Server
                     StatusCodes.Status400BadRequest);
             }
 
-            var name = ValidateModelName(request.Name);
-            var description = NormalizeOptionalText(request.Description);
-            var civitUrl = NormalizeOptionalText(request.CivitAIURL);
-            var civitId = NormalizeOptionalId(request.CivitAIId);
-
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(cancellationToken);
 
             await EnsureModelExistsAsync(connection, id, cancellationToken);
-            await EnsureModelNameAvailableAsync(connection, name, excludeId: id, cancellationToken);
-            await EnsureModelCivitIdAvailableAsync(connection, civitId, excludeId: id, cancellationToken);
+            var linkedCivitId = await ReadModelCivitIdAsync(connection, id, cancellationToken);
 
-            await using var update = connection.CreateCommand();
-            update.CommandText = $"""
-                UPDATE {TModels}
-                SET {TModels_Name} = $name,
-                    {TModels_IsNSFW} = $isNsfw,
-                    {TModels_Description} = $description,
-                    {TModels_CivitAIId} = $civitId,
-                    {TModels_CivitAIURL} = $civitUrl
-                WHERE {TModels_Id} = $id
-                """;
-            update.Parameters.AddWithValue("$name", name);
-            update.Parameters.AddWithValue("$isNsfw", request.IsNSFW ? 1 : 0);
-            update.Parameters.AddWithValue("$description", SqliteHelper.DbNullIfWhiteSpace(description));
-            update.Parameters.AddWithValue("$civitId", SqliteHelper.DbNullIfNull(civitId));
-            update.Parameters.AddWithValue("$civitUrl", SqliteHelper.DbNullIfWhiteSpace(civitUrl));
-            update.Parameters.AddWithValue("$id", id);
-            await update.ExecuteNonQueryAsync(cancellationToken);
+            if (linkedCivitId is not null)
+            {
+                await using var updateLocked = connection.CreateCommand();
+                updateLocked.CommandText = $"""
+                    UPDATE {TModels}
+                    SET {TModels_IsNSFW} = $isNsfw
+                    WHERE {TModels_Id} = $id
+                    """;
+                updateLocked.Parameters.AddWithValue("$isNsfw", request.IsNSFW ? 1 : 0);
+                updateLocked.Parameters.AddWithValue("$id", id);
+                await updateLocked.ExecuteNonQueryAsync(cancellationToken);
+            }
+            else
+            {
+                var name = ValidateModelName(request.Name);
+                var description = NormalizeOptionalText(request.Description);
+                var civitUrl = NormalizeOptionalText(request.CivitAIURL);
+                var civitId = NormalizeOptionalId(request.CivitAIId);
+
+                await EnsureModelNameAvailableAsync(connection, name, excludeId: id, cancellationToken);
+                await EnsureModelCivitIdAvailableAsync(connection, civitId, excludeId: id, cancellationToken);
+
+                await using var update = connection.CreateCommand();
+                update.CommandText = $"""
+                    UPDATE {TModels}
+                    SET {TModels_Name} = $name,
+                        {TModels_IsNSFW} = $isNsfw,
+                        {TModels_Description} = $description,
+                        {TModels_CivitAIId} = $civitId,
+                        {TModels_CivitAIURL} = $civitUrl
+                    WHERE {TModels_Id} = $id
+                    """;
+                update.Parameters.AddWithValue("$name", name);
+                update.Parameters.AddWithValue("$isNsfw", request.IsNSFW ? 1 : 0);
+                update.Parameters.AddWithValue("$description", SqliteHelper.DbNullIfWhiteSpace(description));
+                update.Parameters.AddWithValue("$civitId", SqliteHelper.DbNullIfNull(civitId));
+                update.Parameters.AddWithValue("$civitUrl", SqliteHelper.DbNullIfWhiteSpace(civitUrl));
+                update.Parameters.AddWithValue("$id", id);
+                await update.ExecuteNonQueryAsync(cancellationToken);
+            }
 
             // Tags omitted → clear (same clearing semantics as assets/workflows).
             await AttachTagsAsync(id, request.Tags, cancellationToken);
@@ -175,12 +198,12 @@ namespace Scribe.Server
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(cancellationToken);
 
-            var thumbKeys = new List<string>();
+            var storageKeys = new List<string>();
             await using (var read = connection.CreateCommand())
             {
                 var sql = new System.Text.StringBuilder();
                 sql.Append($"""
-                    SELECT {TModelVersions_ThumbnailStorageKey}
+                    SELECT {TModelVersions_ImageStorageKey}, {TModelVersions_ThumbnailStorageKey}
                     FROM {TModelVersions}
                     WHERE 
                     """);
@@ -198,7 +221,16 @@ namespace Scribe.Server
                         var key = reader.GetString(0);
                         if (!string.IsNullOrWhiteSpace(key))
                         {
-                            thumbKeys.Add(key);
+                            storageKeys.Add(key);
+                        }
+                    }
+
+                    if (!reader.IsDBNull(1))
+                    {
+                        var key = reader.GetString(1);
+                        if (!string.IsNullOrWhiteSpace(key))
+                        {
+                            storageKeys.Add(key);
                         }
                     }
                 }
@@ -217,13 +249,14 @@ namespace Scribe.Server
                 await delete.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            await DeleteSeaweedKeysBestEffortAsync(thumbKeys, cancellationToken);
+            await DeleteSeaweedKeysBestEffortAsync(storageKeys, cancellationToken);
         }
 
         public async Task<ModelVersionViewModel> CreateVersionAsync(
             long modelId,
             ModelVersionCreateRequest? request,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            bool allowCivitAiImport = false)
         {
             if (!CommonValidator.IsIdValid(modelId))
             {
@@ -247,12 +280,18 @@ namespace Scribe.Server
             var triggerWords = NormalizeOptionalText(request.TriggerWords);
             var civitUrl = NormalizeOptionalText(request.CivitAIURL);
             var civitId = NormalizeOptionalId(request.CivitAIId);
+            var civitPayload = NormalizeOptionalText(request.CivitAIPayload);
             var releaseDate = NormalizeReleaseDate(request.ReleaseDate);
 
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(cancellationToken);
 
             await EnsureModelExistsAsync(connection, modelId, cancellationToken);
+            if (!allowCivitAiImport)
+            {
+                await EnsureManualModelAsync(connection, modelId, cancellationToken);
+            }
+
             await EnsureVersionCivitIdAvailableAsync(connection, civitId, excludeId: null, cancellationToken);
 
             await using var insert = connection.CreateCommand();
@@ -260,16 +299,18 @@ namespace Scribe.Server
                 INSERT INTO {TModelVersions} (
                     {TModelVersions_Name},
                     {TModelVersions_ModelId},
+                    {TModelVersions_ImageStorageKey},
                     {TModelVersions_ThumbnailStorageKey},
                     {TModelVersions_ModelType},
                     {TModelVersions_TriggerWords},
                     {TModelVersions_Filename},
                     {TModelVersions_CivitAIId},
                     {TModelVersions_CivitAIURL},
-                    {TModelVersions_ReleaseDate}
+                    {TModelVersions_ReleaseDate},
+                    {TModelVersions_CivitAIPayload}
                 ) VALUES (
-                    $name, $modelId, NULL, $modelType, $triggerWords, $filename,
-                    $civitId, $civitUrl, $releaseDate
+                    $name, $modelId, NULL, NULL, $modelType, $triggerWords, $filename,
+                    $civitId, $civitUrl, $releaseDate, $civitPayload
                 )
                 RETURNING {TModelVersions_Id}
                 """;
@@ -281,6 +322,7 @@ namespace Scribe.Server
             insert.Parameters.AddWithValue("$civitId", SqliteHelper.DbNullIfNull(civitId));
             insert.Parameters.AddWithValue("$civitUrl", SqliteHelper.DbNullIfWhiteSpace(civitUrl));
             insert.Parameters.AddWithValue("$releaseDate", SqliteHelper.DbNullIfWhiteSpace(releaseDate));
+            insert.Parameters.AddWithValue("$civitPayload", SqliteHelper.DbNullIfWhiteSpace(civitPayload));
 
             var versionId = Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken));
             return await _queries.GetVersionAsync(modelId, versionId, cancellationToken);
@@ -316,22 +358,27 @@ namespace Scribe.Server
             var civitId = NormalizeOptionalId(request.CivitAIId);
             var releaseDate = NormalizeReleaseDate(request.ReleaseDate);
 
+            var clearImage = request.ClearImage || request.ClearThumbnail;
+
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(cancellationToken);
 
+            await EnsureManualModelAsync(connection, modelId, cancellationToken);
+
+            string? oldImage = null;
             string? oldThumb = null;
             await using (var read = connection.CreateCommand())
             {
                 read.CommandText = $"""
-                    SELECT {TModelVersions_ThumbnailStorageKey}
+                    SELECT {TModelVersions_ImageStorageKey}, {TModelVersions_ThumbnailStorageKey}
                     FROM {TModelVersions}
                     WHERE {TModelVersions_Id} = $versionId
                       AND {TModelVersions_ModelId} = $modelId
                     """;
                 read.Parameters.AddWithValue("$versionId", versionId);
                 read.Parameters.AddWithValue("$modelId", modelId);
-                var value = await read.ExecuteScalarAsync(cancellationToken);
-                if (value is null || value is DBNull)
+                await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+                if (!await reader.ReadAsync(cancellationToken))
                 {
                     throw new ServerException(
                         ErrorCode.ModelVersionNotFound,
@@ -339,16 +386,29 @@ namespace Scribe.Server
                         StatusCodes.Status404NotFound);
                 }
 
-                if (value is string s && !string.IsNullOrWhiteSpace(s))
+                if (!reader.IsDBNull(0))
                 {
-                    oldThumb = s;
+                    var key = reader.GetString(0);
+                    if (!string.IsNullOrWhiteSpace(key))
+                    {
+                        oldImage = key;
+                    }
+                }
+
+                if (!reader.IsDBNull(1))
+                {
+                    var key = reader.GetString(1);
+                    if (!string.IsNullOrWhiteSpace(key))
+                    {
+                        oldThumb = key;
+                    }
                 }
             }
 
             await EnsureVersionCivitIdAvailableAsync(connection, civitId, excludeId: versionId, cancellationToken);
 
             await using var update = connection.CreateCommand();
-            if (request.ClearThumbnail)
+            if (clearImage)
             {
                 update.CommandText = $"""
                     UPDATE {TModelVersions}
@@ -359,6 +419,7 @@ namespace Scribe.Server
                         {TModelVersions_CivitAIId} = $civitId,
                         {TModelVersions_CivitAIURL} = $civitUrl,
                         {TModelVersions_ReleaseDate} = $releaseDate,
+                        {TModelVersions_ImageStorageKey} = NULL,
                         {TModelVersions_ThumbnailStorageKey} = NULL
                     WHERE {TModelVersions_Id} = $versionId
                       AND {TModelVersions_ModelId} = $modelId
@@ -391,9 +452,20 @@ namespace Scribe.Server
             update.Parameters.AddWithValue("$modelId", modelId);
             await update.ExecuteNonQueryAsync(cancellationToken);
 
-            if (request.ClearThumbnail && !string.IsNullOrWhiteSpace(oldThumb))
+            if (clearImage)
             {
-                await DeleteSeaweedKeysBestEffortAsync([oldThumb], cancellationToken);
+                var keysToDelete = new List<string>(2);
+                if (!string.IsNullOrWhiteSpace(oldImage))
+                {
+                    keysToDelete.Add(oldImage);
+                }
+
+                if (!string.IsNullOrWhiteSpace(oldThumb))
+                {
+                    keysToDelete.Add(oldThumb);
+                }
+
+                await DeleteSeaweedKeysBestEffortAsync(keysToDelete, cancellationToken);
             }
         }
 
@@ -413,89 +485,14 @@ namespace Scribe.Server
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(cancellationToken);
 
+            await EnsureManualModelAsync(connection, modelId, cancellationToken);
+
+            string? imageKey = null;
             string? thumbKey = null;
             await using (var read = connection.CreateCommand())
             {
                 read.CommandText = $"""
-                    SELECT {TModelVersions_ThumbnailStorageKey}
-                    FROM {TModelVersions}
-                    WHERE {TModelVersions_Id} = $versionId
-                      AND {TModelVersions_ModelId} = $modelId
-                    """;
-                read.Parameters.AddWithValue("$versionId", versionId);
-                read.Parameters.AddWithValue("$modelId", modelId);
-                var value = await read.ExecuteScalarAsync(cancellationToken);
-                if (value is null || value is DBNull)
-                {
-                    throw new ServerException(
-                        ErrorCode.ModelVersionNotFound,
-                        "Model version is not found.",
-                        StatusCodes.Status404NotFound);
-                }
-
-                if (value is string s && !string.IsNullOrWhiteSpace(s))
-                {
-                    thumbKey = s;
-                }
-            }
-
-            await using (var delete = connection.CreateCommand())
-            {
-                delete.CommandText = $"""
-                    DELETE FROM {TModelVersions}
-                    WHERE {TModelVersions_Id} = $versionId
-                      AND {TModelVersions_ModelId} = $modelId
-                    """;
-                delete.Parameters.AddWithValue("$versionId", versionId);
-                delete.Parameters.AddWithValue("$modelId", modelId);
-                await delete.ExecuteNonQueryAsync(cancellationToken);
-            }
-
-            if (!string.IsNullOrWhiteSpace(thumbKey))
-            {
-                await DeleteSeaweedKeysBestEffortAsync([thumbKey], cancellationToken);
-            }
-        }
-
-        public async Task<ModelVersionViewModel> UploadVersionThumbnailAsync(
-            long modelId,
-            long versionId,
-            IFormFile? file,
-            CancellationToken cancellationToken)
-        {
-            if (!CommonValidator.IsIdValid(modelId) || !CommonValidator.IsIdValid(versionId))
-            {
-                throw new ServerException(
-                    ErrorCode.IdIsInvalid,
-                    "Model or version id is invalid.",
-                    StatusCodes.Status400BadRequest);
-            }
-
-            if (file is null || file.Length <= 0)
-            {
-                throw new ServerException(
-                    ErrorCode.ModelThumbnailInvalid,
-                    "An image thumbnail file is required.",
-                    StatusCodes.Status400BadRequest);
-            }
-
-            var contentType = (file.ContentType ?? string.Empty).Trim().ToLowerInvariant();
-            if (!contentType.StartsWith("image/", StringComparison.Ordinal))
-            {
-                throw new ServerException(
-                    ErrorCode.ModelThumbnailInvalid,
-                    "Model version thumbnails must be images.",
-                    StatusCodes.Status400BadRequest);
-            }
-
-            await using var connection = new SqliteConnection(_connectionString);
-            await connection.OpenAsync(cancellationToken);
-
-            string? oldThumb = null;
-            await using (var read = connection.CreateCommand())
-            {
-                read.CommandText = $"""
-                    SELECT {TModelVersions_ThumbnailStorageKey}
+                    SELECT {TModelVersions_ImageStorageKey}, {TModelVersions_ThumbnailStorageKey}
                     FROM {TModelVersions}
                     WHERE {TModelVersions_Id} = $versionId
                       AND {TModelVersions_ModelId} = $modelId
@@ -516,80 +513,109 @@ namespace Scribe.Server
                     var key = reader.GetString(0);
                     if (!string.IsNullOrWhiteSpace(key))
                     {
-                        oldThumb = key;
+                        imageKey = key;
+                    }
+                }
+
+                if (!reader.IsDBNull(1))
+                {
+                    var key = reader.GetString(1);
+                    if (!string.IsNullOrWhiteSpace(key))
+                    {
+                        thumbKey = key;
                     }
                 }
             }
 
-            await using var source = file.OpenReadStream();
-            ImageInfo info;
-            try
+            await using (var delete = connection.CreateCommand())
             {
-                info = await Image.IdentifyAsync(source, cancellationToken)
-                    ?? throw new ServerException(
-                        ErrorCode.ModelThumbnailInvalid,
-                        "Could not read the thumbnail image.",
-                        StatusCodes.Status400BadRequest);
-            }
-            catch (ServerException)
-            {
-                throw;
-            }
-            catch (Exception)
-            {
-                throw new ServerException(
-                    ErrorCode.ModelThumbnailInvalid,
-                    "Thumbnail must be a valid image file.",
-                    StatusCodes.Status400BadRequest);
-            }
-
-            if (source.CanSeek)
-            {
-                source.Position = 0;
-            }
-
-            await using var thumbnail = await _thumbnailGenerator.GenerateThumbnailForImageAsync(
-                source,
-                info.Width,
-                info.Height,
-                cancellationToken);
-
-            var storageKey = await BuildModelThumbnailKeyAsync(cancellationToken);
-            thumbnail.Position = 0;
-            await _seaweedFSClient.UploadAsync(thumbnail, storageKey, cancellationToken);
-
-            await using (var update = connection.CreateCommand())
-            {
-                update.CommandText = $"""
-                    UPDATE {TModelVersions}
-                    SET {TModelVersions_ThumbnailStorageKey} = $thumb
+                delete.CommandText = $"""
+                    DELETE FROM {TModelVersions}
                     WHERE {TModelVersions_Id} = $versionId
                       AND {TModelVersions_ModelId} = $modelId
                     """;
-                update.Parameters.AddWithValue("$thumb", storageKey);
-                update.Parameters.AddWithValue("$versionId", versionId);
-                update.Parameters.AddWithValue("$modelId", modelId);
-                await update.ExecuteNonQueryAsync(cancellationToken);
+                delete.Parameters.AddWithValue("$versionId", versionId);
+                delete.Parameters.AddWithValue("$modelId", modelId);
+                await delete.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            if (!string.IsNullOrWhiteSpace(oldThumb) &&
-                !string.Equals(oldThumb, storageKey, StringComparison.Ordinal))
+            var keysToDelete = new List<string>(2);
+            if (!string.IsNullOrWhiteSpace(imageKey))
             {
-                await DeleteSeaweedKeysBestEffortAsync([oldThumb], cancellationToken);
+                keysToDelete.Add(imageKey);
             }
+
+            if (!string.IsNullOrWhiteSpace(thumbKey))
+            {
+                keysToDelete.Add(thumbKey);
+            }
+
+            await DeleteSeaweedKeysBestEffortAsync(keysToDelete, cancellationToken);
+        }
+
+        public Task<ModelVersionViewModel> UploadVersionThumbnailAsync(
+            long modelId,
+            long versionId,
+            IFormFile? file,
+            CancellationToken cancellationToken)
+            => UploadVersionImageAsync(modelId, versionId, file, cancellationToken);
+
+        public async Task<ModelVersionViewModel> UploadVersionImageAsync(
+            long modelId,
+            long versionId,
+            IFormFile? file,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(modelId) || !CommonValidator.IsIdValid(versionId))
+            {
+                throw new ServerException(
+                    ErrorCode.IdIsInvalid,
+                    "Model or version id is invalid.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            if (file is null || file.Length <= 0)
+            {
+                throw new ServerException(
+                    ErrorCode.ModelImageInvalid,
+                    "An image file is required.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var contentType = (file.ContentType ?? string.Empty).Trim().ToLowerInvariant();
+            if (!contentType.StartsWith("image/", StringComparison.Ordinal))
+            {
+                throw new ServerException(
+                    ErrorCode.ModelImageInvalid,
+                    "Model version images must be image content types.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+            await EnsureManualModelAsync(connection, modelId, cancellationToken);
+
+            await using var source = file.OpenReadStream();
+            await StoreVersionImageFromStreamCoreAsync(
+                connection,
+                modelId,
+                versionId,
+                source,
+                cancellationToken);
 
             return await _queries.GetVersionAsync(modelId, versionId, cancellationToken);
         }
 
         /// <summary>
-        /// Store an image stream as the version thumbnail (WebP via ThumbnailGenerator).
-        /// Non-image bytes are rejected. Failures after identify throw; caller may leave thumb null.
+        /// Store an image stream as the version image + WebP thumbnail in SeaweedFS.
+        /// Non-image bytes are rejected. Failures after identify throw; caller may leave keys null.
         /// </summary>
-        public async Task SetVersionThumbnailFromStreamAsync(
+        public async Task SetVersionImageFromStreamAsync(
             long modelId,
             long versionId,
             Stream imageStream,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            bool allowCivitAiImport = false)
         {
             if (!CommonValidator.IsIdValid(modelId) || !CommonValidator.IsIdValid(versionId))
             {
@@ -602,19 +628,48 @@ namespace Scribe.Server
             if (imageStream is null || !imageStream.CanRead)
             {
                 throw new ServerException(
-                    ErrorCode.ModelThumbnailInvalid,
-                    "Thumbnail image stream is required.",
+                    ErrorCode.ModelImageInvalid,
+                    "Image stream is required.",
                     StatusCodes.Status400BadRequest);
             }
 
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(cancellationToken);
+            if (!allowCivitAiImport)
+            {
+                await EnsureManualModelAsync(connection, modelId, cancellationToken);
+            }
 
+            await StoreVersionImageFromStreamCoreAsync(
+                connection,
+                modelId,
+                versionId,
+                imageStream,
+                cancellationToken);
+        }
+
+        public Task SetVersionThumbnailFromStreamAsync(
+            long modelId,
+            long versionId,
+            Stream imageStream,
+            CancellationToken cancellationToken)
+            => SetVersionImageFromStreamAsync(modelId, versionId, imageStream, cancellationToken);
+
+        private readonly record struct ModelImageKeyPair(string ImageKey, string ThumbnailKey);
+
+        private async Task StoreVersionImageFromStreamCoreAsync(
+            SqliteConnection connection,
+            long modelId,
+            long versionId,
+            Stream imageStream,
+            CancellationToken cancellationToken)
+        {
+            string? oldImage = null;
             string? oldThumb = null;
             await using (var read = connection.CreateCommand())
             {
                 read.CommandText = $"""
-                    SELECT {TModelVersions_ThumbnailStorageKey}
+                    SELECT {TModelVersions_ImageStorageKey}, {TModelVersions_ThumbnailStorageKey}
                     FROM {TModelVersions}
                     WHERE {TModelVersions_Id} = $versionId
                       AND {TModelVersions_ModelId} = $modelId
@@ -633,6 +688,15 @@ namespace Scribe.Server
                 if (!reader.IsDBNull(0))
                 {
                     var key = reader.GetString(0);
+                    if (!string.IsNullOrWhiteSpace(key))
+                    {
+                        oldImage = key;
+                    }
+                }
+
+                if (!reader.IsDBNull(1))
+                {
+                    var key = reader.GetString(1);
                     if (!string.IsNullOrWhiteSpace(key))
                     {
                         oldThumb = key;
@@ -650,8 +714,8 @@ namespace Scribe.Server
             {
                 info = await Image.IdentifyAsync(imageStream, cancellationToken)
                     ?? throw new ServerException(
-                        ErrorCode.ModelThumbnailInvalid,
-                        "Could not read the thumbnail image.",
+                        ErrorCode.ModelImageInvalid,
+                        "Could not read the model version image.",
                         StatusCodes.Status400BadRequest);
             }
             catch (ServerException)
@@ -661,8 +725,8 @@ namespace Scribe.Server
             catch (Exception)
             {
                 throw new ServerException(
-                    ErrorCode.ModelThumbnailInvalid,
-                    "Thumbnail must be a valid image file.",
+                    ErrorCode.ModelImageInvalid,
+                    "Model version image must be a valid image file.",
                     StatusCodes.Status400BadRequest);
             }
 
@@ -677,52 +741,90 @@ namespace Scribe.Server
                 info.Height,
                 cancellationToken);
 
-            var storageKey = await BuildModelThumbnailKeyAsync(cancellationToken);
+            if (imageStream.CanSeek)
+            {
+                imageStream.Position = 0;
+            }
+
+            var storageKeys = await BuildModelImageKeysAsync(cancellationToken);
+
+            await _seaweedFSClient.UploadAsync(imageStream, storageKeys.ImageKey, cancellationToken);
             thumbnail.Position = 0;
-            await _seaweedFSClient.UploadAsync(thumbnail, storageKey, cancellationToken);
+            await _seaweedFSClient.UploadAsync(thumbnail, storageKeys.ThumbnailKey, cancellationToken);
 
             await using (var update = connection.CreateCommand())
             {
                 update.CommandText = $"""
                     UPDATE {TModelVersions}
-                    SET {TModelVersions_ThumbnailStorageKey} = $thumb
+                    SET {TModelVersions_ImageStorageKey} = $image,
+                        {TModelVersions_ThumbnailStorageKey} = $thumb
                     WHERE {TModelVersions_Id} = $versionId
                       AND {TModelVersions_ModelId} = $modelId
                     """;
-                update.Parameters.AddWithValue("$thumb", storageKey);
+                update.Parameters.AddWithValue("$image", storageKeys.ImageKey);
+                update.Parameters.AddWithValue("$thumb", storageKeys.ThumbnailKey);
                 update.Parameters.AddWithValue("$versionId", versionId);
                 update.Parameters.AddWithValue("$modelId", modelId);
                 await update.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            if (!string.IsNullOrWhiteSpace(oldThumb)
-                && !string.Equals(oldThumb, storageKey, StringComparison.Ordinal))
+            var keysToDelete = new List<string>(2);
+            if (!string.IsNullOrWhiteSpace(oldImage)
+                && !string.Equals(oldImage, storageKeys.ImageKey, StringComparison.Ordinal))
             {
-                await DeleteSeaweedKeysBestEffortAsync([oldThumb], cancellationToken);
+                keysToDelete.Add(oldImage);
             }
+
+            if (!string.IsNullOrWhiteSpace(oldThumb)
+                && !string.Equals(oldThumb, storageKeys.ThumbnailKey, StringComparison.Ordinal))
+            {
+                keysToDelete.Add(oldThumb);
+            }
+
+            await DeleteSeaweedKeysBestEffortAsync(keysToDelete, cancellationToken);
         }
 
-        private async Task<string> BuildModelThumbnailKeyAsync(CancellationToken cancellationToken)
+        private async Task<ModelImageKeyPair> BuildModelImageKeysAsync(CancellationToken cancellationToken)
         {
             await _storageDirLock.WaitAsync(cancellationToken);
             try
             {
-                if (_cachedModelThumbCount < 0)
+                if (_cachedModelImageCount < 0 || _cachedModelThumbCount < 0)
                 {
-                    await RefreshModelThumbDirCacheAsync(cancellationToken);
+                    await RefreshModelDirCacheAsync(cancellationToken);
                 }
 
-                var activeDir = _cachedModelThumbDir;
+                var imageActiveDir = _cachedModelImageDir;
+                var thumbnailActiveDir = _cachedModelThumbDir;
+                var dirNamesChanged = false;
+
+                if (_cachedModelImageCount > MaxFilesPerDir)
+                {
+                    imageActiveDir = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    _cachedModelImageDir = imageActiveDir;
+                    _cachedModelImageCount = 0;
+                    dirNamesChanged = true;
+                }
+
                 if (_cachedModelThumbCount > MaxFilesPerDir)
                 {
-                    activeDir = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    _cachedModelThumbDir = activeDir;
+                    thumbnailActiveDir = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    _cachedModelThumbDir = thumbnailActiveDir;
                     _cachedModelThumbCount = 0;
-                    await PersistModelThumbDirectoryAsync(activeDir, cancellationToken);
+                    dirNamesChanged = true;
                 }
 
+                if (dirNamesChanged)
+                {
+                    await PersistModelDirectoriesAsync(imageActiveDir, thumbnailActiveDir, cancellationToken);
+                }
+
+                _cachedModelImageCount++;
                 _cachedModelThumbCount++;
-                return StorageKeyNaming.BuildKey(ModelThumbnailDirName, activeDir, "t");
+
+                return new ModelImageKeyPair(
+                    StorageKeyNaming.BuildKey(ModelImageDirName, imageActiveDir, "a"),
+                    StorageKeyNaming.BuildKey(ModelThumbnailDirName, thumbnailActiveDir, "t"));
             }
             finally
             {
@@ -730,38 +832,47 @@ namespace Scribe.Server
             }
         }
 
-        private async Task RefreshModelThumbDirCacheAsync(CancellationToken cancellationToken)
+        private async Task RefreshModelDirCacheAsync(CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(cancellationToken);
 
             await using var read = connection.CreateCommand();
             read.CommandText = $"""
-                SELECT {TSeaweedFS_ActiveModelThumbnailDirectory}
+                SELECT {TSeaweedFS_ActiveModelImageDirectory}, {TSeaweedFS_ActiveModelThumbnailDirectory}
                 FROM {TSeaweedFS}
                 WHERE {TSeaweedFS_Id} = 1
                 """;
 
-            var value = await read.ExecuteScalarAsync(cancellationToken);
-            if (value is null || value is DBNull)
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
             {
                 throw new ServerException(
                     ErrorCode.SeaweedFilerUnavailable,
-                    "Seaweed model-thumbnail directory state is missing.",
+                    "Seaweed model image directory state is missing.",
                     StatusCodes.Status503ServiceUnavailable);
             }
 
-            var activeDir = Convert.ToInt64(value);
-            var count = await _seaweedFSClient.GetFileCountAsync(
-                $"{ModelThumbnailDirName}/{activeDir}",
+            var imageActiveDir = reader.GetInt64(0);
+            var thumbnailActiveDir = reader.GetInt64(1);
+            await reader.CloseAsync();
+
+            var imageCountTask = _seaweedFSClient.GetFileCountAsync(
+                $"{ModelImageDirName}/{imageActiveDir}",
+                cancellationToken);
+            var thumbCountTask = _seaweedFSClient.GetFileCountAsync(
+                $"{ModelThumbnailDirName}/{thumbnailActiveDir}",
                 cancellationToken);
 
-            _cachedModelThumbDir = activeDir;
-            _cachedModelThumbCount = count;
+            _cachedModelImageDir = imageActiveDir;
+            _cachedModelThumbDir = thumbnailActiveDir;
+            _cachedModelImageCount = await imageCountTask;
+            _cachedModelThumbCount = await thumbCountTask;
         }
 
-        private async Task PersistModelThumbDirectoryAsync(
-            long activeDir,
+        private async Task PersistModelDirectoriesAsync(
+            long imageActiveDir,
+            long thumbnailActiveDir,
             CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);
@@ -770,10 +881,12 @@ namespace Scribe.Server
             await using var update = connection.CreateCommand();
             update.CommandText = $"""
                 UPDATE {TSeaweedFS}
-                SET {TSeaweedFS_ActiveModelThumbnailDirectory} = $dir
+                SET {TSeaweedFS_ActiveModelImageDirectory} = $imageDir,
+                    {TSeaweedFS_ActiveModelThumbnailDirectory} = $thumbnailDir
                 WHERE {TSeaweedFS_Id} = 1
                 """;
-            update.Parameters.AddWithValue("$dir", activeDir);
+            update.Parameters.AddWithValue("$imageDir", imageActiveDir);
+            update.Parameters.AddWithValue("$thumbnailDir", thumbnailActiveDir);
             await update.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -810,6 +923,47 @@ namespace Scribe.Server
                     "Failed to delete Seaweed model thumb {StorageKey} after DB delete succeeded.",
                     storageKey);
             }
+        }
+
+        private static void ThrowIfCivitAiLocked(long? civitAiId)
+        {
+            if (civitAiId is not null)
+            {
+                throw new ServerException(
+                    ErrorCode.ModelCivitAiLocked,
+                    "This model was imported from CivitAI; version edits are locked.",
+                    StatusCodes.Status400BadRequest);
+            }
+        }
+
+        private static async Task EnsureManualModelAsync(
+            SqliteConnection connection,
+            long modelId,
+            CancellationToken cancellationToken)
+        {
+            var civitId = await ReadModelCivitIdAsync(connection, modelId, cancellationToken);
+            ThrowIfCivitAiLocked(civitId);
+        }
+
+        private static async Task<long?> ReadModelCivitIdAsync(
+            SqliteConnection connection,
+            long modelId,
+            CancellationToken cancellationToken)
+        {
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TModels_CivitAIId}
+                FROM {TModels}
+                WHERE {TModels_Id} = $id
+                """;
+            read.Parameters.AddWithValue("$id", modelId);
+            var value = await read.ExecuteScalarAsync(cancellationToken);
+            if (value is null || value is DBNull)
+            {
+                return null;
+            }
+
+            return Convert.ToInt64(value);
         }
 
         private static async Task EnsureModelExistsAsync(
