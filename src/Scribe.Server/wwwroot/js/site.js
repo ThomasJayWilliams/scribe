@@ -284,9 +284,6 @@
     const lightboxImage = document.querySelector("#lightbox-image");
     const lightboxClose = document.querySelector("#lightbox-close");
     const uploadOpen = document.querySelector("#upload-open");
-    const uploadPanel = document.querySelector("#upload-panel");
-    const uploadOpenAssets = document.querySelector("#upload-open-assets");
-    const uploadOpenWorkflows = document.querySelector("#upload-open-workflows");
     const uploadDialog = document.querySelector("#upload-dialog");
     const uploadForm = document.querySelector("#upload-form");
     const uploadFile = document.querySelector("#upload-file");
@@ -1263,33 +1260,23 @@
             layoutTagRows(sidebar);
         }
     });
-    if (uploadOpen && uploadPanel) {
+    if (uploadOpen) {
         uploadOpen.addEventListener("click", () => {
-            const willOpen = uploadPanel.hidden;
-            uploadPanel.hidden = !willOpen;
-            uploadOpen.setAttribute("aria-expanded", willOpen ? "true" : "false");
-        });
-    }
-    if (uploadOpenAssets) {
-        uploadOpenAssets.addEventListener("click", () => {
-            if (uploadPanel) {
-                uploadPanel.hidden = true;
+            // Tab-aware Add — no dropdown. Jobs hides the control via CSS.
+            if (dashboardMode === "workflows") {
+                openWorkflowUpload();
+                return;
             }
-            if (uploadOpen) {
-                uploadOpen.setAttribute("aria-expanded", "false");
+            if (dashboardMode === "models") {
+                if (window.__scribeModels && typeof window.__scribeModels.openCreate === "function") {
+                    window.__scribeModels.openCreate();
+                }
+                return;
+            }
+            if (dashboardMode === "jobs") {
+                return;
             }
             openUpload();
-        });
-    }
-    if (uploadOpenWorkflows) {
-        uploadOpenWorkflows.addEventListener("click", () => {
-            if (uploadPanel) {
-                uploadPanel.hidden = true;
-            }
-            if (uploadOpen) {
-                uploadOpen.setAttribute("aria-expanded", "false");
-            }
-            openWorkflowUpload();
         });
     }
     uploadCancel.addEventListener("click", () => closeUpload());
@@ -8244,12 +8231,6 @@
         if (tagsToggle) {
             tagsToggle.setAttribute("aria-expanded", "false");
         }
-        if (uploadPanel) {
-            uploadPanel.hidden = true;
-        }
-        if (uploadOpen) {
-            uploadOpen.setAttribute("aria-expanded", "false");
-        }
     }
 
     function setDashboardMode(next, options) {
@@ -8335,9 +8316,8 @@
         if (modelsDashboardEl) {
             modelsDashboardEl.hidden = !models;
         }
-        const modelsAddRowEl = document.querySelector("#models-add-row");
-        if (modelsAddRowEl) {
-            modelsAddRowEl.hidden = !models;
+        if (uploadOpen) {
+            uploadOpen.hidden = jobs;
         }
 
         syncTopSearchEnabled(!jobs);
@@ -16164,8 +16144,6 @@
     const modelPagePrev = document.querySelector("#model-page-prev");
     const modelPageNext = document.querySelector("#model-page-next");
     const modelPageLabel = document.querySelector("#model-page-label");
-    const modelsAddRow = document.querySelector("#models-add-row");
-    const modelsAddOpen = document.querySelector("#models-add-open");
     const modelsCivitaiUrl = document.querySelector("#models-civitai-url");
     const modelsCivitaiUpload = document.querySelector("#models-civitai-upload");
     const modelCreateDialog = document.querySelector("#model-create-dialog");
@@ -16234,7 +16212,6 @@
     }
     if (typeof Controls.wireCtaButtons === "function") {
         Controls.wireCtaButtons([
-            [modelsAddOpen, "green"],
             [modelsCivitaiUpload, "gold"],
             [document.querySelector("#model-create-submit"), "green"],
             [modelCreateCancel, "red"],
@@ -16810,6 +16787,13 @@
         if (modelCreateNsfwInput) {
             modelCreateNsfwInput.checked = false;
         }
+        if (modelsCivitaiUrl) {
+            modelsCivitaiUrl.value = "";
+            modelsCivitaiUrl.disabled = false;
+        }
+        if (modelsCivitaiUpload) {
+            modelsCivitaiUpload.disabled = false;
+        }
         overlayOpen(modelCreateDialog, true);
         if (modelCreateName) {
             modelCreateName.focus();
@@ -17213,6 +17197,7 @@
             if (modelsCivitaiUrl) {
                 modelsCivitaiUrl.value = "";
             }
+            closeModelCreate();
             modelPage = 1;
             await refreshModels({ keepId: created.id });
         } catch (error) {
@@ -17236,9 +17221,6 @@
 
     if (modeModels) {
         modeModels.addEventListener("click", () => setDashboardMode("models", { manual: true }));
-    }
-    if (modelsAddOpen) {
-        modelsAddOpen.addEventListener("click", () => openModelCreate());
     }
     if (modelsCivitaiUpload) {
         modelsCivitaiUpload.addEventListener("click", () => uploadFromCivitAiUrl());

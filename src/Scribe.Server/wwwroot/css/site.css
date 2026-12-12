@@ -3028,66 +3028,9 @@ main {
     display: none !important;
 }
 
-.viewer.is-jobs .assets-workflows-only,
-.viewer.is-models .assets-workflows-only {
+/* Jobs has no Add flow — hide the shared library Add. */
+.viewer.is-jobs .library-add {
     display: none !important;
-}
-
-.models-add-row {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    width: 100%;
-}
-
-.models-add-row[hidden] {
-    display: none !important;
-}
-
-.models-add-row #models-add-open {
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 10px;
-    width: 100%;
-}
-
-.models-add-row #models-add-open svg {
-    width: 1.1rem;
-    height: 1.1rem;
-    flex: 0 0 auto;
-}
-
-.models-civitai-row {
-    display: flex;
-    align-items: stretch;
-    gap: 8px;
-    width: 100%;
-}
-
-.models-add-row #models-civitai-url {
-    flex: 1 1 auto;
-    width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-    min-height: 38px;
-    padding: 8px 10px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: #121518;
-    color: var(--ink);
-    font: inherit;
-    font-size: 0.86rem;
-}
-
-.models-add-row #models-civitai-url:focus {
-    outline: 2px solid var(--model);
-    outline-offset: 1px;
-}
-
-.models-add-row #models-civitai-upload {
-    flex: 0 0 auto;
-    align-self: stretch;
 }
 
 .sidebar-versions-head {

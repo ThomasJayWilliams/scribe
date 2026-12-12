@@ -216,28 +216,12 @@
         </div>
         <div class="library-body">
             <nav id="library-menu" class="library-menu" aria-label="Library">
-                <div id="models-add-row" class="models-add-row" hidden>
-                    <button type="button" id="models-add-open" class="app-cta app-cta-green">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M12 5 V19 M5 12 H19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-                        </svg>
-                        <span>Add</span>
-                    </button>
-                    <div class="models-civitai-row">
-                        <input id="models-civitai-url" type="url" maxlength="500" autocomplete="off" spellcheck="false" placeholder="CivitAI model or version URL" aria-label="CivitAI model or version URL" />
-                        <button type="button" id="models-civitai-upload" class="app-cta">Upload</button>
-                    </div>
-                </div>
-                <button type="button" id="upload-open" class="assets-workflows-only" aria-expanded="false" aria-controls="upload-panel">
+                <button type="button" id="upload-open" class="library-add">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M12 5 V19 M5 12 H19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
                     </svg>
                     <span>Add</span>
                 </button>
-                <div id="upload-panel" class="batch-panel assets-workflows-only" hidden>
-                    <button type="button" id="upload-open-assets">Assets</button>
-                    <button type="button" id="upload-open-workflows">Workflows</button>
-                </div>
                 <button type="button" id="batch-toggle" aria-expanded="false" aria-controls="batch-panel">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <rect x="7" y="7" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.75" />
@@ -522,6 +506,14 @@
                 <div id="model-create-nsfw-host" class="switch-host"></div>
             </div>
             <p class="settings-hint">Add versions and thumbnails from the model sidebar after create.</p>
+        </section>
+        <section class="add-section">
+            <h3 class="add-heading">CivitAI</h3>
+            <label>Model or version URL
+                <input id="models-civitai-url" type="url" maxlength="500" autocomplete="off" spellcheck="false" placeholder="https://civitai.com/models/…" aria-label="CivitAI model or version URL" />
+            </label>
+            <p class="settings-hint">Import the whole model and versions from CivitAI instead of creating manually.</p>
+            <button type="button" id="models-civitai-upload" class="app-cta">Upload from CivitAI</button>
         </section>
         <div class="dialog-actions">
             <button type="submit" id="model-create-submit" class="app-cta app-cta-green">Add</button>
