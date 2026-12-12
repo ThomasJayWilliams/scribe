@@ -3492,6 +3492,32 @@
         ));
     }
 
+    function isSearchHitNodeVisible(el) {
+        let node = el;
+        while (node && node.nodeType === 1) {
+            if (node.hidden || node.hasAttribute("hidden")) {
+                return false;
+            }
+            node = node.parentElement;
+        }
+        return Boolean(el);
+    }
+
+    function countVisiblePromptHits(roots) {
+        let hits = 0;
+        for (const root of roots) {
+            if (!root) {
+                continue;
+            }
+            for (const mark of root.querySelectorAll("mark.prompt-hit")) {
+                if (isSearchHitNodeVisible(mark)) {
+                    hits += 1;
+                }
+            }
+        }
+        return hits;
+    }
+
     function applyModelVersionSidebarSearch(list, needle) {
         // Title/tags stay visible; every recipe section filters fields and may hide.
         if (sidebarTitle && sidebarTitle.dataset.searchText != null) {
@@ -3507,7 +3533,6 @@
             layoutTagRow(sidebarTags);
         }
 
-        let hits = 0;
         const headings = listSidebarRecipeHeadings(list);
         for (const heading of headings) {
             const detail = heading.nextElementSibling;
@@ -3515,7 +3540,6 @@
                 continue;
             }
             const sectionHits = applyModelVersionSectionSearch(heading, detail, needle);
-            hits += sectionHits;
             if (!needle) {
                 heading.hidden = false;
                 detail.hidden = false;
@@ -3523,6 +3547,7 @@
             }
             const htmlSection = detail.classList.contains("model-description-html");
             if (htmlSection) {
+                // Visible HTML marks only — not payload corpus.
                 const show = sectionHits > 0;
                 heading.hidden = !show;
                 detail.hidden = !show;
@@ -3531,45 +3556,36 @@
             const visibleFields = Array.from(
                 detail.querySelectorAll(":scope > .recipe-grid > li")
             ).filter((row) => !row.hidden);
-            // Hide sections with no matching fields (even if heading/corpus hit).
+            // Hide sections with no matching fields.
             const show = visibleFields.length > 0;
             heading.hidden = !show;
             detail.hidden = !show;
         }
 
-        hits += applySidebarVersionDetailSearch(needle);
+        applySidebarVersionDetailSearch(needle);
 
         if (!needle && list) {
             clearSidebarSearchHighlights(list);
             if (sidebarVersionDetail) {
                 clearSidebarSearchHighlights(sidebarVersionDetail);
             }
+            return 0;
         }
-        return hits;
+
+        // Badge = visible highlighted matches only (after field/section filtering).
+        return countVisiblePromptHits([list, sidebarVersionDetail]);
     }
 
     function applyModelVersionSectionSearch(heading, detail, needle) {
-        let hits = 0;
-        const headingRaw = headingSearchText(heading);
-        const headingHits = countNeedleHits(headingRaw, needle);
-        paintHeadingSearch(heading, headingRaw, needle || "");
-        hits += headingHits;
-
-        const corpus = String(
-            detail.dataset.searchCorpus
-            || heading.dataset.searchCorpus
-            || ""
-        );
-        hits += countNeedleHits(corpus, needle);
+        // Paint heading for context, but badge counts visible marks after filter.
+        paintHeadingSearch(heading, headingSearchText(heading), needle || "");
 
         if (detail.classList.contains("model-description-html")) {
-            hits += highlightHtmlTextNodes(detail, needle);
-            return hits;
+            return highlightHtmlTextNodes(detail, needle);
         }
 
         // parentHits=0 so each field hides independently across every section.
-        hits += applyRecipeGridSearch(detail, needle, 0);
-        return hits;
+        return applyRecipeGridSearch(detail, needle, 0);
     }
 
     function applySidebarVersionDetailSearch(needle) {
