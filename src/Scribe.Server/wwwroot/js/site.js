@@ -3461,16 +3461,25 @@
             return;
         }
 
-        hits += applySidebarTitleSearch(needle);
-        hits += applySidebarTagsSearch(needle);
-        hits += applySidebarPayloadSearch(list, needle);
+        // Asset mode: title/tags + every Metadata / Workflow / Links panel field.
+        applySidebarTitleSearch(needle);
+        applySidebarTagsSearch(needle);
+        applySidebarPayloadSearch(list, needle);
 
         if (!needle) {
             // Empty query must leave no leftover first-letter / prior-match marks.
             clearSidebarSearchHighlights(list);
+            markSearch(input, true);
+            showFindCount(input, 0);
+            return;
         }
 
-        markSearch(input, !needle || hits > 0);
+        // Badge = visible field highlights across all tabs (ignore inactive-tab panel[hidden]).
+        hits = countVisiblePromptHits(
+            [sidebarTitle, sidebarTags, list],
+            { ignorePanelHidden: true }
+        );
+        markSearch(input, hits > 0);
         showFindCount(input, hits);
     }
 
@@ -3484,17 +3493,23 @@
         if (direct.length) {
             return direct;
         }
-        const panelRoot = sidebarPanelMetadata && list.contains(sidebarPanelMetadata)
-            ? sidebarPanelMetadata
-            : list;
-        return Array.from(panelRoot.querySelectorAll(
-            ":scope > dt.recipe-heading, .sidebar-payload-panel > dt.recipe-heading"
+        // Walk every tab panel (Metadata / Workflow / Links), not just Metadata.
+        return Array.from(list.querySelectorAll(
+            ":scope > .sidebar-payload-panel > dt.recipe-heading"
         ));
     }
 
-    function isSearchHitNodeVisible(el) {
+    function isSearchHitNodeVisible(el, options) {
+        const ignorePanelHidden = Boolean(options && options.ignorePanelHidden);
         let node = el;
         while (node && node.nodeType === 1) {
+            // Inactive asset tabs keep panels [hidden]; matches there still count.
+            if (ignorePanelHidden
+                && node.classList
+                && node.classList.contains("sidebar-payload-panel")) {
+                node = node.parentElement;
+                continue;
+            }
             if (node.hidden || node.hasAttribute("hidden")) {
                 return false;
             }
@@ -3503,14 +3518,14 @@
         return Boolean(el);
     }
 
-    function countVisiblePromptHits(roots) {
+    function countVisiblePromptHits(roots, options) {
         let hits = 0;
         for (const root of roots) {
             if (!root) {
                 continue;
             }
             for (const mark of root.querySelectorAll("mark.prompt-hit")) {
-                if (isSearchHitNodeVisible(mark)) {
+                if (isSearchHitNodeVisible(mark, options)) {
                     hits += 1;
                 }
             }
@@ -3688,9 +3703,9 @@
 
     function applySidebarPayloadSearch(list, needle) {
         if (!list) {
-            return 0;
+            return;
         }
-        let hits = 0;
+        // Filter/highlight every section in every tab panel (same field rules as Models).
         const headings = listSidebarRecipeHeadings(list);
         for (const heading of headings) {
             const detail = heading.nextElementSibling;
@@ -3698,20 +3713,46 @@
                 continue;
             }
             const sectionHits = applySidebarSectionSearch(heading, detail, needle);
-            const show = !needle || sectionHits > 0;
+            if (!needle) {
+                heading.hidden = false;
+                detail.hidden = false;
+                continue;
+            }
+            if (detail.classList.contains("prompt-field")) {
+                const show = sectionHits > 0;
+                heading.hidden = !show;
+                detail.hidden = !show;
+                continue;
+            }
+            if (detail.classList.contains("recipe-comfy")) {
+                const visibleNodes = Array.from(
+                    detail.querySelectorAll(":scope > .comfy-nodes-body > .comfy-node")
+                ).filter((node) => !node.hidden);
+                const show = visibleNodes.length > 0;
+                heading.hidden = !show;
+                detail.hidden = !show;
+                continue;
+            }
+            const grid = detail.querySelector(":scope > .recipe-grid");
+            if (!grid) {
+                // Plain text cards (Filename, Workflow link name).
+                const show = sectionHits > 0;
+                heading.hidden = !show;
+                detail.hidden = !show;
+                continue;
+            }
+            const visibleFields = Array.from(
+                detail.querySelectorAll(":scope > .recipe-grid > li")
+            ).filter((row) => !row.hidden);
+            const show = visibleFields.length > 0;
             heading.hidden = !show;
             detail.hidden = !show;
-            hits += sectionHits;
         }
-        return hits;
     }
 
     function applySidebarSectionSearch(heading, detail, needle) {
-        let hits = 0;
-        const headingRaw = headingSearchText(heading);
-        const headingHits = countNeedleHits(headingRaw, needle);
-        paintHeadingSearch(heading, headingRaw, needle);
-        hits += headingHits;
+        // Paint heading for context; badge counts visible field marks after filter.
+        paintHeadingSearch(heading, headingSearchText(heading), needle || "");
 
         if (detail.classList.contains("prompt-field")) {
             detail.promptQuery = needle || "";
@@ -3719,21 +3760,39 @@
             const valueHits = countNeedleHits(value, needle);
             if (!needle) {
                 paintPrompt(detail, false, "");
-            } else if (valueHits > 0 || headingHits > 0) {
-                paintPrompt(detail, true, needle);
-                hits += valueHits;
-            } else {
-                paintPrompt(detail, false, "");
+                return 0;
             }
-            return hits;
+            if (valueHits > 0) {
+                paintPrompt(detail, true, needle);
+                return valueHits;
+            }
+            paintPrompt(detail, false, "");
+            return 0;
         }
 
         if (detail.classList.contains("recipe-comfy")) {
-            return hits + applyComfySectionSearch(heading, detail, needle, headingHits);
+            // parentHits=0 so nodes/rows filter independently (Models-style).
+            return applyComfySectionSearch(heading, detail, needle, 0);
         }
 
-        hits += applyRecipeGridSearch(detail, needle, headingHits);
-        return hits;
+        // Plain text cards (Filename, Workflow link) have searchText but no grid.
+        const grid = detail.querySelector(":scope > .recipe-grid");
+        if (!grid) {
+            const raw = String(detail.dataset.searchText || detail.textContent || "");
+            if (!detail.dataset.searchText) {
+                detail.dataset.searchText = raw;
+            }
+            if (!needle) {
+                writeHighlightedText(detail, raw, "");
+                return 0;
+            }
+            const valueHits = countNeedleHits(raw, needle);
+            writeHighlightedText(detail, raw, valueHits > 0 ? needle : "");
+            return valueHits;
+        }
+
+        // parentHits=0 so each field hides independently across every section.
+        return applyRecipeGridSearch(detail, needle, 0);
     }
 
     function applyComfySectionSearch(heading, detail, needle, headingHits) {
@@ -3859,13 +3918,17 @@
         if (heading.dataset.searchText != null) {
             return heading.dataset.searchText;
         }
-        const skip = heading.querySelector(".copy-prompt, .copy-action, .section-toggle, .section-count");
+        const skip = heading.querySelector(
+            ".copy-prompt, .copy-action, .section-toggle, .section-count, .section-action-pill"
+        );
         const parts = [];
         for (const node of heading.childNodes) {
             if (skip && (node === skip || (node.nodeType === 1 && (node === skip || node.contains?.(skip) || skip.contains?.(node))))) {
                 continue;
             }
-            if (node.nodeType === 1 && node.matches?.(".section-toggle, .section-count, .copy-prompt, .copy-action")) {
+            if (node.nodeType === 1 && node.matches?.(
+                ".section-toggle, .section-count, .copy-prompt, .copy-action, .section-action-pill"
+            )) {
                 continue;
             }
             parts.push(node.textContent || "");
@@ -3877,6 +3940,7 @@
 
     function paintHeadingSearch(heading, raw, needle) {
         const copy = heading.querySelector(".copy-prompt, .copy-action");
+        const action = heading.querySelector(".section-action-pill");
         const toggle = heading.querySelector(".section-toggle");
         const count = heading.querySelector(".section-count");
         heading.replaceChildren();
@@ -3891,6 +3955,9 @@
         }
         if (copy) {
             heading.append(copy);
+        }
+        if (action) {
+            heading.append(action);
         }
     }
 
