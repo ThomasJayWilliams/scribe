@@ -1,15 +1,11 @@
-# Release-oriented CI stub for Scribe.
+# Release-oriented CI for Scribe.
 #
 # Triggers:
 #   - Push of version tags: v1.0.0, v1.2.3, …
 #   - Manual run: Actions → "Release" → Run workflow
 #
-# What runs today (free-tier friendly):
-#   - Windows runner: Debug restore/build + xUnit tests
-#   - Playwright / tests/e2e: NOT run (opt-in only; never hook into default CI)
-#
-# MSI packaging: stubbed below. Enable when secrets + tool download are ready.
-# Windows is required for packaging/build-msi.ps1 (win-x64 publish + WiX + *.exe tools).
+# Runs restore + Debug build + xUnit tests on Windows.
+# Playwright / tests/e2e is opt-in only — not hooked into this workflow.
 
 name: Release
 
@@ -18,11 +14,6 @@ on:
     tags:
       - "v*.*.*"
   workflow_dispatch:
-    inputs:
-      run_msi:
-        description: "Attempt MSI packaging (requires secrets; stubbed until enabled)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -56,62 +47,3 @@ jobs:
 
       - name: Test (xUnit)
         run: dotnet test tests/Scribe.Server.Tests/Scribe.Server.Tests.csproj -c Debug --no-build --verbosity normal
-
-      # Intentionally omitted: Playwright under tests/e2e (opt-in only).
-
-  package-msi:
-    name: Package MSI (stub)
-    needs: build-and-test
-    runs-on: windows-latest
-    # Only on tags, or when manually requested — keeps PR/day-to-day minutes low once CI expands.
-    if: >-
-      startsWith(github.ref, 'refs/tags/v')
-      || (github.event_name == 'workflow_dispatch' && inputs.run_msi == true)
-    timeout-minutes: 45
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "10.0.x"
-
-      - name: MSI packaging stub
-        shell: pwsh
-        env:
-          # TODO: add repo secret SixLaborsLicenseKey (or commit sixlabors.lic for private builds)
-          SixLaborsLicenseKey: ${{ secrets.SixLaborsLicenseKey }}
-        run: |
-          Write-Host @"
-
-          === Scribe MSI packaging stub ===
-
-          Local script: packaging/build-msi.ps1
-            1) download-native-tools.ps1 (ffmpeg + weed)
-            2) dotnet publish self-contained win-x64 (Release → WinExe)
-            3) WiX v5 → artifacts/msi/Scribe.msi
-
-          TODOs before this job is real CI:
-            [ ] Ensure SixLaborsLicenseKey secret (or sixlabors.lic) for Release publish
-            [ ] Allow network for packaging/download-native-tools.ps1 (or cache tools)
-            [ ] Confirm WiX SDK restore works on windows-latest
-            [ ] Upload artifacts/msi/Scribe.msi (actions/upload-artifact) and/or GitHub Release
-            [ ] Do NOT bump AppVersion from packaging alone — bump AppVersion + csproj Version together
-            [ ] Keep Playwright out of this job
-
-          Skipping full MSI build for now so tag/dispatch CI stays green without secrets.
-          "@
-
-          if (-not $env:SixLaborsLicenseKey) {
-            Write-Host "SixLaborsLicenseKey secret is not set — MSI publish would fail in Release."
-          }
-          else {
-            Write-Host "SixLaborsLicenseKey secret is present (value not printed)."
-          }
-
-          # When ready, replace this stub with:
-          #   .\packaging\build-msi.ps1
-          # and upload artifacts\msi\Scribe.msi
-          exit 0
