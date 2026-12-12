@@ -114,8 +114,8 @@ Browser ──► Scribe.Server (:5062) ──► SQLite
 
 ```bash
 # Clone
-git clone https://github.com/ThomasJayWilliams/comfyui-scribe.git
-cd comfyui-scribe
+git clone https://github.com/ThomasJayWilliams/scribe.git
+cd scribe
 
 # On Windows, fetch ffmpeg + SeaweedFS into the project (gitignored)
 pwsh ./packaging/download-native-tools.ps1
@@ -282,4 +282,6 @@ Pulling a schema-changing build requires a **local DB recreate** (delete `Scribe
 
 ## License
 
-There is no root project `LICENSE` in this repository yet. The Windows installer ships `License.rtf` and redistributes third-party components under their own terms — see [`packaging/licenses/THIRD-PARTY-NOTICES.md`](packaging/licenses/THIRD-PARTY-NOTICES.md) (FFmpeg, ExifTool, SeaweedFS, .NET runtime).
+Scribe is licensed under the [MIT License](LICENSE).
+
+The Windows installer ships `License.rtf` and redistributes third-party components under their own terms — see [`packaging/licenses/THIRD-PARTY-NOTICES.md`](packaging/licenses/THIRD-PARTY-NOTICES.md) (FFmpeg, ExifTool, SeaweedFS, .NET runtime).
