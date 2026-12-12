@@ -16775,6 +16775,23 @@
             || null;
     }
 
+    function resolveVersionDownloadFile(version) {
+        const payload = parseModelJson(version && version.civitAIPayload);
+        if (!payload || typeof payload !== "object") {
+            return null;
+        }
+        const files = Array.isArray(payload.files) ? payload.files : [];
+        const primary = files.find((file) => file && file.primary && /^https?:\/\//i.test(String(file.downloadUrl || "").trim()));
+        if (primary) {
+            return primary;
+        }
+        const any = files.find((file) => file && /^https?:\/\//i.test(String(file.downloadUrl || "").trim()));
+        if (any) {
+            return any;
+        }
+        return files.find((file) => file && file.sizeKB != null) || null;
+    }
+
     function resolveVersionDownloadUrl(version) {
         if (!version) {
             return "";
@@ -16787,13 +16804,43 @@
         if (/^https?:\/\//i.test(top)) {
             return top;
         }
-        const files = Array.isArray(payload.files) ? payload.files : [];
-        const primary = files.find((file) => file && file.primary && /^https?:\/\//i.test(String(file.downloadUrl || "").trim()));
-        if (primary) {
-            return String(primary.downloadUrl).trim();
+        const file = resolveVersionDownloadFile(version);
+        const href = file ? String(file.downloadUrl || "").trim() : "";
+        return /^https?:\/\//i.test(href) ? href : "";
+    }
+
+    function formatVersionSizeGb(version) {
+        const file = resolveVersionDownloadFile(version);
+        const sizeKB = file && file.sizeKB != null ? Number(file.sizeKB) : NaN;
+        if (!Number.isFinite(sizeKB) || sizeKB <= 0) {
+            return "";
         }
-        const any = files.find((file) => file && /^https?:\/\//i.test(String(file.downloadUrl || "").trim()));
-        return any ? String(any.downloadUrl).trim() : "";
+        const gb = sizeKB / (1024 * 1024);
+        if (gb >= 10) {
+            return gb.toFixed(1) + " GB";
+        }
+        if (gb >= 1) {
+            return gb.toFixed(2) + " GB";
+        }
+        // Sub-GB weights still shown in GB as requested.
+        return gb.toFixed(3).replace(/0+$/, "").replace(/\.$/, "") + " GB";
+    }
+
+    function setModelDownloadLabel(sizeLabel) {
+        if (!sidebarModelDownload) {
+            return;
+        }
+        let label = sidebarModelDownload.querySelector("span");
+        if (!label) {
+            label = document.createElement("span");
+            sidebarModelDownload.prepend(label);
+        }
+        const text = sizeLabel ? ("Download · " + sizeLabel) : "Download";
+        label.textContent = text;
+        sidebarModelDownload.setAttribute(
+            "aria-label",
+            sizeLabel ? ("Download model version, " + sizeLabel) : "Download model version"
+        );
     }
 
     function syncSidebarModelLinks(detail) {
@@ -16818,17 +16865,22 @@
 
         if (sidebarModelDownload) {
             const downloadHref = resolveVersionDownloadUrl(version);
+            const sizeLabel = formatVersionSizeGb(version);
             if (!onModel || !downloadHref) {
                 sidebarModelDownload.hidden = true;
                 sidebarModelDownload.removeAttribute("href");
                 sidebarModelDownload.removeAttribute("download");
+                setModelDownloadLabel("");
             } else {
                 sidebarModelDownload.hidden = false;
                 sidebarModelDownload.href = downloadHref;
-                sidebarModelDownload.title = "Download selected version";
+                sidebarModelDownload.title = sizeLabel
+                    ? ("Download selected version (" + sizeLabel + ")")
+                    : "Download selected version";
                 // CivitAI download endpoints usually redirect; open in a new tab.
                 sidebarModelDownload.target = "_blank";
                 sidebarModelDownload.rel = "noopener noreferrer";
+                setModelDownloadLabel(sizeLabel);
             }
         }
     }
