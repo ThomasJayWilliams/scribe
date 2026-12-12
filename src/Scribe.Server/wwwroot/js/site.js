@@ -16732,6 +16732,163 @@
         return entries;
     }
 
+    function parseModelJson(raw) {
+        if (!raw || typeof raw !== "string") {
+            return null;
+        }
+        try {
+            return JSON.parse(raw);
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function appendModelPayloadRow(label, value, options) {
+        if (!sidebarPanelMetadata || value == null || value === "") {
+            return;
+        }
+        const asHtml = Boolean(options && options.html);
+        const dt = document.createElement("dt");
+        dt.textContent = label;
+        const dd = document.createElement("dd");
+        if (asHtml) {
+            const html = sanitizeModelHtml(String(value));
+            if (!html) {
+                return;
+            }
+            dd.className = "model-description-html";
+            dd.innerHTML = html;
+        } else {
+            dd.textContent = String(value);
+        }
+        sidebarPanelMetadata.append(dt, dd);
+    }
+
+    function appendModelPayloadHeading(text) {
+        if (!sidebarPanelMetadata) {
+            return;
+        }
+        const dt = document.createElement("dt");
+        dt.className = "recipe-heading recipe-model";
+        dt.textContent = text;
+        const dd = document.createElement("dd");
+        dd.textContent = "";
+        sidebarPanelMetadata.append(dt, dd);
+    }
+
+    function formatModelJsonValue(value) {
+        if (value == null) {
+            return "";
+        }
+        if (typeof value === "boolean") {
+            return value ? "Yes" : "No";
+        }
+        if (typeof value === "number") {
+            return String(value);
+        }
+        if (typeof value === "string") {
+            return value.trim();
+        }
+        if (Array.isArray(value)) {
+            if (!value.length) {
+                return "";
+            }
+            if (value.every((entry) => typeof entry === "string" || typeof entry === "number")) {
+                return value.map((entry) => String(entry).trim()).filter(Boolean).join(", ");
+            }
+            return value.map((entry) => formatModelJsonValue(entry)).filter(Boolean).join(" · ");
+        }
+        if (typeof value === "object") {
+            if (value.username) {
+                return String(value.username);
+            }
+            if (value.name && value.type) {
+                return String(value.name) + " (" + String(value.type) + ")";
+            }
+            try {
+                return JSON.stringify(value);
+            } catch (error) {
+                return "";
+            }
+        }
+        return String(value);
+    }
+
+    function appendPayloadObjectFields(payload, fields) {
+        if (!payload || typeof payload !== "object") {
+            return;
+        }
+        for (const [label, key, transform] of fields) {
+            let value = payload[key];
+            const asHtml = transform === "html";
+            if (typeof transform === "function") {
+                value = transform(value, payload);
+            } else if (!asHtml) {
+                value = formatModelJsonValue(value);
+            } else if (typeof value !== "string") {
+                value = formatModelJsonValue(value);
+            }
+            if (value == null || value === "") {
+                continue;
+            }
+            appendModelPayloadRow(label, value, asHtml ? { html: true } : null);
+        }
+    }
+
+    function formatCivitAiStats(stats) {
+        if (!stats || typeof stats !== "object") {
+            return "";
+        }
+        const bits = [];
+        if (stats.downloadCount != null) {
+            bits.push(Number(stats.downloadCount).toLocaleString() + " downloads");
+        }
+        if (stats.thumbsUpCount != null) {
+            bits.push(Number(stats.thumbsUpCount).toLocaleString() + " up");
+        }
+        if (stats.thumbsDownCount != null) {
+            bits.push(Number(stats.thumbsDownCount).toLocaleString() + " down");
+        }
+        if (stats.commentCount != null) {
+            bits.push(Number(stats.commentCount).toLocaleString() + " comments");
+        }
+        if (stats.tippedAmountCount != null) {
+            bits.push(Number(stats.tippedAmountCount).toLocaleString() + " tips");
+        }
+        return bits.join(" · ");
+    }
+
+    function formatCivitAiFiles(files) {
+        if (!Array.isArray(files) || !files.length) {
+            return "";
+        }
+        return files.map((file) => {
+            if (!file || typeof file !== "object") {
+                return "";
+            }
+            const bits = [];
+            if (file.name) {
+                bits.push(String(file.name));
+            }
+            if (file.type) {
+                bits.push(String(file.type));
+            }
+            if (file.sizeKB != null) {
+                const mb = Number(file.sizeKB) / 1024;
+                bits.push(mb >= 1 ? (mb.toFixed(1) + " MB") : (Number(file.sizeKB).toFixed(0) + " KB"));
+            }
+            if (file.primary) {
+                bits.push("primary");
+            }
+            if (file.hashes && file.hashes.SHA256) {
+                bits.push("SHA256 " + String(file.hashes.SHA256).slice(0, 12) + "…");
+            } else if (file.hashes && file.hashes.AutoV2) {
+                bits.push("AutoV2 " + String(file.hashes.AutoV2));
+            }
+            return bits.join(" · ");
+        }).filter(Boolean).join("\n");
+    }
+
     function fillModelPayload(detail) {
         clearSidebarPayloadPanels();
         showSidebarModelTitle(detail.name || ("Model #" + detail.id));
@@ -16740,29 +16897,78 @@
         if (!sidebarPanelMetadata) {
             return;
         }
-        const descDt = document.createElement("dt");
-        descDt.textContent = "Description";
-        const descDd = document.createElement("dd");
-        const html = sanitizeModelHtml(detail.description || "");
-        if (html) {
-            descDd.className = "model-description-html";
-            descDd.innerHTML = html;
-        } else {
-            descDd.textContent = "—";
+        const version = selectedModelVersion(detail);
+        const modelPayload = parseModelJson(detail.civitAIPayload);
+        const versionPayload = parseModelJson(version && version.civitAIPayload);
+
+        appendModelPayloadHeading("Model");
+        appendModelPayloadRow("Description", detail.description || "", { html: true });
+        appendModelPayloadRow("NSFW", detail.nsfw ? "Yes" : "No");
+        appendModelPayloadRow("CivitAI id", detail.civitAIId == null ? "" : String(detail.civitAIId));
+        appendModelPayloadRow("CivitAI URL", detail.civitAIURL || "");
+        appendModelPayloadRow("Versions", String((detail.versions || []).length));
+        if (modelPayload) {
+            appendPayloadObjectFields(modelPayload, [
+                ["Type", "type"],
+                ["Creator", "creator"],
+                ["Tags", "tags"],
+                ["NSFW level", "nsfwLevel"],
+                ["Availability", "availability"],
+                ["Mode", "mode"],
+                ["Supports generation", "supportsGeneration"],
+                ["Allow no credit", "allowNoCredit"],
+                ["Allow commercial use", "allowCommercialUse"],
+                ["Allow derivatives", "allowDerivatives"],
+                ["Allow different license", "allowDifferentLicense"],
+                ["Stats", "stats", formatCivitAiStats],
+                ["Base model(s)", "modelVersions", (list) => {
+                    if (!Array.isArray(list)) {
+                        return "";
+                    }
+                    const bases = [];
+                    for (const entry of list) {
+                        const base = entry && entry.baseModel;
+                        if (base && !bases.includes(base)) {
+                            bases.push(base);
+                        }
+                    }
+                    return bases.join(", ");
+                }]
+            ]);
         }
-        sidebarPanelMetadata.append(descDt, descDd);
-        const rows = [
-            ["CivitAI id", detail.civitAIId == null ? "—" : String(detail.civitAIId)],
-            ["CivitAI URL", detail.civitAIURL || "—"],
-            ["Versions", String((detail.versions || []).length)]
-        ];
-        for (const [label, value] of rows) {
-            const dt = document.createElement("dt");
-            dt.textContent = label;
-            const dd = document.createElement("dd");
-            dd.textContent = value;
-            sidebarPanelMetadata.append(dt, dd);
+
+        if (version) {
+            appendModelPayloadHeading("Selected version");
+            appendModelPayloadRow("Name", version.name || "");
+            appendModelPayloadRow("Model type", version.modelType || "");
+            appendModelPayloadRow("Filename", version.filename || "");
+            appendModelPayloadRow("Trigger words", version.triggerWords || "");
+            appendModelPayloadRow(
+                "Release date",
+                version.releaseDate ? formatModelRelease(version.releaseDate) : ""
+            );
+            appendModelPayloadRow(
+                "CivitAI id",
+                version.civitAIId == null ? "" : String(version.civitAIId)
+            );
+            appendModelPayloadRow("CivitAI URL", version.civitAIURL || "");
+            if (versionPayload) {
+                appendPayloadObjectFields(versionPayload, [
+                    ["Base model", "baseModel"],
+                    ["Base model type", "baseModelType"],
+                    ["AIR", "air"],
+                    ["Status", "status"],
+                    ["Availability", "availability"],
+                    ["NSFW level", "nsfwLevel"],
+                    ["Download URL", "downloadUrl"],
+                    ["Description", "description", "html"],
+                    ["Trained words", "trainedWords"],
+                    ["Stats", "stats", formatCivitAiStats],
+                    ["Files", "files", formatCivitAiFiles]
+                ]);
+            }
         }
+
         setSidebarPayloadTab("metadata");
         if (sidebarPayloadTabs) {
             sidebarPayloadTabs.hidden = true;
@@ -16859,6 +17065,7 @@
             pill.addEventListener("click", () => {
                 selectedModelVersionId = version.id;
                 presentModelMedia(detail);
+                fillModelPayload(detail);
                 renderSidebarVersions(detail);
                 applyBlur();
             });

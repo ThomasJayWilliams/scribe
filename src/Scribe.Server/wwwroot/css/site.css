@@ -483,6 +483,25 @@ main {
     grid-row: 3;
 }
 
+/* Edit: keep image + form on the same content row (Assets-style).
+   Default .sidebar.is-editing #model-edit-form uses grid-row:2 and left a dead gap above the image. */
+.sidebar.is-model-mode.is-editing {
+    grid-template-rows: auto minmax(0, 1fr);
+}
+
+.sidebar.is-model-mode.is-editing .sidebar-versions {
+    display: none !important;
+}
+
+.sidebar.is-model-mode.is-editing .sidebar-stage,
+.sidebar.is-model-mode.is-editing #model-edit-form {
+    grid-row: 2;
+}
+
+.sidebar.is-model-mode.is-editing .sidebar-payload-stack {
+    display: none !important;
+}
+
 .sidebar.is-model-mode .sidebar-payload-stack {
     gap: 8px;
     padding-top: 0;
@@ -4673,6 +4692,9 @@ button:focus-visible {
     width: 100%;
     margin: 0;
     margin-top: auto;
+    font-size: 1.28rem;
+    line-height: 1.25;
+    font-weight: 700;
     cursor: pointer;
 }
 
