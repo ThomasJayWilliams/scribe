@@ -3873,6 +3873,11 @@
             civitaiLinkEl.hidden = true;
             civitaiLinkEl.removeAttribute("href");
         }
+        const modelDownloadEl = document.querySelector("#sidebar-model-download");
+        if (modelDownloadEl) {
+            modelDownloadEl.hidden = true;
+            modelDownloadEl.removeAttribute("href");
+        }
         const sidebarVersionsEl = document.querySelector("#sidebar-versions");
         if (sidebarVersionsEl) {
             sidebarVersionsEl.hidden = true;
@@ -16290,6 +16295,7 @@
     const sidebarVersionPills = document.querySelector("#sidebar-version-pills");
     const sidebarVersionDetail = document.querySelector("#sidebar-version-detail");
     const sidebarCivitaiLink = document.querySelector("#sidebar-civitai-link");
+    const sidebarModelDownload = document.querySelector("#sidebar-model-download");
     const modelVersionAdd = document.querySelector("#model-version-add");
     const modelVersionDialog = document.querySelector("#model-version-dialog");
     const modelVersionForm = document.querySelector("#model-version-form");
@@ -16339,6 +16345,7 @@
             [modelVersionCancel, "red"],
             [modelVersionAdd, "green"],
             [sidebarCivitaiLink, "gold"],
+            [sidebarModelDownload, "gold"],
             [civitaiSave, "gold"],
             [civitaiClear, "red"]
         ].filter((pair) => pair[0]));
@@ -16480,24 +16487,66 @@
             || null;
     }
 
-    function syncSidebarCivitaiLink(detail) {
-        if (!sidebarCivitaiLink) {
-            return;
+    function resolveVersionDownloadUrl(version) {
+        if (!version) {
+            return "";
         }
+        const payload = parseModelJson(version.civitAIPayload);
+        if (!payload || typeof payload !== "object") {
+            return "";
+        }
+        const top = String(payload.downloadUrl || "").trim();
+        if (/^https?:\/\//i.test(top)) {
+            return top;
+        }
+        const files = Array.isArray(payload.files) ? payload.files : [];
+        const primary = files.find((file) => file && file.primary && /^https?:\/\//i.test(String(file.downloadUrl || "").trim()));
+        if (primary) {
+            return String(primary.downloadUrl).trim();
+        }
+        const any = files.find((file) => file && /^https?:\/\//i.test(String(file.downloadUrl || "").trim()));
+        return any ? String(any.downloadUrl).trim() : "";
+    }
+
+    function syncSidebarModelLinks(detail) {
+        const onModel = Boolean(detail) && isModelsDashboardActive();
         const version = selectedModelVersion(detail);
-        const href = String(
-            (version && version.civitAIURL)
-            || (detail && detail.civitAIURL)
-            || ""
-        ).trim();
-        if (!href || !(detail && isModelsDashboardActive())) {
-            sidebarCivitaiLink.hidden = true;
-            sidebarCivitaiLink.removeAttribute("href");
-            return;
+
+        if (sidebarCivitaiLink) {
+            const pageHref = String(
+                (version && version.civitAIURL)
+                || (detail && detail.civitAIURL)
+                || ""
+            ).trim();
+            if (!onModel || !pageHref) {
+                sidebarCivitaiLink.hidden = true;
+                sidebarCivitaiLink.removeAttribute("href");
+            } else {
+                sidebarCivitaiLink.hidden = false;
+                sidebarCivitaiLink.href = pageHref;
+                sidebarCivitaiLink.title = "Open on CivitAI";
+            }
         }
-        sidebarCivitaiLink.hidden = false;
-        sidebarCivitaiLink.href = href;
-        sidebarCivitaiLink.title = "Open on CivitAI";
+
+        if (sidebarModelDownload) {
+            const downloadHref = resolveVersionDownloadUrl(version);
+            if (!onModel || !downloadHref) {
+                sidebarModelDownload.hidden = true;
+                sidebarModelDownload.removeAttribute("href");
+                sidebarModelDownload.removeAttribute("download");
+            } else {
+                sidebarModelDownload.hidden = false;
+                sidebarModelDownload.href = downloadHref;
+                sidebarModelDownload.title = "Download selected version";
+                // CivitAI download endpoints usually redirect; open in a new tab.
+                sidebarModelDownload.target = "_blank";
+                sidebarModelDownload.rel = "noopener noreferrer";
+            }
+        }
+    }
+
+    function syncSidebarCivitaiLink(detail) {
+        syncSidebarModelLinks(detail);
     }
 
     function modelQuery() {
@@ -17230,13 +17279,24 @@
                 modelVersionAdd.hidden = editing || isCivitAiLockedModel(activeModel);
             }
             if (!editing) {
-                syncSidebarCivitaiLink(activeModel);
-            } else if (sidebarCivitaiLink) {
-                sidebarCivitaiLink.hidden = true;
+                syncSidebarModelLinks(activeModel);
+            } else {
+                if (sidebarCivitaiLink) {
+                    sidebarCivitaiLink.hidden = true;
+                }
+                if (sidebarModelDownload) {
+                    sidebarModelDownload.hidden = true;
+                }
             }
-        } else if (sidebarCivitaiLink) {
-            sidebarCivitaiLink.hidden = true;
-            sidebarCivitaiLink.removeAttribute("href");
+        } else {
+            if (sidebarCivitaiLink) {
+                sidebarCivitaiLink.hidden = true;
+                sidebarCivitaiLink.removeAttribute("href");
+            }
+            if (sidebarModelDownload) {
+                sidebarModelDownload.hidden = true;
+                sidebarModelDownload.removeAttribute("href");
+            }
         }
     }
 
