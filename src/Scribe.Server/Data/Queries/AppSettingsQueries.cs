@@ -1,0 +1,32 @@
+using Microsoft.Data.Sqlite;
+using static Scribe.Server.DataConstants;
+
+namespace Scribe.Server
+{
+    public sealed class AppSettingsQueries
+    {
+        private readonly string _connectionString;
+
+        public AppSettingsQueries(ScribeDBOptions options)
+        {
+            _connectionString = SqliteHelper.BuildConnectionString(options.DatabasePath);
+        }
+
+        public async Task<string?> GetAsync(string key, CancellationToken cancellationToken)
+        {
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            await using var read = connection.CreateCommand();
+            read.CommandText = $"""
+                SELECT {TAppSettings_Value}
+                FROM {TAppSettings}
+                WHERE {TAppSettings_Key} = $key
+                """;
+            read.Parameters.AddWithValue("$key", key);
+
+            var value = await read.ExecuteScalarAsync(cancellationToken);
+            return value is string s && !string.IsNullOrWhiteSpace(s) ? s : null;
+        }
+    }
+}

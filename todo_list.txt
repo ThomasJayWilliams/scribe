@@ -1,3 +1,0 @@
-1. Update LoRA/Model client side objects. Remove use counter completely. From sidebars and from everywhere else. This operation is too expensive. "Explore" pill should remain though. It's function shouldn't change.
-2. Split "api/library" counts. It should be loaded only for active tab. Also, completely remove "ComfyUI Metadata" field from counter.
-3. Update thumbnails code. Instead of creating those every time an entity is fetched, save those thumbnails to to database instead. For LoRAs and Models, thumbnails get regenarated on "Edit" if image has changed.

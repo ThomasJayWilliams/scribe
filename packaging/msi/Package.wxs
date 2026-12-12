@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Scribe Windows installer (WiX Toolset v5).
+  Harvests the self-contained win-x64 publish folder produced by packaging/build-msi.ps1.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="Scribe"
+           Manufacturer="Scribe"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="A3F8C2E1-9B4D-4E7A-8F01-2C5D6E7A9B0C"
+           Scope="perMachine"
+           Compressed="yes">
+
+    <SummaryInformation Description="Scribe asset library server"
+                        Manufacturer="Scribe" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed. Remove it first, or install a newer build." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Welcome → License → Install folder chooser → Install. -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+
+    <Icon Id="ScribeAppIcon" SourceFile="..\assets\app.ico" />
+    <Property Id="ARPPRODUCTICON" Value="ScribeAppIcon" />
+
+    <Feature Id="ProductFeature" Title="Scribe" Level="1">
+      <!-- PublishDir is an absolute path ending with a trailing separator from build-msi.ps1. -->
+      <Files Include="$(var.PublishDir)**" Directory="INSTALLFOLDER">
+        <!--
+          ICE60 / WIX1076: harvested Id flsiGMzUhNeKoR6C64X_j4DzsylB5Q =
+          CreateIdentifier("fls", "INSTALLFOLDER", "e_sqlite3.dll").
+          Microsoft.Data.Sqlite's native DLL is versioned but has no LANGID in VERSIONINFO.
+          Author it explicitly with language-neutral LANGID 0 (ICE60 guidance).
+        -->
+        <Exclude Files="$(var.PublishDir)e_sqlite3.dll" />
+      </Files>
+      <ComponentGroupRef Id="SqliteNative" />
+      <ComponentGroupRef Id="ShortcutsAndAcl" />
+    </Feature>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Scribe" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="Scribe" />
+    </StandardDirectory>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="SqliteNative" Directory="INSTALLFOLDER">
+      <Component Id="SqliteNativeDll" Guid="E7A1B2C3-D4E5-4F60-9A1B-2C3D4E5F6071">
+        <File Id="e_sqlite3.dll"
+              Source="$(var.PublishDir)e_sqlite3.dll"
+              KeyPath="yes"
+              DefaultLanguage="0" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <ComponentGroup Id="ShortcutsAndAcl" Directory="INSTALLFOLDER">
+      <!--
+        Non-advertised Start Menu shortcut. WorkingDirectory must be the install folder so
+        relative tool paths (ffmpeg/, seaweed/) resolve correctly.
+      -->
+      <Component Id="StartMenuShortcut" Guid="B1C2D3E4-F5A6-4789-8B0C-1D2E3F4A5B6C">
+        <Shortcut Id="ScribeStartMenu"
+                  Name="Scribe"
+                  Description="Start Scribe (opens browser to loading screen)"
+                  Target="[INSTALLFOLDER]Scribe.Server.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Directory="ApplicationProgramsFolder"
+                  Icon="ScribeAppIcon" />
+        <RemoveFolder Id="RemoveApplicationProgramsFolder"
+                      Directory="ApplicationProgramsFolder"
+                      On="uninstall" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\Scribe"
+                       Name="Installed"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+
+      <!--
+        SQLite DB and SeaweedFS volume data live under the install directory.
+        Grant Users modify so a normal Start Menu launch can write without elevation.
+      -->
+      <Component Id="InstallFolderAcl" Guid="C2D3E4F5-A6B7-4890-9C1D-2E3F4A5B6C7D">
+        <CreateFolder>
+          <util:PermissionEx User="Users" GenericAll="yes" />
+        </CreateFolder>
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

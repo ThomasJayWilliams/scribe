@@ -1,0 +1,176 @@
+<#
+.SYNOPSIS
+  Publishes Scribe.Server as self-contained win-x64 and builds an MSI with WiX v5.
+
+.DESCRIPTION
+  Run on Windows (PowerShell 5.1+ or 7+). Requires:
+    - .NET SDK that can build TargetFramework net10.0
+    - Network access the first time (downloads ffmpeg + weed, restores WiX SDK)
+
+  Output:
+    artifacts\publish\win-x64\     — published app + bundled tools
+    artifacts\msi\Scribe.msi
+
+.EXAMPLE
+  .\packaging\build-msi.ps1
+  .\packaging\build-msi.ps1 -SkipToolDownload   # when ffmpeg/ and seaweed/ already exist
+#>
+[CmdletBinding()]
+param(
+    [string]$Configuration = "Release",
+    [string]$Runtime = "win-x64",
+    [string]$ProductVersion = "",
+    [switch]$SkipToolDownload,
+    [switch]$SkipPublish
+)
+
+$ErrorActionPreference = "Stop"
+
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$ServerProj = Join-Path $RepoRoot "src\Scribe.Server\Scribe.Server.csproj"
+$PublishDir = Join-Path $RepoRoot "artifacts\publish\$Runtime"
+$MsiOutDir = Join-Path $RepoRoot "artifacts\msi"
+$WixProj = Join-Path $PSScriptRoot "msi\Scribe.Installer.wixproj"
+
+if (-not $ProductVersion) {
+    [xml]$csproj = Get-Content $ServerProj
+    $ProductVersion = $csproj.Project.PropertyGroup.Version |
+        Where-Object { $_ -and $_.Trim() } |
+        Select-Object -First 1
+    if (-not $ProductVersion) { $ProductVersion = "1.0.0" }
+}
+
+# WiX Version wants up to 4 numeric parts.
+if ($ProductVersion -notmatch '^\d+(\.\d+){1,3}$') {
+    throw "ProductVersion '$ProductVersion' is not a valid MSI version (use Major.Minor.Build[.Revision])."
+}
+
+Write-Host "ProductVersion=$ProductVersion"
+Write-Host "PublishDir=$PublishDir"
+
+# ImageSharp 4.x requires a Six Labors license for non-Debug builds.
+$sixLaborsArgs = @()
+$licFile = Get-ChildItem -Path $RepoRoot -Filter "sixlabors.lic" -Recurse -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+if ($env:SixLaborsLicenseKey) {
+    Write-Host "Using SixLaborsLicenseKey from environment."
+    $sixLaborsArgs += "-p:SixLaborsLicenseKey=$($env:SixLaborsLicenseKey)"
+}
+elseif ($licFile) {
+    Write-Host "Using SixLabors license file: $($licFile.FullName)"
+    $sixLaborsArgs += "-p:SixLaborsLicenseFile=$($licFile.FullName)"
+}
+elseif ($Configuration -notlike "Debug*") {
+    Write-Warning @"
+No SixLaborsLicenseKey env var and no sixlabors.lic found.
+Release publish will fail until you add one (https://sixlabors.com/pricing/).
+Place sixlabors.lic at the repo root, or:
+  `$env:SixLaborsLicenseKey = '<your-key>'
+"@
+}
+
+if (-not $SkipToolDownload) {
+    & (Join-Path $PSScriptRoot "download-native-tools.ps1") -ServerDir (Join-Path $RepoRoot "src\Scribe.Server")
+}
+
+if (-not $SkipPublish) {
+    if (Test-Path $PublishDir) {
+        Remove-Item -Recurse -Force $PublishDir
+    }
+    New-Item -ItemType Directory -Force -Path $PublishDir | Out-Null
+
+    Write-Host "dotnet publish ($Configuration, $Runtime, self-contained)..."
+    $publishArgs = @(
+        "publish", $ServerProj,
+        "-c", $Configuration,
+        "-r", $Runtime,
+        "--self-contained", "true",
+        "-p:PublishSingleFile=false",
+        "-p:DebugType=None",
+        "-p:DebugSymbols=false",
+        "-o", $PublishDir
+    ) + $sixLaborsArgs
+
+    & dotnet @publishArgs
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet publish failed with exit code $LASTEXITCODE"
+    }
+}
+
+# Ensure tools exist in the publish tree even if CopyToPublishDirectory skipped missing files.
+$toolScript = Join-Path $PSScriptRoot "download-native-tools.ps1"
+if (-not $SkipToolDownload) {
+    & $toolScript -ServerDir (Join-Path $RepoRoot "src\Scribe.Server") -StagingDir $PublishDir
+}
+else {
+    foreach ($pair in @(
+        @{ Src = "ffmpeg"; Files = @("ffmpeg.exe", "ffprobe.exe") },
+        @{ Src = "seaweed"; Files = @("weed.exe") }
+    )) {
+        $srcDir = Join-Path $RepoRoot "src\Scribe.Server\$($pair.Src)"
+        $dstDir = Join-Path $PublishDir $pair.Src
+        New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
+        foreach ($f in $pair.Files) {
+            $src = Join-Path $srcDir $f
+            if (-not (Test-Path $src)) {
+                throw "Missing $src run without -SkipToolDownload or place the binary manually."
+            }
+            Copy-Item -Force $src (Join-Path $dstDir $f)
+        }
+    }
+}
+
+# exiftool is published via the csproj; verify.
+$exif = Join-Path $PublishDir "exiftool\exiftool.exe"
+if (-not (Test-Path $exif)) {
+    throw "Publish output is missing exiftool.exe at $exif"
+}
+
+foreach ($required in @(
+    (Join-Path $PublishDir "Scribe.Server.exe"),
+    (Join-Path $PublishDir "ffmpeg\ffmpeg.exe"),
+    (Join-Path $PublishDir "ffmpeg\ffprobe.exe"),
+    (Join-Path $PublishDir "seaweed\weed.exe"),
+    $exif
+)) {
+    if (-not (Test-Path $required)) {
+        throw "Missing required payload file: $required"
+    }
+}
+
+# Copy third-party notices next to the app for redistributors.
+$notices = Join-Path $PSScriptRoot "licenses\THIRD-PARTY-NOTICES.md"
+if (Test-Path $notices) {
+    Copy-Item -Force $notices (Join-Path $PublishDir "THIRD-PARTY-NOTICES.md")
+}
+
+New-Item -ItemType Directory -Force -Path $MsiOutDir | Out-Null
+
+# Trailing separator helps WiX Files Include="$(PublishDir)**"
+$PublishDirForWix = $PublishDir.TrimEnd('\', '/') + '\'
+
+Write-Host "Building MSI with WiX..."
+dotnet build $WixProj `
+    -c $Configuration `
+    -p:ProductVersion=$ProductVersion `
+    -p:PublishDir=$PublishDirForWix `
+    -p:OutputPath=$MsiOutDir\
+
+if ($LASTEXITCODE -ne 0) {
+    throw "WiX build failed with exit code $LASTEXITCODE"
+}
+
+$msi = Get-ChildItem $MsiOutDir -Filter "*.msi" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $msi) {
+    throw "No .msi produced under $MsiOutDir"
+}
+
+Write-Host ""
+Write-Host "MSI ready: $($msi.FullName)"
+Write-Host "Installs to: %ProgramFiles%\Scribe"
+Write-Host "Start Menu: Scribe (Working Directory = install folder)"
+Write-Host "Launch: Start Menu Scribe (WinExe opens browser to loading tab on :18765, then :5062)"
+Write-Host "Installer UI lets you choose the install folder (WixUI_InstallDir)."
+Write-Host "Close the Scribe browser tab to shut the app down gracefully."
+Write-Host "Six Labors: set `$env:SixLaborsLicenseKey or place sixlabors.lic at repo root before Release publish."

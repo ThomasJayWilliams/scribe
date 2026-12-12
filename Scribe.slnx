@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Scribe.Server/Scribe.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Scribe.Server.Tests/Scribe.Server.Tests.csproj" />
+  </Folder>
+</Solution>

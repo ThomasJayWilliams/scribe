@@ -1,0 +1,14 @@
+{
+  "name": "scribe-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Opt-in Playwright UI suite for Scribe (not wired into dotnet test / MSI / startup)",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "install:browsers": "playwright install chromium --with-deps"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0"
+  }
+}

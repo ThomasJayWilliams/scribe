@@ -3,6 +3,12 @@
 ##
 ## Get latest from `dotnet new gitignore`
 
+src/Scribe.Server/ffmpeg
+src/Scribe.Server/seaweed
+src/Scribe.Server/Scribe.Server.db
+src/Scribe.Server/scribe-process-registry.json
+src/Scribe.Server/process-registry.json
+
 # dotenv files
 .env
 
@@ -297,8 +303,8 @@ node_modules/
 .nuget/
 
 # SQLite database created in the server project folder
-src/ComfyUI.Scribe.Server/ComfyUI.Scribe.db
-src/ComfyUI.Scribe.Server/ComfyUI.Scribe.db-*
+src/Scribe.Server/Scribe.db
+src/Scribe.Server/Scribe.db-*
 
 # Visual Studio 6 build log
 *.plg
@@ -489,4 +495,23 @@ $RECYCLE.BIN/
 *.swp
 
 # SeaweedFS binary and local volume data. The app stays portable without committing them.
-src/ComfyUI.Scribe.Server/seaweed/
+src/Scribe.Server/seaweed/
+src/Scribe.Server/exiftool-linux/
+
+src/Scribe.Server/Scribe.Server.db-*
+
+# MSI / publish staging (binaries downloaded by packaging scripts)
+artifacts/
+packaging/.tools-cache/
+
+# Six Labors ImageSharp commercial license (do not commit)
+sixlabors.lic
+**/sixlabors.lic
+
+# Playwright e2e (opt-in harness under tests/e2e)
+tests/e2e/.fixtures/
+tests/e2e/playwright-report/
+tests/e2e/blob-report/
+
+# Linux Path.Combine shim for Exiftool\exiftool.exe (local agents only)
+src/Scribe.Server/exiftool\\exiftool.exe
