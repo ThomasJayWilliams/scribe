@@ -97,6 +97,14 @@
                 <dl id="sidebar-panel-workflow" class="sidebar-payload-panel" data-sidebar-tab="workflow" hidden></dl>
                 <dl id="sidebar-panel-links" class="sidebar-payload-panel" data-sidebar-tab="links" hidden></dl>
             </div>
+            <section id="sidebar-versions" class="sidebar-versions is-model" hidden>
+                <div class="sidebar-versions-head">
+                    <h3 class="recipe-heading recipe-model">Version</h3>
+                    <button type="button" id="model-version-add" class="app-cta app-cta-green">Add version</button>
+                </div>
+                <select id="model-version-select" aria-label="Model version"></select>
+                <div id="sidebar-version-detail" class="sidebar-version-detail"></div>
+            </section>
         </div>
         <form id="edit-form" hidden novalidate>
             <section class="edit-section">
@@ -151,13 +159,6 @@
                 </div>
             </section>
         </form>
-        <section id="sidebar-versions" class="sidebar-versions is-model" hidden>
-            <div class="sidebar-versions-head">
-                <h3 class="recipe-heading recipe-model">Versions</h3>
-                <button type="button" id="model-version-add" class="app-cta app-cta-green">Add version</button>
-            </div>
-            <div id="sidebar-versions-list" class="sidebar-versions-list"></div>
-        </section>
     </aside>
     <nav id="place" class="place" hidden aria-label="Neighbor">
         <div class="place-stack pager">
@@ -363,7 +364,6 @@
                     <p id="jobs-sheet-empty" class="library-empty" hidden>No Cloud jobs yet. Run an asset from the sidebar.</p>
                 </div>
                 <div id="models-dashboard" class="models-dashboard" hidden>
-                    <p id="models-status" role="status"></p>
                     <div id="model-cards" class="cards"></div>
                     <p id="models-empty" class="library-empty" hidden>No models yet. Add one from the library menu.</p>
                     <nav id="model-pager" class="pager" aria-label="Model pages" hidden>

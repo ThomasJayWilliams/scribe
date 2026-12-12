@@ -447,6 +447,28 @@ main {
     grid-column: 1;
 }
 
+/* Models sidebar: drop Actions / search / tab chrome; tighten top spacing. */
+.sidebar.is-model-mode .sidebar-actions,
+.sidebar.is-model-mode .find-line,
+.sidebar.is-model-mode .sidebar-tools-start,
+.sidebar.is-model-mode #sidebar-payload-tabs {
+    display: none !important;
+}
+
+.sidebar.is-model-mode .sidebar-bar {
+    gap: 8px;
+}
+
+.sidebar.is-model-mode .sidebar-payload-stack {
+    gap: 8px;
+    padding-top: 0;
+}
+
+.sidebar.is-model-mode .sidebar-versions {
+    margin-top: 0;
+    flex: 0 0 auto;
+}
+
 .sidebar-bar {
     display: flex;
     flex-direction: column;
@@ -3074,25 +3096,20 @@ main {
     margin-bottom: 8px;
 }
 
-.sidebar-versions-list {
+.sidebar-versions #model-version-select {
+    width: 100%;
+}
+
+.sidebar-version-detail {
     display: flex;
     flex-direction: column;
     gap: 8px;
+    margin-top: 8px;
+    min-width: 0;
 }
 
-.sidebar-version-row {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px;
-    border: 1px solid rgba(179, 157, 219, 0.28);
-    border-radius: 10px;
-    background: rgba(0, 0, 0, 0.18);
-}
-
-.sidebar-version-row.is-selected {
-    border-color: var(--model);
-    box-shadow: inset 0 0 0 1px rgba(179, 157, 219, 0.35);
+.sidebar-version-detail[hidden] {
+    display: none !important;
 }
 
 .sidebar-version-meta {
@@ -3107,6 +3124,10 @@ main {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+}
+
+.sidebar-versions #model-version-add[hidden] {
+    display: none !important;
 }
 
 .toolbar label {
@@ -4618,9 +4639,10 @@ button:focus-visible {
     color: var(--lora);
 }
 
+/* Models gallery names use the same accent left-rule as assets (not a purple footer bar). */
 .card .card-name.recipe-model {
-    border-left-color: var(--model);
-    color: var(--model);
+    border-left-color: var(--accent);
+    color: var(--accent);
 }
 
 .card button.card-name:hover:not(:disabled) {
@@ -4636,8 +4658,12 @@ button:focus-visible {
 }
 
 .card button.card-name.recipe-model:hover:not(:disabled) {
-    color: #efe6ff;
-    border-left-color: var(--model);
+    color: #f3e7c2;
+    border-left-color: var(--accent);
+}
+
+.viewer.is-models .library .cards {
+    padding-top: 0;
 }
 
 .card button.card-name:focus-visible {
