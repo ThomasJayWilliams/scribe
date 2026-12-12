@@ -220,6 +220,7 @@
     <script src="~/js/controls/dismiss-x.js" asp-append-version="true"></script>
     <script src="~/js/controls/cta.js" asp-append-version="true"></script>
     <script src="~/js/controls/switch.js" asp-append-version="true"></script>
+    <script src="~/js/controls/segmented.js" asp-append-version="true"></script>
     <script src="~/js/controls/select.js" asp-append-version="true"></script>
     <script src="~/js/controls/text-field.js" asp-append-version="true"></script>
     <script src="~/js/controls/list-item.js" asp-append-version="true"></script>
@@ -231,8 +232,8 @@
     <script src="~/js/controls/session-lifetime.js" asp-append-version="true"></script>
     <script src="~/js/job-compare.js" asp-append-version="true"></script>
     <script>
-        // Claim the local session before the heavy SPA boots (needed for explicit Shutdown).
-        // Boot → app handoff passes ?session=&owner=; tab close no longer stops the host.
+        // Claim the local session before the heavy SPA boots (Shutdown + tab-close policy).
+        // Boot → app handoff passes ?session=&owner=; tab-close mode comes from Settings.
         (async function () {
             const sessionApi = window.ScribeSession;
             if (!sessionApi) {

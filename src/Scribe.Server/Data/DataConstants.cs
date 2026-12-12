@@ -65,6 +65,13 @@ namespace Scribe.Server
         public const string AppSetting_ComfyCloudApiKey = "ComfyCloudApiKey";
         public const string AppSetting_ComfyCloudBaseUrl = "ComfyCloudBaseUrl";
 
+        /// <summary>Tab-close behavior: shutdown | ask | keep (default keep).</summary>
+        public const string AppSetting_TabCloseMode = "TabCloseMode";
+
+        public const string TabCloseMode_Shutdown = "shutdown";
+        public const string TabCloseMode_Ask = "ask";
+        public const string TabCloseMode_Keep = "keep";
+
         public const string TComfyCloudJobs = "ComfyCloudJobs";
         public const string TComfyCloudJobs_Id = "Id";
         public const string TComfyCloudJobs_CloudJobId = "CloudJobId";

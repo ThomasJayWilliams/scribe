@@ -14,8 +14,8 @@ namespace Scribe.Server
         }
 
         /// <summary>
-        /// Browser session claim / heartbeat / explicit shutdown. Loopback only.
-        /// Tab close does not stop the host; only POST /api/shutdown does.
+        /// Browser session claim / heartbeat / shutdown. Loopback only.
+        /// POST /api/shutdown stops the host (explicit Settings or tab-close policy).
         /// </summary>
         [HttpPost("session/claim")]
         [HttpOptions("session/claim")]

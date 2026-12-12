@@ -707,12 +707,16 @@
                     <h3 class="settings-panel-title">Server</h3>
                     <div class="settings-block">
                         <h4 class="settings-block-heading">Status</h4>
-                        <p class="settings-hint">Scribe runs in the background. Closing or reloading this tab does not stop the server. Use Shutdown to stop Scribe and Seaweed storage.</p>
+                        <p id="server-settings-intro" class="settings-hint">Scribe can keep running after this tab closes, or shut down with the tab. Use Shutdown below to stop Scribe and Seaweed storage any time.</p>
                         <p id="server-settings-status" class="settings-cloud-status server-settings-status" data-state="checking" aria-live="polite">Checking…</p>
                         <div class="settings-cloud-actions">
                             <button type="button" id="server-status-refresh">Refresh</button>
                             <button type="button" id="server-shutdown" class="danger">Shutdown</button>
                         </div>
+                    </div>
+                    <div class="settings-block">
+                        <h4 class="settings-block-heading">When this tab closes</h4>
+                        <div id="server-tab-close-host" class="server-tab-close-host" aria-live="polite"></div>
                     </div>
                 </section>
             </div>

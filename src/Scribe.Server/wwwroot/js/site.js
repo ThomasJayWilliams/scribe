@@ -450,6 +450,8 @@
     const serverStatusOpen = document.querySelector("#server-status-open");
     const serverStatusLabel = document.querySelector("#server-status-label");
     const serverSettingsStatus = document.querySelector("#server-settings-status");
+    const serverTabCloseHost = document.querySelector("#server-tab-close-host");
+    const serverSettingsIntro = document.querySelector("#server-settings-intro");
     const serverStatusRefresh = document.querySelector("#server-status-refresh");
     const serverShutdown = document.querySelector("#server-shutdown");
     const COMFY_DEFAULT_BASE_URL = "https://cloud.comfy.org";
@@ -458,6 +460,26 @@
     let serverStatusBusy = false;
     let serverStatusState = "checking";
     let serverShutdownBusy = false;
+    let serverTabCloseMode = "keep";
+    let serverTabCloseControl = null;
+    let serverTabCloseSaveBusy = false;
+    const TAB_CLOSE_OPTIONS = [
+        {
+            value: "shutdown",
+            label: "Shutdown on close",
+            description: "Closing this tab stops Scribe and Seaweed storage."
+        },
+        {
+            value: "ask",
+            label: "Ask every time",
+            description: "When you close this tab, Scribe asks whether to shut down or keep running."
+        },
+        {
+            value: "keep",
+            label: "Keep running",
+            description: "Closing this tab leaves Scribe running in the background."
+        }
+    ];
     let serverStatusVisBound = false;
     const cloudWizard = document.querySelector("#cloud-wizard");
     const cloudWizardTitle = document.querySelector("#cloud-wizard-title");
@@ -1528,7 +1550,13 @@
     if (bulkTagCancel) {
         bulkTagCancel.addEventListener("click", () => closeBulkTagDialog());
     }
-    confirmCancel.addEventListener("click", () => closeConfirm());
+    confirmCancel.addEventListener("click", () => {
+        if (removalKind === "tab-close-ask") {
+            resolveTabCloseAsk("keep");
+            return;
+        }
+        closeConfirm();
+    });
     confirmDelete.addEventListener("click", () => confirmRemoval());
     if (uploadFailClose) {
         uploadFailClose.addEventListener("click", () => closeUploadFailDialog());
@@ -1829,6 +1857,8 @@
 
             setBoot("Loading settings…", "Reading Comfy API settings…", 0.68);
             await loadComfyCloudConfigured();
+            bindSessionTabCloseAsk();
+            await loadServerTabCloseSettings();
             bindPageLifetimeVisibility();
             startServerStatusPolling();
 
@@ -5284,18 +5314,39 @@
         }
     }
 
-    function showConfirm(kind, title, text, action) {
+    function showConfirm(kind, title, text, action, cancelAction) {
         removalKind = kind;
         confirmTitle.textContent = title;
         confirmText.textContent = text;
         confirmDelete.textContent = action || "Delete";
         confirmDelete.disabled = false;
+        if (confirmCancel) {
+            confirmCancel.textContent = cancelAction || "Cancel";
+            if (typeof Controls.applyCtaTone === "function") {
+                Controls.applyCtaTone(
+                    confirmCancel,
+                    kind === "tab-close-ask" ? "gold" : "red"
+                );
+            }
+        }
         overlayOpen(confirmDialog, true);
     }
 
     function closeConfirm() {
         overlayOpen(confirmDialog, false);
         confirmDelete.disabled = false;
+        if (confirmCancel) {
+            confirmCancel.textContent = "Cancel";
+            if (typeof Controls.applyCtaTone === "function") {
+                Controls.applyCtaTone(confirmCancel, "red");
+            }
+        }
+        if (removalKind === "tab-close-ask") {
+            const sessionApi = window.ScribeSession;
+            if (sessionApi && typeof sessionApi.resolveAskPrompt === "function") {
+                sessionApi.resolveAskPrompt("cancel");
+            }
+        }
         removalKind = "library";
     }
 
@@ -5429,6 +5480,10 @@
     }
 
     async function confirmRemoval() {
+        if (removalKind === "tab-close-ask") {
+            await resolveTabCloseAsk("shutdown");
+            return;
+        }
         if (removalKind === "shutdown") {
             await runServerShutdown();
             return;
@@ -9994,6 +10049,7 @@
             }
             if (selected === "server") {
                 refreshServerStatus({ force: true });
+                loadServerTabCloseSettings();
                 if (serverShutdown) {
                     serverShutdown.focus();
                 }
@@ -10050,6 +10106,164 @@
         }
         if (serverShutdown) {
             serverShutdown.disabled = serverShutdownBusy || serverStatusState === "offline";
+        }
+    }
+
+    function normalizeTabCloseMode(mode) {
+        const value = String(mode || "").trim().toLowerCase();
+        if (value === "shutdown" || value === "ask") {
+            return value;
+        }
+        return "keep";
+    }
+
+    function applyTabCloseMode(mode, options) {
+        options = options || {};
+        serverTabCloseMode = normalizeTabCloseMode(mode);
+        const sessionApi = window.ScribeSession;
+        if (sessionApi && typeof sessionApi.setTabCloseMode === "function") {
+            sessionApi.setTabCloseMode(serverTabCloseMode);
+        }
+        if (serverTabCloseControl && typeof serverTabCloseControl.setValue === "function") {
+            serverTabCloseControl.setValue(serverTabCloseMode, true);
+        }
+        if (serverSettingsIntro) {
+            if (serverTabCloseMode === "shutdown") {
+                serverSettingsIntro.textContent =
+                    "Closing this tab stops Scribe and Seaweed. Use Shutdown below to stop them without closing the tab.";
+            } else if (serverTabCloseMode === "ask") {
+                serverSettingsIntro.textContent =
+                    "Closing this tab asks whether to shut down or keep running. Use Shutdown below to stop Scribe any time.";
+            } else {
+                serverSettingsIntro.textContent =
+                    "Closing this tab leaves Scribe running in the background. Use Shutdown below to stop Scribe and Seaweed storage.";
+            }
+        }
+        if (options.toast) {
+            const label = TAB_CLOSE_OPTIONS.find((row) => row.value === serverTabCloseMode);
+            showInfoToast(
+                label && label.description
+                    ? label.description
+                    : "Tab close setting saved.",
+                { title: "Server", success: true }
+            );
+        }
+    }
+
+    function showTabCloseAskPrompt() {
+        if (removalKind === "tab-close-ask" && confirmDialog && !confirmDialog.hidden) {
+            return;
+        }
+        showConfirm(
+            "tab-close-ask",
+            "Close this tab?",
+            "Shut down Scribe and Seaweed, or keep the server running after this tab closes?",
+            "Shut down",
+            "Keep running"
+        );
+    }
+
+    async function resolveTabCloseAsk(decision) {
+        const sessionApi = window.ScribeSession;
+        const resolved = sessionApi && typeof sessionApi.resolveAskPrompt === "function"
+            ? sessionApi.resolveAskPrompt(decision)
+            : decision;
+        // Clear kind before closeConfirm so cancel path does not overwrite the decision.
+        removalKind = "library";
+        closeConfirm();
+        if (resolved === "shutdown") {
+            await runServerShutdown();
+            return;
+        }
+        if (resolved === "keep") {
+            showInfoToast("You can close the tab now — Scribe will keep running.", {
+                title: "Keep running",
+                success: true
+            });
+        }
+    }
+
+    function mountServerTabCloseControl() {
+        if (!serverTabCloseHost || serverTabCloseControl) {
+            return;
+        }
+        if (typeof Controls.createSegmentedControl !== "function") {
+            return;
+        }
+        serverTabCloseControl = Controls.createSegmentedControl({
+            ariaLabel: "When this tab closes",
+            value: serverTabCloseMode,
+            options: TAB_CLOSE_OPTIONS,
+            onChange: (value) => {
+                saveServerTabCloseMode(value);
+            }
+        });
+        serverTabCloseHost.replaceChildren(serverTabCloseControl);
+    }
+
+    async function loadServerTabCloseSettings(options) {
+        options = options || {};
+        mountServerTabCloseControl();
+        try {
+            const response = await fetch("/api/settings/server", { cache: "no-store" });
+            if (!response.ok) {
+                applyTabCloseMode(serverTabCloseMode);
+                return;
+            }
+            const data = await response.json();
+            applyTabCloseMode(data && (data.tabCloseMode || data.TabCloseMode));
+        } catch (error) {
+            applyTabCloseMode(serverTabCloseMode);
+            if (options.toastOnError) {
+                showErrorToast("Could not load server settings.", { title: "Server" });
+            }
+        }
+    }
+
+    async function saveServerTabCloseMode(mode) {
+        const next = normalizeTabCloseMode(mode);
+        if (serverTabCloseSaveBusy) {
+            applyTabCloseMode(serverTabCloseMode);
+            return;
+        }
+        if (next === serverTabCloseMode) {
+            applyTabCloseMode(next);
+            return;
+        }
+        serverTabCloseSaveBusy = true;
+        try {
+            const response = await fetch("/api/settings/server", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ tabCloseMode: next })
+            });
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not save tab close setting."), {
+                    title: "Server"
+                });
+                applyTabCloseMode(serverTabCloseMode);
+                return;
+            }
+            const data = await response.json();
+            applyTabCloseMode(data && (data.tabCloseMode || data.TabCloseMode), { toast: true });
+        } catch (error) {
+            showErrorToast("Could not save tab close setting.", { title: "Server" });
+            applyTabCloseMode(serverTabCloseMode);
+        } finally {
+            serverTabCloseSaveBusy = false;
+        }
+    }
+
+    function bindSessionTabCloseAsk() {
+        const sessionApi = window.ScribeSession;
+        if (!sessionApi) {
+            return;
+        }
+        if (typeof sessionApi.setAskPromptHandler === "function") {
+            sessionApi.setAskPromptHandler(() => showTabCloseAskPrompt());
+        }
+        if (typeof sessionApi.setTabCloseMode === "function") {
+            sessionApi.setTabCloseMode(serverTabCloseMode);
         }
     }
 

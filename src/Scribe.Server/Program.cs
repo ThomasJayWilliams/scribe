@@ -183,7 +183,7 @@ namespace Scribe.Server
 
             builder.Services.AddSingleton<LocalSessionGate>();
             builder.Services.AddHostedService<SeeweadFSHostedService>();
-            // Host stays up across browser tab close/reload; Shutdown is explicit only.
+            // Default tab-close mode keeps the host up; Settings can opt into shutdown-on-close.
 
             StartupLogBuffer.Shared.Info("Scribe", "Starting Kestrel…");
             var app = builder.Build();

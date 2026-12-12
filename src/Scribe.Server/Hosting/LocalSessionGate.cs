@@ -3,8 +3,8 @@ using System.Net;
 namespace Scribe.Server
 {
     /// <summary>
-    /// Loopback browser-session ownership for <em>explicit</em> shutdown only.
-    /// The WinExe host stays up across tab close / reload; Shutdown is intentional.
+    /// Loopback browser-session ownership for shutdown (explicit Settings or tab-close policy).
+    /// Default Settings mode keeps the host up across tab close / reload.
     /// </summary>
     public sealed class LocalSessionGate
     {
