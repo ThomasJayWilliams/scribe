@@ -1196,7 +1196,7 @@ namespace Scribe.Server
                     local.Id,
                     "succeeded",
                     progress ?? 1,
-                    progressMessage ?? "Ready for preview.",
+                    progressMessage ?? "Ready.",
                     errorMessage: null,
                     ingestedAssetIds: null,
                     cancellationToken,
@@ -1265,7 +1265,7 @@ namespace Scribe.Server
         }
 
         /// <summary>
-        /// Proxy-download one Cloud job output for Preview (does not save to the library).
+        /// Proxy-download one Cloud job output (does not save to the library).
         /// Cloud's content endpoint has no metadata query params, and v2 API jobs ignore
         /// <c>extra_pnginfo</c>, so outputs often lack embedded Prompt/Workflow. When tags
         /// are missing we recover from <c>GET /api/v2/jobs/{id}/workflow</c> and/or the
@@ -1334,7 +1334,7 @@ namespace Scribe.Server
         }
 
         /// <summary>
-        /// Fill missing Prompt / Workflow tags on Cloud output bytes before Preview.
+        /// Fill missing Prompt / Workflow tags on Cloud output bytes before download.
         /// </summary>
         private async Task<byte[]> EnsureComfyTagsOnCloudOutputAsync(
             string baseUrl,

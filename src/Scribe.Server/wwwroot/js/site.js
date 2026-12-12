@@ -269,8 +269,6 @@
     const deleteButton = document.querySelector("#sidebar-delete");
     const discardButton = document.querySelector("#sidebar-discard");
     const saveButton = document.querySelector("#sidebar-save");
-    const previewSaveButton = document.querySelector("#sidebar-preview-save");
-    const previewDiscardButton = document.querySelector("#sidebar-preview-discard");
     const editForm = document.querySelector("#edit-form");
     const editNsfw = editNsfwMounted || document.querySelector("#edit-nsfw");
     const editComment = document.querySelector("#edit-comment");
@@ -527,12 +525,7 @@
     let cloudAssetPickerBusy = false;
     let cloudAssetPickerTicket = 0;
     let cloudAssetPickerHasMore = false;
-    let cloudPreviewMeta = { tags: [], isNsfw: false, comment: null };
-    let cloudPreviewJobId = 0;
-    let previewing = false;
-    let previewFile = null;
-    let previewObjectUrl = null;
-    let previewBusy = false;
+    let cloudSaveBusy = false;
     let jobsSheetItems = [];
     let jobsSheetTicket = 0;
     let jobsSheetBusy = false;
@@ -563,7 +556,7 @@
     let pipelineRemovalId = 0;
     let sidebarActiveTab = "metadata";
     let sidebarLinkedWorkflowId = 0;
-    // Job source / Preview sidebars stay on Jobs and have no gallery neighbors.
+    // Job source sidebars stay on Jobs and have no gallery neighbors.
     let sidebarJobContext = false;
     /** @type {object | null} */
     let openJobModalJob = null;
@@ -685,7 +678,6 @@
             [tagSheetCreate, "green"],
             [selectAddTag, "green"],
             [saveButton, "green"],
-            [previewSaveButton, "green"],
             [bulkTagApply, "green"],
             [comfyCloudSave, "green"],
             [comfyCloudBaseSave, "green"],
@@ -696,7 +688,6 @@
             [confirmCancel, "red"],
             [deleteButton, "red"],
             [discardButton, "red"],
-            [previewDiscardButton, "red"],
             [selectClear, "red"],
             [selectNsfwOn, "red"],
             [selectNsfwOff, "red"],
@@ -910,14 +901,8 @@
         exitEdit();
         showInfoToast("Changes discarded.", { title: "Discarded" });
     });
-    if (previewSaveButton) {
-        previewSaveButton.addEventListener("click", () => saveCloudPreviewToLibrary());
-    }
-    if (previewDiscardButton) {
-        previewDiscardButton.addEventListener("click", () => discardCloudPreview());
-    }
     deleteButton.addEventListener("click", () => {
-        if (!activeItem || previewing) {
+        if (!activeItem) {
             return;
         }
         if (isProjectModeActive()) {
@@ -963,10 +948,6 @@
         if (!activeItem || !hasExportableMeta(activeItem)) {
             return;
         }
-        if (previewing) {
-            exportCloudPreview();
-            return;
-        }
         exportWorkflow(activeItem);
     });
     if (sidebarSaveWorkflow) {
@@ -979,10 +960,6 @@
     }
     publishButton.addEventListener("click", () => {
         if (!activeItem || !hasPublishableMeta(activeItem)) {
-            return;
-        }
-        if (previewing) {
-            publishCloudPreview();
             return;
         }
         publishAsset(activeItem);
@@ -1943,7 +1920,7 @@
         if (!place) {
             return;
         }
-        const locked = editing || previewing || placeMove;
+        const locked = editing || placeMove;
         place.classList.toggle("is-locked", locked);
         if (!placeLabel) {
             return;
@@ -2456,9 +2433,6 @@
         }
         const ticket = ++loadTicket;
         exitEdit();
-        if (previewing) {
-            clearCloudPreviewState();
-        }
         activeItem = null;
         renderPlace(null);
         setSidebarOpen(true);
@@ -2543,8 +2517,8 @@
         sidebarActiveTab = selected;
         const index = selected === "workflow" ? 1 : selected === "links" ? 2 : 0;
         if (sidebarPayloadTabs) {
-            // Tab chrome stays hidden in Edit / Preview; only update selection index.
-            sidebarPayloadTabs.hidden = editing || previewing || sidebar.hidden;
+            // Tab chrome stays hidden in Edit; only update selection index.
+            sidebarPayloadTabs.hidden = editing || sidebar.hidden;
             sidebarPayloadTabs.dataset.index = String(index);
         }
         if (sidebarPayload) {
@@ -3534,7 +3508,7 @@
     }
 
     function hasPublishableMeta(item) {
-        // Publish strips any Comfy tags — Prompt alone is enough (esp. Cloud Preview).
+        // Publish strips any Comfy tags — Prompt alone is enough.
         return hasWorkflowMeta(item) || hasPromptMeta(item);
     }
 
@@ -3557,59 +3531,57 @@
         const showExport = Boolean(open && hasExportableMeta(activeItem));
         const showPublish = Boolean(open && hasPublishableMeta(activeItem));
         const showSaveWorkflow = Boolean(
-            open && !previewing && hasPromptMeta(activeItem) && activeItem && activeItem.id
+            open && hasPromptMeta(activeItem) && activeItem && activeItem.id
         );
-        const showLoad = Boolean(open && !previewing && canLoadToComfy(activeItem));
+        const showLoad = Boolean(open && canLoadToComfy(activeItem));
         // Actions ▾ keeps items visible; unavailable ones stay grayed (disabled).
         if (exportButton) {
             exportButton.hidden = false;
-            exportButton.disabled = !showExport || editingNow || previewBusy;
+            exportButton.disabled = !showExport || editingNow;
         }
         if (publishButton) {
             publishButton.hidden = false;
-            publishButton.disabled = !showPublish || editingNow || previewBusy;
+            publishButton.disabled = !showPublish || editingNow;
         }
         if (sidebarSaveWorkflow) {
             // Creates are allowed in unfinished Project Mode (auto-linked); finished blocks Add.
             const showSaveWf = showSaveWorkflow
                 && !(isProjectModeActive() && activeProject && activeProject.isFinished);
             sidebarSaveWorkflow.hidden = !showSaveWf;
-            sidebarSaveWorkflow.disabled = !showSaveWf || editingNow || previewBusy;
+            sidebarSaveWorkflow.disabled = !showSaveWf || editingNow;
         }
         if (sidebarAddToProject) {
             // Already scoped in Project Mode — no manual "Add to Project".
             const showAddProject = Boolean(
                 open
-                && !previewing
                 && activeItem
                 && activeItem.id
                 && !isProjectModeActive()
             );
             sidebarAddToProject.hidden = !showAddProject;
-            sidebarAddToProject.disabled = !showAddProject || editingNow || previewBusy;
+            sidebarAddToProject.disabled = !showAddProject || editingNow;
         }
         if (cloudLoadButton) {
             cloudLoadButton.hidden = false;
-            cloudLoadButton.disabled = !showLoad || cloudLoadBusy || editingNow || previewBusy;
+            cloudLoadButton.disabled = !showLoad || cloudLoadBusy || editingNow;
         }
         if (sidebarActionsToggle) {
             sidebarActionsToggle.hidden = !open;
-            sidebarActionsToggle.disabled = !open || previewBusy;
+            sidebarActionsToggle.disabled = !open;
             if (!open) {
                 closeSidebarActions();
             }
         }
         if (cloudRunButton) {
-            // Primary CTA stays outside the menu. Preview is unsaved — no Cloud re-run.
-            cloudRunButton.hidden = previewing || !(open && canRunOnCloud(activeItem));
+            // Primary CTA stays outside the menu.
+            cloudRunButton.hidden = !(open && canRunOnCloud(activeItem));
             cloudRunButton.disabled = cloudRunBusy
                 || cloudWizardLoading
-                || previewing
                 || editingNow;
         }
         if (sidebarPayloadTabs) {
-            // Hide Metadata|Workflow|Links while editing (or preview / closed).
-            sidebarPayloadTabs.hidden = !(open && !previewing && !editingNow);
+            // Hide Metadata|Workflow|Links while editing or closed.
+            sidebarPayloadTabs.hidden = !(open && !editingNow);
         }
     }
 
@@ -3618,7 +3590,7 @@
         scrim.hidden = !open;
         libraryMenu.hidden = open;
         if (place) {
-            place.hidden = !open || previewing || sidebarJobContext;
+            place.hidden = !open || sidebarJobContext;
         }
         if (!open) {
             closeSidebarActions();
@@ -3626,7 +3598,6 @@
         setComfySidebarActions(open);
         if (!open) {
             setToolEditing(false);
-            setToolPreviewing(false);
             placeTicket += 1;
             placeBody = null;
             renderPlace(null);
@@ -3636,13 +3607,10 @@
     function setToolEditing(on) {
         sidebar.classList.toggle("is-editing", on);
         for (const el of sidebar.querySelectorAll(".view-action")) {
-            el.hidden = on || previewing;
+            el.hidden = on;
         }
         for (const el of sidebar.querySelectorAll(".edit-action")) {
             el.hidden = !on;
-        }
-        for (const el of sidebar.querySelectorAll(".preview-action")) {
-            el.hidden = !previewing || on;
         }
         applyProjectModeAssetChrome();
         syncProjectModeTagsOnlyEdit();
@@ -3651,7 +3619,6 @@
                 button.classList.contains("sidebar-x")
                 || button.classList.contains("view-action")
                 || button.classList.contains("edit-action")
-                || button.classList.contains("preview-action")
                 || button === exportButton
                 || button === publishButton
                 || button === cloudLoadButton
@@ -3662,47 +3629,21 @@
             ) {
                 continue;
             }
-            button.disabled = on || previewing;
+            button.disabled = on;
         }
         if (sidebarFind) {
-            sidebarFind.disabled = on || previewing;
+            sidebarFind.disabled = on;
         }
         editForm.hidden = !on;
         sidebarPayload.hidden = on;
         if (sidebarPayloadTabs) {
-            sidebarPayloadTabs.hidden = on || previewing || sidebar.hidden;
+            sidebarPayloadTabs.hidden = on || sidebar.hidden;
         }
         setComfySidebarActions(!sidebar.hidden);
-    }
-
-    function setToolPreviewing(on) {
-        sidebar.classList.toggle("is-previewing", on);
-        for (const el of sidebar.querySelectorAll(".view-action")) {
-            el.hidden = on || editing;
-        }
-        for (const el of sidebar.querySelectorAll(".edit-action")) {
-            el.hidden = !editing;
-        }
-        for (const el of sidebar.querySelectorAll(".preview-action")) {
-            el.hidden = !on || editing;
-        }
-        applyProjectModeAssetChrome();
-        if (sidebarFind) {
-            sidebarFind.disabled = on || editing;
-            if (on) {
-                sidebarFind.value = "";
-                markSearch(sidebarFind, true);
-                showFindCount(sidebarFind, 0);
-            }
-        }
-        setComfySidebarActions(!sidebar.hidden);
-        if (place) {
-            place.hidden = sidebar.hidden || on || sidebarJobContext;
-        }
     }
 
     function enterEdit() {
-        if (!activeItem || editing || previewing) {
+        if (!activeItem || editing) {
             return;
         }
         editing = true;
@@ -3721,19 +3662,6 @@
         clearEditorTags(editForm);
         setToolEditing(false);
         syncPlaceLock();
-    }
-
-    function clearCloudPreviewState() {
-        if (previewObjectUrl) {
-            URL.revokeObjectURL(previewObjectUrl);
-            previewObjectUrl = null;
-        }
-        previewFile = null;
-        previewing = false;
-        previewBusy = false;
-        cloudPreviewJobId = 0;
-        cloudPreviewMeta = { tags: [], isNsfw: false, comment: null };
-        setToolPreviewing(false);
     }
 
     function setAssetOverDialog(on) {
@@ -3757,9 +3685,6 @@
     function closeSidebar() {
         if (editing) {
             exitEdit();
-        }
-        if (previewing) {
-            clearCloudPreviewState();
         }
         if (sidebarReturnStack.length) {
             const previous = sidebarReturnStack.pop();
@@ -6742,7 +6667,7 @@
                 });
             }
         }
-        // Open Source / Open Saved Asset / Open Preview live on the Assets pane headers.
+        // Open Source / Open Saved Asset live on the Assets pane headers.
     }
 
     function scribeLogoSrc() {
@@ -7033,16 +6958,11 @@
                 openJobSourceAsset(job.sourceAssetId);
             });
         }
-        // Output pane: Open Saved Asset, else Open Preview when Cloud output is available.
+        // Output pane: Open Saved Asset when the Cloud output is already in the library.
         const savedId = cloudJobSavedAssetId(job);
         if (savedId) {
             appendJobAssetPaneAction(jobAssetOutputOpenActions, "Open Saved Asset", () => {
                 openSavedJobAsset(savedId);
-            });
-        } else if (cloudJobCanPreview(job)) {
-            appendJobAssetPaneAction(jobAssetOutputOpenActions, "Open Preview", () => {
-                closeJobSheet();
-                openJobPreviewFromHistory(job.id);
             });
         }
     }
@@ -7051,7 +6971,7 @@
         clearJobAssetOutputActions();
         if (!jobAssetOutputActions
             || openJobModalPanel !== "assets"
-            || !cloudJobCanPreview(job)
+            || !cloudJobCanSaveOutput(job)
             || (isProjectModeActive() && activeProject && activeProject.isFinished)) {
             return;
         }
@@ -9412,7 +9332,7 @@
             && !isCloudJobTerminalFailure(status);
     }
 
-    function cloudJobCanPreview(job) {
+    function cloudJobCanSaveOutput(job) {
         return String((job && job.status) || "").toLowerCase() === "succeeded"
             && !cloudJobSavedAssetId(job)
             && Array.isArray(job.outputs)
@@ -9595,7 +9515,7 @@
             row.classList.add("is-saved");
         }
 
-        // Jobs list is text-only — no source/preview thumbs (asset or workflow).
+        // Jobs list is text-only — no source thumbs (asset or workflow).
         const main = document.createElement("div");
         main.className = "jobs-sheet-main";
         const nameRow = document.createElement("div");
@@ -9965,10 +9885,8 @@
         showInfoToast(detail, {
             title: "Job complete",
             success: true,
-            actionLabel: cloudJobCanPreview(job) ? "Preview" : null,
-            onAction: cloudJobCanPreview(job)
-                ? () => openJobPreviewFromHistory(id)
-                : null
+            actionLabel: "View",
+            onAction: () => openJobSheet(id)
         });
     }
 
@@ -9981,64 +9899,6 @@
         showErrorToast(job.errorMessage || ("Cloud job " + (job.status || "failed") + "."), {
             title: "Job failed"
         });
-    }
-
-    async function openJobPreviewFromHistory(jobId) {
-        if (jobsActionBusy || cloudRunBusy || previewBusy) {
-            return;
-        }
-        jobsActionBusy = true;
-        showBatchToast({
-            kind: "cloud-run",
-            title: "Loading output…",
-            detail: "Preparing Preview",
-            indeterminate: true
-        });
-        try {
-            const response = await fetch("/api/cloud-jobs/" + jobId);
-            if (!response.ok) {
-                hideBatchToastIf("cloud-run");
-                showErrorToast(await errorMessage(response, "Could not load job."), {
-                    title: "Jobs"
-                });
-                return;
-            }
-            const job = normalizeCloudJob(await response.json());
-            upsertJobsSheetItem(job);
-            if (cloudJobSavedAssetId(job)) {
-                hideBatchToastIf("cloud-run");
-                openSavedJobAsset(cloudJobSavedAssetId(job));
-                return;
-            }
-            if (!cloudJobCanPreview(job)) {
-                hideBatchToastIf("cloud-run");
-                showErrorToast("This job has no previewable outputs yet.", { title: "Jobs" });
-                return;
-            }
-            cloudPreviewMeta = {
-                tags: (job.ingestMeta && job.ingestMeta.tags) || [],
-                isNsfw: Boolean(job.ingestMeta && job.ingestMeta.isNsfw),
-                comment: (job.ingestMeta && job.ingestMeta.comment) || null
-            };
-            // Stay on Jobs; Preview sidebar has no neighbors.
-            await openCloudJobPreview(job);
-            settleBatchToast({
-                kind: "cloud-run",
-                state: "success",
-                title: "Preview ready",
-                detail: "Save, Publish, or Discard.",
-                ratio: 1,
-                pctText: "100%"
-            });
-        } catch (error) {
-            hideBatchToastIf("cloud-run");
-            showErrorToast(
-                error && error.message ? error.message : "Could not open Cloud output preview.",
-                { title: "Jobs" }
-            );
-        } finally {
-            jobsActionBusy = false;
-        }
     }
 
     async function rerunCloudJobFromHistory(jobId) {
@@ -12720,7 +12580,7 @@
         }
 
         const skipIngest = Boolean(options && options.skipIngest);
-        cloudPreviewMeta = {
+        const ingestMeta = {
             tags: skipIngest ? [] : tagsOf(cloudWizardIngestForm),
             isNsfw: skipIngest ? false : Boolean(cloudWizardNsfw && cloudWizardNsfw.checked),
             comment: skipIngest
@@ -12731,9 +12591,9 @@
         const body = {
             workflow: prompt,
             inputs: inputs,
-            tags: cloudPreviewMeta.tags,
-            isNsfw: cloudPreviewMeta.isNsfw,
-            comment: cloudPreviewMeta.comment
+            tags: ingestMeta.tags,
+            isNsfw: ingestMeta.isNsfw,
+            comment: ingestMeta.comment
         };
         // Unfinished Project Mode: pin the new job to this project (link only).
         if (activeProject && activeProject.id > 0 && !activeProject.isFinished) {
@@ -12767,7 +12627,7 @@
 
             let job = normalizeCloudJob(await startResponse.json());
             upsertJobsSheetItem(job);
-            // Stay on the current dashboard tab after Run; never auto-open Preview / auto-retry.
+            // Stay on the current dashboard tab after Run; never auto-open outputs / auto-retry.
             openJobsSheet();
             showInfoToast(
                 uploadCount
@@ -12799,7 +12659,7 @@
             return;
         }
 
-        cloudPreviewMeta = {
+        const ingestMeta = {
             tags: skipIngest ? [] : tagsOf(cloudWizardIngestForm),
             isNsfw: skipIngest ? false : Boolean(cloudWizardNsfw && cloudWizardNsfw.checked),
             comment: skipIngest
@@ -12813,9 +12673,9 @@
             pauseAfterEachStage: pauseAfterEachStage,
             workflow: stage0.prompt,
             inputs: stage0.inputs || [],
-            tags: cloudPreviewMeta.tags,
-            isNsfw: cloudPreviewMeta.isNsfw,
-            comment: cloudPreviewMeta.comment
+            tags: ingestMeta.tags,
+            isNsfw: ingestMeta.isNsfw,
+            comment: ingestMeta.comment
         };
         if (isProjectModeActive() && activeProject && activeProject.id > 0 && !activeProject.isFinished) {
             body.projectId = activeProject.id;
@@ -12905,7 +12765,7 @@
                     const status = String(job.status || "").toLowerCase();
 
                     if (status === "succeeded") {
-                        // Stay on Jobs — toast offers Preview. Do not auto-retry or auto-preview.
+                        // Stay on Jobs — toast offers View. Do not auto-retry or auto-open outputs.
                         // Keep polling briefly if outputs are still empty (server recovery window).
                         const hasOutputs = Array.isArray(job.outputs)
                             && job.outputs.some((o) => o && o.id);
@@ -12956,63 +12816,6 @@
         });
     }
 
-    async function openCloudJobPreview(job) {
-        const outputs = Array.isArray(job.outputs) ? job.outputs.filter((o) => o && o.id) : [];
-        if (!outputs.length) {
-            throw new Error("Job succeeded with no previewable outputs.");
-        }
-
-        sidebarJobContext = true;
-        cloudPreviewJobId = Number(job.id) || 0;
-        const file = await downloadCloudJobOutputFile(job);
-
-        const form = new FormData();
-        form.append("asset", file);
-        const previewResponse = await fetch("/api/assets/preview", {
-            method: "PUT",
-            body: form
-        });
-        if (!previewResponse.ok) {
-            throw new Error(await errorMessage(previewResponse, "Could not preview Cloud output."));
-        }
-
-        const detail = normalizeDetail(await previewResponse.json());
-        detail.id = 0;
-        detail.comment = cloudPreviewMeta.comment || "";
-        detail.nsfw = Boolean(cloudPreviewMeta.isNsfw);
-        detail.tags = (cloudPreviewMeta.tags || []).map((name) => ({ name: name, color: "" }));
-        detail.isPreview = true;
-
-        exitEdit();
-        if (previewObjectUrl) {
-            URL.revokeObjectURL(previewObjectUrl);
-            previewObjectUrl = null;
-        }
-        previewObjectUrl = URL.createObjectURL(file);
-        detail.assetUrl = previewObjectUrl;
-        detail.thumbnail = previewObjectUrl;
-        previewFile = file;
-        previewing = true;
-        previewBusy = false;
-        activeItem = detail;
-        revealed = !detail.nsfw;
-        loadTicket += 1;
-        markOpenCard(null);
-        presentMedia(sidebarMedia, detail);
-        fillPayload(detail);
-        applyBlur();
-        setSidebarOpen(true);
-        setToolPreviewing(true);
-        syncPlaceLock();
-
-        if (outputs.length > 1) {
-            showInfoToast(
-                "Showing 1 of " + outputs.length + " outputs. Save or Discard, then re-run for others.",
-                { title: "Cloud preview" }
-            );
-        }
-    }
-
     function contentDispositionFileName(response) {
         const header = response.headers.get("Content-Disposition") || "";
         const utf = /filename\*=UTF-8''([^;]+)/i.exec(header);
@@ -13025,25 +12828,6 @@
         }
         const plain = /filename=\"?([^\";]+)\"?/i.exec(header);
         return plain && plain[1] ? plain[1] : "";
-    }
-
-    function discardCloudPreview() {
-        if (!previewing || previewBusy) {
-            return;
-        }
-        clearCloudPreviewState();
-        activeItem = null;
-        revealed = false;
-        sidebarJobContext = false;
-        sidebarMedia.classList.remove("is-blurred");
-        sidebarMedia.replaceChildren();
-        clearSidebarPayloadPanels();
-        clearSidebarTitle();
-        if (sidebarPayloadTabs) {
-            sidebarPayloadTabs.hidden = true;
-        }
-        setSidebarOpen(false);
-        showInfoToast("Preview discarded.", { title: "Discarded" });
     }
 
     async function markCloudJobIngested(jobId, assetId) {
@@ -13080,7 +12864,7 @@
             ? job.outputs.filter((o) => o && o.id)
             : [];
         if (!outputs.length) {
-            throw new Error("Job succeeded with no previewable outputs.");
+            throw new Error("Job succeeded with no saveable outputs.");
         }
         const output = outputs[0];
         const contentResponse = await fetch(
@@ -13099,7 +12883,7 @@
     }
 
     async function saveJobOutputFromAssets(jobId) {
-        if (previewBusy || jobsActionBusy || cloudRunBusy || previewing) {
+        if (cloudSaveBusy || jobsActionBusy || cloudRunBusy) {
             return;
         }
         const id = Number(jobId);
@@ -13127,7 +12911,7 @@
                 job = normalizeCloudJob(await response.json());
                 upsertJobsSheetItem(job);
             }
-            if (!cloudJobCanPreview(job)) {
+            if (!cloudJobCanSaveOutput(job)) {
                 hideBatchToastIf("cloud-save");
                 showInfoToast(
                     cloudJobSavedAssetId(job)
@@ -13137,24 +12921,21 @@
                 );
                 return;
             }
-            const ingestSnapshot = {
+            const ingestMeta = {
                 tags: (job.ingestMeta && job.ingestMeta.tags) || [],
                 isNsfw: Boolean(job.ingestMeta && job.ingestMeta.isNsfw),
                 comment: (job.ingestMeta && job.ingestMeta.comment) || null
             };
             const file = await downloadCloudJobOutputFile(job);
-            cloudPreviewMeta = ingestSnapshot;
-            cloudPreviewJobId = Number(job.id) || 0;
-            previewFile = file;
-            previewing = true;
-            await saveCloudPreviewToLibrary({ keepJobSheet: true });
+            await saveCloudOutputToLibrary(file, ingestMeta, Number(job.id) || 0, {
+                keepJobSheet: true
+            });
         } catch (error) {
             hideBatchToastIf("cloud-save");
             showErrorToast(
                 error && error.message ? error.message : "Could not save the asset.",
                 { title: "Save failed" }
             );
-            clearCloudPreviewState();
             if (openJobModalJob && openJobModalPanel === "assets") {
                 renderJobAssetOutputActions(openJobModalJob);
             }
@@ -13163,29 +12944,27 @@
         }
     }
 
-    async function saveCloudPreviewToLibrary(options) {
-        if (!previewing || !previewFile || previewBusy) {
+    async function saveCloudOutputToLibrary(file, ingestMeta, jobId, options) {
+        if (!file || cloudSaveBusy) {
             return;
         }
-        previewBusy = true;
-        if (previewSaveButton) {
-            previewSaveButton.disabled = true;
-        }
-        const linkedJobId = cloudPreviewJobId;
+        cloudSaveBusy = true;
+        const linkedJobId = Number(jobId) || 0;
         const keepJobSheet = Boolean(options && options.keepJobSheet);
+        const meta = ingestMeta || { tags: [], isNsfw: false, comment: null };
         showBatchToast({
             kind: "cloud-save",
             title: "Saving to library…",
-            detail: previewFile.name || "Cloud output",
+            detail: file.name || "Cloud output",
             indeterminate: true
         });
         try {
             const data = new FormData();
-            data.append("File", previewFile);
-            data.append("Comment", cloudPreviewMeta.comment || "");
-            data.append("IsNSFW", cloudPreviewMeta.isNsfw ? "true" : "false");
+            data.append("File", file);
+            data.append("Comment", meta.comment || "");
+            data.append("IsNSFW", meta.isNsfw ? "true" : "false");
             data.append("IgnoreDuplicates", "true");
-            for (const tag of cloudPreviewMeta.tags || []) {
+            for (const tag of meta.tags || []) {
                 data.append("Tags", tag);
             }
             const response = await fetch("/api/assets", { method: "POST", body: data });
@@ -13215,11 +12994,6 @@
                     ratio: 1,
                     pctText: "100%"
                 });
-                clearCloudPreviewState();
-                sidebarJobContext = false;
-                if (!keepJobSheet) {
-                    setSidebarOpen(false);
-                }
                 if (keepJobSheet && linkedJobId > 0
                     && openJobModalJob && openJobModalJob.id === linkedJobId) {
                     const refreshed = jobsSheetItems.find((row) => row.id === linkedJobId);
@@ -13234,7 +13008,6 @@
             const savedId = result && result.asset && result.asset.id;
             if (savedId) {
                 await markCloudJobIngested(linkedJobId, savedId);
-                // Unfinished Project Mode: Output link (junction only; backend may also pin).
                 if (typeof autoLinkNewMembersToActiveProject === "function") {
                     await autoLinkNewMembersToActiveProject("asset", [savedId], {
                         role: "Output"
@@ -13249,8 +13022,6 @@
                 ratio: 1,
                 pctText: "100%"
             });
-            clearCloudPreviewState();
-            sidebarJobContext = false;
             await refresh({ keepPick: true });
             if (keepJobSheet && linkedJobId > 0
                 && openJobModalJob && openJobModalJob.id === linkedJobId) {
@@ -13262,178 +13033,13 @@
                 return;
             }
             if (savedId) {
-                // Keep current dashboard tab; open the saved asset in the sidebar.
                 openAsset({ id: savedId });
-            } else {
-                setSidebarOpen(false);
             }
         } catch (error) {
             hideBatchToastIf("cloud-save");
             showErrorToast("Could not save the asset.", { title: "Save failed" });
         } finally {
-            previewBusy = false;
-            if (previewSaveButton) {
-                previewSaveButton.disabled = false;
-            }
-        }
-    }
-
-    async function exportCloudPreview() {
-        if (!previewing || !previewFile || !activeItem || previewBusy) {
-            return;
-        }
-        if (!hasExportableMeta(activeItem)) {
-            showErrorToast("This asset has no Workflow or Prompt to export.", { title: "Export WF" });
-            return;
-        }
-        if (typeof window.showSaveFilePicker !== "function") {
-            showErrorToast("This browser cannot ask for a file name.", { title: "Export WF" });
-            return;
-        }
-        previewBusy = true;
-        setComfySidebarActions(!sidebar.hidden);
-        showBatchToast({
-            kind: "export",
-            title: "Exporting workflow…",
-            detail: "Preparing download",
-            indeterminate: true
-        });
-        const form = new FormData();
-        form.append("asset", previewFile);
-        const responsePromise = fetch("/api/assets/preview/workflow", {
-            method: "POST",
-            body: form
-        });
-        let handle;
-        try {
-            try {
-                handle = await window.showSaveFilePicker({
-                    suggestedName: workflowSuggestedName(activeItem),
-                    excludeAcceptAllOption: true,
-                    types: [{
-                        description: "JSON",
-                        accept: { "application/json": [".json"] }
-                    }]
-                });
-            } catch (error) {
-                responsePromise.catch(() => {});
-                hideBatchToastIf("export");
-                if (error && error.name === "AbortError") {
-                    return;
-                }
-                showErrorToast("The workflow could not be saved.", { title: "Export failed" });
-                return;
-            }
-            const response = await responsePromise;
-            if (response.status === 404) {
-                await discardSavedFile(handle);
-                hideBatchToastIf("export");
-                showErrorToast("This asset has no Workflow or Prompt to export.", { title: "Export WF" });
-                return;
-            }
-            if (!response.ok) {
-                await discardSavedFile(handle);
-                hideBatchToastIf("export");
-                showErrorToast(await errorMessage(response, "The workflow could not be exported."), {
-                    title: "Export failed"
-                });
-                return;
-            }
-            const text = await response.text();
-            const writable = await handle.createWritable();
-            await writable.write(new Blob([text], { type: "application/json" }));
-            await writable.close();
-            settleBatchToast({
-                kind: "export",
-                state: "success",
-                title: "Exported",
-                detail: "Workflow exported.",
-                ratio: 1,
-                pctText: "100%"
-            });
-        } catch (error) {
-            await discardSavedFile(handle);
-            hideBatchToastIf("export");
-            showErrorToast("The workflow could not be exported.", { title: "Export failed" });
-        } finally {
-            previewBusy = false;
-            setComfySidebarActions(!sidebar.hidden);
-        }
-    }
-
-    async function publishCloudPreview() {
-        if (!previewing || !previewFile || previewBusy) {
-            return;
-        }
-        if (!hasPublishableMeta(activeItem)) {
-            showErrorToast("This asset has no ComfyUI metadata.", { title: "Publish" });
-            return;
-        }
-        if (typeof window.showSaveFilePicker !== "function") {
-            showErrorToast("This browser cannot ask for a file name.", { title: "Publish" });
-            return;
-        }
-        previewBusy = true;
-        setComfySidebarActions(!sidebar.hidden);
-        showBatchToast({
-            kind: "publish",
-            title: "Publishing…",
-            detail: "Preparing download",
-            indeterminate: true
-        });
-        const form = new FormData();
-        form.append("asset", previewFile);
-        const responsePromise = fetch("/api/assets/preview/publish", {
-            method: "POST",
-            body: form
-        });
-        let handle;
-        try {
-            const options = { suggestedName: previewFile.name || activeItem && activeItem.fileName || "" };
-            const fileType = publishFileType(previewFile.type || (activeItem && activeItem.mimeType));
-            if (fileType) {
-                options.excludeAcceptAllOption = true;
-                options.types = [fileType];
-            }
-            try {
-                handle = await window.showSaveFilePicker(options);
-            } catch (error) {
-                responsePromise.catch(() => {});
-                hideBatchToastIf("publish");
-                if (error && error.name === "AbortError") {
-                    return;
-                }
-                showErrorToast("The asset could not be published.", { title: "Publish failed" });
-                return;
-            }
-            const response = await responsePromise;
-            if (!response.ok) {
-                await discardSavedFile(handle);
-                hideBatchToastIf("publish");
-                showErrorToast(await errorMessage(response, "The asset could not be published."), {
-                    title: "Publish failed"
-                });
-                return;
-            }
-            const blob = await response.blob();
-            const writable = await handle.createWritable();
-            await writable.write(blob);
-            await writable.close();
-            settleBatchToast({
-                kind: "publish",
-                state: "success",
-                title: "Published",
-                detail: "Asset published.",
-                ratio: 1,
-                pctText: "100%"
-            });
-        } catch (error) {
-            await discardSavedFile(handle);
-            hideBatchToastIf("publish");
-            showErrorToast("The asset could not be published.", { title: "Publish failed" });
-        } finally {
-            previewBusy = false;
-            setComfySidebarActions(!sidebar.hidden);
+            cloudSaveBusy = false;
         }
     }
 
@@ -13635,12 +13241,7 @@
     }
 
     function applyProjectModeAssetChrome() {
-        const ro = isProjectModeActive();
         // Edit stays available for tags-only saves; Delete (unlink) stays too.
-        if (previewSaveButton && ro && activeProject && activeProject.isFinished) {
-            // Finished Project Mode blocks creates; unfinished Save auto-links as Output.
-            previewSaveButton.hidden = true;
-        }
         if (tagsToggle) {
             tagsToggle.hidden = false;
         }
@@ -13667,7 +13268,6 @@
         // Refresh open member chrome (tags-only Edit + create CTA rules).
         if (!sidebar.hidden) {
             setToolEditing(editing);
-            setToolPreviewing(previewing);
             setComfySidebarActions(true);
         } else {
             applyProjectModeAssetChrome();
@@ -13751,9 +13351,6 @@
         }
         if (selectMode) {
             leaveSelectMode();
-        }
-        if (previewing && typeof discardCloudPreview === "function") {
-            discardCloudPreview();
         }
         syncProjectModeChrome();
         writeStoredProjectMode();
@@ -15880,7 +15477,7 @@
                     activePipelineRunPause = false;
                     clearPipelineProgressRun();
                     if (status === PIPELINE_RUN_STATUS.completed) {
-                        // User opens job View themselves — no auto sidebar/Preview.
+                        // User opens job View themselves — no auto sidebar.
                         showInfoToast("Pipeline completed.", { title: "Pipelines", success: true });
                     }
                     return;
@@ -15905,7 +15502,7 @@
         if (!job) {
             return job;
         }
-        // openCloudJobPreview expects camelCase outputs/id.
+        // Job View / Save Output expect camelCase outputs/id.
         if (!job.outputs && job.Outputs) {
             job.outputs = job.Outputs;
         }

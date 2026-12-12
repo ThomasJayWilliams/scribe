@@ -86,8 +86,6 @@
 #cloud-wizard-skip,
 #cloud-wizard-run,
 #cloud-wizard-cancel,
-#sidebar-preview-save,
-#sidebar-preview-discard,
 #filters-clear,
 #reference-clear,
 #tag-picker-select,
@@ -150,8 +148,6 @@
 #cloud-wizard-skip:hover:not(:disabled),
 #cloud-wizard-run:hover:not(:disabled),
 #cloud-wizard-cancel:hover:not(:disabled),
-#sidebar-preview-save:hover:not(:disabled),
-#sidebar-preview-discard:hover:not(:disabled),
 #filters-clear:hover:not(:disabled),
 #reference-clear:hover:not(:disabled),
 #tag-picker-select:hover:not(:disabled),
@@ -214,8 +210,6 @@
 #cloud-wizard-skip:disabled,
 #cloud-wizard-run:disabled,
 #cloud-wizard-cancel:disabled,
-#sidebar-preview-save:disabled,
-#sidebar-preview-discard:disabled,
 #filters-clear:disabled,
 #reference-clear:disabled,
 #tag-picker-select:disabled,
@@ -254,7 +248,6 @@
 #comfy-cloud-save,
 #comfy-cloud-base-save,
 #cloud-wizard-run,
-#sidebar-preview-save,
 #batch-save,
 #select-add-tag,
 #bulk-tag-apply {
@@ -292,7 +285,6 @@
 #comfy-cloud-clear,
 #cloud-wizard-cancel,
 #cloud-load-cancel,
-#sidebar-preview-discard,
 .dialog button.upload-queue-remove {
     --cta-ink: var(--cta-red-ink);
     --cta-border: var(--cta-red-border);

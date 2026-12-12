@@ -19,11 +19,6 @@ namespace Scribe.Server
             _connectionString = SqliteHelper.BuildConnectionString(scribeDBOptions.DatabasePath);
         }
 
-        public Task<AssetViewModel> PreviewAssetAsync(IFormFile file, CancellationToken cancellationToken)
-        {
-            return _exiftoolWrapper.PreviewAssetAsync(file, cancellationToken);
-        }
-
         /// <summary>
         /// Loads asset bytes from Seaweed, extracts the ExifTool Workflow tag, and returns that JSON
         /// for download (v1 GET /api/files/{id}/workflow intent). Does not rebuild from AssetNodes.
@@ -102,90 +97,6 @@ namespace Scribe.Server
             }
 
             return stem + ".json";
-        }
-
-        /// <summary>
-        /// Export Workflow JSON from an unsaved preview upload (Cloud Preview → Export WF).
-        /// </summary>
-        public async Task<AssetWorkflowResult> ExportPreviewWorkflowAsync(
-            IFormFile file,
-            CancellationToken cancellationToken)
-        {
-            if (file is null || file.Length <= 0)
-            {
-                throw new ServerException(
-                    ErrorCode.FailedToExtractMetadata,
-                    "Asset file is required.",
-                    StatusCodes.Status400BadRequest);
-            }
-
-            var content = await FormFileBytes.ReadAllAsync(file, cancellationToken);
-
-            // Prefer Exif Workflow (UI); fall back to Prompt. Never wrap in a Scribe envelope.
-            string? exported;
-            try
-            {
-                exported = await _exiftoolWrapper.ReadWorkflowAsync(content, cancellationToken);
-                if (string.IsNullOrWhiteSpace(exported))
-                {
-                    exported = await _exiftoolWrapper.ReadPromptAsync(content, cancellationToken);
-                }
-            }
-            catch (InvalidOperationException)
-            {
-                throw new ServerException(
-                    ErrorCode.AssetWorkflowFailed,
-                    "The workflow could not be exported.",
-                    StatusCodes.Status500InternalServerError);
-            }
-
-            if (string.IsNullOrWhiteSpace(exported))
-            {
-                throw new ServerException(
-                    ErrorCode.AssetHasNoWorkflow,
-                    "This asset has no workflow or prompt.",
-                    StatusCodes.Status404NotFound);
-            }
-
-            return new AssetWorkflowResult(exported, WorkflowDownloadName(file.FileName));
-        }
-
-        /// <summary>
-        /// Strip metadata from an unsaved preview upload (Cloud output Preview → Publish).
-        /// </summary>
-        public async Task<AssetPublishResult> PublishPreviewAsync(
-            IFormFile file,
-            CancellationToken cancellationToken)
-        {
-            if (file is null || file.Length <= 0)
-            {
-                throw new ServerException(
-                    ErrorCode.FailedToExtractMetadata,
-                    "Asset file is required.",
-                    StatusCodes.Status400BadRequest);
-            }
-
-            var content = await FormFileBytes.ReadAllAsync(file, cancellationToken);
-
-            var mimeType = string.IsNullOrWhiteSpace(file.ContentType)
-                ? "application/octet-stream"
-                : file.ContentType;
-            var fileName = string.IsNullOrWhiteSpace(file.FileName)
-                ? "published" + ExiftoolWrapper.ExtensionFor(mimeType)
-                : Path.GetFileName(file.FileName);
-
-            try
-            {
-                var cleaned = await _exiftoolWrapper.StripAllAsync(content, mimeType, cancellationToken);
-                return new AssetPublishResult(cleaned, mimeType, fileName);
-            }
-            catch (InvalidOperationException)
-            {
-                throw new ServerException(
-                    ErrorCode.AssetPublishFailed,
-                    "The asset could not be published.",
-                    StatusCodes.Status500InternalServerError);
-            }
         }
 
         /// <summary>

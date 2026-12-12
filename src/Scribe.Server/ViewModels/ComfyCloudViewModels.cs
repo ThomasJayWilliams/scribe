@@ -207,7 +207,7 @@ namespace Scribe.Server
         public long UpdatedAt { get; init; }
         public IReadOnlyList<long>? IngestedAssetIds { get; init; }
         public IReadOnlyList<ComfyCloudOutputViewModel>? Outputs { get; init; }
-        /// <summary>Wizard ingest tags/NSFW/comment captured at submit (for Preview Save).</summary>
+        /// <summary>Wizard ingest tags/NSFW/comment captured at submit (for Save Output To Library).</summary>
         public ComfyCloudIngestMeta? IngestMeta { get; init; }
         /// <summary>True when a submitted Prompt was stored for Rerun.</summary>
         public bool HasPrompt { get; init; }

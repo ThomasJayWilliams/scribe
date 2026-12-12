@@ -1,7 +1,7 @@
 namespace Scribe.Server
 {
     /// <summary>
-    /// Shared multipart → byte[] read used by preview publish/workflow and similar paths.
+    /// Shared multipart → byte[] read used by upload/workflow paths.
     /// </summary>
     public static class FormFileBytes
     {

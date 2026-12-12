@@ -173,7 +173,7 @@ namespace Scribe.Server
         }
 
         /// <summary>
-        /// Poll a Scribe-tracked Cloud job: refresh from Cloud. On success, returns outputs for Preview
+        /// Poll a Scribe-tracked Cloud job: refresh from Cloud. On success, returns outputs
         /// (does not auto-ingest into the library).
         /// </summary>
         [HttpGet("cloud-jobs/{id:long}")]
@@ -225,7 +225,7 @@ namespace Scribe.Server
         }
 
         /// <summary>
-        /// Record library asset id(s) saved from this job's Preview (Jobs sheet View mark).
+        /// Record library asset id(s) saved from this job (Jobs sheet View mark).
         /// </summary>
         [HttpPost("cloud-jobs/{id:long}/ingested")]
         [Consumes("application/json")]
@@ -244,7 +244,7 @@ namespace Scribe.Server
         }
 
         /// <summary>
-        /// Proxy-download one Cloud job output for Preview / Save / Publish (API key stays server-side).
+        /// Proxy-download one Cloud job output for Save / View (API key stays server-side).
         /// </summary>
         [HttpGet("cloud-jobs/{id:long}/outputs/{outputId}/content")]
         [Produces("application/octet-stream", "image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm")]
