@@ -67,6 +67,11 @@
         ModelCivitAiIdOccupied,
         ModelThumbnailInvalid,
         ModelVersionReleaseDateInvalid,
-        CivitAiApiKeyInvalid
+        CivitAiApiKeyInvalid,
+        CivitAiApiKeyRequired,
+        CivitAiUrlInvalid,
+        CivitAiFetchFailed,
+        CivitAiModelNotFound,
+        DuplicateModel
     }
 }

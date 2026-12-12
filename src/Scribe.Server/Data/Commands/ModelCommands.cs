@@ -559,6 +559,127 @@ namespace Scribe.Server
             return await _queries.GetVersionAsync(modelId, versionId, cancellationToken);
         }
 
+        /// <summary>
+        /// Store an image stream as the version thumbnail (WebP via ThumbnailGenerator).
+        /// Non-image bytes are rejected. Failures after identify throw; caller may leave thumb null.
+        /// </summary>
+        public async Task SetVersionThumbnailFromStreamAsync(
+            long modelId,
+            long versionId,
+            Stream imageStream,
+            CancellationToken cancellationToken)
+        {
+            if (!CommonValidator.IsIdValid(modelId) || !CommonValidator.IsIdValid(versionId))
+            {
+                throw new ServerException(
+                    ErrorCode.IdIsInvalid,
+                    "Model or version id is invalid.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            if (imageStream is null || !imageStream.CanRead)
+            {
+                throw new ServerException(
+                    ErrorCode.ModelThumbnailInvalid,
+                    "Thumbnail image stream is required.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+
+            string? oldThumb = null;
+            await using (var read = connection.CreateCommand())
+            {
+                read.CommandText = $"""
+                    SELECT {TModelVersions_ThumbnailStorageKey}
+                    FROM {TModelVersions}
+                    WHERE {TModelVersions_Id} = $versionId
+                      AND {TModelVersions_ModelId} = $modelId
+                    """;
+                read.Parameters.AddWithValue("$versionId", versionId);
+                read.Parameters.AddWithValue("$modelId", modelId);
+                await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+                if (!await reader.ReadAsync(cancellationToken))
+                {
+                    throw new ServerException(
+                        ErrorCode.ModelVersionNotFound,
+                        "Model version is not found.",
+                        StatusCodes.Status404NotFound);
+                }
+
+                if (!reader.IsDBNull(0))
+                {
+                    var key = reader.GetString(0);
+                    if (!string.IsNullOrWhiteSpace(key))
+                    {
+                        oldThumb = key;
+                    }
+                }
+            }
+
+            if (imageStream.CanSeek)
+            {
+                imageStream.Position = 0;
+            }
+
+            ImageInfo info;
+            try
+            {
+                info = await Image.IdentifyAsync(imageStream, cancellationToken)
+                    ?? throw new ServerException(
+                        ErrorCode.ModelThumbnailInvalid,
+                        "Could not read the thumbnail image.",
+                        StatusCodes.Status400BadRequest);
+            }
+            catch (ServerException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                throw new ServerException(
+                    ErrorCode.ModelThumbnailInvalid,
+                    "Thumbnail must be a valid image file.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            if (imageStream.CanSeek)
+            {
+                imageStream.Position = 0;
+            }
+
+            await using var thumbnail = await _thumbnailGenerator.GenerateThumbnailForImageAsync(
+                imageStream,
+                info.Width,
+                info.Height,
+                cancellationToken);
+
+            var storageKey = await BuildModelThumbnailKeyAsync(cancellationToken);
+            thumbnail.Position = 0;
+            await _seaweedFSClient.UploadAsync(thumbnail, storageKey, cancellationToken);
+
+            await using (var update = connection.CreateCommand())
+            {
+                update.CommandText = $"""
+                    UPDATE {TModelVersions}
+                    SET {TModelVersions_ThumbnailStorageKey} = $thumb
+                    WHERE {TModelVersions_Id} = $versionId
+                      AND {TModelVersions_ModelId} = $modelId
+                    """;
+                update.Parameters.AddWithValue("$thumb", storageKey);
+                update.Parameters.AddWithValue("$versionId", versionId);
+                update.Parameters.AddWithValue("$modelId", modelId);
+                await update.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            if (!string.IsNullOrWhiteSpace(oldThumb)
+                && !string.Equals(oldThumb, storageKey, StringComparison.Ordinal))
+            {
+                await DeleteSeaweedKeysBestEffortAsync([oldThumb], cancellationToken);
+            }
+        }
+
         private async Task<string> BuildModelThumbnailKeyAsync(CancellationToken cancellationToken)
         {
             await _storageDirLock.WaitAsync(cancellationToken);

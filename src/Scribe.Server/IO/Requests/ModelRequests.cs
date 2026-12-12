@@ -8,6 +8,11 @@ namespace Scribe.Server
         public int PageNumber { get; set; } = 1;
     }
 
+    public sealed class ModelFromCivitAiRequest
+    {
+        public string? Url { get; set; }
+    }
+
     public sealed class ModelCreateRequest
     {
         public string? Name { get; set; }

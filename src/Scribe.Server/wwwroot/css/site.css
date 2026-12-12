@@ -3123,19 +3123,36 @@ main {
     flex: 0 0 auto;
 }
 
-.models-add-row #models-civitai-url {
+.models-civitai-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
     width: 100%;
+}
+
+.models-add-row #models-civitai-url {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
     box-sizing: border-box;
     min-height: 38px;
     padding: 8px 10px;
     border: 1px solid var(--line);
     border-radius: 10px;
     background: #121518;
-    color: var(--muted);
+    color: var(--ink);
     font: inherit;
     font-size: 0.86rem;
-    opacity: 0.72;
-    cursor: not-allowed;
+}
+
+.models-add-row #models-civitai-url:focus {
+    outline: 2px solid var(--model);
+    outline-offset: 1px;
+}
+
+.models-add-row #models-civitai-upload {
+    flex: 0 0 auto;
+    align-self: stretch;
 }
 
 .sidebar-versions-head {

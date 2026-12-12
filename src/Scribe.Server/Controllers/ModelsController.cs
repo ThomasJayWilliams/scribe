@@ -8,11 +8,16 @@ namespace Scribe.Server
     {
         private readonly ModelCommands _commands;
         private readonly ModelQueries _queries;
+        private readonly CivitAiImportService _civitAiImport;
 
-        public ModelsController(ModelCommands commands, ModelQueries queries)
+        public ModelsController(
+            ModelCommands commands,
+            ModelQueries queries,
+            CivitAiImportService civitAiImport)
         {
             _commands = commands;
             _queries = queries;
+            _civitAiImport = civitAiImport;
         }
 
         [HttpGet]
@@ -51,6 +56,20 @@ namespace Scribe.Server
             CancellationToken cancellationToken)
         {
             return Ok(await _commands.CreateAsync(request, cancellationToken));
+        }
+
+        /// <summary>
+        /// Fetch a CivitAI model (all versions) from a civitai.com / civitai.red URL and add it
+        /// to the library. No preview/confirm. With a stored API key, requests go to civitai.red.
+        /// </summary>
+        [HttpPost("from-civitai")]
+        [Consumes("application/json")]
+        [ProducesResponseType(typeof(ModelViewModel), StatusCodes.Status200OK)]
+        public async Task<IActionResult> ImportFromCivitAiAsync(
+            [FromBody] ModelFromCivitAiRequest? request,
+            CancellationToken cancellationToken)
+        {
+            return Ok(await _civitAiImport.ImportFromUrlAsync(request?.Url, cancellationToken));
         }
 
         [HttpPut("{id:long}")]

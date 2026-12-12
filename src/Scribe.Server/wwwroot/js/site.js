@@ -16138,6 +16138,8 @@
     const modelPageLabel = document.querySelector("#model-page-label");
     const modelsAddRow = document.querySelector("#models-add-row");
     const modelsAddOpen = document.querySelector("#models-add-open");
+    const modelsCivitaiUrl = document.querySelector("#models-civitai-url");
+    const modelsCivitaiUpload = document.querySelector("#models-civitai-upload");
     const modelCreateDialog = document.querySelector("#model-create-dialog");
     const modelCreateForm = document.querySelector("#model-create-form");
     const modelCreateName = document.querySelector("#model-create-name");
@@ -16197,6 +16199,7 @@
     let modelTypesCache = null;
     let modelLoadTicket = 0;
     let modelSidebarEditing = false;
+    let civitAiFetchBusy = false;
 
     if (typeof Controls.applySelectChrome === "function" && modelVersionType) {
         Controls.applySelectChrome(modelVersionType);
@@ -16204,6 +16207,7 @@
     if (typeof Controls.wireCtaButtons === "function") {
         Controls.wireCtaButtons([
             [modelsAddOpen, "green"],
+            [modelsCivitaiUpload, "gold"],
             [document.querySelector("#model-create-submit"), "green"],
             [modelCreateCancel, "red"],
             [document.querySelector("#model-version-submit"), "green"],
@@ -17123,11 +17127,96 @@
         }
     }
 
+    async function uploadFromCivitAiUrl() {
+        if (civitAiFetchBusy) {
+            return;
+        }
+        const url = modelsCivitaiUrl ? modelsCivitaiUrl.value.trim() : "";
+        if (!url) {
+            showErrorToast("Paste a CivitAI model or version URL.", { title: "CivitAI" });
+            return;
+        }
+        civitAiFetchBusy = true;
+        if (modelsCivitaiUpload) {
+            modelsCivitaiUpload.disabled = true;
+        }
+        if (modelsCivitaiUrl) {
+            modelsCivitaiUrl.disabled = true;
+        }
+        showBatchToast({
+            kind: "civitai-fetch",
+            title: "Fetching from CivitAI",
+            detail: "Importing model and versions…",
+            indeterminate: true
+        });
+        try {
+            const response = await fetch("/api/models/from-civitai", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ url: url })
+            });
+            if (!response.ok) {
+                const message = await errorMessage(response, "Could not import from CivitAI.");
+                settleBatchToast({
+                    kind: "civitai-fetch",
+                    state: "error",
+                    title: response.status === 409 ? "Duplicate" : "CivitAI",
+                    detail: message,
+                    ratio: 0
+                });
+                return;
+            }
+            const created = normalizeModelDetail(await response.json());
+            settleBatchToast({
+                kind: "civitai-fetch",
+                state: "success",
+                title: "Imported",
+                detail: (created.name || "Model") + " added with "
+                    + ((created.versions && created.versions.length) || 0)
+                    + " version(s).",
+                ratio: 1,
+                pctText: "100%"
+            });
+            if (modelsCivitaiUrl) {
+                modelsCivitaiUrl.value = "";
+            }
+            modelPage = 1;
+            await refreshModels({ keepId: created.id });
+        } catch (error) {
+            settleBatchToast({
+                kind: "civitai-fetch",
+                state: "error",
+                title: "CivitAI",
+                detail: "Could not import from CivitAI.",
+                ratio: 0
+            });
+        } finally {
+            civitAiFetchBusy = false;
+            if (modelsCivitaiUpload) {
+                modelsCivitaiUpload.disabled = false;
+            }
+            if (modelsCivitaiUrl) {
+                modelsCivitaiUrl.disabled = false;
+            }
+        }
+    }
+
     if (modeModels) {
         modeModels.addEventListener("click", () => setDashboardMode("models", { manual: true }));
     }
     if (modelsAddOpen) {
         modelsAddOpen.addEventListener("click", () => openModelCreate());
+    }
+    if (modelsCivitaiUpload) {
+        modelsCivitaiUpload.addEventListener("click", () => uploadFromCivitAiUrl());
+    }
+    if (modelsCivitaiUrl) {
+        modelsCivitaiUrl.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                uploadFromCivitAiUrl();
+            }
+        });
     }
     if (modelCreateCancel) {
         modelCreateCancel.addEventListener("click", () => closeModelCreate());

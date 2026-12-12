@@ -223,7 +223,10 @@
                         </svg>
                         <span>Add</span>
                     </button>
-                    <input id="models-civitai-url" type="url" disabled placeholder="CivitAI model or version URL" aria-label="CivitAI model or version URL (coming soon)" title="CivitAI fetch coming soon" />
+                    <div class="models-civitai-row">
+                        <input id="models-civitai-url" type="url" maxlength="500" autocomplete="off" spellcheck="false" placeholder="CivitAI model or version URL" aria-label="CivitAI model or version URL" />
+                        <button type="button" id="models-civitai-upload" class="app-cta">Upload</button>
+                    </div>
                 </div>
                 <button type="button" id="upload-open" class="assets-workflows-only" aria-expanded="false" aria-controls="upload-panel">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
