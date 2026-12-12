@@ -2128,6 +2128,37 @@ main {
     display: none !important;
 }
 
+/* Empty gallery: center the empty copy; pager is hidden via [hidden]. */
+.assets-dashboard.is-empty,
+.workflows-dashboard.is-empty,
+.jobs-dashboard.is-empty,
+.models-dashboard.is-empty {
+    justify-content: center;
+    align-items: center;
+}
+
+.assets-dashboard.is-empty .cards,
+.models-dashboard.is-empty .cards,
+.workflows-dashboard.is-empty .jobs-sheet-list,
+.jobs-dashboard.is-empty .jobs-sheet-list {
+    display: none;
+}
+
+.library-empty {
+    margin: 0;
+    padding: 0 24px;
+    color: var(--muted, #9aa3ad);
+    font: 400 1.05rem/1.45 "Segoe UI", sans-serif;
+    text-align: center;
+    max-width: 28rem;
+}
+
+.jobs-sheet-empty {
+    margin: 24px 0 0;
+    color: var(--muted, #9aa3ad);
+    font: 400 1rem/1.4 "Segoe UI", sans-serif;
+}
+
 .workflows-dashboard,
 .jobs-dashboard {
     gap: 10px;
@@ -3613,6 +3644,11 @@ button:focus-visible {
     justify-content: center;
     gap: 12px;
     padding: 8px 20px 28px;
+}
+
+.pager[hidden],
+.library-empty[hidden] {
+    display: none !important;
 }
 
 .pager button {
@@ -6051,11 +6087,6 @@ button:focus-visible {
     gap: 10px;
 }
 
-.jobs-sheet-empty {
-    margin: 24px 0 0;
-    color: var(--muted, #9aa3ad);
-    font: 400 1rem/1.4 "Segoe UI", sans-serif;
-}
 
 .jobs-sheet-item {
     position: relative;

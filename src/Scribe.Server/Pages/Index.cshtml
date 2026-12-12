@@ -347,7 +347,8 @@
                 <div id="assets-dashboard" class="assets-dashboard">
                     <p id="status" role="status"></p>
                     <div id="cards" class="cards"></div>
-                    <nav id="pager" class="pager" aria-label="Pages">
+                    <p id="assets-empty" class="library-empty" hidden>No assets yet.</p>
+                    <nav id="pager" class="pager" aria-label="Pages" hidden>
                         <button type="button" id="page-prev" disabled>Previous</button>
                         <span id="page-label" class="page-label">1 / 1</span>
                         <button type="button" id="page-next" disabled>Next</button>
@@ -365,21 +366,21 @@
                 </div>
                 <div id="workflows-dashboard" class="workflows-dashboard" hidden>
                     <div id="workflows-sheet-list" class="jobs-sheet-list" aria-live="polite"></div>
-                    <p id="workflows-sheet-empty" class="jobs-sheet-empty" hidden>No workflows yet. Add JSON from the Add menu.</p>
+                    <p id="workflows-sheet-empty" class="library-empty" hidden>No workflows yet. Add JSON from the Add menu.</p>
                 </div>
                 <div id="jobs-dashboard" class="jobs-dashboard" hidden>
                     <div id="jobs-sheet-list" class="jobs-sheet-list" aria-live="polite"></div>
-                    <p id="jobs-sheet-empty" class="jobs-sheet-empty" hidden>No Cloud jobs yet. Run an asset from the sidebar.</p>
+                    <p id="jobs-sheet-empty" class="library-empty" hidden>No Cloud jobs yet. Run an asset from the sidebar.</p>
                 </div>
                 <div id="models-dashboard" class="models-dashboard" hidden>
                     <p id="models-status" role="status"></p>
                     <div id="model-cards" class="cards"></div>
-                    <nav id="model-pager" class="pager" aria-label="Model pages">
+                    <p id="models-empty" class="library-empty" hidden>No models yet. Add one from the library menu.</p>
+                    <nav id="model-pager" class="pager" aria-label="Model pages" hidden>
                         <button type="button" id="model-page-prev" disabled>Previous</button>
                         <span id="model-page-label" class="page-label">1 / 1</span>
                         <button type="button" id="model-page-next" disabled>Next</button>
                     </nav>
-                    <p id="models-empty" class="jobs-sheet-empty" hidden>No models yet. Add one from the library menu.</p>
                 </div>
             </div>
         </div>

@@ -123,7 +123,9 @@
     const filtersClear = document.querySelector("#filters-clear");
     const status = document.querySelector("#status");
     const cards = document.querySelector("#cards");
+    const assetsEmpty = document.querySelector("#assets-empty");
     const library = cards ? cards.closest(".library") : null;
+    const pager = document.querySelector("#pager");
     const pagePrev = document.querySelector("#page-prev");
     const pageNext = document.querySelector("#page-next");
     const pageLabel = document.querySelector("#page-label");
@@ -2306,6 +2308,20 @@
         pageLabel.textContent = current + " / " + pages;
         pagePrev.disabled = current <= 1;
         pageNext.disabled = current >= pages || count === 0;
+        if (pager) {
+            pager.hidden = count === 0;
+        }
+        if (assetsEmpty) {
+            assetsEmpty.hidden = count !== 0;
+            if (count === 0) {
+                assetsEmpty.textContent = appliedSearch
+                    ? "No assets match."
+                    : "No assets yet.";
+            }
+        }
+        if (assetsDashboard) {
+            assetsDashboard.classList.toggle("is-empty", count === 0);
+        }
         showLibraryCount(count);
         return current;
     }
@@ -8523,6 +8539,10 @@
             return;
         }
         workflowsSheetList.replaceChildren();
+        const empty = !workflowsSheetItems.length;
+        if (workflowsDashboard) {
+            workflowsDashboard.classList.toggle("is-empty", empty);
+        }
         if (!workflowsSheetItems.length) {
             if (workflowsSheetEmpty) {
                 workflowsSheetEmpty.hidden = false;
@@ -9612,6 +9632,10 @@
             return;
         }
         jobsSheetList.replaceChildren();
+        const empty = !jobsSheetItems.length;
+        if (jobsDashboard) {
+            jobsDashboard.classList.toggle("is-empty", empty);
+        }
         if (!jobsSheetItems.length) {
             if (jobsSheetEmpty) {
                 jobsSheetEmpty.hidden = false;
@@ -16136,6 +16160,7 @@
     const modelCards = document.querySelector("#model-cards");
     const modelsStatus = document.querySelector("#models-status");
     const modelsEmpty = document.querySelector("#models-empty");
+    const modelPager = document.querySelector("#model-pager");
     const modelPagePrev = document.querySelector("#model-page-prev");
     const modelPageNext = document.querySelector("#model-page-next");
     const modelPageLabel = document.querySelector("#model-page-label");
@@ -16296,6 +16321,20 @@
         if (modelPageNext) {
             modelPageNext.disabled = current >= pages || count === 0;
         }
+        if (modelPager) {
+            modelPager.hidden = count === 0;
+        }
+        if (modelsEmpty) {
+            modelsEmpty.hidden = count !== 0;
+            if (count === 0) {
+                modelsEmpty.textContent = appliedSearch
+                    ? "No models match."
+                    : "No models yet. Add one from the library menu.";
+            }
+        }
+        if (modelsDashboard) {
+            modelsDashboard.classList.toggle("is-empty", count === 0);
+        }
         showLibraryCount(count);
         return current;
     }
@@ -16372,9 +16411,6 @@
                 }
                 showErrorToast("The model list could not be loaded.", { title: "Load failed" });
                 showModelPager(1, 0);
-                if (modelsEmpty) {
-                    modelsEmpty.hidden = false;
-                }
                 return;
             }
             const body = await response.json();
@@ -16388,9 +16424,6 @@
             if (modelsStatus) {
                 modelsStatus.textContent = "";
                 modelsStatus.classList.remove("is-quiet");
-            }
-            if (modelsEmpty) {
-                modelsEmpty.hidden = items.length > 0;
             }
             for (const item of items) {
                 if (modelCards) {
@@ -16424,9 +16457,6 @@
             }
             showErrorToast("The model list could not be loaded.", { title: "Load failed" });
             showModelPager(1, 0);
-            if (modelsEmpty) {
-                modelsEmpty.hidden = false;
-            }
         }
     }
 
