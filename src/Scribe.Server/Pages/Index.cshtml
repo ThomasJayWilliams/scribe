@@ -44,6 +44,22 @@
                             <button type="button" id="sidebar-add-to-project" role="menuitem" disabled>Add to Project</button>
                         </div>
                     </div>
+                    <a id="sidebar-civitai-link" class="app-cta civitai-link" hidden target="_blank" rel="noopener noreferrer" aria-label="Open on CivitAI">
+                        <span>CivitAI</span>
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M14 5h5v5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                            <path d="M10 14 L19 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                            <path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                    </a>
+                    <a id="sidebar-model-download" class="app-cta civitai-link" hidden target="_blank" rel="noopener noreferrer" aria-label="Download model version">
+                        <span>Download</span>
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M12 4v12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                            <path d="M7 12 L12 17 L17 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                            <path d="M5 19h14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                        </svg>
+                    </a>
                     <button type="button" id="sidebar-cloud-run" hidden>Run on Cloud</button>
                     <span class="find-line search-field">
                         <input id="sidebar-find" class="sidebar-find" type="search" placeholder="Search..." aria-label="Search" />
@@ -63,6 +79,11 @@
                 </div>
             </div>
         </div>
+        <section id="sidebar-versions" class="sidebar-versions is-model" hidden>
+            <div class="sidebar-version-pills" id="sidebar-version-pills" role="listbox" aria-label="Model versions"></div>
+            <div id="sidebar-version-detail" class="sidebar-version-detail" hidden></div>
+            <button type="button" id="model-version-add" class="app-cta app-cta-green">Add version</button>
+        </section>
         <div class="sidebar-stage">
             <div id="sidebar-media" class="sidebar-media"></div>
             <button type="button" id="reveal" class="reveal" hidden aria-pressed="false" aria-label="Show this asset">
@@ -120,6 +141,37 @@
                 </div>
             </section>
         </form>
+        <form id="model-edit-form" hidden novalidate>
+            <section class="edit-section">
+                <h3 class="recipe-heading">Tags</h3>
+                <div class="recipe-card recipe-model">
+                    <div class="tag-editor-host" data-tone="asset" data-browse-only="true"></div>
+                </div>
+            </section>
+            <section id="model-edit-fields" class="edit-section">
+                <h3 class="recipe-heading recipe-model">Model</h3>
+                <div class="recipe-card recipe-model">
+                    <label>Name
+                        <input id="model-edit-name" type="text" maxlength="200" autocomplete="off" spellcheck="false" aria-label="Model name" />
+                    </label>
+                    <label class="comment-edit">Description
+                        <textarea id="model-edit-description" rows="4" aria-label="Model description"></textarea>
+                    </label>
+                    <label>CivitAI id
+                        <input id="model-edit-civitai-id" type="number" min="1" step="1" inputmode="numeric" aria-label="CivitAI model id" />
+                    </label>
+                    <label>CivitAI URL
+                        <input id="model-edit-civitai-url" type="url" maxlength="500" autocomplete="off" spellcheck="false" aria-label="CivitAI model URL" />
+                    </label>
+                </div>
+            </section>
+            <section class="edit-section">
+                <h3 class="recipe-heading">NSFW</h3>
+                <div class="recipe-card recipe-model">
+                    <div id="model-edit-nsfw-host" class="switch-host"></div>
+                </div>
+            </section>
+        </form>
     </aside>
     <nav id="place" class="place" hidden aria-label="Neighbor">
         <div class="place-stack pager">
@@ -156,6 +208,11 @@
                             <span class="mode-label">Jobs</span>
                         </button>
                     </div>
+                    <div class="mode-tab">
+                        <button type="button" id="mode-models" class="mode-main" role="tab" aria-selected="false">
+                            <span class="mode-label">Models</span>
+                        </button>
+                    </div>
                 </div>
                 <div class="search-line">
                     <div class="search-field">
@@ -179,16 +236,12 @@
         </div>
         <div class="library-body">
             <nav id="library-menu" class="library-menu" aria-label="Library">
-                <button type="button" id="upload-open" aria-expanded="false" aria-controls="upload-panel">
+                <button type="button" id="upload-open" class="library-add">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M12 5 V19 M5 12 H19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
                     </svg>
                     <span>Add</span>
                 </button>
-                <div id="upload-panel" class="batch-panel" hidden>
-                    <button type="button" id="upload-open-assets">Assets</button>
-                    <button type="button" id="upload-open-workflows">Workflows</button>
-                </div>
                 <button type="button" id="batch-toggle" aria-expanded="false" aria-controls="batch-panel">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <rect x="7" y="7" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.75" />
@@ -199,7 +252,7 @@
                 <div id="batch-panel" class="batch-panel" hidden>
                     <button type="button" id="batch-delete" aria-pressed="false">Delete</button>
                 </div>
-                <button type="button" id="filters-toggle" aria-expanded="false" aria-controls="filter-panel">
+                <button type="button" id="filters-toggle" class="assets-models-only" aria-expanded="false" aria-controls="filter-panel">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M4 7 H20 M4 12 H20 M4 17 H20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
                         <circle cx="9" cy="7" r="2.1" fill="currentColor" />
@@ -208,8 +261,8 @@
                     </svg>
                     <span>Filters</span>
                 </button>
-                <div id="filter-panel" class="filter-panel" hidden>
-                    <label>Type
+                <div id="filter-panel" class="filter-panel assets-models-only" hidden>
+                    <label class="assets-type-only">Type
                         <select id="file-type">
                             <option value="">All</option>
                             <option value="image">Images</option>
@@ -223,14 +276,14 @@
                     </label>
                     <button type="button" id="filters-clear">Clear</button>
                 </div>
-                <button type="button" id="tags-toggle" aria-expanded="false" aria-controls="tags-panel">
+                <button type="button" id="tags-toggle" class="assets-models-only" aria-expanded="false" aria-controls="tags-panel">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M4.5 7.5 H12.2 L19.5 14.2 L13.8 19.9 L4.5 11.2 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
                         <circle cx="8.4" cy="10.6" r="1.15" fill="currentColor" />
                     </svg>
                     <span>Tags</span>
                 </button>
-                <div id="tags-panel" class="batch-panel" hidden>
+                <div id="tags-panel" class="batch-panel assets-models-only" hidden>
                     <button type="button" id="batch-edit-toggle" aria-pressed="false">Batch Edit</button>
                     <button type="button" id="tags-open">Browse</button>
                 </div>
@@ -298,7 +351,8 @@
                 <div id="assets-dashboard" class="assets-dashboard">
                     <p id="status" role="status"></p>
                     <div id="cards" class="cards"></div>
-                    <nav id="pager" class="pager" aria-label="Pages">
+                    <p id="assets-empty" class="library-empty" hidden>No assets yet.</p>
+                    <nav id="pager" class="pager" aria-label="Pages" hidden>
                         <button type="button" id="page-prev" disabled>Previous</button>
                         <span id="page-label" class="page-label">1 / 1</span>
                         <button type="button" id="page-next" disabled>Next</button>
@@ -316,11 +370,15 @@
                 </div>
                 <div id="workflows-dashboard" class="workflows-dashboard" hidden>
                     <div id="workflows-sheet-list" class="jobs-sheet-list" aria-live="polite"></div>
-                    <p id="workflows-sheet-empty" class="jobs-sheet-empty" hidden>No workflows yet. Add JSON from the Add menu.</p>
+                    <p id="workflows-sheet-empty" class="library-empty" hidden>No workflows yet. Add JSON from the Add menu.</p>
                 </div>
                 <div id="jobs-dashboard" class="jobs-dashboard" hidden>
                     <div id="jobs-sheet-list" class="jobs-sheet-list" aria-live="polite"></div>
-                    <p id="jobs-sheet-empty" class="jobs-sheet-empty" hidden>No Cloud jobs yet. Run an asset from the sidebar.</p>
+                    <p id="jobs-sheet-empty" class="library-empty" hidden>No Cloud jobs yet. Run an asset from the sidebar.</p>
+                </div>
+                <div id="models-dashboard" class="models-dashboard" hidden>
+                    <div id="model-cards" class="cards"></div>
+                    <p id="models-empty" class="library-empty" hidden>No models yet. Add one with the Add button.</p>
                 </div>
             </div>
         </div>
@@ -444,6 +502,80 @@
         <div class="dialog-actions">
             <button type="submit" id="workflow-save-submit" class="app-cta app-cta-green">Save</button>
             <button type="button" id="workflow-save-cancel" class="app-cta app-cta-red">Cancel</button>
+        </div>
+    </form>
+</div>
+
+<div id="model-create-dialog" class="overlay" hidden>
+    <form id="model-create-form" class="dialog add-dialog" novalidate>
+        <section class="add-section">
+            <h3 class="add-heading">Model</h3>
+            <label>Name
+                <input id="model-create-name" type="text" maxlength="200" autocomplete="off" spellcheck="false" aria-label="Model name" />
+            </label>
+            <label>Description
+                <textarea id="model-create-description" rows="4" aria-label="Model description"></textarea>
+            </label>
+            <div class="add-switch-row">
+                <div id="model-create-nsfw-host" class="switch-host"></div>
+            </div>
+            <div class="tag-editor-host" data-tone="asset" data-browse-only="true"></div>
+            <p class="settings-hint">Add versions and thumbnails from the model sidebar after create.</p>
+        </section>
+        <div class="add-or" role="separator" aria-label="Or">
+            <span>OR</span>
+        </div>
+        <section class="add-section">
+            <h3 class="add-heading">CivitAI</h3>
+            <label>Model or version URL
+                <input id="models-civitai-url" type="url" maxlength="500" autocomplete="off" spellcheck="false" placeholder="https://civitai.com/models/…" aria-label="CivitAI model or version URL" />
+            </label>
+            <p class="settings-hint">Import ignores the manual fields above and fetches the whole model + versions.</p>
+            <button type="button" id="models-civitai-upload" class="app-cta">Upload from CivitAI</button>
+        </section>
+        <div class="dialog-actions">
+            <button type="submit" id="model-create-submit" class="app-cta app-cta-green">Add</button>
+            <button type="button" id="model-create-cancel" class="app-cta app-cta-red">Cancel</button>
+        </div>
+    </form>
+</div>
+
+<div id="model-version-dialog" class="overlay" hidden>
+    <form id="model-version-form" class="dialog add-dialog" novalidate>
+        <section class="add-section">
+            <h3 id="model-version-heading" class="add-heading">Version</h3>
+            <label>Name
+                <input id="model-version-name" type="text" maxlength="200" autocomplete="off" spellcheck="false" aria-label="Version name" required />
+            </label>
+            <label>Model type
+                <select id="model-version-type" aria-label="Model type"></select>
+            </label>
+            <label>Filename
+                <input id="model-version-filename" type="text" maxlength="500" autocomplete="off" spellcheck="false" aria-label="Filename (metadata only)" required />
+            </label>
+            <label>Trigger words
+                <input id="model-version-triggers" type="text" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="comma,delimited" aria-label="Trigger words" />
+            </label>
+            <label>Release date
+                <input id="model-version-release" type="datetime-local" aria-label="Release date" />
+            </label>
+            <label>CivitAI id
+                <input id="model-version-civitai-id" type="number" min="1" step="1" inputmode="numeric" aria-label="CivitAI version id" />
+            </label>
+            <label>CivitAI URL
+                <input id="model-version-civitai-url" type="url" maxlength="500" autocomplete="off" spellcheck="false" aria-label="CivitAI version URL" />
+            </label>
+            <label>Preview image
+                <input id="model-version-thumb" type="file" accept="image/*" aria-label="Version preview image" />
+            </label>
+            <p id="model-version-thumb-hint" class="settings-hint">Images only. Stores a full Filer image plus a WebP thumbnail (model weight blobs are not stored).</p>
+            <div class="add-switch-row" id="model-version-clear-thumb-row" hidden>
+                <div id="model-version-clear-thumb-host" class="switch-host"></div>
+            </div>
+        </section>
+        <div class="dialog-actions">
+            <button type="submit" id="model-version-submit" class="app-cta app-cta-green">Save</button>
+            <button type="button" id="model-version-cancel" class="app-cta app-cta-red">Cancel</button>
         </div>
     </form>
 </div>
@@ -651,6 +783,13 @@
                 </svg>
                 <span>Comfy API</span>
             </button>
+            <button type="button" class="settings-nav" data-settings-panel="civitai" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 7.5 H19 V16.5 H5 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                    <path d="M8 10.5 H16 M8 13.5 H13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                </svg>
+                <span>CivitAI</span>
+            </button>
             <button type="button" class="settings-nav" data-settings-panel="server" aria-pressed="false">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                     <rect x="4.5" y="4.5" width="15" height="5.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.75" />
@@ -700,6 +839,21 @@
                         <p id="comfy-cloud-credits" class="settings-cloud-status settings-cloud-credits" aria-live="polite">—</p>
                         <div class="settings-cloud-actions">
                             <button type="button" id="comfy-cloud-credits-refresh">Refresh credits</button>
+                        </div>
+                    </div>
+                </section>
+                <section id="settings-panel-civitai" class="settings-panel" data-settings-panel="civitai" hidden>
+                    <h3 class="settings-panel-title">CivitAI</h3>
+                    <div class="settings-block">
+                        <h4 class="settings-block-heading">API key</h4>
+                        <p class="settings-hint">Paste a personal API key from your CivitAI account settings. Stored only on the Scribe server — never in the browser. Required for civitai.red URLs and preferred when importing from Models → Add.</p>
+                        <p id="civitai-status" class="settings-cloud-status" aria-live="polite">Checking…</p>
+                        <div class="settings-block-row settings-cloud-key-row">
+                            <input id="civitai-key" type="password" maxlength="200" autocomplete="off" placeholder="CivitAI API key" aria-label="CivitAI API key" />
+                            <button type="button" id="civitai-save">Save</button>
+                        </div>
+                        <div class="settings-cloud-actions">
+                            <button type="button" id="civitai-clear" class="danger">Clear key</button>
                         </div>
                     </div>
                 </section>

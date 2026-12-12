@@ -38,6 +38,9 @@ namespace Scribe.Server
                 InitializeProjectWorkflows(con);
                 InitializeProjectJobs(con);
                 InitializeProjectPipelines(con);
+                InitializeModels(con);
+                InitializeModelVersions(con);
+                InitializeModelTags(con);
                 InitializeHotPathIndexes(con);
             }
             catch
@@ -116,6 +119,18 @@ namespace Scribe.Server
                     ON {TProjectPipelines}({TProjectPipelines_ProjectId});
                 CREATE INDEX IF NOT EXISTS IX_ComfyCloudJobs_PipelineId
                     ON {TComfyCloudJobs}({TComfyCloudJobs_PipelineId});
+                CREATE INDEX IF NOT EXISTS IX_Models_Name
+                    ON {TModels}({TModels_Name});
+                CREATE INDEX IF NOT EXISTS IX_ModelVersions_ModelId
+                    ON {TModelVersions}({TModelVersions_ModelId});
+                CREATE INDEX IF NOT EXISTS IX_ModelVersions_Filename
+                    ON {TModelVersions}({TModelVersions_Filename});
+                CREATE INDEX IF NOT EXISTS IX_ModelVersions_ReleaseDate_Id
+                    ON {TModelVersions}({TModelVersions_ReleaseDate} DESC, {TModelVersions_Id} DESC);
+                CREATE INDEX IF NOT EXISTS IX_ModelTags_TagId
+                    ON {TModelTags}({TModelTags_TagId});
+                CREATE INDEX IF NOT EXISTS IX_ModelTags_ModelId
+                    ON {TModelTags}({TModelTags_ModelId});
                 """;
             indexes.ExecuteNonQuery();
         }
@@ -207,7 +222,9 @@ namespace Scribe.Server
                 CREATE TABLE IF NOT EXISTS {TSeaweedFS} (
                     {TSeaweedFS_Id} INTEGER PRIMARY KEY,
                     {TSeaweedFS_ActiveAssetDirectory} INTEGER NOT NULL,
-                    {TSeaweedFS_ActiveThumbnailDirectory} INTEGER NOT NULL
+                    {TSeaweedFS_ActiveThumbnailDirectory} INTEGER NOT NULL,
+                    {TSeaweedFS_ActiveModelImageDirectory} INTEGER NOT NULL,
+                    {TSeaweedFS_ActiveModelThumbnailDirectory} INTEGER NOT NULL
                 );
 
                 SELECT * FROM {TSeaweedFS}
@@ -226,12 +243,18 @@ namespace Scribe.Server
             var insert = con.CreateCommand();
 
             insert.CommandText = $"""
-                INSERT INTO {TSeaweedFS} ({TSeaweedFS_ActiveAssetDirectory}, {TSeaweedFS_ActiveThumbnailDirectory})
-                VALUES ($assetDir, $thumbnailDir);
+                INSERT INTO {TSeaweedFS} (
+                    {TSeaweedFS_ActiveAssetDirectory},
+                    {TSeaweedFS_ActiveThumbnailDirectory},
+                    {TSeaweedFS_ActiveModelImageDirectory},
+                    {TSeaweedFS_ActiveModelThumbnailDirectory})
+                VALUES ($assetDir, $thumbnailDir, $modelImageDir, $modelThumbDir);
             """;
 
             insert.Parameters.AddWithValue("$assetDir", unixTime);
             insert.Parameters.AddWithValue("$thumbnailDir", unixTime + 1);
+            insert.Parameters.AddWithValue("$modelImageDir", unixTime + 2);
+            insert.Parameters.AddWithValue("$modelThumbDir", unixTime + 3);
 
             insert.ExecuteNonQuery();
         }
@@ -505,6 +528,58 @@ namespace Scribe.Server
                     {TProjectPipelines_ProjectId} INTEGER NOT NULL REFERENCES {TProjects}({TProjects_Id}) ON DELETE CASCADE,
                     {TProjectPipelines_PipelineId} INTEGER NOT NULL REFERENCES {TPipelines}({TPipelines_Id}) ON DELETE CASCADE,
                     PRIMARY KEY ({TProjectPipelines_ProjectId}, {TProjectPipelines_PipelineId})
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        private static void InitializeModels(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TModels} (
+                    {TModels_Id} INTEGER PRIMARY KEY,
+                    {TModels_Name} TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                    {TModels_IsNSFW} INTEGER NOT NULL DEFAULT 0,
+                    {TModels_Description} TEXT NULL COLLATE NOCASE,
+                    {TModels_CivitAIId} INTEGER NULL UNIQUE,
+                    {TModels_CivitAIURL} TEXT NULL,
+                    {TModels_CivitAIPayload} TEXT NULL
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        private static void InitializeModelVersions(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TModelVersions} (
+                    {TModelVersions_Id} INTEGER PRIMARY KEY,
+                    {TModelVersions_Name} TEXT NOT NULL COLLATE NOCASE,
+                    {TModelVersions_ModelId} INTEGER NOT NULL REFERENCES {TModels}({TModels_Id}) ON DELETE CASCADE,
+                    {TModelVersions_ImageStorageKey} TEXT NULL,
+                    {TModelVersions_ThumbnailStorageKey} TEXT NULL,
+                    {TModelVersions_ModelType} TEXT NOT NULL,
+                    {TModelVersions_TriggerWords} TEXT NULL COLLATE NOCASE,
+                    {TModelVersions_Filename} TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                    {TModelVersions_CivitAIId} INTEGER NULL UNIQUE,
+                    {TModelVersions_CivitAIURL} TEXT NULL,
+                    {TModelVersions_ReleaseDate} TEXT NULL,
+                    {TModelVersions_CivitAIPayload} TEXT NULL
+                );
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        private static void InitializeModelTags(SqliteConnection con)
+        {
+            using var command = con.CreateCommand();
+            command.CommandText = $"""
+                CREATE TABLE IF NOT EXISTS {TModelTags} (
+                    {TModelTags_ModelId} INTEGER NOT NULL REFERENCES {TModels}({TModels_Id}) ON DELETE CASCADE,
+                    {TModelTags_TagId} INTEGER NOT NULL REFERENCES {TTags}({TTags_Id}) ON DELETE CASCADE,
+                    PRIMARY KEY ({TModelTags_ModelId}, {TModelTags_TagId})
                 );
                 """;
             command.ExecuteNonQuery();

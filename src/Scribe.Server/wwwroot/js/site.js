@@ -123,7 +123,9 @@
     const filtersClear = document.querySelector("#filters-clear");
     const status = document.querySelector("#status");
     const cards = document.querySelector("#cards");
+    const assetsEmpty = document.querySelector("#assets-empty");
     const library = cards ? cards.closest(".library") : null;
+    const pager = document.querySelector("#pager");
     const pagePrev = document.querySelector("#page-prev");
     const pageNext = document.querySelector("#page-next");
     const pageLabel = document.querySelector("#page-label");
@@ -282,9 +284,6 @@
     const lightboxImage = document.querySelector("#lightbox-image");
     const lightboxClose = document.querySelector("#lightbox-close");
     const uploadOpen = document.querySelector("#upload-open");
-    const uploadPanel = document.querySelector("#upload-panel");
-    const uploadOpenAssets = document.querySelector("#upload-open-assets");
-    const uploadOpenWorkflows = document.querySelector("#upload-open-workflows");
     const uploadDialog = document.querySelector("#upload-dialog");
     const uploadForm = document.querySelector("#upload-form");
     const uploadFile = document.querySelector("#upload-file");
@@ -560,6 +559,7 @@
     let jobsHistoryPollPaused = false;
     let jobsActionBusy = false;
     let dashboardMode = "assets";
+    document.documentElement.dataset.dashboardMode = dashboardMode;
     /** @type {{ id: number, name: string, description?: string|null, isFinished?: boolean } | null} */
     let activeProject = null;
     let projectAssetRole = "Source";
@@ -601,6 +601,7 @@
     let cloudPollJobId = 0;
     let sidebarLinkedJobId = 0;
     let sidebarLinkedJobTicket = 0;
+    let sidebarUsedModelsTicket = 0;
     /** Compare helpers live only in job-compare.js (ScribeJobCompare). Soft fallbacks caused silent empty UI. */
     const JobCompare = (function resolveJobCompare() {
         const api = globalThis.ScribeJobCompare;
@@ -991,6 +992,7 @@
         typeInput.value = "";
         tagFilter.value = "";
         assetPage = 1;
+        modelPage = 1;
         filterPanel.hidden = true;
         filtersToggle.setAttribute("aria-expanded", "false");
         refreshActiveLibrary();
@@ -1015,12 +1017,27 @@
     });
     sidebarClose.addEventListener("click", () => closeSidebar());
     scrim.addEventListener("click", () => closeSidebar());
-    editButton.addEventListener("click", () => enterEdit());
+    editButton.addEventListener("click", () => {
+        if (dashboardMode === "models" && window.__scribeModels && window.__scribeModels.active) {
+            window.__scribeModels.enterEdit();
+            return;
+        }
+        enterEdit();
+    });
     discardButton.addEventListener("click", () => {
+        if (dashboardMode === "models" && window.__scribeModels) {
+            window.__scribeModels.exitEdit();
+            showInfoToast("Changes discarded.", { title: "Discarded" });
+            return;
+        }
         exitEdit();
         showInfoToast("Changes discarded.", { title: "Discarded" });
     });
     deleteButton.addEventListener("click", () => {
+        if (dashboardMode === "models" && window.__scribeModels && window.__scribeModels.active) {
+            window.__scribeModels.confirmDelete();
+            return;
+        }
         if (!activeItem) {
             return;
         }
@@ -1161,14 +1178,16 @@
         saveEdit();
     });
     revealButton.addEventListener("click", () => {
-        if (!activeItem) {
+        const modelActive = window.__scribeModels && window.__scribeModels.active;
+        const target = activeItem || modelActive;
+        if (!target) {
             return;
         }
         revealed = !revealed;
         if (revealed) {
-            revealedIds.add(revealKey(activeItem.id));
+            revealedIds.add(revealKey(target.id));
         } else {
-            revealedIds.delete(revealKey(activeItem.id));
+            revealedIds.delete(revealKey(target.id));
         }
         applyBlur();
     });
@@ -1243,33 +1262,23 @@
             layoutTagRows(sidebar);
         }
     });
-    if (uploadOpen && uploadPanel) {
+    if (uploadOpen) {
         uploadOpen.addEventListener("click", () => {
-            const willOpen = uploadPanel.hidden;
-            uploadPanel.hidden = !willOpen;
-            uploadOpen.setAttribute("aria-expanded", willOpen ? "true" : "false");
-        });
-    }
-    if (uploadOpenAssets) {
-        uploadOpenAssets.addEventListener("click", () => {
-            if (uploadPanel) {
-                uploadPanel.hidden = true;
+            // Tab-aware Add — no dropdown. Jobs hides the control via CSS.
+            if (dashboardMode === "workflows") {
+                openWorkflowUpload();
+                return;
             }
-            if (uploadOpen) {
-                uploadOpen.setAttribute("aria-expanded", "false");
+            if (dashboardMode === "models") {
+                if (window.__scribeModels && typeof window.__scribeModels.openCreate === "function") {
+                    window.__scribeModels.openCreate();
+                }
+                return;
+            }
+            if (dashboardMode === "jobs") {
+                return;
             }
             openUpload();
-        });
-    }
-    if (uploadOpenWorkflows) {
-        uploadOpenWorkflows.addEventListener("click", () => {
-            if (uploadPanel) {
-                uploadPanel.hidden = true;
-            }
-            if (uploadOpen) {
-                uploadOpen.setAttribute("aria-expanded", "false");
-            }
-            openWorkflowUpload();
         });
     }
     uploadCancel.addEventListener("click", () => closeUpload());
@@ -1482,21 +1491,18 @@
         }
         const count = batchPicked.size;
         const workflows = isWorkflowsDashboardActive();
-        if (isProjectModeActive()) {
+        const models = dashboardMode === "models";
+        const nounOne = workflows ? "workflow" : models ? "model" : "asset";
+        const nounMany = workflows ? "workflows" : models ? "models" : "assets";
+        if (isProjectModeActive() && !models) {
             showConfirm(
                 "batch-pick",
                 count === 1
-                    ? (workflows ? "Remove this workflow from the project?" : "Remove this asset from the project?")
-                    : (workflows
-                        ? "Remove these " + count + " workflows from the project?"
-                        : "Remove these " + count + " assets from the project?"),
+                    ? ("Remove this " + nounOne + " from the project?")
+                    : ("Remove these " + count + " " + nounMany + " from the project?"),
                 count === 1
-                    ? (workflows
-                        ? "It will stay in the library."
-                        : "It will stay in the library.")
-                    : (workflows
-                        ? "They will stay in the library."
-                        : "They will stay in the library."),
+                    ? "It will stay in the library."
+                    : "They will stay in the library.",
                 "Remove"
             );
             return;
@@ -1504,15 +1510,11 @@
         showConfirm(
             "batch-pick",
             count === 1
-                ? (workflows ? "Delete this workflow?" : "Delete this asset?")
-                : (workflows
-                    ? "Delete these " + count + " workflows?"
-                    : "Delete these " + count + " assets?"),
+                ? ("Delete this " + nounOne + "?")
+                : ("Delete these " + count + " " + nounMany + "?"),
             count === 1
-                ? (workflows ? "This workflow will be removed." : "This asset will be removed.")
-                : (workflows
-                    ? "These workflows will be removed."
-                    : "These assets will be removed."),
+                ? ("This " + nounOne + " will be removed.")
+                : ("These " + nounMany + " will be removed."),
             "Delete"
         );
     });
@@ -2266,16 +2268,23 @@
         }
         appliedSearch = next;
         assetPage = 1;
+        if (window.__scribeModels && typeof window.__scribeModels.resetPage === "function") {
+            window.__scribeModels.resetPage();
+        }
         refreshActiveLibrary();
     }
 
-    /** Reload the active library list (Assets or Workflows) with current search/filters. */
+    /** Reload the active library list (Assets, Workflows, or Models) with current search/filters. */
     function refreshActiveLibrary(options) {
         if (dashboardMode === "jobs") {
             return;
         }
         if (isWorkflowsDashboardActive()) {
             loadWorkflowsSheet();
+            return;
+        }
+        if (dashboardMode === "models" && window.__scribeModels) {
+            window.__scribeModels.refresh(options);
             return;
         }
         refresh(options);
@@ -2288,6 +2297,20 @@
         pageLabel.textContent = current + " / " + pages;
         pagePrev.disabled = current <= 1;
         pageNext.disabled = current >= pages || count === 0;
+        if (pager) {
+            pager.hidden = count === 0;
+        }
+        if (assetsEmpty) {
+            assetsEmpty.hidden = count !== 0;
+            if (count === 0) {
+                assetsEmpty.textContent = appliedSearch
+                    ? "No assets match."
+                    : "No assets yet.";
+            }
+        }
+        if (assetsDashboard) {
+            assetsDashboard.classList.toggle("is-empty", count === 0);
+        }
         showLibraryCount(count);
         return current;
     }
@@ -2538,10 +2561,14 @@
         line.className = "card-info";
         const kind = document.createElement("span");
         kind.className = "card-info-kind" + (video ? " is-video" : "");
-        kind.innerHTML = video
-            ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M10 9.2 L15 12 L10 14.8 Z" fill="currentColor"/></svg>'
-            : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.75"/><circle cx="8.5" cy="9.5" r="1.4" fill="currentColor"/><path d="M4 16.5 L9 12.2 L12.2 14.6 L15.2 11.2 L20 16.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/></svg>';
-        kind.append(document.createTextNode(video ? "Video" : "Image"));
+        if (item.latestModelType) {
+            kind.textContent = String(item.latestModelType);
+        } else {
+            kind.innerHTML = video
+                ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M10 9.2 L15 12 L10 14.8 Z" fill="currentColor"/></svg>'
+                : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.75"/><circle cx="8.5" cy="9.5" r="1.4" fill="currentColor"/><path d="M4 16.5 L9 12.2 L12.2 14.6 L15.2 11.2 L20 16.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/></svg>';
+            kind.append(document.createTextNode(video ? "Video" : "Image"));
+        }
         line.append(kind);
         if (item.nsfw) {
             const mark = document.createElement("span");
@@ -2737,9 +2764,10 @@
             empty.textContent = "No workflow nodes on this asset.";
             workflowHost.append(empty);
         }
-        // Links come from the linked Cloud job (Job + optional Workflow).
+        // Links come from the linked Cloud job (Job + optional Workflow) plus Used models.
         // Save-from-asset is fire-and-forget — no workflow↔asset backlink.
         refreshSidebarJobSection(item && item.id);
+        refreshSidebarUsedModels(item);
         setSidebarPayloadTab(sidebarActiveTab || "metadata");
         applyPromptSearch(sidebarPayload, sidebarFind.value, sidebarFind);
     }
@@ -2764,11 +2792,29 @@
         sidebarTitle.textContent = text || "";
         sidebarTitle.dataset.searchText = text || "";
         sidebarTitle.hidden = !text;
+        sidebarTitle.classList.remove("is-model");
         sidebarTitle.classList.add("is-asset");
+        sidebarHead.classList.remove("is-model");
         sidebarHead.classList.add("is-asset");
         const top = sidebarHead.closest(".sidebar-top");
         if (top) {
+            top.classList.remove("is-model");
             top.classList.add("is-asset");
+        }
+    }
+
+    function showSidebarModelTitle(text) {
+        sidebarTitle.textContent = text || "";
+        sidebarTitle.dataset.searchText = text || "";
+        sidebarTitle.hidden = !text;
+        sidebarTitle.classList.remove("is-asset");
+        sidebarTitle.classList.add("is-model");
+        sidebarHead.classList.remove("is-asset");
+        sidebarHead.classList.add("is-model");
+        const top = sidebarHead.closest(".sidebar-top");
+        if (top) {
+            top.classList.remove("is-asset");
+            top.classList.add("is-model");
         }
     }
 
@@ -2776,18 +2822,27 @@
         sidebarTitle.textContent = "";
         delete sidebarTitle.dataset.searchText;
         sidebarTitle.hidden = true;
-        sidebarTitle.classList.remove("is-asset");
-        sidebarHead.classList.remove("is-asset");
+        sidebarTitle.classList.remove("is-asset", "is-model");
+        sidebarHead.classList.remove("is-asset", "is-model");
         const top = sidebarHead.closest(".sidebar-top");
         if (top) {
-            top.classList.remove("is-asset");
+            top.classList.remove("is-asset", "is-model");
         }
         sidebarTags.replaceChildren();
+        if (sidebar) {
+            delete sidebar.dataset.sidebarSearchMode;
+        }
+        if (sidebarFind) {
+            sidebarFind.placeholder = "Search...";
+            sidebarFind.setAttribute("aria-label", "Search");
+        }
         sidebarLinkedJobTicket += 1;
+        sidebarUsedModelsTicket += 1;
         sidebarLinkedJobId = 0;
         sidebarLinkedWorkflowId = 0;
         removeSidebarJobSection();
         removeSidebarWorkflowLinkSection();
+        removeSidebarUsedModelsSection();
     }
 
     function showSidebarTags(item) {
@@ -3031,6 +3086,34 @@
         return item;
     }
 
+    function isHttpUrlValue(value) {
+        if (typeof value !== "string") {
+            return false;
+        }
+        return /^https?:\/\/\S+$/i.test(value.trim());
+    }
+
+    function appendRecipeValueChip(host, value, className) {
+        const text = String(value);
+        const trimmed = text.trim();
+        if (isHttpUrlValue(trimmed)) {
+            const link = document.createElement("a");
+            link.className = ["recipe-value", "download-link", className || ""].filter(Boolean).join(" ");
+            link.href = trimmed;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.dataset.searchText = text;
+            link.textContent = text;
+            host.append(link);
+            return;
+        }
+        const chip = document.createElement("span");
+        chip.className = ["recipe-value", className || ""].filter(Boolean).join(" ");
+        chip.dataset.searchText = text;
+        chip.textContent = text;
+        host.append(chip);
+    }
+
     function appendStructuredValue(host, value) {
         if (value == null) {
             return;
@@ -3049,12 +3132,7 @@
                     appendStructuredValue(nest, entry);
                     list.append(nest);
                 } else {
-                    const chip = document.createElement("span");
-                    chip.className = "recipe-value node-array-item";
-                    const text = String(entry);
-                    chip.dataset.searchText = text;
-                    chip.textContent = text;
-                    list.append(chip);
+                    appendRecipeValueChip(list, entry, "node-array-item");
                 }
             });
             host.append(list);
@@ -3069,12 +3147,7 @@
             host.append(nest);
             return;
         }
-        const chip = document.createElement("span");
-        chip.className = "recipe-value";
-        const text = String(value);
-        chip.dataset.searchText = text;
-        chip.textContent = text;
-        host.append(chip);
+        appendRecipeValueChip(host, value);
     }
 
     function searchTextFromValue(value) {
@@ -3215,6 +3288,76 @@
         return hits;
     }
 
+    function restoreModelDescriptionHtml(root) {
+        if (!root) {
+            return;
+        }
+        if (root.dataset.searchHtml != null) {
+            root.innerHTML = root.dataset.searchHtml;
+            return;
+        }
+        let mark;
+        while ((mark = root.querySelector("mark.prompt-hit"))) {
+            mark.replaceWith(document.createTextNode(mark.textContent || ""));
+        }
+        root.normalize();
+    }
+
+    /**
+     * Highlight needle matches inside sanitized HTML by wrapping text-node
+     * slices in <mark class="prompt-hit">. Restores from dataset.searchHtml first.
+     */
+    function highlightHtmlTextNodes(root, query) {
+        if (!root) {
+            return 0;
+        }
+        restoreModelDescriptionHtml(root);
+        const needle = String(query || "").trim().toLowerCase();
+        if (!needle) {
+            return 0;
+        }
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const textNodes = [];
+        let node;
+        while ((node = walker.nextNode())) {
+            if (node.parentElement && node.parentElement.closest("mark.prompt-hit")) {
+                continue;
+            }
+            textNodes.push(node);
+        }
+        let hits = 0;
+        for (const textNode of textNodes) {
+            const source = String(textNode.nodeValue || "");
+            if (!source) {
+                continue;
+            }
+            const lower = source.toLowerCase();
+            if (lower.indexOf(needle) === -1) {
+                continue;
+            }
+            const frag = document.createDocumentFragment();
+            let index = 0;
+            while (index < source.length) {
+                const hit = lower.indexOf(needle, index);
+                if (hit === -1) {
+                    frag.append(document.createTextNode(source.slice(index)));
+                    break;
+                }
+                if (hit > index) {
+                    frag.append(document.createTextNode(source.slice(index, hit)));
+                }
+                const mark = document.createElement("mark");
+                mark.className = "prompt-hit";
+                mark.textContent = source.slice(hit, hit + needle.length);
+                frag.append(mark);
+                hits += 1;
+                index = hit + needle.length;
+            }
+            textNode.parentNode.replaceChild(frag, textNode);
+        }
+        return hits;
+    }
+
     function countNeedleHits(value, needle) {
         if (!needle) {
             return 0;
@@ -3301,32 +3444,202 @@
         return button;
     }
 
+    function isModelVersionSidebarSearch() {
+        return Boolean(sidebar && sidebar.dataset.sidebarSearchMode === "model-version");
+    }
+
     function applyPromptSearch(list, query, input) {
-        // Client-side only: filter/highlight everything in the asset detail
-        // sidebar except the search field itself (no server round-trip).
+        // Client-side only: filter/highlight sidebar detail (no server round-trip).
+        // Models mode: only the selected version’s fields / payload / files.
         const needle = String(query || "").trim().toLowerCase();
         let hits = 0;
 
-        hits += applySidebarTitleSearch(needle);
-        hits += applySidebarTagsSearch(needle);
-        hits += applySidebarPayloadSearch(list, needle);
+        if (isModelVersionSidebarSearch()) {
+            hits = applyModelVersionSidebarSearch(list, needle);
+            markSearch(input, !needle || hits > 0);
+            showFindCount(input, hits);
+            return;
+        }
+
+        // Asset mode: title/tags + every Metadata / Workflow / Links panel field.
+        applySidebarTitleSearch(needle);
+        applySidebarTagsSearch(needle);
+        applySidebarPayloadSearch(list, needle);
 
         if (!needle) {
             // Empty query must leave no leftover first-letter / prior-match marks.
             clearSidebarSearchHighlights(list);
+            markSearch(input, true);
+            showFindCount(input, 0);
+            return;
         }
 
-        markSearch(input, !needle || hits > 0);
+        // Badge = visible field highlights across all tabs (ignore inactive-tab panel[hidden]).
+        hits = countVisiblePromptHits(
+            [sidebarTitle, sidebarTags, list],
+            { ignorePanelHidden: true }
+        );
+        markSearch(input, hits > 0);
         showFindCount(input, hits);
+    }
+
+    function listSidebarRecipeHeadings(list) {
+        if (!list) {
+            return [];
+        }
+        // Models/Assets put sections inside .sidebar-payload-panel <dl>s, not as
+        // direct children of #sidebar-payload — :scope > alone misses every field.
+        const direct = Array.from(list.querySelectorAll(":scope > dt.recipe-heading"));
+        if (direct.length) {
+            return direct;
+        }
+        // Walk every tab panel (Metadata / Workflow / Links), not just Metadata.
+        return Array.from(list.querySelectorAll(
+            ":scope > .sidebar-payload-panel > dt.recipe-heading"
+        ));
+    }
+
+    function isSearchHitNodeVisible(el, options) {
+        const ignorePanelHidden = Boolean(options && options.ignorePanelHidden);
+        let node = el;
+        while (node && node.nodeType === 1) {
+            // Inactive asset tabs keep panels [hidden]; matches there still count.
+            if (ignorePanelHidden
+                && node.classList
+                && node.classList.contains("sidebar-payload-panel")) {
+                node = node.parentElement;
+                continue;
+            }
+            if (node.hidden || node.hasAttribute("hidden")) {
+                return false;
+            }
+            node = node.parentElement;
+        }
+        return Boolean(el);
+    }
+
+    function countVisiblePromptHits(roots, options) {
+        let hits = 0;
+        for (const root of roots) {
+            if (!root) {
+                continue;
+            }
+            for (const mark of root.querySelectorAll("mark.prompt-hit")) {
+                if (isSearchHitNodeVisible(mark, options)) {
+                    hits += 1;
+                }
+            }
+        }
+        return hits;
+    }
+
+    function applyModelVersionSidebarSearch(list, needle) {
+        // Title/tags stay visible; every recipe section filters fields and may hide.
+        if (sidebarTitle && sidebarTitle.dataset.searchText != null) {
+            sidebarTitle.textContent = String(sidebarTitle.dataset.searchText || "");
+        }
+        if (sidebarTags) {
+            for (const tag of sidebarTags.querySelectorAll(".tag:not(.tag-more)")) {
+                const raw = String(tag.dataset.searchText || tag.textContent || "");
+                tag.dataset.searchText = raw;
+                writeHighlightedText(tag, raw, "");
+                tag.hidden = false;
+            }
+            layoutTagRow(sidebarTags);
+        }
+
+        const headings = listSidebarRecipeHeadings(list);
+        for (const heading of headings) {
+            const detail = heading.nextElementSibling;
+            if (!detail || detail.tagName !== "DD") {
+                continue;
+            }
+            const sectionHits = applyModelVersionSectionSearch(heading, detail, needle);
+            if (!needle) {
+                heading.hidden = false;
+                detail.hidden = false;
+                continue;
+            }
+            const htmlSection = detail.classList.contains("model-description-html");
+            if (htmlSection) {
+                // Visible HTML marks only — not payload corpus.
+                const show = sectionHits > 0;
+                heading.hidden = !show;
+                detail.hidden = !show;
+                continue;
+            }
+            const visibleFields = Array.from(
+                detail.querySelectorAll(":scope > .recipe-grid > li")
+            ).filter((row) => !row.hidden);
+            // Hide sections with no matching fields.
+            const show = visibleFields.length > 0;
+            heading.hidden = !show;
+            detail.hidden = !show;
+        }
+
+        applySidebarVersionDetailSearch(needle);
+
+        if (!needle && list) {
+            clearSidebarSearchHighlights(list);
+            if (sidebarVersionDetail) {
+                clearSidebarSearchHighlights(sidebarVersionDetail);
+            }
+            return 0;
+        }
+
+        // Badge = visible highlighted matches only (after field/section filtering).
+        return countVisiblePromptHits([list, sidebarVersionDetail]);
+    }
+
+    function applyModelVersionSectionSearch(heading, detail, needle) {
+        // Paint heading for context, but badge counts visible marks after filter.
+        paintHeadingSearch(heading, headingSearchText(heading), needle || "");
+
+        if (detail.classList.contains("model-description-html")) {
+            return highlightHtmlTextNodes(detail, needle);
+        }
+
+        // parentHits=0 so each field hides independently across every section.
+        return applyRecipeGridSearch(detail, needle, 0);
+    }
+
+    function applySidebarVersionDetailSearch(needle) {
+        if (!sidebarVersionDetail || sidebarVersionDetail.hidden) {
+            return 0;
+        }
+        const meta = sidebarVersionDetail.querySelector(".sidebar-version-meta");
+        if (!meta) {
+            return 0;
+        }
+        const raw = String(meta.dataset.searchText || meta.textContent || "");
+        if (!meta.dataset.searchText) {
+            meta.dataset.searchText = raw;
+        }
+        if (!needle) {
+            writeHighlightedText(meta, raw, "");
+            meta.hidden = false;
+            return 0;
+        }
+        const count = countNeedleHits(raw, needle);
+        writeHighlightedText(meta, raw, count > 0 ? needle : "");
+        // Keep meta visible for context even when query misses — do not hide chrome.
+        return count;
     }
 
     function clearSidebarSearchHighlights(list) {
         const roots = [sidebarTitle, sidebarTags, list].filter(Boolean);
         for (const root of roots) {
+            for (const htmlHost of root.querySelectorAll(".model-description-html")) {
+                restoreModelDescriptionHtml(htmlHost);
+            }
             let mark;
             while ((mark = root.querySelector("mark.prompt-hit"))) {
                 const parent = mark.parentElement;
-                if (parent && parent.dataset.searchText != null) {
+                if (parent && parent.classList.contains("model-description-html")) {
+                    restoreModelDescriptionHtml(parent);
+                    continue;
+                }
+                if (parent && parent.dataset.searchText != null && !parent.classList.contains("model-description-html")) {
                     parent.textContent = parent.dataset.searchText;
                     continue;
                 }
@@ -3390,30 +3703,56 @@
 
     function applySidebarPayloadSearch(list, needle) {
         if (!list) {
-            return 0;
+            return;
         }
-        let hits = 0;
-        const headings = Array.from(list.querySelectorAll(":scope > dt.recipe-heading"));
+        // Filter/highlight every section in every tab panel (same field rules as Models).
+        const headings = listSidebarRecipeHeadings(list);
         for (const heading of headings) {
             const detail = heading.nextElementSibling;
             if (!detail || detail.tagName !== "DD") {
                 continue;
             }
             const sectionHits = applySidebarSectionSearch(heading, detail, needle);
-            const show = !needle || sectionHits > 0;
+            if (!needle) {
+                heading.hidden = false;
+                detail.hidden = false;
+                continue;
+            }
+            if (detail.classList.contains("prompt-field")) {
+                const show = sectionHits > 0;
+                heading.hidden = !show;
+                detail.hidden = !show;
+                continue;
+            }
+            if (detail.classList.contains("recipe-comfy")) {
+                const visibleNodes = Array.from(
+                    detail.querySelectorAll(":scope > .comfy-nodes-body > .comfy-node")
+                ).filter((node) => !node.hidden);
+                const show = visibleNodes.length > 0;
+                heading.hidden = !show;
+                detail.hidden = !show;
+                continue;
+            }
+            const grid = detail.querySelector(":scope > .recipe-grid");
+            if (!grid) {
+                // Plain text cards (Filename, Workflow link name).
+                const show = sectionHits > 0;
+                heading.hidden = !show;
+                detail.hidden = !show;
+                continue;
+            }
+            const visibleFields = Array.from(
+                detail.querySelectorAll(":scope > .recipe-grid > li")
+            ).filter((row) => !row.hidden);
+            const show = visibleFields.length > 0;
             heading.hidden = !show;
             detail.hidden = !show;
-            hits += sectionHits;
         }
-        return hits;
     }
 
     function applySidebarSectionSearch(heading, detail, needle) {
-        let hits = 0;
-        const headingRaw = headingSearchText(heading);
-        const headingHits = countNeedleHits(headingRaw, needle);
-        paintHeadingSearch(heading, headingRaw, needle);
-        hits += headingHits;
+        // Paint heading for context; badge counts visible field marks after filter.
+        paintHeadingSearch(heading, headingSearchText(heading), needle || "");
 
         if (detail.classList.contains("prompt-field")) {
             detail.promptQuery = needle || "";
@@ -3421,21 +3760,39 @@
             const valueHits = countNeedleHits(value, needle);
             if (!needle) {
                 paintPrompt(detail, false, "");
-            } else if (valueHits > 0 || headingHits > 0) {
-                paintPrompt(detail, true, needle);
-                hits += valueHits;
-            } else {
-                paintPrompt(detail, false, "");
+                return 0;
             }
-            return hits;
+            if (valueHits > 0) {
+                paintPrompt(detail, true, needle);
+                return valueHits;
+            }
+            paintPrompt(detail, false, "");
+            return 0;
         }
 
         if (detail.classList.contains("recipe-comfy")) {
-            return hits + applyComfySectionSearch(heading, detail, needle, headingHits);
+            // parentHits=0 so nodes/rows filter independently (Models-style).
+            return applyComfySectionSearch(heading, detail, needle, 0);
         }
 
-        hits += applyRecipeGridSearch(detail, needle, headingHits);
-        return hits;
+        // Plain text cards (Filename, Workflow link) have searchText but no grid.
+        const grid = detail.querySelector(":scope > .recipe-grid");
+        if (!grid) {
+            const raw = String(detail.dataset.searchText || detail.textContent || "");
+            if (!detail.dataset.searchText) {
+                detail.dataset.searchText = raw;
+            }
+            if (!needle) {
+                writeHighlightedText(detail, raw, "");
+                return 0;
+            }
+            const valueHits = countNeedleHits(raw, needle);
+            writeHighlightedText(detail, raw, valueHits > 0 ? needle : "");
+            return valueHits;
+        }
+
+        // parentHits=0 so each field hides independently across every section.
+        return applyRecipeGridSearch(detail, needle, 0);
     }
 
     function applyComfySectionSearch(heading, detail, needle, headingHits) {
@@ -3561,13 +3918,17 @@
         if (heading.dataset.searchText != null) {
             return heading.dataset.searchText;
         }
-        const skip = heading.querySelector(".copy-prompt, .copy-action, .section-toggle, .section-count");
+        const skip = heading.querySelector(
+            ".copy-prompt, .copy-action, .section-toggle, .section-count, .section-action-pill"
+        );
         const parts = [];
         for (const node of heading.childNodes) {
             if (skip && (node === skip || (node.nodeType === 1 && (node === skip || node.contains?.(skip) || skip.contains?.(node))))) {
                 continue;
             }
-            if (node.nodeType === 1 && node.matches?.(".section-toggle, .section-count, .copy-prompt, .copy-action")) {
+            if (node.nodeType === 1 && node.matches?.(
+                ".section-toggle, .section-count, .copy-prompt, .copy-action, .section-action-pill"
+            )) {
                 continue;
             }
             parts.push(node.textContent || "");
@@ -3579,6 +3940,7 @@
 
     function paintHeadingSearch(heading, raw, needle) {
         const copy = heading.querySelector(".copy-prompt, .copy-action");
+        const action = heading.querySelector(".section-action-pill");
         const toggle = heading.querySelector(".section-toggle");
         const count = heading.querySelector(".section-count");
         heading.replaceChildren();
@@ -3593,6 +3955,9 @@
         }
         if (copy) {
             heading.append(copy);
+        }
+        if (action) {
+            heading.append(action);
         }
     }
 
@@ -3717,7 +4082,8 @@
         scrim.hidden = !open;
         libraryMenu.hidden = open;
         if (place) {
-            place.hidden = !open || sidebarJobContext;
+            // Models has no neighbor strip / pagination chrome.
+            place.hidden = !open || sidebarJobContext || dashboardMode === "models";
         }
         if (!open) {
             closeSidebarActions();
@@ -3813,6 +4179,46 @@
         if (editing) {
             exitEdit();
         }
+        if (window.__scribeModels) {
+            window.__scribeModels.exitEdit();
+            window.__scribeModels.active = null;
+            window.__scribeModels.syncChrome(false);
+        }
+        if (sidebar) {
+            sidebar.classList.remove("is-model-mode");
+            delete sidebar.dataset.sidebarSearchMode;
+        }
+        if (sidebarFind) {
+            sidebarFind.hidden = false;
+            sidebarFind.placeholder = "Search...";
+            sidebarFind.setAttribute("aria-label", "Search");
+        }
+        const civitaiLinkEl = document.querySelector("#sidebar-civitai-link");
+        if (civitaiLinkEl) {
+            civitaiLinkEl.hidden = true;
+            civitaiLinkEl.removeAttribute("href");
+        }
+        const modelDownloadEl = document.querySelector("#sidebar-model-download");
+        if (modelDownloadEl) {
+            modelDownloadEl.hidden = true;
+            modelDownloadEl.removeAttribute("href");
+        }
+        const sidebarVersionsEl = document.querySelector("#sidebar-versions");
+        if (sidebarVersionsEl) {
+            sidebarVersionsEl.hidden = true;
+        }
+        const versionDetailEl = document.querySelector("#sidebar-version-detail");
+        if (versionDetailEl) {
+            versionDetailEl.hidden = true;
+            versionDetailEl.replaceChildren();
+        }
+        const modelEditFormEl = document.querySelector("#model-edit-form");
+        if (modelEditFormEl) {
+            modelEditFormEl.hidden = true;
+        }
+        if (saveButton) {
+            saveButton.setAttribute("form", "edit-form");
+        }
         if (sidebarReturnStack.length) {
             const previous = sidebarReturnStack.pop();
             const returnId = Number(previous && previous.id) || 0;
@@ -3851,6 +4257,12 @@
         setAssetOverCloudPicker(false);
         for (const card of cards.querySelectorAll(".card.is-open")) {
             card.classList.remove("is-open");
+        }
+        const modelCardsEl = document.querySelector("#model-cards");
+        if (modelCardsEl) {
+            for (const card of modelCardsEl.querySelectorAll(".card.is-open")) {
+                card.classList.remove("is-open");
+            }
         }
         return true;
     }
@@ -4843,6 +5255,12 @@
         if (isWorkflowsDashboardActive() && workflowsSheetList) {
             return Array.from(workflowsSheetList.querySelectorAll(".jobs-sheet-item[data-id]"));
         }
+        if (dashboardMode === "models") {
+            const modelCardsEl = document.querySelector("#model-cards");
+            return modelCardsEl
+                ? Array.from(modelCardsEl.querySelectorAll(".card"))
+                : [];
+        }
         return Array.from(cards.querySelectorAll(".card"));
     }
 
@@ -4852,7 +5270,7 @@
 
     function enterBatchPick(kind) {
         if (isJobsDashboardActive()) {
-            showInfoToast("Batch Delete works on Assets and Workflows.", { title: "Batch" });
+            showInfoToast("Batch Delete works on Assets, Workflows, and Models.", { title: "Batch" });
             return;
         }
         leaveSelectMode();
@@ -4957,7 +5375,21 @@
         batchPickCount.textContent = count === 1 ? "1 selected" : count + " selected";
     }
 
+    function selectModeCards() {
+        if (dashboardMode === "models") {
+            const modelCardsEl = document.querySelector("#model-cards");
+            return modelCardsEl
+                ? Array.from(modelCardsEl.querySelectorAll(".card"))
+                : [];
+        }
+        return Array.from(cards.querySelectorAll(".card"));
+    }
+
     function enterSelectMode() {
+        if (dashboardMode === "jobs" || dashboardMode === "workflows") {
+            showInfoToast("Batch Edit tags works on Assets and Models.", { title: "Tags" });
+            return;
+        }
         leaveBatchPick();
         closeSidebar();
         selectMode = true;
@@ -4978,7 +5410,7 @@
         if (selectNsfwOff) {
             selectNsfwOff.hidden = nsfwOff;
         }
-        for (const card of cards.querySelectorAll(".card")) {
+        for (const card of selectModeCards()) {
             const check = card.querySelector(".card-check");
             if (check) {
                 check.hidden = false;
@@ -5005,7 +5437,7 @@
         if (selectNsfwOff) {
             selectNsfwOff.hidden = false;
         }
-        for (const card of cards.querySelectorAll(".card")) {
+        for (const card of selectModeCards()) {
             const check = card.querySelector(".card-check");
             if (check) {
                 check.hidden = true;
@@ -5021,7 +5453,7 @@
 
     function clearSelection() {
         selectedIds.clear();
-        for (const card of cards.querySelectorAll(".card")) {
+        for (const card of selectModeCards()) {
             card.classList.remove("is-picked");
             syncCardCheck(card, false);
         }
@@ -5135,6 +5567,32 @@
         }
     }
 
+    async function fetchModelDetailForTags(id) {
+        const response = await fetch("/api/models/" + id);
+        if (!response.ok) {
+            throw new Error(await errorMessage(response, "The model could not be loaded."));
+        }
+        return normalizeModelDetail(await response.json());
+    }
+
+    async function putModelDetailForTags(id, detail, nextTags) {
+        const response = await fetch("/api/models/" + id, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                name: detail.name || "",
+                isNSFW: Boolean(detail.nsfw),
+                description: detail.description || "",
+                civitAIId: detail.civitAIId,
+                civitAIURL: detail.civitAIURL || "",
+                tags: nextTags
+            })
+        });
+        if (!response.ok) {
+            throw new Error(await errorMessage(response, "The model could not be saved."));
+        }
+    }
+
     async function applyBulkTags() {
         if (!selectMode || selectedIds.size === 0 || selectBusy || !bulkTagMode) {
             return;
@@ -5151,6 +5609,9 @@
         }
         const ids = [...selectedIds];
         const mode = bulkTagMode;
+        const onModels = dashboardMode === "models";
+        const entityLabel = onModels ? "model" : "asset";
+        const entityLabelPlural = onModels ? "models" : "assets";
         const removeKeys = new Set(tags.map((name) => name.toLowerCase()));
         setSelectBarBusy(true);
         if (bulkTagApply) {
@@ -5171,28 +5632,49 @@
         try {
             for (const id of ids) {
                 try {
-                    const detail = await fetchAssetDetail(id);
-                    const current = tagNamesOf(detail);
-                    let next;
-                    if (mode === "remove") {
-                        next = current.filter((name) => !removeKeys.has(name.toLowerCase()));
-                    } else {
-                        next = current.slice();
-                        const seen = new Set(current.map((name) => name.toLowerCase()));
-                        for (const name of tags) {
-                            const key = name.toLowerCase();
-                            if (seen.has(key)) {
-                                continue;
+                    if (onModels) {
+                        const detail = await fetchModelDetailForTags(id);
+                        const current = tagNamesOf(detail);
+                        let next;
+                        if (mode === "remove") {
+                            next = current.filter((name) => !removeKeys.has(name.toLowerCase()));
+                        } else {
+                            next = current.slice();
+                            const seen = new Set(current.map((name) => name.toLowerCase()));
+                            for (const name of tags) {
+                                const key = name.toLowerCase();
+                                if (seen.has(key)) {
+                                    continue;
+                                }
+                                seen.add(key);
+                                next.push(name);
                             }
-                            seen.add(key);
-                            next.push(name);
                         }
+                        await putModelDetailForTags(id, detail, next);
+                    } else {
+                        const detail = await fetchAssetDetail(id);
+                        const current = tagNamesOf(detail);
+                        let next;
+                        if (mode === "remove") {
+                            next = current.filter((name) => !removeKeys.has(name.toLowerCase()));
+                        } else {
+                            next = current.slice();
+                            const seen = new Set(current.map((name) => name.toLowerCase()));
+                            for (const name of tags) {
+                                const key = name.toLowerCase();
+                                if (seen.has(key)) {
+                                    continue;
+                                }
+                                seen.add(key);
+                                next.push(name);
+                            }
+                        }
+                        await putAssetDetail(id, {
+                            comment: detail.comment || "",
+                            isNSFW: Boolean(detail.nsfw),
+                            tags: next
+                        });
                     }
-                    await putAssetDetail(id, {
-                        comment: detail.comment || "",
-                        isNSFW: Boolean(detail.nsfw),
-                        tags: next
-                    });
                 } catch (error) {
                     failed += 1;
                     lastError = error && error.message ? error.message : lastError;
@@ -5207,11 +5689,15 @@
                 });
             }
             await loadTagCatalog();
-            await refresh({ keepSelect: true, keepOpen: true });
+            if (onModels) {
+                await refreshModels({ keepPick: true, quiet: true });
+            } else {
+                await refresh({ keepSelect: true, keepOpen: true });
+            }
             if (failed) {
                 const failText = failed === ids.length
-                    ? (lastError || "The selected assets could not be updated.")
-                    : failed + " of " + ids.length + " assets could not be updated.";
+                    ? (lastError || ("The selected " + entityLabelPlural + " could not be updated."))
+                    : failed + " of " + ids.length + " " + entityLabelPlural + " could not be updated.";
                 settleBatchToast({
                     kind: "bulk-tag",
                     state: failed === ids.length ? "error" : "partial",
@@ -5222,8 +5708,12 @@
                 });
             } else {
                 const okText = mode === "remove"
-                    ? (ids.length === 1 ? "Tag removed from 1 asset." : "Tag removed from " + ids.length + " assets.")
-                    : (ids.length === 1 ? "Tag added to 1 asset." : "Tag added to " + ids.length + " assets.");
+                    ? (ids.length === 1
+                        ? "Tag removed from 1 " + entityLabel + "."
+                        : "Tag removed from " + ids.length + " " + entityLabelPlural + ".")
+                    : (ids.length === 1
+                        ? "Tag added to 1 " + entityLabel + "."
+                        : "Tag added to " + ids.length + " " + entityLabelPlural + ".");
                 settleBatchToast({
                     kind: "bulk-tag",
                     state: "success",
@@ -5493,6 +5983,20 @@
             await runBatchDeletes();
             return;
         }
+        if (removalKind === "model") {
+            closeConfirm();
+            if (window.__scribeModels) {
+                await window.__scribeModels.runDelete();
+            }
+            return;
+        }
+        if (removalKind === "model-version") {
+            closeConfirm();
+            if (window.__scribeModels) {
+                await window.__scribeModels.runDeleteVersion();
+            }
+            return;
+        }
         if (removalKind === "workflow") {
             const id = Number(workflowRemovalId) || 0;
             confirmDelete.disabled = true;
@@ -5691,10 +6195,13 @@
             return;
         }
         const workflows = isWorkflowsDashboardActive();
+        const models = dashboardMode === "models";
         const noun = workflows
             ? (ids.length === 1 ? "workflow" : "workflows")
-            : (ids.length === 1 ? "asset" : "assets");
-        const unlinkOnly = isProjectModeActive();
+            : models
+                ? (ids.length === 1 ? "model" : "models")
+                : (ids.length === 1 ? "asset" : "assets");
+        const unlinkOnly = isProjectModeActive() && !models;
         batchPickBusy = true;
         showBatchToast({
             kind: "batch-delete",
@@ -5748,14 +6255,18 @@
                 }
                 const endpoint = workflows
                     ? ("/api/workflows?" + params.toString())
-                    : ("/api/assets?" + params.toString());
+                    : models
+                        ? ("/api/models?" + params.toString())
+                        : ("/api/assets?" + params.toString());
                 const response = await fetch(endpoint, { method: "DELETE" });
                 if (!response.ok) {
                     const message = await errorMessage(
                         response,
                         workflows
                             ? "The workflows could not be deleted."
-                            : "The assets could not be deleted."
+                            : models
+                                ? "The models could not be deleted."
+                                : "The assets could not be deleted."
                     );
                     settleBatchToast({
                         kind: "batch-delete",
@@ -5768,7 +6279,11 @@
                     return;
                 }
             }
-            if (!workflows && activeItem && ids.includes(Number(activeItem.id))) {
+            if (!workflows && !models && activeItem && ids.includes(Number(activeItem.id))) {
+                closeSidebar();
+            }
+            if (models && window.__scribeModels && window.__scribeModels.active
+                && ids.includes(Number(window.__scribeModels.active.id))) {
                 closeSidebar();
             }
             if (workflows && openWorkflowView && ids.includes(Number(openWorkflowView.id))) {
@@ -5792,6 +6307,8 @@
             });
             if (workflows) {
                 loadWorkflowsSheet();
+            } else if (models && window.__scribeModels) {
+                window.__scribeModels.refresh({ quiet: true });
             } else {
                 refresh();
             }
@@ -5806,7 +6323,9 @@
                         : "The assets could not be removed from the project.")
                     : (workflows
                         ? "The workflows could not be deleted."
-                        : "The assets could not be deleted."),
+                        : models
+                            ? "The models could not be deleted."
+                            : "The assets could not be deleted."),
                 ratio: 0,
                 pctText: "0/" + ids.length
             });
@@ -5815,8 +6334,10 @@
 
     function applyBlur() {
         const blurOn = nsfwBlurInput.checked;
+        const modelCardsEl = document.querySelector("#model-cards");
         const frames = [
             ...cards.querySelectorAll(".thumb-frame"),
+            ...(modelCardsEl ? modelCardsEl.querySelectorAll(".thumb-frame") : []),
             ...(place ? place.querySelectorAll(".thumb-frame") : [])
         ];
         for (const frame of frames) {
@@ -5846,13 +6367,20 @@
                 image.classList.toggle("is-blurred", censor && blurOn);
             }
         }
-        if (activeItem && sidebarMedia.querySelector("img, video")) {
-            const censor = Boolean(activeItem.nsfw);
+        const modelActive = window.__scribeModels && window.__scribeModels.active;
+        const blurTarget = activeItem || modelActive;
+        if (blurTarget && sidebarMedia.querySelector("img, video")) {
+            const censor = Boolean(blurTarget.nsfw);
             // Blur class belongs on the media frame; CSS targets .sidebar-media.is-blurred.
             sidebarMedia.classList.toggle("is-blurred", censor && blurOn && !revealed);
             revealButton.hidden = !(censor && blurOn);
             revealButton.setAttribute("aria-pressed", revealed ? "true" : "false");
-            revealButton.setAttribute("aria-label", revealed ? "Blur this asset" : "Show this asset");
+            revealButton.setAttribute(
+                "aria-label",
+                revealed
+                    ? (modelActive ? "Blur this model" : "Blur this asset")
+                    : (modelActive ? "Show this model" : "Show this asset")
+            );
         } else {
             sidebarMedia.classList.remove("is-blurred");
             revealButton.hidden = true;
@@ -5862,7 +6390,8 @@
     }
 
     function revealKey(id) {
-        return "asset:" + id;
+        // Namespace by library so Asset #N and Model #N do not share blur state.
+        return (dashboardMode === "models" ? "model:" : "asset:") + id;
     }
 
     function closeLightbox() {
@@ -6010,6 +6539,8 @@
         mountTagEditor(workflowEditForm);
         mountTagEditor(bulkTagForm);
         mountTagEditor(cloudWizardIngestForm);
+        mountTagEditor(document.querySelector("#model-create-form"));
+        mountTagEditor(document.querySelector("#model-edit-form"));
     }
 
     function mountTagEditor(form) {
@@ -8090,6 +8621,171 @@
         }
     }
 
+    function collectSafetensorsFilenames(nodes) {
+        const found = new Set();
+        function walk(value) {
+            if (typeof value === "string") {
+                const trimmed = value.trim();
+                if (!/\.safetensors$/i.test(trimmed)) {
+                    return;
+                }
+                found.add(trimmed);
+                const base = trimmed.split(/[/\\]/).pop();
+                if (base) {
+                    found.add(base);
+                }
+                return;
+            }
+            if (Array.isArray(value)) {
+                for (const entry of value) {
+                    walk(entry);
+                }
+                return;
+            }
+            if (value && typeof value === "object") {
+                for (const entry of Object.values(value)) {
+                    walk(entry);
+                }
+            }
+        }
+        for (const node of Array.isArray(nodes) ? nodes : []) {
+            walk(node && node.inputs);
+        }
+        return Array.from(found);
+    }
+
+    function removeSidebarUsedModelsSection() {
+        const host = sidebarPanelLinks || sidebarPayload;
+        if (!host) {
+            return;
+        }
+        for (const node of Array.from(host.querySelectorAll(".recipe-used-models"))) {
+            node.remove();
+        }
+    }
+
+    function renderSidebarUsedModels(matches) {
+        removeSidebarUsedModelsSection();
+        const host = sidebarPanelLinks || sidebarPayload;
+        const list = Array.isArray(matches) ? matches : [];
+        if (!host || !list.length) {
+            return;
+        }
+        const term = document.createElement("dt");
+        term.className = "recipe-heading recipe-model recipe-used-models";
+        term.dataset.searchText = "Used models";
+        term.textContent = "Used models";
+        const detail = document.createElement("dd");
+        detail.className = "recipe-card recipe-model recipe-used-models";
+        const grid = document.createElement("ul");
+        grid.className = "recipe-grid";
+        const searchBits = ["Used models"];
+        for (const match of list) {
+            const modelId = Number(match.modelId || match.ModelId) || 0;
+            const versionId = Number(match.versionId || match.VersionId) || 0;
+            const modelName = String(match.modelName || match.ModelName || ("Model #" + modelId));
+            const versionName = String(match.versionName || match.VersionName || "");
+            const filename = String(match.filename || match.Filename || "");
+            const modelType = String(match.modelType || match.ModelType || "");
+            const labelParts = [modelName];
+            if (versionName) {
+                labelParts.push(versionName);
+            }
+            if (modelType) {
+                labelParts.push(modelType);
+            }
+            const label = labelParts.join(" · ");
+            const row = document.createElement("li");
+            row.classList.add("is-multiline", "used-model-row");
+            const key = document.createElement("span");
+            key.className = "recipe-key";
+            key.dataset.searchText = filename || modelName;
+            key.textContent = filename || "Model";
+            const hostValue = document.createElement("div");
+            hostValue.className = "recipe-value-host";
+            const wrap = document.createElement("div");
+            wrap.className = "recipe-job-source";
+            const nameEl = document.createElement("span");
+            nameEl.className = "recipe-value recipe-job-source-name";
+            nameEl.dataset.searchText = label;
+            nameEl.textContent = label;
+            wrap.append(nameEl);
+            if (modelId > 0) {
+                const viewBtn = sectionAction({
+                    label: "View",
+                    ariaLabel: "View model " + modelName,
+                    onClick: () => openUsedModelFromAssetLinks(modelId, modelName, versionId)
+                });
+                wrap.append(viewBtn);
+            }
+            hostValue.dataset.searchText = label;
+            hostValue.append(wrap);
+            row.dataset.searchText = [filename, label].join(" ").trim();
+            row.append(key, hostValue);
+            grid.append(row);
+            searchBits.push(filename, label);
+        }
+        detail.append(grid);
+        detail.dataset.searchText = searchBits.join(" ").trim();
+        host.append(term, detail);
+    }
+
+    function openUsedModelFromAssetLinks(modelId, modelName, versionId) {
+        const id = Number(modelId);
+        if (!Number.isFinite(id) || id <= 0) {
+            return;
+        }
+        // keepId so Models refresh does not close the sidebar openModel is about to show.
+        setDashboardMode("models", { explore: true, keepId: id });
+        if (window.__scribeModels && typeof window.__scribeModels.open === "function") {
+            window.__scribeModels.open({
+                id: id,
+                name: modelName || ("Model #" + id),
+                latestVersionId: versionId || null,
+                versionId: versionId || null
+            });
+            return;
+        }
+        showErrorToast("Models library is not ready.", { title: "Used models" });
+    }
+
+    async function refreshSidebarUsedModels(item) {
+        const ticket = ++sidebarUsedModelsTicket;
+        removeSidebarUsedModelsSection();
+        const filenames = collectSafetensorsFilenames(item && item.nodes);
+        if (!filenames.length) {
+            return;
+        }
+        try {
+            const response = await fetch("/api/models/by-filenames", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ filenames: filenames })
+            });
+            if (ticket !== sidebarUsedModelsTicket) {
+                return;
+            }
+            if (!response.ok) {
+                showErrorToast(
+                    await errorMessage(response, "Could not match used models."),
+                    { title: "Used models" }
+                );
+                return;
+            }
+            const matches = await response.json();
+            if (ticket !== sidebarUsedModelsTicket) {
+                return;
+            }
+            renderSidebarUsedModels(matches);
+            applyPromptSearch(sidebarPayload, sidebarFind.value, sidebarFind);
+        } catch (error) {
+            if (ticket !== sidebarUsedModelsTicket) {
+                return;
+            }
+            showErrorToast("Could not match used models.", { title: "Used models" });
+        }
+    }
+
     function closeSettingsSheet() {
         overlayOpen(settingsSheet, false);
         if (comfyCloudKeyInput) {
@@ -8115,6 +8811,9 @@
         if (mode === "jobs") {
             return 2;
         }
+        if (mode === "models") {
+            return 3;
+        }
         return 0;
     }
 
@@ -8137,12 +8836,6 @@
         if (tagsToggle) {
             tagsToggle.setAttribute("aria-expanded", "false");
         }
-        if (uploadPanel) {
-            uploadPanel.hidden = true;
-        }
-        if (uploadOpen) {
-            uploadOpen.setAttribute("aria-expanded", "false");
-        }
     }
 
     function setDashboardMode(next, options) {
@@ -8153,12 +8846,16 @@
             ? "jobs"
             : next === "workflows"
                 ? "workflows"
-                : "assets";
+                : next === "models"
+                    ? "models"
+                    : "assets";
         if (mode === dashboardMode && !allowSwitch) {
             if (mode === "jobs") {
                 loadJobsSheet();
             } else if (mode === "workflows") {
                 loadWorkflowsSheet();
+            } else if (mode === "models" && window.__scribeModels) {
+                window.__scribeModels.refresh();
             }
             return;
         }
@@ -8168,10 +8865,14 @@
 
         const modeChanged = mode !== dashboardMode;
         dashboardMode = mode;
+        // Root data attr drives full-app accent theme CSS vars (Project Mode still wins).
+        document.documentElement.dataset.dashboardMode = mode;
         const jobs = mode === "jobs";
         const workflows = mode === "workflows";
+        const models = mode === "models";
         viewer.classList.toggle("is-jobs", jobs);
         viewer.classList.toggle("is-workflows", workflows);
+        viewer.classList.toggle("is-models", models);
 
         if (modeAssets) {
             modeAssets.classList.toggle("is-selected", mode === "assets");
@@ -8185,6 +8886,12 @@
             modeJobs.classList.toggle("is-selected", jobs);
             modeJobs.setAttribute("aria-selected", jobs ? "true" : "false");
         }
+        const modeModelsBtn = document.querySelector("#mode-models");
+        const modeModelsTabEl = modeModelsBtn ? modeModelsBtn.closest(".mode-tab") : null;
+        if (modeModelsBtn) {
+            modeModelsBtn.classList.toggle("is-selected", models);
+            modeModelsBtn.setAttribute("aria-selected", models ? "true" : "false");
+        }
         if (modeAssetsTab) {
             modeAssetsTab.classList.toggle("is-selected", mode === "assets");
         }
@@ -8193,6 +8900,9 @@
         }
         if (modeJobsTab) {
             modeJobsTab.classList.toggle("is-selected", jobs);
+        }
+        if (modeModelsTabEl) {
+            modeModelsTabEl.classList.toggle("is-selected", models);
         }
         if (modeSwitch) {
             modeSwitch.dataset.index = String(dashboardModeIndex(mode));
@@ -8207,6 +8917,13 @@
         if (jobsDashboard) {
             jobsDashboard.hidden = !jobs;
         }
+        const modelsDashboardEl = document.querySelector("#models-dashboard");
+        if (modelsDashboardEl) {
+            modelsDashboardEl.hidden = !models;
+        }
+        if (uploadOpen) {
+            uploadOpen.hidden = jobs;
+        }
 
         syncTopSearchEnabled(!jobs);
 
@@ -8215,6 +8932,7 @@
             leaveBatchPick();
             leaveSelectMode();
             collapseLibraryMenuPanels();
+            closeSidebar();
         }
 
         // Role panel is Assets-only; keep chrome in sync on every sticky tab switch.
@@ -8243,6 +8961,23 @@
             return;
         }
 
+        if (models) {
+            if (window.__scribeModels) {
+                if (options && options.explore) {
+                    // Used-models Explore: quiet gallery refresh without clobbering openModel.
+                    const keepId = options.keepId;
+                    window.__scribeModels.refresh({
+                        keepId: keepId || undefined,
+                        keepOpen: Boolean(keepId),
+                        quiet: true
+                    });
+                    return;
+                }
+                window.__scribeModels.refresh();
+            }
+            return;
+        }
+
         // Explore sets filters then refresh() itself — avoid a pre-filter fetch.
         if (options && options.explore) {
             return;
@@ -8256,6 +8991,9 @@
     function clearDashboardSearchAndFilters() {
         appliedSearch = "";
         assetPage = 1;
+        if (window.__scribeModels && typeof window.__scribeModels.resetPage === "function") {
+            window.__scribeModels.resetPage();
+        }
         if (searchInput) {
             searchInput.value = "";
             searchInput.classList.remove("is-empty");
@@ -8396,6 +9134,10 @@
             return;
         }
         workflowsSheetList.replaceChildren();
+        const empty = !workflowsSheetItems.length;
+        if (workflowsDashboard) {
+            workflowsDashboard.classList.toggle("is-empty", empty);
+        }
         if (!workflowsSheetItems.length) {
             if (workflowsSheetEmpty) {
                 workflowsSheetEmpty.hidden = false;
@@ -9485,6 +10227,10 @@
             return;
         }
         jobsSheetList.replaceChildren();
+        const empty = !jobsSheetItems.length;
+        if (jobsDashboard) {
+            jobsDashboard.classList.toggle("is-empty", empty);
+        }
         if (!jobsSheetItems.length) {
             if (jobsSheetEmpty) {
                 jobsSheetEmpty.hidden = false;
@@ -10047,7 +10793,15 @@
             if (!isJobsDashboardActive()) {
                 stopComfyCreditsPoll();
             }
-            if (selected === "server") {
+            if (selected === "civitai") {
+                if (window.__scribeModels) {
+                    window.__scribeModels.refreshSettings();
+                }
+                const civitaiKey = document.querySelector("#civitai-key");
+                if (civitaiKey) {
+                    civitaiKey.focus();
+                }
+            } else if (selected === "server") {
                 refreshServerStatus({ force: true });
                 loadServerTabCloseSettings();
                 if (serverShutdown) {
@@ -10880,12 +11634,21 @@
             const explore = ctaButton({ label: "Explore", tone: "gold", className: "tag-sheet-action tag-sheet-explore" });
             explore.addEventListener("click", () => {
                 closeTagSheet();
-                setDashboardMode("assets", { explore: true });
+                // Stay on Models when exploring from that tab; otherwise Assets (default).
+                const targetMode = dashboardMode === "models" ? "models" : "assets";
+                setDashboardMode(targetMode, { explore: true });
                 tagFilter.value = String(id);
-                filterPanel.hidden = false;
-                filtersToggle.setAttribute("aria-expanded", "true");
-                assetPage = 1;
-                refresh();
+                if (filterPanel && filtersToggle) {
+                    filterPanel.hidden = false;
+                    filtersToggle.setAttribute("aria-expanded", "true");
+                }
+                if (targetMode === "models") {
+                    modelPage = 1;
+                    refreshModels();
+                } else {
+                    assetPage = 1;
+                    refresh();
+                }
             });
             const edit = ctaButton({ label: "Edit", tone: "gold", className: "tag-sheet-action tag-sheet-edit" });
             edit.disabled = tagSheetBusy;
@@ -15993,4 +16756,1873 @@
             return fallback;
         }
     }
+
+    // --- Models library (optimal-models) ---------------------------------
+    const modeModels = document.querySelector("#mode-models");
+    const modeModelsTab = modeModels ? modeModels.closest(".mode-tab") : null;
+    const modelsDashboard = document.querySelector("#models-dashboard");
+    const modelCards = document.querySelector("#model-cards");
+    const modelsEmpty = document.querySelector("#models-empty");
+    const modelsCivitaiUrl = document.querySelector("#models-civitai-url");
+    const modelsCivitaiUpload = document.querySelector("#models-civitai-upload");
+    const modelCreateDialog = document.querySelector("#model-create-dialog");
+    const modelCreateForm = document.querySelector("#model-create-form");
+    const modelCreateName = document.querySelector("#model-create-name");
+    const modelCreateDescription = document.querySelector("#model-create-description");
+    const modelCreateCancel = document.querySelector("#model-create-cancel");
+    const modelCreateNsfwInput = mountAppSwitch("#model-create-nsfw-host", {
+        id: "model-create-nsfw",
+        label: "NSFW",
+        nsfw: true,
+        checked: false
+    });
+    const modelEditForm = document.querySelector("#model-edit-form");
+    const modelEditFields = document.querySelector("#model-edit-fields");
+    const modelEditName = document.querySelector("#model-edit-name");
+    const modelEditDescription = document.querySelector("#model-edit-description");
+    const modelEditCivitaiId = document.querySelector("#model-edit-civitai-id");
+    const modelEditCivitaiUrl = document.querySelector("#model-edit-civitai-url");
+    const modelEditNsfwInput = mountAppSwitch("#model-edit-nsfw-host", {
+        id: "model-edit-nsfw",
+        label: "NSFW",
+        nsfw: true,
+        checked: false
+    });
+    const sidebarVersions = document.querySelector("#sidebar-versions");
+    const sidebarVersionPills = document.querySelector("#sidebar-version-pills");
+    const sidebarVersionDetail = document.querySelector("#sidebar-version-detail");
+    const sidebarCivitaiLink = document.querySelector("#sidebar-civitai-link");
+    const sidebarModelDownload = document.querySelector("#sidebar-model-download");
+    const modelVersionAdd = document.querySelector("#model-version-add");
+    const modelVersionDialog = document.querySelector("#model-version-dialog");
+    const modelVersionForm = document.querySelector("#model-version-form");
+    const modelVersionHeading = document.querySelector("#model-version-heading");
+    const modelVersionName = document.querySelector("#model-version-name");
+    const modelVersionType = document.querySelector("#model-version-type");
+    const modelVersionFilename = document.querySelector("#model-version-filename");
+    const modelVersionTriggers = document.querySelector("#model-version-triggers");
+    const modelVersionRelease = document.querySelector("#model-version-release");
+    const modelVersionCivitaiId = document.querySelector("#model-version-civitai-id");
+    const modelVersionCivitaiUrl = document.querySelector("#model-version-civitai-url");
+    const modelVersionThumb = document.querySelector("#model-version-thumb");
+    const modelVersionClearThumbRow = document.querySelector("#model-version-clear-thumb-row");
+    const modelVersionClearThumbInput = mountAppSwitch("#model-version-clear-thumb-host", {
+        id: "model-version-clear-thumb",
+        label: "Clear preview image",
+        checked: false
+    });
+    const modelVersionCancel = document.querySelector("#model-version-cancel");
+    const civitaiStatus = document.querySelector("#civitai-status");
+    const civitaiKeyInput = document.querySelector("#civitai-key");
+    const civitaiSave = document.querySelector("#civitai-save");
+    const civitaiClear = document.querySelector("#civitai-clear");
+
+    let modelPage = 1;
+    let modelGalleryItems = [];
+    let modelGalleryTotal = 0;
+    let modelListTicket = 0;
+    let modelListRequest = null;
+    let activeModel = null;
+    let selectedModelVersionId = null;
+    let modelEditVersionId = null;
+    let modelTypesCache = null;
+    let modelLoadTicket = 0;
+    let modelSidebarEditing = false;
+    let civitAiFetchBusy = false;
+
+    if (typeof Controls.applySelectChrome === "function" && modelVersionType) {
+        Controls.applySelectChrome(modelVersionType);
+    }
+    if (typeof Controls.wireCtaButtons === "function") {
+        Controls.wireCtaButtons([
+            [modelsCivitaiUpload, "gold"],
+            [document.querySelector("#model-create-submit"), "green"],
+            [modelCreateCancel, "red"],
+            [document.querySelector("#model-version-submit"), "green"],
+            [modelVersionCancel, "red"],
+            [modelVersionAdd, "green"],
+            [sidebarCivitaiLink, "gold"],
+            [sidebarModelDownload, "gold"],
+            [civitaiSave, "gold"],
+            [civitaiClear, "red"]
+        ].filter((pair) => pair[0]));
+    }
+
+    function isModelsDashboardActive() {
+        return dashboardMode === "models";
+    }
+
+    function isCivitAiLockedModel(detail) {
+        return Boolean(detail && detail.civitAIId != null);
+    }
+
+    function resolveLatestModelVersionId(detail) {
+        if (!detail) {
+            return null;
+        }
+        if (detail.latestVersionId != null) {
+            return detail.latestVersionId;
+        }
+        const versions = detail.versions || [];
+        return versions.length ? versions[0].id : null;
+    }
+
+    function normalizeModelShort(item) {
+        return {
+            id: Number(item.id),
+            name: String(item.name || "").trim(),
+            nsfw: Boolean(item.isNSFW),
+            thumbnail: filerUrl(item.thumbnailStorageKey),
+            thumbnailStorageKey: item.thumbnailStorageKey || "",
+            latestVersionName: item.latestVersionName || "",
+            latestModelType: item.latestModelType || "",
+            latestVersionId: item.latestVersionId == null ? null : Number(item.latestVersionId),
+            type: "image",
+            isVideo: false
+        };
+    }
+
+    function normalizeModelDetail(item) {
+        const versions = Array.isArray(item.versions)
+            ? item.versions.map((version) => ({
+                id: Number(version.id),
+                modelId: Number(version.modelId),
+                name: String(version.name || "").trim(),
+                image: filerUrl(version.imageStorageKey),
+                imageStorageKey: version.imageStorageKey || "",
+                thumbnail: filerUrl(version.thumbnailStorageKey),
+                thumbnailStorageKey: version.thumbnailStorageKey || "",
+                modelType: String(version.modelType || ""),
+                triggerWords: version.triggerWords || "",
+                filename: String(version.filename || ""),
+                civitAIId: version.civitAIId == null ? null : Number(version.civitAIId),
+                civitAIURL: version.civitAIURL || "",
+                releaseDate: version.releaseDate || "",
+                civitAIPayload: version.civitAIPayload || ""
+            }))
+            : [];
+        return {
+            id: Number(item.id),
+            name: String(item.name || "").trim(),
+            nsfw: Boolean(item.isNSFW),
+            description: item.description || "",
+            civitAIId: item.civitAIId == null ? null : Number(item.civitAIId),
+            civitAIURL: item.civitAIURL || "",
+            civitAIPayload: item.civitAIPayload || "",
+            tags: Array.isArray(item.tags)
+                ? item.tags.map((tag) => ({
+                    id: tag && tag.id != null ? Number(tag.id) : null,
+                    name: String(tag && tag.name || "").trim(),
+                    color: tag && tag.color || ""
+                })).filter((tag) => tag.name)
+                : [],
+            versions: versions,
+            image: filerUrl(item.imageStorageKey),
+            imageStorageKey: item.imageStorageKey || "",
+            thumbnail: filerUrl(item.thumbnailStorageKey),
+            thumbnailStorageKey: item.thumbnailStorageKey || "",
+            latestVersionId: item.latestVersionId == null ? null : Number(item.latestVersionId)
+        };
+    }
+
+    function sanitizeModelHtml(html) {
+        const raw = String(html || "").trim();
+        if (!raw) {
+            return "";
+        }
+        const template = document.createElement("template");
+        template.innerHTML = raw;
+        const allowed = new Set([
+            "A", "B", "BR", "CODE", "DIV", "EM", "H1", "H2", "H3", "H4", "H5", "H6",
+            "I", "LI", "OL", "P", "PRE", "SPAN", "STRONG", "UL", "BLOCKQUOTE"
+        ]);
+        const walk = (node) => {
+            const children = Array.from(node.childNodes);
+            for (const child of children) {
+                if (child.nodeType === Node.ELEMENT_NODE) {
+                    if (!allowed.has(child.tagName)) {
+                        while (child.firstChild) {
+                            node.insertBefore(child.firstChild, child);
+                        }
+                        child.remove();
+                        continue;
+                    }
+                    for (const attr of Array.from(child.attributes)) {
+                        const name = attr.name.toLowerCase();
+                        if (name.startsWith("on") || name === "style") {
+                            child.removeAttribute(attr.name);
+                            continue;
+                        }
+                        if (child.tagName === "A" && name === "href") {
+                            const href = String(attr.value || "").trim();
+                            if (!/^(https?:|mailto:|#)/i.test(href)) {
+                                child.removeAttribute(attr.name);
+                            } else {
+                                child.setAttribute("target", "_blank");
+                                child.setAttribute("rel", "noopener noreferrer");
+                            }
+                            continue;
+                        }
+                        if (!(child.tagName === "A" && (name === "href" || name === "title" || name === "target" || name === "rel"))) {
+                            child.removeAttribute(attr.name);
+                        }
+                    }
+                    walk(child);
+                } else if (child.nodeType !== Node.TEXT_NODE) {
+                    child.remove();
+                }
+            }
+        };
+        walk(template.content);
+        return template.innerHTML;
+    }
+
+    function selectedModelVersion(detail) {
+        const versions = (detail && detail.versions) || [];
+        return versions.find((entry) => String(entry.id) === String(selectedModelVersionId))
+            || versions[0]
+            || null;
+    }
+
+    function resolveVersionDownloadFile(version) {
+        const payload = parseModelJson(version && version.civitAIPayload);
+        if (!payload || typeof payload !== "object") {
+            return null;
+        }
+        const files = Array.isArray(payload.files) ? payload.files : [];
+        const primary = files.find((file) => file && file.primary && /^https?:\/\//i.test(String(file.downloadUrl || "").trim()));
+        if (primary) {
+            return primary;
+        }
+        const any = files.find((file) => file && /^https?:\/\//i.test(String(file.downloadUrl || "").trim()));
+        if (any) {
+            return any;
+        }
+        return files.find((file) => file && file.sizeKB != null) || null;
+    }
+
+    function resolveVersionDownloadUrl(version) {
+        if (!version) {
+            return "";
+        }
+        const payload = parseModelJson(version.civitAIPayload);
+        if (!payload || typeof payload !== "object") {
+            return "";
+        }
+        const top = String(payload.downloadUrl || "").trim();
+        if (/^https?:\/\//i.test(top)) {
+            return top;
+        }
+        const file = resolveVersionDownloadFile(version);
+        const href = file ? String(file.downloadUrl || "").trim() : "";
+        return /^https?:\/\//i.test(href) ? href : "";
+    }
+
+    function formatVersionSizeGb(version) {
+        const file = resolveVersionDownloadFile(version);
+        const sizeKB = file && file.sizeKB != null ? Number(file.sizeKB) : NaN;
+        if (!Number.isFinite(sizeKB) || sizeKB <= 0) {
+            return "";
+        }
+        const gb = sizeKB / (1024 * 1024);
+        if (gb >= 10) {
+            return gb.toFixed(1) + " GB";
+        }
+        if (gb >= 1) {
+            return gb.toFixed(2) + " GB";
+        }
+        // Sub-GB weights still shown in GB as requested.
+        return gb.toFixed(3).replace(/0+$/, "").replace(/\.$/, "") + " GB";
+    }
+
+    function setModelDownloadLabel(sizeLabel) {
+        if (!sidebarModelDownload) {
+            return;
+        }
+        let label = sidebarModelDownload.querySelector("span");
+        if (!label) {
+            label = document.createElement("span");
+            sidebarModelDownload.prepend(label);
+        }
+        const text = sizeLabel ? ("Download · " + sizeLabel) : "Download";
+        label.textContent = text;
+        sidebarModelDownload.setAttribute(
+            "aria-label",
+            sizeLabel ? ("Download model version, " + sizeLabel) : "Download model version"
+        );
+    }
+
+    function syncSidebarModelLinks(detail) {
+        const onModel = Boolean(detail) && isModelsDashboardActive();
+        const version = selectedModelVersion(detail);
+
+        if (sidebarCivitaiLink) {
+            const pageHref = String(
+                (version && version.civitAIURL)
+                || (detail && detail.civitAIURL)
+                || ""
+            ).trim();
+            if (!onModel || !pageHref) {
+                sidebarCivitaiLink.hidden = true;
+                sidebarCivitaiLink.removeAttribute("href");
+            } else {
+                sidebarCivitaiLink.hidden = false;
+                sidebarCivitaiLink.href = pageHref;
+                sidebarCivitaiLink.title = "Open on CivitAI";
+            }
+        }
+
+        if (sidebarModelDownload) {
+            const downloadHref = resolveVersionDownloadUrl(version);
+            const sizeLabel = formatVersionSizeGb(version);
+            if (!onModel || !downloadHref) {
+                sidebarModelDownload.hidden = true;
+                sidebarModelDownload.removeAttribute("href");
+                sidebarModelDownload.removeAttribute("download");
+                setModelDownloadLabel("");
+            } else {
+                sidebarModelDownload.hidden = false;
+                sidebarModelDownload.href = downloadHref;
+                sidebarModelDownload.title = sizeLabel
+                    ? ("Download selected version (" + sizeLabel + ")")
+                    : "Download selected version";
+                // CivitAI download endpoints usually redirect; open in a new tab.
+                sidebarModelDownload.target = "_blank";
+                sidebarModelDownload.rel = "noopener noreferrer";
+                setModelDownloadLabel(sizeLabel);
+            }
+        }
+    }
+
+    function syncSidebarCivitaiLink(detail) {
+        syncSidebarModelLinks(detail);
+    }
+
+    function modelQuery() {
+        const params = new URLSearchParams();
+        if (appliedSearch) {
+            params.set("search", appliedSearch);
+        }
+        // No Models pager UI — always load page 1 at API max page size.
+        params.set("pageNumber", "1");
+        params.set("pageSize", "200");
+        if (nsfwHideInput && nsfwHideInput.checked) {
+            params.set("hideNSFW", "true");
+        }
+        if (tagFilter && tagFilter.value) {
+            params.set("tagId", tagFilter.value);
+        }
+        return "?" + params.toString();
+    }
+
+    function syncModelGalleryChrome(total) {
+        const count = Math.max(0, Number(total) || 0);
+        if (modelsEmpty) {
+            modelsEmpty.hidden = count !== 0;
+            if (count === 0) {
+                const filtered = Boolean(appliedSearch || (tagFilter && tagFilter.value));
+                modelsEmpty.textContent = filtered
+                    ? "No models match."
+                    : "No models yet. Add one with the Add button.";
+            }
+        }
+        if (modelsDashboard) {
+            modelsDashboard.classList.toggle("is-empty", count === 0);
+        }
+        showLibraryCount(count);
+    }
+
+    function renderModelCard(item) {
+        const card = document.createElement("article");
+        card.className = "card";
+        card.dataset.id = String(item.id);
+        const open = () => {
+            if (batchPickBusy) {
+                togglePick(card);
+                return;
+            }
+            if (selectMode) {
+                toggleSelection(card);
+                return;
+            }
+            openModel(item, card);
+        };
+        const preview = thumbnail(item, open);
+        if (preview) {
+            card.append(preview);
+        } else {
+            const frame = document.createElement("div");
+            frame.className = "thumb-frame is-thumb-missing is-openable";
+            frame.addEventListener("click", open);
+            frame.append(cardInfoLine(item));
+            card.append(frame);
+        }
+        const name = document.createElement("p");
+        name.className = "recipe-heading recipe-title recipe-model";
+        name.textContent = item.name || ("Model #" + item.id);
+        name.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            open();
+        });
+        card.append(name);
+        card.append(checkButton(card));
+        const picked = (selectMode && selectedIds.has(card.dataset.id))
+            || (batchPickBusy && batchPicked.has(card.dataset.id));
+        if (picked) {
+            card.classList.add("is-picked");
+        }
+        const check = card.querySelector(".card-check");
+        if (check) {
+            check.hidden = !(selectMode || batchPickBusy);
+            syncCardCheck(card, picked);
+        }
+        return card;
+    }
+
+    async function refreshModels(options) {
+        if (!(options && options.keepPick)) {
+            leaveBatchPick();
+        }
+        const keepId = options && options.keepId;
+        const keepOpen = Boolean(options && options.keepOpen);
+        const quiet = Boolean(options && options.quiet);
+        const ticket = ++modelListTicket;
+        if (modelListRequest) {
+            modelListRequest.abort();
+        }
+        if (!keepId && !keepOpen) {
+            closeSidebar();
+        }
+        if (modelCards) {
+            modelCards.replaceChildren();
+        }
+        modelListRequest = new AbortController();
+        if (!quiet) {
+            showBatchToast({
+                kind: "models-list",
+                title: "Loading models",
+                detail: "Refreshing the Models gallery…",
+                indeterminate: true
+            });
+        }
+        try {
+            const response = await fetch("/api/models" + modelQuery(), { signal: modelListRequest.signal });
+            if (ticket !== modelListTicket) {
+                return;
+            }
+            if (!response.ok) {
+                modelGalleryItems = [];
+                modelGalleryTotal = 0;
+                settleBatchToast({
+                    kind: "models-list",
+                    state: "error",
+                    title: "Load failed",
+                    detail: "The model list could not be loaded.",
+                    ratio: 0
+                });
+                syncModelGalleryChrome(0);
+                return;
+            }
+            const body = await response.json();
+            if (ticket !== modelListTicket) {
+                return;
+            }
+            const items = (body.items || []).map(normalizeModelShort);
+            modelGalleryItems = items;
+            modelGalleryTotal = Math.max(0, Number(body.totalCount) || 0);
+            modelPage = 1;
+            syncModelGalleryChrome(modelGalleryTotal);
+            for (const item of items) {
+                if (modelCards) {
+                    modelCards.append(renderModelCard(item));
+                }
+            }
+            settleBatchPick();
+            applyBlur();
+            if (!quiet) {
+                hideBatchToastIf("models-list");
+            }
+            if (keepOpen && keepId) {
+                markOpenModelCard(keepId);
+                if (activeModel && String(activeModel.id) === String(keepId)) {
+                    // keep sidebar
+                }
+            } else if (keepId) {
+                const match = items.find((entry) => entry.id === keepId);
+                if (!match) {
+                    closeSidebar();
+                } else {
+                    openModel(match);
+                }
+            }
+        } catch (error) {
+            if (error.name === "AbortError" || ticket !== modelListTicket) {
+                return;
+            }
+            modelGalleryItems = [];
+            modelGalleryTotal = 0;
+            settleBatchToast({
+                kind: "models-list",
+                state: "error",
+                title: "Load failed",
+                detail: "The model list could not be loaded.",
+                ratio: 0
+            });
+            syncModelGalleryChrome(0);
+        }
+    }
+
+    function markOpenModelCard(id) {
+        if (!modelCards) {
+            return;
+        }
+        for (const card of modelCards.querySelectorAll(".card")) {
+            card.classList.toggle("is-open", card.dataset.id === String(id));
+        }
+    }
+
+    function presentModelMedia(detail) {
+        if (!sidebarMedia) {
+            return;
+        }
+        sidebarMedia.replaceChildren();
+        delete sidebarMedia.dataset.placeholder;
+        const version = selectedModelVersion(detail);
+        const fullUrl = (version && version.image) || detail.image || "";
+        const thumbUrl = (version && version.thumbnail) || detail.thumbnail || "";
+        const url = fullUrl || thumbUrl;
+        if (!url) {
+            return;
+        }
+        const image = document.createElement("img");
+        image.alt = detail.name || "Model";
+        image.src = url;
+        image.addEventListener("click", () => openLightbox(fullUrl || url, image.alt));
+        sidebarMedia.append(image);
+    }
+
+    function modelTagEntries(detail) {
+        const entries = [];
+        if (detail && detail.nsfw) {
+            entries.push({ text: "NSFW", kind: "nsfw" });
+        }
+        for (const tag of (detail && detail.tags) || []) {
+            const name = String(tag && tag.name || "").trim();
+            if (!name) {
+                continue;
+            }
+            entries.push({ text: name, kind: "custom", color: tag.color || "", id: tag.id });
+        }
+        return entries;
+    }
+
+    function parseModelJson(raw) {
+        if (!raw || typeof raw !== "string") {
+            return null;
+        }
+        try {
+            return JSON.parse(raw);
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function formatModelJsonValue(value) {
+        if (value == null) {
+            return "";
+        }
+        if (typeof value === "boolean") {
+            return value ? "Yes" : "No";
+        }
+        if (typeof value === "number") {
+            return String(value);
+        }
+        if (typeof value === "string") {
+            return value.trim();
+        }
+        if (Array.isArray(value)) {
+            if (!value.length) {
+                return "";
+            }
+            if (value.every((entry) => typeof entry === "string" || typeof entry === "number")) {
+                return value.map((entry) => String(entry).trim()).filter(Boolean).join(", ");
+            }
+            return value.map((entry) => formatModelJsonValue(entry)).filter(Boolean).join(" · ");
+        }
+        if (typeof value === "object") {
+            if (value.username) {
+                return String(value.username);
+            }
+            if (value.name && value.type) {
+                return String(value.name) + " (" + String(value.type) + ")";
+            }
+            try {
+                return JSON.stringify(value);
+            } catch (error) {
+                return "";
+            }
+        }
+        return String(value);
+    }
+
+    function formatCivitAiStats(stats) {
+        if (!stats || typeof stats !== "object") {
+            return "";
+        }
+        const bits = [];
+        if (stats.downloadCount != null) {
+            bits.push(Number(stats.downloadCount).toLocaleString() + " downloads");
+        }
+        if (stats.thumbsUpCount != null) {
+            bits.push(Number(stats.thumbsUpCount).toLocaleString() + " up");
+        }
+        if (stats.thumbsDownCount != null) {
+            bits.push(Number(stats.thumbsDownCount).toLocaleString() + " down");
+        }
+        if (stats.commentCount != null) {
+            bits.push(Number(stats.commentCount).toLocaleString() + " comments");
+        }
+        if (stats.tippedAmountCount != null) {
+            bits.push(Number(stats.tippedAmountCount).toLocaleString() + " tips");
+        }
+        return bits.join(" · ");
+    }
+
+    function collectPayloadFieldRows(payload, fields) {
+        const rows = [];
+        if (!payload || typeof payload !== "object") {
+            return rows;
+        }
+        for (const [label, key, transform] of fields) {
+            let value = payload[key];
+            if (typeof transform === "function") {
+                value = transform(value, payload);
+            } else {
+                value = formatModelJsonValue(value);
+            }
+            if (value == null || value === "") {
+                continue;
+            }
+            rows.push({ label: label, value: value });
+        }
+        return rows;
+    }
+
+    function appendModelSection(title, rows) {
+        if (!sidebarPanelMetadata || !rows || !rows.length) {
+            return;
+        }
+        const usable = rows.filter((row) => row && row.value != null && row.value !== "");
+        if (!usable.length) {
+            return;
+        }
+        const term = document.createElement("dt");
+        term.className = "recipe-heading recipe-model";
+        term.dataset.searchText = String(title || "");
+        term.textContent = title;
+        const detail = document.createElement("dd");
+        detail.className = "recipe-card recipe-model";
+        const grid = document.createElement("ul");
+        grid.className = "recipe-grid";
+        for (const row of usable) {
+            grid.append(buildNodeInputRow(row.label, row.value));
+        }
+        detail.append(grid);
+        sidebarPanelMetadata.append(term, detail);
+    }
+
+    function appendModelHtmlSection(title, htmlSource) {
+        if (!sidebarPanelMetadata) {
+            return;
+        }
+        const html = sanitizeModelHtml(htmlSource || "");
+        if (!html) {
+            return;
+        }
+        const term = document.createElement("dt");
+        term.className = "recipe-heading recipe-model";
+        term.dataset.searchText = String(title || "");
+        term.textContent = title;
+        const detail = document.createElement("dd");
+        detail.className = "recipe-card recipe-model model-description-html";
+        const plain = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        detail.dataset.searchText = plain;
+        detail.dataset.searchHtml = html;
+        detail.innerHTML = html;
+        sidebarPanelMetadata.append(term, detail);
+    }
+
+    function formatFileSizeFromKb(sizeKB) {
+        const kb = Number(sizeKB);
+        if (!Number.isFinite(kb) || kb < 0) {
+            return "";
+        }
+        const mb = kb / 1024;
+        if (mb >= 1024) {
+            return (mb / 1024).toFixed(2) + " GB";
+        }
+        if (mb >= 1) {
+            return mb.toFixed(1) + " MB";
+        }
+        return kb.toFixed(0) + " KB";
+    }
+
+    function fileToDisplayValue(file) {
+        if (!file || typeof file !== "object") {
+            return null;
+        }
+        const value = {};
+        if (file.name) {
+            value.name = String(file.name);
+        }
+        if (file.type) {
+            value.type = String(file.type);
+        }
+        if (file.sizeKB != null) {
+            const size = formatFileSizeFromKb(file.sizeKB);
+            if (size) {
+                value.size = size;
+            }
+        }
+        if (file.primary) {
+            value.primary = "Yes";
+        }
+        if (file.downloadUrl) {
+            value.downloadUrl = String(file.downloadUrl);
+        }
+        // Hashes / Metadata omitted from Files display.
+        return Object.keys(value).length ? value : null;
+    }
+
+    function appendModelFilesSection(files) {
+        if (!sidebarPanelMetadata || !Array.isArray(files) || !files.length) {
+            return;
+        }
+        const displayFiles = [];
+        files.forEach((file) => {
+            if (!file || typeof file !== "object") {
+                return;
+            }
+            const value = fileToDisplayValue(file);
+            if (value) {
+                displayFiles.push(value);
+            }
+        });
+        if (!displayFiles.length) {
+            return;
+        }
+        // One structured object row per file (nested recipe-grid), not a JSON dump.
+        const rows = displayFiles.map((value, index) => ({
+            label: value.name || ("File " + (index + 1)),
+            value: value
+        }));
+        appendModelSection("Files", rows);
+    }
+
+    function collectRemainingVersionPayloadRows(payload, usedKeys) {
+        const rows = [];
+        if (!payload || typeof payload !== "object") {
+            return rows;
+        }
+        const skip = new Set();
+        for (const key of usedKeys instanceof Set ? usedKeys : (usedKeys || [])) {
+            skip.add(String(key).toLowerCase());
+        }
+        // Dedicated sections / intentionally omitted from Version display.
+        for (const key of [
+            "description",
+            "files",
+            "stats",
+            "index",
+            "publishedat",
+            "flags",
+            "covered",
+            "coverednext",
+            "images"
+        ]) {
+            skip.add(key);
+        }
+        for (const [key, value] of Object.entries(payload)) {
+            if (skip.has(String(key).toLowerCase())) {
+                continue;
+            }
+            if (key === "model" && value && typeof value === "object" && !Array.isArray(value)) {
+                for (const [subKey, subValue] of Object.entries(value)) {
+                    const formatted = formatModelJsonValue(subValue);
+                    if (formatted) {
+                        rows.push({ label: "model." + subKey, value: formatted });
+                    }
+                }
+                continue;
+            }
+            const formatted = formatModelJsonValue(value);
+            if (formatted) {
+                rows.push({ label: key, value: formatted });
+            }
+        }
+        return rows;
+    }
+
+    function fillModelPayload(detail) {
+        clearSidebarPayloadPanels();
+        showSidebarModelTitle(detail.name || ("Model #" + detail.id));
+        fillTagRow(sidebarTags, modelTagEntries(detail));
+        requestAnimationFrame(() => layoutTagRows(sidebar));
+        if (sidebar) {
+            sidebar.dataset.sidebarSearchMode = "model-version";
+        }
+        if (!sidebarPanelMetadata) {
+            return;
+        }
+        const version = selectedModelVersion(detail);
+        const modelPayload = parseModelJson(detail.civitAIPayload);
+        const versionPayload = parseModelJson(version && version.civitAIPayload);
+
+        appendModelHtmlSection("Description", detail.description || "");
+
+        const modelRows = [
+            { label: "NSFW", value: detail.nsfw ? "Yes" : "No" },
+            { label: "CivitAI id", value: detail.civitAIId == null ? "" : String(detail.civitAIId) },
+            { label: "CivitAI URL", value: detail.civitAIURL || "" },
+            { label: "Versions", value: String((detail.versions || []).length) }
+        ];
+        if (modelPayload) {
+            modelRows.push(...collectPayloadFieldRows(modelPayload, [
+                ["Type", "type"],
+                ["Creator", "creator"],
+                ["Tags", "tags"],
+                ["NSFW level", "nsfwLevel"],
+                ["Availability", "availability"],
+                ["Mode", "mode"],
+                ["Supports generation", "supportsGeneration"],
+                ["Base model(s)", "modelVersions", (list) => {
+                    if (!Array.isArray(list)) {
+                        return "";
+                    }
+                    const bases = [];
+                    for (const entry of list) {
+                        const base = entry && entry.baseModel;
+                        if (base && !bases.includes(base)) {
+                            bases.push(base);
+                        }
+                    }
+                    return bases.join(", ");
+                }]
+            ]));
+        }
+        appendModelSection("Model", modelRows);
+
+        if (version) {
+            const versionRows = [
+                { label: "Name", value: version.name || "" },
+                { label: "Model type", value: version.modelType || "" },
+                { label: "Filename", value: version.filename || "" },
+                { label: "Trigger words", value: version.triggerWords || "" },
+                {
+                    label: "Release date",
+                    value: version.releaseDate ? formatModelRelease(version.releaseDate) : ""
+                },
+                {
+                    label: "CivitAI id",
+                    value: version.civitAIId == null ? "" : String(version.civitAIId)
+                },
+                { label: "CivitAI URL", value: version.civitAIURL || "" }
+            ];
+            const usedPayloadKeys = new Set();
+            if (versionPayload) {
+                const preferredFields = [
+                    ["Base model", "baseModel"],
+                    ["Base model type", "baseModelType"],
+                    ["AIR", "air"],
+                    ["Status", "status"],
+                    ["Availability", "availability"],
+                    ["NSFW level", "nsfwLevel"],
+                    ["Download URL", "downloadUrl"],
+                    ["Trained words", "trainedWords"]
+                ];
+                for (const entry of preferredFields) {
+                    usedPayloadKeys.add(entry[1]);
+                }
+                versionRows.push(...collectPayloadFieldRows(versionPayload, preferredFields));
+                // Remaining CivitAIPayload keys (minus Stats/Index/Images/…).
+                versionRows.push(...collectRemainingVersionPayloadRows(versionPayload, usedPayloadKeys));
+            }
+            appendModelSection("Version", versionRows);
+            if (versionPayload) {
+                appendModelHtmlSection(
+                    "Version description",
+                    typeof versionPayload.description === "string" ? versionPayload.description : ""
+                );
+                appendModelFilesSection(versionPayload.files);
+            }
+        }
+
+        setSidebarPayloadTab("metadata");
+        if (sidebarPayloadTabs) {
+            sidebarPayloadTabs.hidden = true;
+        }
+        if (sidebarFind) {
+            applyPromptSearch(sidebarPayload, sidebarFind.value, sidebarFind);
+        }
+    }
+
+    function renderSidebarVersionDetail(detail, version) {
+        if (!sidebarVersionDetail) {
+            return;
+        }
+        sidebarVersionDetail.replaceChildren();
+        if (!version) {
+            sidebarVersionDetail.hidden = true;
+            return;
+        }
+        sidebarVersionDetail.hidden = false;
+        const meta = document.createElement("div");
+        meta.className = "sidebar-version-meta";
+        const bits = [];
+        if (version.modelType) {
+            bits.push(version.modelType);
+        }
+        if (version.filename) {
+            bits.push(version.filename);
+        }
+        if (version.releaseDate) {
+            bits.push(formatModelRelease(version.releaseDate));
+        }
+        const metaText = bits.length ? bits.join(" · ") : "—";
+        meta.dataset.searchText = metaText;
+        meta.textContent = metaText;
+        sidebarVersionDetail.append(meta);
+        if (isCivitAiLockedModel(detail)) {
+            return;
+        }
+        const actions = document.createElement("div");
+        actions.className = "sidebar-version-actions";
+        actions.append(
+            ctaButton({
+                label: "Edit",
+                tone: "gold",
+                onClick: () => openModelVersionDialog(detail, version)
+            }),
+            ctaButton({
+                label: "Delete",
+                tone: "red",
+                onClick: () => confirmDeleteModelVersion(detail, version)
+            })
+        );
+        sidebarVersionDetail.append(actions);
+    }
+
+    function renderSidebarVersions(detail) {
+        if (!sidebarVersions) {
+            return;
+        }
+        sidebarVersions.hidden = false;
+        const versions = detail.versions || [];
+        const locked = isCivitAiLockedModel(detail);
+        if (modelVersionAdd) {
+            modelVersionAdd.hidden = locked;
+        }
+        if (!sidebarVersionPills) {
+            renderSidebarVersionDetail(detail, selectedModelVersion(detail));
+            syncSidebarCivitaiLink(detail);
+            return;
+        }
+        sidebarVersionPills.replaceChildren();
+        if (!versions.length) {
+            selectedModelVersionId = null;
+            const empty = document.createElement("span");
+            empty.className = "settings-hint";
+            empty.textContent = "No versions yet.";
+            sidebarVersionPills.append(empty);
+            renderSidebarVersionDetail(detail, null);
+            syncSidebarCivitaiLink(detail);
+            return;
+        }
+        if (
+            selectedModelVersionId == null
+            || !versions.some((entry) => String(entry.id) === String(selectedModelVersionId))
+        ) {
+            selectedModelVersionId = resolveLatestModelVersionId(detail);
+        }
+        for (const version of versions) {
+            const pill = document.createElement("button");
+            pill.type = "button";
+            pill.className = "version-chip"
+                + (String(version.id) === String(selectedModelVersionId) ? " is-selected" : "");
+            pill.setAttribute("role", "option");
+            pill.setAttribute(
+                "aria-selected",
+                String(version.id) === String(selectedModelVersionId) ? "true" : "false"
+            );
+            pill.textContent = version.name || ("Version #" + version.id);
+            pill.addEventListener("click", () => {
+                selectedModelVersionId = version.id;
+                presentModelMedia(detail);
+                fillModelPayload(detail);
+                renderSidebarVersions(detail);
+                applyBlur();
+            });
+            sidebarVersionPills.append(pill);
+        }
+        const selected = selectedModelVersion(detail);
+        selectedModelVersionId = selected ? selected.id : null;
+        renderSidebarVersionDetail(detail, selected || null);
+        syncSidebarCivitaiLink(detail);
+    }
+
+    function formatModelRelease(value) {
+        if (!value) {
+            return "";
+        }
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) {
+            return String(value);
+        }
+        return date.toLocaleString();
+    }
+
+    function releaseToLocalInput(value) {
+        if (!value) {
+            return "";
+        }
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) {
+            return "";
+        }
+        const pad = (n) => String(n).padStart(2, "0");
+        return date.getFullYear()
+            + "-" + pad(date.getMonth() + 1)
+            + "-" + pad(date.getDate())
+            + "T" + pad(date.getHours())
+            + ":" + pad(date.getMinutes());
+    }
+
+    function localInputToIso(value) {
+        const raw = String(value || "").trim();
+        if (!raw) {
+            return null;
+        }
+        const date = new Date(raw);
+        if (Number.isNaN(date.getTime())) {
+            return null;
+        }
+        return date.toISOString();
+    }
+
+    async function openModel(item, card) {
+        const ticket = ++modelLoadTicket;
+        exitModelEdit();
+        activeItem = null;
+        activeModel = null;
+        const preferredVersionId = item.versionId || item.latestVersionId || null;
+        selectedModelVersionId = preferredVersionId;
+        renderPlace(null);
+        setSidebarOpen(true);
+        if (place) {
+            place.hidden = true;
+        }
+        markOpenModelCard(item.id);
+        showBatchToast({
+            kind: "model-open",
+            title: "Opening model",
+            detail: item.name || ("Model #" + item.id),
+            indeterminate: true
+        });
+        try {
+            const response = await fetch("/api/models/" + item.id);
+            if (ticket !== modelLoadTicket) {
+                return;
+            }
+            if (!response.ok) {
+                settleBatchToast({
+                    kind: "model-open",
+                    state: "error",
+                    title: "Open failed",
+                    detail: "The model could not be loaded.",
+                    ratio: 0
+                });
+                return;
+            }
+            const detail = normalizeModelDetail(await response.json());
+            if (ticket !== modelLoadTicket) {
+                return;
+            }
+            activeModel = detail;
+            revealed = revealedIds.has(revealKey(detail.id));
+            if (
+                preferredVersionId != null
+                && (detail.versions || []).some((entry) => String(entry.id) === String(preferredVersionId))
+            ) {
+                selectedModelVersionId = preferredVersionId;
+            } else {
+                selectedModelVersionId = resolveLatestModelVersionId(detail);
+            }
+            presentModelMedia(detail);
+            // Mirror top-bar search into sidebar find (same as Assets openAsset).
+            if (appliedSearch && sidebarFind) {
+                sidebarFind.value = appliedSearch;
+            }
+            fillModelPayload(detail);
+            renderSidebarVersions(detail);
+            syncModelSidebarChrome(false);
+            applyBlur();
+            setSidebarOpen(true);
+            hideBatchToastIf("model-open");
+        } catch (error) {
+            if (ticket !== modelLoadTicket) {
+                return;
+            }
+            settleBatchToast({
+                kind: "model-open",
+                state: "error",
+                title: "Open failed",
+                detail: "The model could not be loaded.",
+                ratio: 0
+            });
+        }
+    }
+
+    function syncModelSidebarChrome(editing) {
+        modelSidebarEditing = Boolean(editing);
+        const onModel = Boolean(activeModel) && isModelsDashboardActive();
+        if (sidebar) {
+            sidebar.classList.toggle("is-model-mode", onModel);
+        }
+        if (place && onModel) {
+            place.hidden = true;
+        }
+        if (sidebarVersions) {
+            sidebarVersions.hidden = !onModel || editing;
+        }
+        if (modelEditForm) {
+            modelEditForm.hidden = !(onModel && editing);
+        }
+        if (editForm) {
+            editForm.hidden = true;
+        }
+        if (sidebarPayload) {
+            sidebarPayload.hidden = !onModel || editing;
+        }
+        if (sidebarPayloadTabs) {
+            sidebarPayloadTabs.hidden = true;
+        }
+        if (sidebarActionsToggle) {
+            sidebarActionsToggle.hidden = onModel;
+        }
+        if (sidebar) {
+            if (onModel) {
+                sidebar.dataset.sidebarSearchMode = "model-version";
+            } else {
+                delete sidebar.dataset.sidebarSearchMode;
+            }
+        }
+        if (sidebarFind) {
+            // Models keep the find bar; scope is selected-version fields only.
+            sidebarFind.hidden = onModel ? editing : false;
+            sidebarFind.placeholder = onModel ? "Search model…" : "Search...";
+            sidebarFind.setAttribute("aria-label", onModel ? "Search selected version" : "Search");
+            if (onModel && !editing) {
+                applyPromptSearch(sidebarPayload, sidebarFind.value, sidebarFind);
+            }
+        }
+        if (cloudRunButton) {
+            cloudRunButton.hidden = true;
+        }
+        if (editButton) {
+            editButton.hidden = !onModel || editing;
+        }
+        if (deleteButton) {
+            deleteButton.hidden = !onModel || editing;
+        }
+        if (saveButton) {
+            saveButton.hidden = !(onModel && editing);
+            if (onModel && editing) {
+                saveButton.setAttribute("form", "model-edit-form");
+            } else {
+                saveButton.setAttribute("form", "edit-form");
+            }
+        }
+        if (discardButton) {
+            discardButton.hidden = !(onModel && editing);
+        }
+        sidebar.classList.toggle("is-editing", onModel && editing);
+        if (onModel && activeModel) {
+            if (modelVersionAdd) {
+                modelVersionAdd.hidden = editing || isCivitAiLockedModel(activeModel);
+            }
+            if (!editing) {
+                syncSidebarModelLinks(activeModel);
+            } else {
+                if (sidebarCivitaiLink) {
+                    sidebarCivitaiLink.hidden = true;
+                }
+                if (sidebarModelDownload) {
+                    sidebarModelDownload.hidden = true;
+                }
+            }
+        } else {
+            if (sidebarCivitaiLink) {
+                sidebarCivitaiLink.hidden = true;
+                sidebarCivitaiLink.removeAttribute("href");
+            }
+            if (sidebarModelDownload) {
+                sidebarModelDownload.hidden = true;
+                sidebarModelDownload.removeAttribute("href");
+            }
+        }
+    }
+
+    function enterModelEdit() {
+        if (!activeModel) {
+            return;
+        }
+        const locked = isCivitAiLockedModel(activeModel);
+        if (modelEditFields) {
+            modelEditFields.hidden = locked;
+        }
+        if (modelEditName) {
+            modelEditName.value = activeModel.name || "";
+            modelEditName.disabled = locked;
+        }
+        if (modelEditDescription) {
+            modelEditDescription.value = activeModel.description || "";
+            modelEditDescription.disabled = locked;
+        }
+        if (modelEditCivitaiId) {
+            modelEditCivitaiId.value = activeModel.civitAIId == null ? "" : String(activeModel.civitAIId);
+            modelEditCivitaiId.disabled = locked;
+        }
+        if (modelEditCivitaiUrl) {
+            modelEditCivitaiUrl.value = activeModel.civitAIURL || "";
+            modelEditCivitaiUrl.disabled = locked;
+        }
+        if (modelEditNsfwInput) {
+            modelEditNsfwInput.checked = Boolean(activeModel.nsfw);
+        }
+        loadEditorTags(document.querySelector("#model-edit-form"), activeModel);
+        syncModelSidebarChrome(true);
+    }
+
+    function exitModelEdit() {
+        modelSidebarEditing = false;
+        if (modelEditForm) {
+            modelEditForm.hidden = true;
+        }
+        if (modelEditFields) {
+            modelEditFields.hidden = false;
+        }
+        if (modelEditName) {
+            modelEditName.disabled = false;
+        }
+        if (modelEditDescription) {
+            modelEditDescription.disabled = false;
+        }
+        if (modelEditCivitaiId) {
+            modelEditCivitaiId.disabled = false;
+        }
+        if (modelEditCivitaiUrl) {
+            modelEditCivitaiUrl.disabled = false;
+        }
+        if (saveButton) {
+            saveButton.setAttribute("form", "edit-form");
+        }
+        if (activeModel && isModelsDashboardActive()) {
+            syncModelSidebarChrome(false);
+            fillModelPayload(activeModel);
+            renderSidebarVersions(activeModel);
+        } else if (sidebarVersions) {
+            sidebarVersions.hidden = true;
+        }
+    }
+
+    async function saveModelEdit(event) {
+        if (event) {
+            event.preventDefault();
+        }
+        if (!activeModel) {
+            return;
+        }
+        const locked = isCivitAiLockedModel(activeModel);
+        const name = locked
+            ? (activeModel.name || "")
+            : (modelEditName ? modelEditName.value.trim() : "");
+        if (!name) {
+            showErrorToast("Model name is required.", { title: "Save" });
+            return;
+        }
+        const civitRaw = locked
+            ? ""
+            : (modelEditCivitaiId ? modelEditCivitaiId.value.trim() : "");
+        const body = {
+            name: name,
+            isNSFW: Boolean(modelEditNsfwInput && modelEditNsfwInput.checked),
+            description: locked
+                ? (activeModel.description || "")
+                : (modelEditDescription ? modelEditDescription.value.trim() : ""),
+            civitAIId: locked
+                ? activeModel.civitAIId
+                : (civitRaw ? Number(civitRaw) : null),
+            civitAIURL: locked
+                ? (activeModel.civitAIURL || "")
+                : (modelEditCivitaiUrl ? modelEditCivitaiUrl.value.trim() : ""),
+            tags: tagsOf(document.querySelector("#model-edit-form"))
+        };
+        try {
+            const response = await fetch("/api/models/" + activeModel.id, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body)
+            });
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not save model."), { title: "Save failed" });
+                return;
+            }
+            showInfoToast("Model saved.", { title: "Saved", success: true });
+            await refreshModels({ keepOpen: true, keepId: activeModel.id, quiet: true });
+            const reload = await fetch("/api/models/" + activeModel.id);
+            if (reload.ok) {
+                activeModel = normalizeModelDetail(await reload.json());
+                exitModelEdit();
+                presentModelMedia(activeModel);
+                applyBlur();
+            }
+        } catch (error) {
+            showErrorToast("Could not save model.", { title: "Save failed" });
+        }
+    }
+
+    function openModelCreate() {
+        if (!modelCreateDialog) {
+            return;
+        }
+        if (modelCreateName) {
+            modelCreateName.value = "";
+        }
+        if (modelCreateDescription) {
+            modelCreateDescription.value = "";
+        }
+        if (modelCreateNsfwInput) {
+            modelCreateNsfwInput.checked = false;
+        }
+        if (modelsCivitaiUrl) {
+            modelsCivitaiUrl.value = "";
+            modelsCivitaiUrl.disabled = false;
+        }
+        if (modelsCivitaiUpload) {
+            modelsCivitaiUpload.disabled = false;
+        }
+        clearEditorTags(document.querySelector("#model-create-form"));
+        overlayOpen(modelCreateDialog, true);
+        if (modelCreateName) {
+            modelCreateName.focus();
+        }
+    }
+
+    function closeModelCreate() {
+        if (modelCreateDialog) {
+            overlayOpen(modelCreateDialog, false);
+        }
+    }
+
+    async function submitModelCreate(event) {
+        event.preventDefault();
+        const civitUrl = modelsCivitaiUrl ? modelsCivitaiUrl.value.trim() : "";
+        // CivitAI path is fetch-only — ignore manual fields when a URL is present.
+        if (civitUrl) {
+            await uploadFromCivitAiUrl();
+            return;
+        }
+        const name = modelCreateName ? modelCreateName.value.trim() : "";
+        if (!name) {
+            showErrorToast("Model name is required.", { title: "Add model" });
+            return;
+        }
+        const body = {
+            name: name,
+            isNSFW: Boolean(modelCreateNsfwInput && modelCreateNsfwInput.checked),
+            description: modelCreateDescription ? modelCreateDescription.value.trim() : "",
+            tags: tagsOf(document.querySelector("#model-create-form"))
+        };
+        try {
+            const response = await fetch("/api/models", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body)
+            });
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not create model."), { title: "Add failed" });
+                return;
+            }
+            const created = normalizeModelDetail(await response.json());
+            closeModelCreate();
+            showInfoToast("Model added.", { title: "Added", success: true });
+            modelPage = 1;
+            await refreshModels({ keepId: created.id, quiet: true });
+        } catch (error) {
+            showErrorToast("Could not create model.", { title: "Add failed" });
+        }
+    }
+
+    async function ensureModelTypes() {
+        if (modelTypesCache) {
+            return modelTypesCache;
+        }
+        const response = await fetch("/api/models/model-types");
+        if (!response.ok) {
+            throw new Error("types");
+        }
+        modelTypesCache = await response.json();
+        if (modelVersionType) {
+            modelVersionType.replaceChildren();
+            for (const type of modelTypesCache) {
+                const opt = document.createElement("option");
+                opt.value = type;
+                opt.textContent = type;
+                modelVersionType.append(opt);
+            }
+        }
+        return modelTypesCache;
+    }
+
+    async function openModelVersionDialog(model, version) {
+        if (isCivitAiLockedModel(model)) {
+            showInfoToast("CivitAI imports lock version edits.", { title: "Versions" });
+            return;
+        }
+        try {
+            await ensureModelTypes();
+        } catch (error) {
+            showErrorToast("Could not load ModelType values.", { title: "Versions" });
+            return;
+        }
+        modelEditVersionId = version ? version.id : null;
+        if (modelVersionHeading) {
+            modelVersionHeading.textContent = version ? "Edit version" : "Add version";
+        }
+        if (modelVersionName) {
+            modelVersionName.value = version ? version.name : "";
+        }
+        if (modelVersionType) {
+            modelVersionType.value = version && version.modelType
+                ? version.modelType
+                : (modelTypesCache && modelTypesCache[0]) || "Checkpoint";
+        }
+        if (modelVersionFilename) {
+            modelVersionFilename.value = version ? version.filename : "";
+        }
+        if (modelVersionTriggers) {
+            modelVersionTriggers.value = version ? (version.triggerWords || "") : "";
+        }
+        if (modelVersionRelease) {
+            modelVersionRelease.value = version ? releaseToLocalInput(version.releaseDate) : "";
+        }
+        if (modelVersionCivitaiId) {
+            modelVersionCivitaiId.value = version && version.civitAIId != null
+                ? String(version.civitAIId)
+                : "";
+        }
+        if (modelVersionCivitaiUrl) {
+            modelVersionCivitaiUrl.value = version ? (version.civitAIURL || "") : "";
+        }
+        if (modelVersionThumb) {
+            modelVersionThumb.value = "";
+        }
+        if (modelVersionClearThumbRow) {
+            modelVersionClearThumbRow.hidden = !(version
+                && (version.imageStorageKey || version.thumbnailStorageKey));
+        }
+        if (modelVersionClearThumbInput) {
+            modelVersionClearThumbInput.checked = false;
+        }
+        overlayOpen(modelVersionDialog, true);
+        if (modelVersionName) {
+            modelVersionName.focus();
+        }
+    }
+
+    function closeModelVersionDialog() {
+        modelEditVersionId = null;
+        if (modelVersionDialog) {
+            overlayOpen(modelVersionDialog, false);
+        }
+    }
+
+    async function submitModelVersion(event) {
+        event.preventDefault();
+        if (!activeModel) {
+            return;
+        }
+        const name = modelVersionName ? modelVersionName.value.trim() : "";
+        const filename = modelVersionFilename ? modelVersionFilename.value.trim() : "";
+        const modelType = modelVersionType ? modelVersionType.value : "";
+        if (!name || !filename || !modelType) {
+            showErrorToast("Name, Model type, and Filename are required.", { title: "Version" });
+            return;
+        }
+        const civitRaw = modelVersionCivitaiId ? modelVersionCivitaiId.value.trim() : "";
+        const releaseIso = localInputToIso(modelVersionRelease && modelVersionRelease.value);
+        if (modelVersionRelease && modelVersionRelease.value && !releaseIso) {
+            showErrorToast("Release date is invalid.", { title: "Version" });
+            return;
+        }
+        const body = {
+            name: name,
+            modelType: modelType,
+            filename: filename,
+            triggerWords: modelVersionTriggers ? modelVersionTriggers.value.trim() : "",
+            civitAIId: civitRaw ? Number(civitRaw) : null,
+            civitAIURL: modelVersionCivitaiUrl ? modelVersionCivitaiUrl.value.trim() : "",
+            releaseDate: releaseIso,
+            clearImage: Boolean(modelVersionClearThumbInput && modelVersionClearThumbInput.checked)
+        };
+        try {
+            let versionId = modelEditVersionId;
+            let response;
+            if (versionId) {
+                response = await fetch(
+                    "/api/models/" + activeModel.id + "/versions/" + versionId,
+                    {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(body)
+                    }
+                );
+            } else {
+                response = await fetch("/api/models/" + activeModel.id + "/versions", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(body)
+                });
+            }
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not save version."), { title: "Version" });
+                return;
+            }
+            if (!versionId) {
+                const created = await response.json();
+                versionId = Number(created.id);
+            }
+            const file = modelVersionThumb && modelVersionThumb.files && modelVersionThumb.files[0];
+            if (file) {
+                const form = new FormData();
+                form.append("file", file);
+                const imageResponse = await fetch(
+                    "/api/models/" + activeModel.id + "/versions/" + versionId + "/image",
+                    { method: "POST", body: form }
+                );
+                if (!imageResponse.ok) {
+                    showErrorToast(
+                        await errorMessage(imageResponse, "Version saved, but image upload failed."),
+                        { title: "Image" }
+                    );
+                }
+            }
+            closeModelVersionDialog();
+            showInfoToast(modelEditVersionId ? "Version saved." : "Version added.", { title: "Saved", success: true });
+            selectedModelVersionId = versionId;
+            await refreshModels({ keepOpen: true, keepId: activeModel.id, quiet: true });
+            const reload = await fetch("/api/models/" + activeModel.id);
+            if (reload.ok) {
+                activeModel = normalizeModelDetail(await reload.json());
+                presentModelMedia(activeModel);
+                fillModelPayload(activeModel);
+                renderSidebarVersions(activeModel);
+                applyBlur();
+            }
+        } catch (error) {
+            showErrorToast("Could not save version.", { title: "Version" });
+        }
+    }
+
+    function confirmDeleteModelVersion(model, version) {
+        if (isCivitAiLockedModel(model)) {
+            showInfoToast("CivitAI imports lock version deletes.", { title: "Versions" });
+            return;
+        }
+        showConfirm(
+            "model-version",
+            "Delete this version?",
+            (version.name || "Version") + " will be removed from " + (model.name || "this model") + ".",
+            "Delete"
+        );
+        window.__pendingModelVersionDelete = { modelId: model.id, versionId: version.id };
+    }
+
+    async function runDeleteModelVersion() {
+        const pending = window.__pendingModelVersionDelete;
+        window.__pendingModelVersionDelete = null;
+        if (!pending) {
+            return;
+        }
+        try {
+            const response = await fetch(
+                "/api/models/" + pending.modelId + "/versions/" + pending.versionId,
+                { method: "DELETE" }
+            );
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not delete version."), { title: "Delete failed" });
+                return;
+            }
+            showInfoToast("Version deleted.", { title: "Deleted", success: true });
+            if (selectedModelVersionId === pending.versionId) {
+                selectedModelVersionId = null;
+            }
+            await refreshModels({ keepOpen: true, keepId: pending.modelId, quiet: true });
+            const reload = await fetch("/api/models/" + pending.modelId);
+            if (reload.ok) {
+                activeModel = normalizeModelDetail(await reload.json());
+                presentModelMedia(activeModel);
+                fillModelPayload(activeModel);
+                renderSidebarVersions(activeModel);
+                applyBlur();
+            }
+        } catch (error) {
+            showErrorToast("Could not delete version.", { title: "Delete failed" });
+        }
+    }
+
+    function confirmDeleteActiveModel() {
+        if (!activeModel) {
+            return;
+        }
+        showConfirm(
+            "model",
+            "Delete this model?",
+            (activeModel.name || "Model") + " and all of its versions will be removed.",
+            "Delete"
+        );
+    }
+
+    async function runDeleteActiveModel() {
+        if (!activeModel) {
+            return;
+        }
+        const id = activeModel.id;
+        try {
+            const response = await fetch("/api/models/" + id, { method: "DELETE" });
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not delete model."), { title: "Delete failed" });
+                return;
+            }
+            closeSidebar();
+            showInfoToast("Model deleted.", { title: "Deleted", success: true });
+            await refreshModels({ quiet: true });
+        } catch (error) {
+            showErrorToast("Could not delete model.", { title: "Delete failed" });
+        }
+    }
+
+    function setCivitAiStatusText(text) {
+        if (civitaiStatus) {
+            civitaiStatus.textContent = text || "";
+        }
+    }
+
+    async function refreshCivitAiSettings() {
+        setCivitAiStatusText("Checking…");
+        try {
+            const response = await fetch("/api/settings/civitai");
+            if (!response.ok) {
+                setCivitAiStatusText("Could not load settings.");
+                return;
+            }
+            const data = await response.json();
+            if (civitaiKeyInput) {
+                civitaiKeyInput.value = "";
+                civitaiKeyInput.placeholder = data.maskedKey
+                    ? data.maskedKey
+                    : "CivitAI API key";
+            }
+            setCivitAiStatusText(data.configured
+                ? ("Key stored · " + (data.maskedKey || "****"))
+                : "No key stored.");
+        } catch (error) {
+            setCivitAiStatusText("Could not load settings.");
+        }
+    }
+
+    async function saveCivitAiKey() {
+        const key = civitaiKeyInput ? civitaiKeyInput.value.trim() : "";
+        if (!key) {
+            showErrorToast("Paste a CivitAI API key to save.", { title: "CivitAI" });
+            return;
+        }
+        try {
+            const response = await fetch("/api/settings/civitai", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ apiKey: key })
+            });
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not save key."), { title: "CivitAI" });
+                return;
+            }
+            showInfoToast("CivitAI key saved.", { title: "Saved", success: true });
+            await refreshCivitAiSettings();
+        } catch (error) {
+            showErrorToast("Could not save key.", { title: "CivitAI" });
+        }
+    }
+
+    async function clearCivitAiKey() {
+        try {
+            const response = await fetch("/api/settings/civitai", { method: "DELETE" });
+            if (!response.ok) {
+                showErrorToast(await errorMessage(response, "Could not clear key."), { title: "CivitAI" });
+                return;
+            }
+            showInfoToast("CivitAI key cleared.", { title: "Cleared", success: true });
+            await refreshCivitAiSettings();
+        } catch (error) {
+            showErrorToast("Could not clear key.", { title: "CivitAI" });
+        }
+    }
+
+    async function uploadFromCivitAiUrl() {
+        if (civitAiFetchBusy) {
+            return;
+        }
+        const url = modelsCivitaiUrl ? modelsCivitaiUrl.value.trim() : "";
+        if (!url) {
+            showErrorToast("Paste a CivitAI model or version URL.", { title: "CivitAI" });
+            return;
+        }
+        civitAiFetchBusy = true;
+        if (modelsCivitaiUpload) {
+            modelsCivitaiUpload.disabled = true;
+        }
+        if (modelsCivitaiUrl) {
+            modelsCivitaiUrl.disabled = true;
+        }
+        showBatchToast({
+            kind: "civitai-fetch",
+            title: "Fetching from CivitAI",
+            detail: "Importing model and versions…",
+            indeterminate: true
+        });
+        try {
+            const response = await fetch("/api/models/from-civitai", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ url: url })
+            });
+            if (!response.ok) {
+                const message = await errorMessage(response, "Could not import from CivitAI.");
+                settleBatchToast({
+                    kind: "civitai-fetch",
+                    state: "error",
+                    title: response.status === 409 ? "Duplicate" : "CivitAI",
+                    detail: message,
+                    ratio: 0
+                });
+                return;
+            }
+            const created = normalizeModelDetail(await response.json());
+            settleBatchToast({
+                kind: "civitai-fetch",
+                state: "success",
+                title: "Imported",
+                detail: (created.name || "Model") + " added with "
+                    + ((created.versions && created.versions.length) || 0)
+                    + " version(s).",
+                ratio: 1,
+                pctText: "100%"
+            });
+            if (modelsCivitaiUrl) {
+                modelsCivitaiUrl.value = "";
+            }
+            closeModelCreate();
+            modelPage = 1;
+            await refreshModels({ keepId: created.id, quiet: true });
+        } catch (error) {
+            settleBatchToast({
+                kind: "civitai-fetch",
+                state: "error",
+                title: "CivitAI",
+                detail: "Could not import from CivitAI.",
+                ratio: 0
+            });
+        } finally {
+            civitAiFetchBusy = false;
+            if (modelsCivitaiUpload) {
+                modelsCivitaiUpload.disabled = false;
+            }
+            if (modelsCivitaiUrl) {
+                modelsCivitaiUrl.disabled = false;
+            }
+        }
+    }
+
+    if (modeModels) {
+        modeModels.addEventListener("click", () => setDashboardMode("models", { manual: true }));
+    }
+    if (modelsCivitaiUpload) {
+        modelsCivitaiUpload.addEventListener("click", () => uploadFromCivitAiUrl());
+    }
+    if (modelsCivitaiUrl) {
+        modelsCivitaiUrl.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                uploadFromCivitAiUrl();
+            }
+        });
+    }
+    if (modelCreateCancel) {
+        modelCreateCancel.addEventListener("click", () => closeModelCreate());
+    }
+    if (modelCreateForm) {
+        modelCreateForm.addEventListener("submit", (event) => submitModelCreate(event));
+    }
+    bindOverlayBackdropClose(modelCreateDialog, closeModelCreate);
+    if (modelVersionCancel) {
+        modelVersionCancel.addEventListener("click", () => closeModelVersionDialog());
+    }
+    if (modelVersionForm) {
+        modelVersionForm.addEventListener("submit", (event) => submitModelVersion(event));
+    }
+    bindOverlayBackdropClose(modelVersionDialog, closeModelVersionDialog);
+    if (modelVersionAdd) {
+        modelVersionAdd.addEventListener("click", () => {
+            if (activeModel) {
+                openModelVersionDialog(activeModel, null);
+            }
+        });
+    }
+    if (modelEditForm) {
+        modelEditForm.addEventListener("submit", (event) => saveModelEdit(event));
+    }
+    if (civitaiSave) {
+        civitaiSave.addEventListener("click", () => saveCivitAiKey());
+    }
+    if (civitaiClear) {
+        civitaiClear.addEventListener("click", () => clearCivitAiKey());
+    }
+    if (civitaiKeyInput) {
+        civitaiKeyInput.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                saveCivitAiKey();
+            }
+        });
+    }
+
+    // Expose helpers used by patched core handlers below.
+    window.__scribeModels = {
+        isActive: isModelsDashboardActive,
+        refresh: refreshModels,
+        resetPage: function () { modelPage = 1; },
+        open: openModel,
+        openCreate: openModelCreate,
+        enterEdit: enterModelEdit,
+        exitEdit: exitModelEdit,
+        confirmDelete: confirmDeleteActiveModel,
+        runDelete: runDeleteActiveModel,
+        runDeleteVersion: runDeleteModelVersion,
+        refreshSettings: refreshCivitAiSettings,
+        get active() { return activeModel; },
+        set active(value) { activeModel = value; },
+        syncChrome: syncModelSidebarChrome
+    };
+
 })();

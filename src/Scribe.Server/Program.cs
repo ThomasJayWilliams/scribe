@@ -165,6 +165,13 @@ namespace Scribe.Server
                 () => sp.GetRequiredService<AssetCommands>()));
             builder.Services.AddSingleton(sp => new Lazy<WorkflowCommands>(
                 () => sp.GetRequiredService<WorkflowCommands>()));
+            builder.Services.AddSingleton<ModelQueries>();
+            builder.Services.AddSingleton<ModelCommands>();
+            builder.Services.AddHttpClient<CivitAiClient>(client =>
+            {
+                client.Timeout = TimeSpan.FromMinutes(2);
+            });
+            builder.Services.AddScoped<CivitAiImportService>();
             builder.Services.AddSingleton<PipelineQueries>();
             builder.Services.AddSingleton<PipelineCommands>();
             builder.Services.AddSingleton(sp => new Lazy<PipelineCommands>(
