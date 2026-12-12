@@ -3923,7 +3923,8 @@
         scrim.hidden = !open;
         libraryMenu.hidden = open;
         if (place) {
-            place.hidden = !open || sidebarJobContext;
+            // Models has no neighbor strip / pagination chrome.
+            place.hidden = !open || sidebarJobContext || dashboardMode === "models";
         }
         if (!open) {
             closeSidebarActions();
@@ -16591,10 +16592,6 @@
     const modelsDashboard = document.querySelector("#models-dashboard");
     const modelCards = document.querySelector("#model-cards");
     const modelsEmpty = document.querySelector("#models-empty");
-    const modelPager = document.querySelector("#model-pager");
-    const modelPagePrev = document.querySelector("#model-page-prev");
-    const modelPageNext = document.querySelector("#model-page-next");
-    const modelPageLabel = document.querySelector("#model-page-label");
     const modelsCivitaiUrl = document.querySelector("#models-civitai-url");
     const modelsCivitaiUpload = document.querySelector("#models-civitai-upload");
     const modelCreateDialog = document.querySelector("#model-create-dialog");
@@ -16935,8 +16932,9 @@
         if (appliedSearch) {
             params.set("search", appliedSearch);
         }
-        params.set("pageNumber", String(modelPage));
-        params.set("pageSize", String(PAGE_SIZE));
+        // No Models pager UI — always load page 1 at API max page size.
+        params.set("pageNumber", "1");
+        params.set("pageSize", "200");
         if (nsfwHideInput && nsfwHideInput.checked) {
             params.set("hideNSFW", "true");
         }
@@ -16946,22 +16944,8 @@
         return "?" + params.toString();
     }
 
-    function showModelPager(page, total) {
+    function syncModelGalleryChrome(total) {
         const count = Math.max(0, Number(total) || 0);
-        const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
-        const current = Math.min(Math.max(1, Number(page) || 1), pages);
-        if (modelPageLabel) {
-            modelPageLabel.textContent = current + " / " + pages;
-        }
-        if (modelPagePrev) {
-            modelPagePrev.disabled = current <= 1;
-        }
-        if (modelPageNext) {
-            modelPageNext.disabled = current >= pages || count === 0;
-        }
-        if (modelPager) {
-            modelPager.hidden = count === 0;
-        }
         if (modelsEmpty) {
             modelsEmpty.hidden = count !== 0;
             if (count === 0) {
@@ -16975,7 +16959,6 @@
             modelsDashboard.classList.toggle("is-empty", count === 0);
         }
         showLibraryCount(count);
-        return current;
     }
 
     function renderModelCard(item) {
@@ -17067,7 +17050,7 @@
                     detail: "The model list could not be loaded.",
                     ratio: 0
                 });
-                showModelPager(1, 0);
+                syncModelGalleryChrome(0);
                 return;
             }
             const body = await response.json();
@@ -17077,7 +17060,8 @@
             const items = (body.items || []).map(normalizeModelShort);
             modelGalleryItems = items;
             modelGalleryTotal = Math.max(0, Number(body.totalCount) || 0);
-            modelPage = showModelPager(modelPage, modelGalleryTotal);
+            modelPage = 1;
+            syncModelGalleryChrome(modelGalleryTotal);
             for (const item of items) {
                 if (modelCards) {
                     modelCards.append(renderModelCard(item));
@@ -17114,7 +17098,7 @@
                 detail: "The model list could not be loaded.",
                 ratio: 0
             });
-            showModelPager(1, 0);
+            syncModelGalleryChrome(0);
         }
     }
 
@@ -17740,10 +17724,10 @@
         const preferredVersionId = item.versionId || item.latestVersionId || null;
         selectedModelVersionId = preferredVersionId;
         renderPlace(null);
+        setSidebarOpen(true);
         if (place) {
             place.hidden = true;
         }
-        setSidebarOpen(true);
         markOpenModelCard(item.id);
         showBatchToast({
             kind: "model-open",
@@ -17806,6 +17790,9 @@
         const onModel = Boolean(activeModel) && isModelsDashboardActive();
         if (sidebar) {
             sidebar.classList.toggle("is-model-mode", onModel);
+        }
+        if (place && onModel) {
+            place.hidden = true;
         }
         if (sidebarVersions) {
             sidebarVersions.hidden = !onModel || editing;
@@ -18518,20 +18505,6 @@
     }
     if (modelEditForm) {
         modelEditForm.addEventListener("submit", (event) => saveModelEdit(event));
-    }
-    if (modelPagePrev) {
-        modelPagePrev.addEventListener("click", () => {
-            if (modelPage > 1) {
-                modelPage -= 1;
-                refreshModels();
-            }
-        });
-    }
-    if (modelPageNext) {
-        modelPageNext.addEventListener("click", () => {
-            modelPage += 1;
-            refreshModels();
-        });
     }
     if (civitaiSave) {
         civitaiSave.addEventListener("click", () => saveCivitAiKey());
