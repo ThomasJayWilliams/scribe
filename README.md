@@ -80,9 +80,9 @@
 | **ASP.NET Core host** (`src/Scribe.Server`) | WinExe (Release) / Exe (Debug). Serves Razor + static SPA, REST APIs, and background workers. |
 | **SPA** (`wwwroot/`) | Browser client. Talks to `/api/*` and reads Seaweed Filer URLs directly for media. |
 | **SQLite** | `Scribe.Server.db` next to the content root. Schema is created on startup (`CREATE TABLE IF NOT EXISTS`). **No migrations.** |
-| **SeaweedFS** | Local `weed.exe` (master / volume / filer). Asset, thumbnail, and model image blobs. |
-| **ffmpeg / ffprobe** | Media inspect and thumbnails. |
-| **ExifTool** | Read/write Comfy Prompt / Workflow tags and related metadata. |
+| **[SeaweedFS](https://github.com/seaweedfs/seaweedfs)** | Local `weed.exe` (master / volume / filer). Asset, thumbnail, and model image blobs. |
+| **[FFmpeg](https://ffmpeg.org/) / ffprobe** | Media inspect and thumbnails. |
+| **[ExifTool](https://exiftool.org/)** | Read/write Comfy Prompt / Workflow tags and related metadata. |
 | **Boot UI** | On installed launches, a loopback loading page on port **18765** opens first, then hands off to the app on **5062**. |
 
 Shipping model is **browser + local server** (client-server). There is no WebView2 desktop shell.
@@ -101,10 +101,10 @@ Browser ──► Scribe.Server (:5062) ──► SQLite
 - **Shipping target:** Windows x64 (MSI / Start Menu WinExe).
 - **.NET SDK:** able to build **`net10.0`** (see `Scribe.Server.csproj`).
 - **Browser:** any modern desktop browser. WebView2 is **not** required.
-- **Native tools** (bundled by MSI / `packaging/download-native-tools.ps1`):
-  - `ffmpeg.exe` / `ffprobe.exe`
-  - `weed.exe` (SeaweedFS)
-  - ExifTool (committed under `src/Scribe.Server/exiftool/`)
+- **Native tools** (all three ship with the MSI; for source builds, ffmpeg + SeaweedFS are fetched by `packaging/download-native-tools.ps1`):
+  - [FFmpeg](https://ffmpeg.org/) — `ffmpeg.exe` / `ffprobe.exe` under `ffmpeg/` (Windows essentials build from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/))
+  - [SeaweedFS](https://github.com/seaweedfs/seaweedfs) — `weed.exe` under `seaweed/`
+  - [ExifTool](https://exiftool.org/) — committed under `src/Scribe.Server/exiftool/` (also bundled in the MSI)
 - **Optional:** Comfy Cloud API key; CivitAI API key (required for `civitai.red`; `.com` can use anonymous access).
 - **Release publish:** Six Labors ImageSharp license (`SixLaborsLicenseKey` env var or `sixlabors.lic` at repo root). Debug builds do not need it.
 
@@ -214,7 +214,7 @@ Install behavior:
 
 - Default folder: `%ProgramFiles%\Scribe` (chooser via WixUI_InstallDir).
 - Start Menu shortcut **Scribe** with working directory = install folder.
-- Bundles app + ffmpeg / ffprobe / weed / exiftool.
+- Bundles the app plus [FFmpeg](https://ffmpeg.org/) (`ffmpeg`/`ffprobe`), [SeaweedFS](https://github.com/seaweedfs/seaweedfs) (`weed`), and [ExifTool](https://exiftool.org/).
 - Launch opens the browser loading screen (`:18765`), then the app (`:5062`). Single-instance mutex: a second Start Menu click focuses the existing host.
 - SQLite + Seaweed volume data are created under the install directory (Users ACL granted for write).
 - Product version comes from `Scribe.Server.csproj` `<Version>` unless `-ProductVersion` is passed. **Packaging alone does not bump the version** — bump `AppVersion` and the matching csproj Version properties together.
