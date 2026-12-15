@@ -65,7 +65,8 @@ jobs:
 
       - name: Upload coverage to Codecov
         if: ${{ env.CODECOV_TOKEN != '' }}
-        uses: codecov/codecov-action@v5
+        # Pin full SHA (Sonar githubactions:S7637); equals codecov/codecov-action@v5 (v5.5.5).
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ${{ github.workspace }}/TestResults/**/coverage.opencover.xml
