@@ -5464,12 +5464,15 @@
                 ? Array.from(modelCardsEl.querySelectorAll(".card"))
                 : [];
         }
+        if (dashboardMode === "workflows" && workflowsSheetList) {
+            return Array.from(workflowsSheetList.querySelectorAll(".jobs-sheet-item[data-id]"));
+        }
         return Array.from(cards.querySelectorAll(".card"));
     }
 
     function enterSelectMode() {
-        if (dashboardMode === "jobs" || dashboardMode === "workflows") {
-            showInfoToast("Batch Edit tags works on Assets and Models.", { title: "Tags" });
+        if (dashboardMode === "jobs") {
+            showInfoToast("Batch Edit tags works on Assets, Workflows, and Models.", { title: "Tags" });
             return;
         }
         leaveBatchPick();
@@ -5484,8 +5487,8 @@
             tagsPanel.hidden = false;
             tagsToggle.setAttribute("aria-expanded", "true");
         }
-        // Project Mode: tag bulk only — NSFW entity fields stay read-only.
-        const nsfwOff = isProjectModeActive();
+        // NSFW bulk is Assets/Models only; Project Mode is tags-only.
+        const nsfwOff = isProjectModeActive() || dashboardMode === "workflows";
         if (selectNsfwOn) {
             selectNsfwOn.hidden = nsfwOff;
         }
@@ -5500,6 +5503,24 @@
                 check.setAttribute("aria-label", "Select");
             }
             card.classList.remove("is-picked");
+        }
+        updateSelectBar();
+    }
+
+    function settleSelectMode() {
+        if (!selectMode) {
+            return;
+        }
+        viewer.classList.add("is-selecting");
+        for (const item of selectModeCards()) {
+            const id = String(item.dataset.id || "");
+            const picked = selectedIds.has(id);
+            const check = item.querySelector(".card-check");
+            if (check) {
+                check.hidden = false;
+                syncCardCheck(item, picked);
+            }
+            item.classList.toggle("is-picked", picked);
         }
         updateSelectBar();
     }
@@ -5675,6 +5696,45 @@
         }
     }
 
+    async function fetchWorkflowDetailForTags(id) {
+        const response = await fetch("/api/workflows/" + id);
+        if (!response.ok) {
+            throw new Error(await errorMessage(response, "The workflow could not be loaded."));
+        }
+        return normalizeWorkflow(await response.json());
+    }
+
+    async function putWorkflowDetailForTags(id, detail, nextTags) {
+        const response = await fetch("/api/workflows/" + id, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                name: detail.name || "",
+                tags: nextTags
+            })
+        });
+        if (!response.ok) {
+            throw new Error(await errorMessage(response, "The workflow could not be saved."));
+        }
+    }
+
+    function nextTagNames(current, tags, mode, removeKeys) {
+        if (mode === "remove") {
+            return current.filter((name) => !removeKeys.has(name.toLowerCase()));
+        }
+        const next = current.slice();
+        const seen = new Set(current.map((name) => name.toLowerCase()));
+        for (const name of tags) {
+            const key = name.toLowerCase();
+            if (seen.has(key)) {
+                continue;
+            }
+            seen.add(key);
+            next.push(name);
+        }
+        return next;
+    }
+
     async function applyBulkTags() {
         if (!selectMode || selectedIds.size === 0 || selectBusy || !bulkTagMode) {
             return;
@@ -5692,8 +5752,9 @@
         const ids = [...selectedIds];
         const mode = bulkTagMode;
         const onModels = dashboardMode === "models";
-        const entityLabel = onModels ? "model" : "asset";
-        const entityLabelPlural = onModels ? "models" : "assets";
+        const onWorkflows = dashboardMode === "workflows";
+        const entityLabel = onModels ? "model" : onWorkflows ? "workflow" : "asset";
+        const entityLabelPlural = onModels ? "models" : onWorkflows ? "workflows" : "assets";
         const removeKeys = new Set(tags.map((name) => name.toLowerCase()));
         setSelectBarBusy(true);
         if (bulkTagApply) {
@@ -5716,41 +5777,15 @@
                 try {
                     if (onModels) {
                         const detail = await fetchModelDetailForTags(id);
-                        const current = tagNamesOf(detail);
-                        let next;
-                        if (mode === "remove") {
-                            next = current.filter((name) => !removeKeys.has(name.toLowerCase()));
-                        } else {
-                            next = current.slice();
-                            const seen = new Set(current.map((name) => name.toLowerCase()));
-                            for (const name of tags) {
-                                const key = name.toLowerCase();
-                                if (seen.has(key)) {
-                                    continue;
-                                }
-                                seen.add(key);
-                                next.push(name);
-                            }
-                        }
+                        const next = nextTagNames(tagNamesOf(detail), tags, mode, removeKeys);
                         await putModelDetailForTags(id, detail, next);
+                    } else if (onWorkflows) {
+                        const detail = await fetchWorkflowDetailForTags(id);
+                        const next = nextTagNames(tagNamesOf(detail), tags, mode, removeKeys);
+                        await putWorkflowDetailForTags(id, detail, next);
                     } else {
                         const detail = await fetchAssetDetail(id);
-                        const current = tagNamesOf(detail);
-                        let next;
-                        if (mode === "remove") {
-                            next = current.filter((name) => !removeKeys.has(name.toLowerCase()));
-                        } else {
-                            next = current.slice();
-                            const seen = new Set(current.map((name) => name.toLowerCase()));
-                            for (const name of tags) {
-                                const key = name.toLowerCase();
-                                if (seen.has(key)) {
-                                    continue;
-                                }
-                                seen.add(key);
-                                next.push(name);
-                            }
-                        }
+                        const next = nextTagNames(tagNamesOf(detail), tags, mode, removeKeys);
                         await putAssetDetail(id, {
                             comment: detail.comment || "",
                             isNSFW: Boolean(detail.nsfw),
@@ -5772,7 +5807,10 @@
             }
             await loadTagCatalog();
             if (onModels) {
-                await refreshModels({ keepPick: true, quiet: true });
+                await refreshModels({ keepSelect: true, quiet: true });
+            } else if (onWorkflows) {
+                await loadWorkflowsSheet();
+                settleSelectMode();
             } else {
                 await refresh({ keepSelect: true, keepOpen: true });
             }
@@ -9235,6 +9273,9 @@
         if (batchPickBusy && isWorkflowsDashboardActive()) {
             settleBatchPick();
         }
+        if (selectMode && isWorkflowsDashboardActive()) {
+            settleSelectMode();
+        }
     }
 
     function buildWorkflowsSheetItem(workflow) {
@@ -9273,19 +9314,29 @@
         const time = document.createElement("span");
         time.className = "jobs-sheet-time";
         time.textContent = formatUploadDate(workflow.updatedAt || workflow.createdAt);
+        const pickWorkflowRow = () => {
+            const row = workflowsSheetList
+                && workflowsSheetList.querySelector(
+                    '.jobs-sheet-item[data-id="' + workflow.id + '"]'
+                );
+            if (!row) {
+                return;
+            }
+            if (batchPickBusy && isWorkflowsDashboardActive()) {
+                togglePick(row);
+                return;
+            }
+            if (selectMode && isWorkflowsDashboardActive()) {
+                toggleSelection(row);
+            }
+        };
         const actions = [
             {
                 label: "View",
                 tone: "gold",
                 onClick: () => {
-                    if (batchPickBusy && isWorkflowsDashboardActive()) {
-                        const row = workflowsSheetList
-                            && workflowsSheetList.querySelector(
-                                '.jobs-sheet-item[data-id="' + workflow.id + '"]'
-                            );
-                        if (row) {
-                            togglePick(row);
-                        }
+                    if ((batchPickBusy || selectMode) && isWorkflowsDashboardActive()) {
+                        pickWorkflowRow();
                         return;
                     }
                     openWorkflowViewModal(workflow.id);
@@ -9297,14 +9348,8 @@
                 label: "Run",
                 tone: "gold",
                 onClick: () => {
-                    if (batchPickBusy && isWorkflowsDashboardActive()) {
-                        const row = workflowsSheetList
-                            && workflowsSheetList.querySelector(
-                                '.jobs-sheet-item[data-id="' + workflow.id + '"]'
-                            );
-                        if (row) {
-                            togglePick(row);
-                        }
+                    if ((batchPickBusy || selectMode) && isWorkflowsDashboardActive()) {
+                        pickWorkflowRow();
                         return;
                     }
                     openCloudWizard(workflow, { source: "workflow" });
@@ -9321,11 +9366,16 @@
             onMainClick: () => {
                 if (batchPickBusy && isWorkflowsDashboardActive()) {
                     togglePick(row);
+                } else if (selectMode && isWorkflowsDashboardActive()) {
+                    toggleSelection(row);
                 }
             }
         });
         row.append(checkButton(row));
-        if (batchPickBusy && batchPicked.has(row.dataset.id)) {
+        if (
+            (batchPickBusy && batchPicked.has(row.dataset.id))
+            || (selectMode && selectedIds.has(row.dataset.id))
+        ) {
             row.classList.add("is-picked");
         }
         return row;
@@ -17282,6 +17332,9 @@
         if (!(options && options.keepPick)) {
             leaveBatchPick();
         }
+        if (!(options && options.keepSelect)) {
+            leaveSelectMode();
+        }
         const keepId = options && options.keepId;
         const keepOpen = Boolean(options && options.keepOpen);
         const quiet = Boolean(options && options.quiet);
@@ -17337,6 +17390,7 @@
                 }
             }
             settleBatchPick();
+            settleSelectMode();
             applyBlur();
             if (!quiet) {
                 hideBatchToastIf("models-list");

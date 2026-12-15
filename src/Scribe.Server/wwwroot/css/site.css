@@ -3090,6 +3090,11 @@ main {
     display: none !important;
 }
 
+/* Tags stays available on Jobs (Browse); Batch Edit is Assets/Workflows/Models only. */
+.viewer.is-jobs #batch-edit-toggle {
+    display: none !important;
+}
+
 .add-dialog .add-or {
     display: flex;
     align-items: center;
