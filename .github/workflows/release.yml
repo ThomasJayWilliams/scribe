@@ -3,8 +3,7 @@
 # Triggers:
 #   - workflow_call from ci.yml after all CI jobs succeed on push to main
 #   - Push of version tags: v1.0.1, …
-#   - Manual: Actions → "Release" → Run workflow (builds MSI; publishes only on
-#     workflow_call / version tag — not bare workflow_dispatch)
+#   - Manual: Actions → "Release" → Run workflow (builds MSI only; does not publish)
 #
 # Assets per release:
 #   Scribe-win-x64.msi (+ .sha256)
@@ -67,16 +66,21 @@ jobs:
           fi
           TAG="v${VERSION}"
           SHOULD_PUBLISH=false
+          # Reusable workflows inherit the *caller's* github.event_name (usually
+          # "push"), not "workflow_call". Detect CI→Release via push to main or
+          # an explicit workflow_call event; skip bare workflow_dispatch.
+          echo "GITHUB_EVENT_NAME=${GITHUB_EVENT_NAME} GITHUB_REF_TYPE=${GITHUB_REF_TYPE} GITHUB_REF=${GITHUB_REF}"
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             SHOULD_PUBLISH=true
-          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_call" ]]; then
-            # Called from CI after green jobs on main push.
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_call" || ( "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" == "refs/heads/main" ) ]]; then
             if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               echo "Release $TAG already exists; build MSI only (no re-publish)."
               SHOULD_PUBLISH=false
             else
               SHOULD_PUBLISH=true
             fi
+          else
+            echo "Not publishing (event=${GITHUB_EVENT_NAME} ref=${GITHUB_REF}); MSI build only."
           fi
           echo "product_version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -170,8 +174,9 @@ jobs:
       contents: write
 
     steps:
+      # Caller event_name is inherited (push on main), not "workflow_call".
       - name: Checkout (for tagging after green CI on main)
-        if: github.event_name == 'workflow_call'
+        if: github.event_name == 'workflow_call' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -189,7 +194,7 @@ jobs:
           path: dist
 
       - name: Create tag on main (when missing)
-        if: github.event_name == 'workflow_call'
+        if: github.event_name == 'workflow_call' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.resolve-version.outputs.tag }}
