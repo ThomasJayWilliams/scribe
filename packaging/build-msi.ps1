@@ -67,12 +67,20 @@ Write-Host "PublishDir=$PublishDir"
 Write-Host "MsiBaseName=$MsiBaseName"
 
 # ImageSharp 4.x requires a Six Labors license for non-Debug builds.
+# License string is "Id=...;Kind=...;ExpiryDateUtc=...;Key=..." — MSBuild -p: splits on ';'
+# unless each ';' is escaped as '%253B'. Prefer env inheritance (no -p:) or a license file.
 $sixLaborsArgs = @()
 $licFile = Get-ChildItem -Path $RepoRoot -Filter "sixlabors.lic" -Recurse -ErrorAction SilentlyContinue |
     Select-Object -First 1
 if ($env:SixLaborsLicenseKey) {
-    Write-Host "Using SixLaborsLicenseKey from environment."
-    $sixLaborsArgs += "-p:SixLaborsLicenseKey=$($env:SixLaborsLicenseKey)"
+    # MSBuild already imports SixLaborsLicenseKey from the environment. Do NOT pass -p:
+    # with the raw value — unescaped ';' drops fields (error: key 'Kind' not in dictionary).
+    Write-Host "Using SixLaborsLicenseKey from environment (MSBuild env property; not -p:)."
+}
+elseif ($env:SIXLABORS_LICENSE_KEY) {
+    # Normalize GitHub secret name so ImageSharp sees SixLaborsLicenseKey.
+    $env:SixLaborsLicenseKey = $env:SIXLABORS_LICENSE_KEY
+    Write-Host "Using SIXLABORS_LICENSE_KEY from environment (mapped to SixLaborsLicenseKey)."
 }
 elseif ($licFile) {
     Write-Host "Using SixLabors license file: $($licFile.FullName)"
@@ -80,10 +88,10 @@ elseif ($licFile) {
 }
 elseif ($Configuration -notlike "Debug*") {
     Write-Warning @"
-No SixLaborsLicenseKey env var and no sixlabors.lic found.
+No SixLaborsLicenseKey / SIXLABORS_LICENSE_KEY env var and no sixlabors.lic found.
 Release publish will fail until you add one (https://sixlabors.com/pricing/).
 Place sixlabors.lic at the repo root, or:
-  `$env:SixLaborsLicenseKey = '<your-key>'
+  `$env:SixLaborsLicenseKey = '<full license string with Kind=...>'
 "@
 }
 
