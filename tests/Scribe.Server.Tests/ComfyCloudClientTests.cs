@@ -404,4 +404,83 @@ public sealed class ComfyCloudClientTests
             CancellationToken.None);
         Assert.Empty(map);
     }
+
+    [Fact]
+    public async Task UploadLibraryAssetAsync_DedupeWithoutInput_UsesFromHash()
+    {
+        var (http, handler) = TestHttp.Create();
+        // Multipart upload: dedupe hit without input tag.
+        handler.Enqueue(
+            HttpStatusCode.OK,
+            """{"id":"lib-old","name":"a.png","hash":"abc123","tags":["output"],"created_new":false,"mime_type":"image/png"}""");
+        // from-hash with create-time input tag.
+        handler.Enqueue(
+            HttpStatusCode.Created,
+            """{"id":"lib-imported","name":"a.png","hash":"abc123","tags":["input"],"created_new":true,"mime_type":"image/png"}""");
+
+        var client = Create(http);
+        var dto = await client.UploadLibraryAssetAsync(
+            "https://cloud.comfy.org/",
+            "key",
+            [1, 2, 3],
+            "image/png",
+            "a.png",
+            CancellationToken.None);
+
+        Assert.Equal("lib-imported", dto.Id);
+        Assert.Contains("input", dto.Tags!);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Contains("/api/assets", handler.Requests[0].RequestUri!.AbsolutePath);
+        Assert.Contains("/api/assets/from-hash", handler.Requests[1].RequestUri!.AbsolutePath);
+    }
+
+    [Fact]
+    public async Task UploadAssetAsync_MissingId_Throws()
+    {
+        var (http, handler) = TestHttp.Create();
+        handler.Enqueue(HttpStatusCode.Created, """{"hash":"abc"}""");
+        var client = Create(http);
+
+        await Assert.ThrowsAsync<ServerException>(
+            () => client.UploadAssetAsync(
+                "http://127.0.0.1:8180/",
+                "k",
+                [1],
+                "image/png",
+                "a.png",
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SubmitJobAsync_HttpFailure_Throws()
+    {
+        var (http, handler) = TestHttp.Create();
+        handler.Enqueue(HttpStatusCode.BadGateway, "down");
+        var client = Create(http);
+        using var workflow = JsonDocument.Parse("""{"1":{"class_type":"X","inputs":{}}}""");
+
+        await Assert.ThrowsAsync<ServerException>(
+            () => client.SubmitJobAsync(
+                "http://127.0.0.1:8180/",
+                null,
+                workflow.RootElement,
+                null,
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task CreateLibraryAssetFromHashAsync_HttpFailure_Throws()
+    {
+        var (http, handler) = TestHttp.Create();
+        handler.Enqueue(HttpStatusCode.Conflict, "exists");
+        var client = Create(http);
+        await Assert.ThrowsAsync<ServerException>(
+            () => client.CreateLibraryAssetFromHashAsync(
+                "https://cloud.comfy.org/",
+                "key",
+                "abc123",
+                "a.png",
+                "image/png",
+                CancellationToken.None));
+    }
 }

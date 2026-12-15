@@ -1,4 +1,5 @@
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Jpeg;
 using SixLabors.ImageSharp.PixelFormats;
 
 namespace Scribe.Server.Tests;
@@ -42,5 +43,63 @@ public sealed class ThumbnailGeneratorTests
         thumb.Position = 0;
         using var loaded = await Image.LoadAsync(thumb);
         Assert.True(Math.Max(loaded.Width, loaded.Height) <= ThumbnailGenerator.MaxEdge);
+    }
+
+    [Fact]
+    public async Task GenerateThumbnailForVideoAsync_UsesFrameExtractor_NoFfmpeg()
+    {
+        var videoPath = Path.Combine(Path.GetTempPath(), $"scribe-vid-{Guid.NewGuid():N}.mp4");
+        await File.WriteAllBytesAsync(videoPath, [0, 1, 2, 3]);
+        try
+        {
+            var extractor = new FakeFrameExtractor();
+            var gen = new ThumbnailGenerator(extractor);
+            await using var thumb = await gen.GenerateThumbnailForVideoAsync(
+                videoPath,
+                640,
+                360,
+                CancellationToken.None);
+
+            Assert.True(extractor.Called);
+            Assert.Equal(videoPath, extractor.InputPath);
+            Assert.Equal(TimeSpan.FromSeconds(1), extractor.Position);
+            Assert.Equal(320, extractor.Width);
+            Assert.Equal(180, extractor.Height);
+            Assert.True(thumb.Length > 0);
+
+            thumb.Position = 0;
+            using var loaded = await Image.LoadAsync(thumb);
+            Assert.True(Math.Max(loaded.Width, loaded.Height) <= ThumbnailGenerator.MaxEdge);
+        }
+        finally
+        {
+            try { File.Delete(videoPath); } catch { /* best-effort */ }
+        }
+    }
+
+    private sealed class FakeFrameExtractor : IVideoFrameExtractor
+    {
+        public bool Called { get; private set; }
+        public string? InputPath { get; private set; }
+        public int Width { get; private set; }
+        public int Height { get; private set; }
+        public TimeSpan Position { get; private set; }
+
+        public async Task ExtractFrameAsync(
+            string inputPath,
+            string outputJpegPath,
+            int width,
+            int height,
+            TimeSpan position,
+            CancellationToken cancellationToken)
+        {
+            Called = true;
+            InputPath = inputPath;
+            Width = width;
+            Height = height;
+            Position = position;
+            using var image = new Image<Rgba32>(Math.Max(1, width), Math.Max(1, height));
+            await image.SaveAsync(outputJpegPath, new JpegEncoder(), cancellationToken);
+        }
     }
 }
