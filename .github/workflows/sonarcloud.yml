@@ -84,11 +84,15 @@ jobs:
           set -euo pipefail
           ORG="${SONAR_ORGANIZATION:-thomasjaywilliams}"
           KEY="${SONAR_PROJECT_KEY:-ThomasJayWilliams_scribe}"
-          .sonar/scanner/dotnet-sonarscanner begin \
+          echo "SonarCloud org=$ORG projectKey=$KEY (token from SONAR_SECRET_TOKEN; value not logged)"
+          if ! .sonar/scanner/dotnet-sonarscanner begin \
             /k:"$KEY" \
             /o:"$ORG" \
             /d:sonar.token="$SONAR_SECRET_TOKEN" \
-            /d:sonar.host.url="https://sonarcloud.io"
+            /d:sonar.host.url="https://sonarcloud.io"; then
+            echo "::error::SonarCloud authentication/pre-processing failed. Check GitHub secret SONAR_SECRET_TOKEN (SonarCloud user or analysis token with access to org '$ORG') and that org/projectKey match SonarCloud project Information (or set Actions vars SONAR_ORGANIZATION / SONAR_PROJECT_KEY). Do not paste the token into chat."
+            exit 1
+          fi
           # Locked restore so packages.lock.json is used (SonarCloud .NET expectation).
           # Debug: Six Labors license check is skipped via Directory.Build.targets
           dotnet restore Scribe.slnx --locked-mode
