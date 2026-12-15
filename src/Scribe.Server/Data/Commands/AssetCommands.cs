@@ -179,9 +179,15 @@ namespace Scribe.Server
         }
 
         /// <summary>
+        /// Max concurrent per-file ingest workers inside one batch request.
+        /// Keeps ExifTool/FFmpeg load bounded while overlapping I/O-heavy work.
+        /// </summary>
+        public const int BatchIngestParallelism = 2;
+
+        /// <summary>
         /// Insert many assets from one multipart request. Shared tags/comment/NSFW apply to every file.
-        /// Files are processed sequentially so ExifTool, Seaweed, and SQLite stay stable.
-        /// Per-file failures are returned in the result; they do not abort the rest of the batch.
+        /// Files run with limited parallelism (<see cref="BatchIngestParallelism"/>); per-file failures
+        /// are returned in the result and do not abort the rest of the batch.
         /// </summary>
         public async Task<AssetBatchUploadResult> InsertAssetsBatchAsync(
             AssetBatchAddRequest request,
@@ -215,107 +221,158 @@ namespace Scribe.Server
                 tags = await _tagCommands.InsertManyTagsAsync(request.Tags, cancellationToken);
             }
 
-            var results = new List<AssetBatchItemResult>(files.Count);
+            var results = new AssetBatchItemResult[files.Count];
+            using var gate = new SemaphoreSlim(BatchIngestParallelism, BatchIngestParallelism);
+            var tasks = new Task[files.Count];
+
+            for (var index = 0; index < files.Count; index++)
+            {
+                var captureIndex = index;
+                var file = files[captureIndex];
+                tasks[captureIndex] = IngestBatchItemAsync(
+                    captureIndex,
+                    file,
+                    request,
+                    tags,
+                    results,
+                    gate,
+                    cancellationToken);
+            }
+
+            await Task.WhenAll(tasks);
+
             var duplicateFileNames = new List<string>();
             var succeeded = 0;
             var failed = 0;
             var skippedDuplicates = 0;
 
-            for (var index = 0; index < files.Count; index++)
+            var resultList = new List<AssetBatchItemResult>(files.Count);
+            foreach (var row in results)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                var file = files[index];
-                var fileName = string.IsNullOrWhiteSpace(file.FileName)
-                    ? $"file-{index + 1}"
-                    : Path.GetFileName(file.FileName);
-
-                try
+                resultList.Add(row);
+                if (row.SkippedDuplicate)
                 {
-                    if (file.Length == 0)
+                    skippedDuplicates += 1;
+                    if (!string.IsNullOrWhiteSpace(row.FileName))
                     {
-                        throw new ServerException(
-                            ErrorCode.UnsupportedMediaType,
-                            "The asset is empty.",
-                            StatusCodes.Status400BadRequest);
+                        duplicateFileNames.Add(row.FileName);
                     }
-
-                    var outcome = await InsertOneAssetAsync(
-                        file,
-                        fileName,
-                        request.Comment,
-                        request.IsNSFW,
-                        tags,
-                        request.IgnoreDuplicates,
-                        cancellationToken);
-
-                    if (outcome.SkippedDuplicate)
-                    {
-                        results.Add(new AssetBatchItemResult
-                        {
-                            Index = index,
-                            FileName = fileName,
-                            Ok = true,
-                            SkippedDuplicate = true,
-                            ExistingAssetId = outcome.ExistingAssetId
-                        });
-                        duplicateFileNames.Add(fileName);
-                        skippedDuplicates += 1;
-                        continue;
-                    }
-
-                    results.Add(new AssetBatchItemResult
-                    {
-                        Index = index,
-                        FileName = fileName,
-                        Ok = true,
-                        Asset = outcome.Asset
-                    });
+                }
+                else if (row.Ok)
+                {
                     succeeded += 1;
                 }
-                catch (ServerException ex)
+                else
                 {
-                    results.Add(new AssetBatchItemResult
-                    {
-                        Index = index,
-                        FileName = fileName,
-                        Ok = false,
-                        Error = ex.ToJsonError()
-                    });
                     failed += 1;
-                    _logger.LogWarning(
-                        ex,
-                        "Batch upload item {Index} ({FileName}) failed with {ErrorCode}.",
-                        index,
-                        fileName,
-                        ex.Code);
-                }
-                catch (Exception ex)
-                {
-                    results.Add(new AssetBatchItemResult
-                    {
-                        Index = index,
-                        FileName = fileName,
-                        Ok = false,
-                        Error = new JsonError(ErrorCode.Unknown, ex.Message)
-                    });
-                    failed += 1;
-                    _logger.LogError(
-                        ex,
-                        "Batch upload item {Index} ({FileName}) failed unexpectedly.",
-                        index,
-                        fileName);
                 }
             }
 
             return new AssetBatchUploadResult
             {
-                Results = results,
+                Results = resultList,
                 Succeeded = succeeded,
                 Failed = failed,
                 SkippedDuplicates = skippedDuplicates,
                 DuplicateFileNames = duplicateFileNames
             };
+        }
+
+        private async Task IngestBatchItemAsync(
+            int index,
+            IFormFile file,
+            AssetBatchAddRequest request,
+            IEnumerable<TagViewModel>? tags,
+            AssetBatchItemResult[] results,
+            SemaphoreSlim gate,
+            CancellationToken cancellationToken)
+        {
+            var fileName = string.IsNullOrWhiteSpace(file.FileName)
+                ? $"file-{index + 1}"
+                : Path.GetFileName(file.FileName);
+
+            await gate.WaitAsync(cancellationToken);
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (file.Length == 0)
+                {
+                    throw new ServerException(
+                        ErrorCode.UnsupportedMediaType,
+                        "The asset is empty.",
+                        StatusCodes.Status400BadRequest);
+                }
+
+                var outcome = await InsertOneAssetAsync(
+                    file,
+                    fileName,
+                    request.Comment,
+                    request.IsNSFW,
+                    tags,
+                    request.IgnoreDuplicates,
+                    cancellationToken);
+
+                if (outcome.SkippedDuplicate)
+                {
+                    results[index] = new AssetBatchItemResult
+                    {
+                        Index = index,
+                        FileName = fileName,
+                        Ok = true,
+                        SkippedDuplicate = true,
+                        ExistingAssetId = outcome.ExistingAssetId
+                    };
+                    return;
+                }
+
+                results[index] = new AssetBatchItemResult
+                {
+                    Index = index,
+                    FileName = fileName,
+                    Ok = true,
+                    Asset = outcome.Asset
+                };
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (ServerException ex)
+            {
+                results[index] = new AssetBatchItemResult
+                {
+                    Index = index,
+                    FileName = fileName,
+                    Ok = false,
+                    Error = ex.ToJsonError()
+                };
+                _logger.LogWarning(
+                    ex,
+                    "Batch upload item {Index} ({FileName}) failed with {ErrorCode}.",
+                    index,
+                    fileName,
+                    ex.Code);
+            }
+            catch (Exception ex)
+            {
+                results[index] = new AssetBatchItemResult
+                {
+                    Index = index,
+                    FileName = fileName,
+                    Ok = false,
+                    Error = new JsonError(ErrorCode.Unknown, ex.Message)
+                };
+                _logger.LogError(
+                    ex,
+                    "Batch upload item {Index} ({FileName}) failed unexpectedly.",
+                    index,
+                    fileName);
+            }
+            finally
+            {
+                gate.Release();
+            }
         }
 
         /// <summary>
@@ -416,12 +473,22 @@ namespace Scribe.Server
             bool ignoreDuplicates,
             CancellationToken cancellationToken)
         {
-            var contentHash = string.Empty;
-
-            using (var fileStream = file.OpenReadStream())
+            // One on-disk materialization for hash → ExifTool → thumb → Seaweed (and video FFmpeg).
+            var ingestPath = Path.Combine(Path.GetTempPath(), $"scribe-ingest-{Guid.NewGuid():N}");
+            try
             {
-                contentHash = BitConverter.ToString(
-                    await SHA256.HashDataAsync(fileStream, cancellationToken));
+                await using (var input = file.OpenReadStream())
+                await using (var output = File.Create(ingestPath))
+                {
+                    await input.CopyToAsync(output, cancellationToken);
+                }
+
+                string contentHash;
+                await using (var hashStream = File.OpenRead(ingestPath))
+                {
+                    contentHash = BitConverter.ToString(
+                        await SHA256.HashDataAsync(hashStream, cancellationToken));
+                }
 
                 var existingId = await FindDuplicateIdAsync(contentHash, cancellationToken);
                 if (existingId > 0)
@@ -438,83 +505,132 @@ namespace Scribe.Server
                     throw new ServerException(ErrorCode.DuplicateAsset,
                         "Exactly the same asset already exists.", StatusCodes.Status409Conflict);
                 }
-            }
-            var asset = await _exiftoolWrapper.PreviewAssetAsync(file, cancellationToken)
-                ?? throw new ServerException(
-                    ErrorCode.FailedToExtractMetadata,
-                    "ExifTool could not read metadata from this asset.",
-                    StatusCodes.Status400BadRequest);
 
-            if (string.IsNullOrWhiteSpace(asset.FileType) ||
-                !GeneralConstants.SupportedMediaTypeSet.Contains(asset.FileType))
-            {
-                var format = string.IsNullOrWhiteSpace(asset.FileType) ? "unknown" : asset.FileType;
-                throw new ServerException(ErrorCode.UnsupportedMediaType,
-                    $"Unsupported media type ({format}).", StatusCodes.Status400BadRequest);
-            }
+                var asset = await _exiftoolWrapper.PreviewAssetAsync(
+                        ingestPath,
+                        fileName,
+                        file.Length,
+                        cancellationToken)
+                    ?? throw new ServerException(
+                        ErrorCode.FailedToExtractMetadata,
+                        "ExifTool could not read metadata from this asset.",
+                        StatusCodes.Status400BadRequest);
 
-            asset.IsNSFW = isNsfw;
-            asset.Comment = comment;
-            asset.ContentHash = contentHash;
-
-            // Open the source once for thumb + Seaweed when the stream is seekable.
-            await using var sourceStream = file.OpenReadStream();
-            Stream thumbnail;
-
-            if (asset.Duration > 0 && asset.FrameRate > 0)
-            {
-                thumbnail = await _thumbnailGenerator.GenerateThumbnailForVideoAsync(
-                    sourceStream, asset.PixelWidth, asset.PixelHeight, cancellationToken);
-            }
-            else
-            {
-                thumbnail = await _thumbnailGenerator.GenerateThumbnailForImageAsync(
-                    sourceStream, asset.PixelWidth, asset.PixelHeight, cancellationToken);
-            }
-
-            await using (thumbnail)
-            {
-                if (sourceStream.CanSeek)
+                if (string.IsNullOrWhiteSpace(asset.FileType) ||
+                    !GeneralConstants.SupportedMediaTypeSet.Contains(asset.FileType))
                 {
-                    sourceStream.Position = 0;
+                    var format = string.IsNullOrWhiteSpace(asset.FileType) ? "unknown" : asset.FileType;
+                    throw new ServerException(ErrorCode.UnsupportedMediaType,
+                        $"Unsupported media type ({format}).", StatusCodes.Status400BadRequest);
                 }
 
-                thumbnail.Position = 0;
+                asset.IsNSFW = isNsfw;
+                asset.Comment = comment;
+                asset.ContentHash = contentHash;
 
-                var storageKeys = await BuildStorageKeysAsync(cancellationToken);
-
-                asset.AssetStorageKey = storageKeys.AssetKey;
-                asset.ThumbnailStorageKey = storageKeys.ThumbnailKey;
-
-                // Sequential puts: StreamContent consumes each stream; keep order deterministic.
-                await _seaweedFSClient.UploadAsync(
-                    sourceStream, asset.AssetStorageKey, cancellationToken);
-                await _seaweedFSClient.UploadAsync(
-                    thumbnail, asset.ThumbnailStorageKey, cancellationToken);
-            }
-
-            asset.UploadDate = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-
-            var assetId = await SaveAssetToDatabaseAsync(asset, cancellationToken);
-            asset.Id = assetId;
-
-            if (tags is not null)
-            {
-                var tagList = tags as IList<TagViewModel> ?? tags.ToList();
-                if (tagList.Count > 0)
+                Stream thumbnail;
+                if (asset.Duration > 0 && asset.FrameRate > 0)
                 {
-                    var tagIds = new long[tagList.Count];
-                    for (var i = 0; i < tagList.Count; i++)
+                    // Path-based: FFmpeg reads ingestPath directly (no second full copy).
+                    thumbnail = await _thumbnailGenerator.GenerateThumbnailForVideoAsync(
+                        ingestPath, asset.PixelWidth, asset.PixelHeight, cancellationToken);
+                }
+                else
+                {
+                    await using var imageStream = File.OpenRead(ingestPath);
+                    thumbnail = await _thumbnailGenerator.GenerateThumbnailForImageAsync(
+                        imageStream, asset.PixelWidth, asset.PixelHeight, cancellationToken);
+                }
+
+                await using (thumbnail)
+                {
+                    thumbnail.Position = 0;
+
+                    var storageKeys = await BuildStorageKeysAsync(cancellationToken);
+
+                    asset.AssetStorageKey = storageKeys.AssetKey;
+                    asset.ThumbnailStorageKey = storageKeys.ThumbnailKey;
+
+                    // Parallel Seaweed PUTs — separate streams (asset file + thumb memory).
+                    await using var assetStream = File.OpenRead(ingestPath);
+                    try
                     {
-                        tagIds[i] = tagList[i].Id;
+                        await Task.WhenAll(
+                            _seaweedFSClient.UploadAsync(
+                                assetStream, asset.AssetStorageKey, cancellationToken),
+                            _seaweedFSClient.UploadAsync(
+                                thumbnail, asset.ThumbnailStorageKey, cancellationToken));
+                    }
+                    catch
+                    {
+                        await TryDeleteSeaweedKeyAsync(asset.AssetStorageKey, cancellationToken);
+                        await TryDeleteSeaweedKeyAsync(asset.ThumbnailStorageKey, cancellationToken);
+                        throw;
+                    }
+                }
+
+                asset.UploadDate = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+                long assetId;
+                try
+                {
+                    assetId = await SaveAssetToDatabaseAsync(asset, cancellationToken);
+                }
+                catch (ServerException ex) when (ex.Code == ErrorCode.DuplicateAsset)
+                {
+                    // Parallel batch race: another worker inserted the same hash after our pre-check.
+                    await TryDeleteSeaweedKeyAsync(asset.AssetStorageKey, cancellationToken);
+                    await TryDeleteSeaweedKeyAsync(asset.ThumbnailStorageKey, cancellationToken);
+                    if (ignoreDuplicates)
+                    {
+                        var racedId = await FindDuplicateIdAsync(asset.ContentHash!, cancellationToken);
+                        return new InsertOneOutcome(null, true, racedId);
                     }
 
-                    await _tagCommands.UpdateAssetTagsAsync(assetId, tagIds, cancellationToken);
-                    asset.Tags = tagList;
+                    throw;
+                }
+
+                asset.Id = assetId;
+
+                if (tags is not null)
+                {
+                    var tagList = tags as IList<TagViewModel> ?? tags.ToList();
+                    if (tagList.Count > 0)
+                    {
+                        var tagIds = new long[tagList.Count];
+                        for (var i = 0; i < tagList.Count; i++)
+                        {
+                            tagIds[i] = tagList[i].Id;
+                        }
+
+                        await _tagCommands.UpdateAssetTagsAsync(assetId, tagIds, cancellationToken);
+                        asset.Tags = tagList;
+                    }
+                }
+
+                return new InsertOneOutcome(asset, false);
+            }
+            finally
+            {
+                TryDeleteIngestTemp(ingestPath);
+            }
+        }
+
+        private static void TryDeleteIngestTemp(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
                 }
             }
-
-            return new InsertOneOutcome(asset, false);
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
 
         private async Task<List<(string AssetKey, string ThumbnailKey)>> GetStorageKeysAsync(
@@ -625,7 +741,11 @@ namespace Scribe.Server
             return Convert.ToInt64(value);
         }
 
-        private async Task<long> SaveAssetToDatabaseAsync(AssetViewModel asset, CancellationToken cancellationToken)
+        /// <summary>
+        /// Inserts the asset row. Concurrent same-hash inserts surface as <see cref="ErrorCode.DuplicateAsset"/>
+        /// (ON CONFLICT DO NOTHING), not a generic save failure.
+        /// </summary>
+        internal async Task<long> SaveAssetToDatabaseAsync(AssetViewModel asset, CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);
 
@@ -697,6 +817,17 @@ namespace Scribe.Server
 
             if (!await reader.ReadAsync(cancellationToken))
             {
+                await reader.CloseAsync();
+                // Another insert won the ContentHash UNIQUE race (parallel batch ingest).
+                var existingId = await FindDuplicateIdAsync(asset.ContentHash!, cancellationToken);
+                if (existingId > 0)
+                {
+                    throw new ServerException(
+                        ErrorCode.DuplicateAsset,
+                        "Exactly the same asset already exists.",
+                        StatusCodes.Status409Conflict);
+                }
+
                 throw new ServerException(
                     ErrorCode.FailedToSaveAssetToDatabase, "No rows inserted.", StatusCodes.Status400BadRequest);
             }

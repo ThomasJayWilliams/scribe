@@ -1,5 +1,8 @@
 # Scribe
 
+[![CI](https://img.shields.io/github/actions/workflow/status/ThomasJayWilliams/scribe/ci.yml?branch=main&label=CI)](https://github.com/ThomasJayWilliams/scribe/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/badge/coverage-37.9%25_line-yellow)](tests/Scribe.Server.Tests)
+
 <p align="center">
   <img src="src/Scribe.Server/wwwroot/images/scribe-logo.png" alt="Scribe" width="160" height="160" />
 </p>
@@ -204,11 +207,22 @@ Windows packaging lives under `packaging/`:
 .\packaging\build-msi.ps1 -SkipToolDownload
 ```
 
+Requires **Node.js 18+** on the packaging machine (for MSI-only frontend minify).
+
 What it does:
 
 1. Optionally downloads ffmpeg + SeaweedFS via `download-native-tools.ps1`.
 2. `dotnet publish` of `src/Scribe.Server` as **self-contained win-x64** (Release → WinExe).
-3. Builds `artifacts\msi\Scribe.msi` with WiX v5 (`packaging/msi/`).
+3. **Bundles + minifies** publish `wwwroot` JS/CSS with esbuild (`packaging/minify-wwwroot.mjs`) — minify only, no obfuscation. Debug/`dotnet run` keeps the readable sources; the layout serves `scribe*.min.*` only when those files exist in wwwroot.
+4. Builds `artifacts\msi\Scribe.msi` with WiX v5 (`packaging/msi/`).
+
+To re-run minify alone against an existing publish tree:
+
+```powershell
+cd packaging
+npm ci
+node .\minify-wwwroot.mjs ..\artifacts\publish\win-x64\wwwroot
+```
 
 Install behavior:
 
@@ -243,6 +257,13 @@ tests/
 - When schema rolls (Workflows, Projects, Pipelines, Models `Filename` UNIQUE, etc.), **delete the local DB** (and typically Seaweed data if you need a clean slate) before running again.
 
 ### Tests
+
+CI: `.github/workflows/ci.yml` (push/PR to `main`) — Debug build + xUnit. Coverage badge above is a **manual Coverlet stub** (not Codecov); re-measure with:
+
+```bash
+dotnet test tests/Scribe.Server.Tests/Scribe.Server.Tests.csproj -c Debug \
+  --collect:"XPlat Code Coverage"
+```
 
 ```bash
 # Unit / integration (default CI path)

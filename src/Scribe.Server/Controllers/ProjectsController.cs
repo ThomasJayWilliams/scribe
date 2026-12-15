@@ -106,6 +106,18 @@ namespace Scribe.Server
             return Ok();
         }
 
+        [HttpPost("projects/{id:long}/assets/batch")]
+        [Consumes("application/json")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public async Task<IActionResult> LinkAssetsBatchAsync(
+            [FromRoute] long id,
+            [FromBody] ProjectLinkAssetsBatchRequest request,
+            CancellationToken cancellationToken)
+        {
+            await _commands.LinkAssetsBatchAsync(id, request, cancellationToken);
+            return Ok();
+        }
+
         [HttpDelete("projects/{id:long}/assets/{assetId:long}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         public async Task<IActionResult> UnlinkAssetAsync(

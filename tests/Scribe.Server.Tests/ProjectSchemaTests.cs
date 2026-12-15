@@ -432,6 +432,39 @@ public class ProjectSchemaTests : IDisposable
     }
 
     [Fact]
+    public async Task LinkAssetsBatch_LinksAllIdsAsSource()
+    {
+        var project = await _commands.CreateAsync(
+            new ProjectCreateRequest { Name = "batch-link" },
+            CancellationToken.None);
+        var a = await InsertStubAssetAsync("batch-link-a", "a.png");
+        var b = await InsertStubAssetAsync("batch-link-b", "b.png");
+        var missing = a + b + 999_999;
+
+        await _commands.LinkAssetsBatchAsync(
+            project.Id,
+            new ProjectLinkAssetsBatchRequest
+            {
+                AssetIds = [a, b, missing, a],
+                Role = "Source"
+            },
+            CancellationToken.None);
+
+        var detail = await _queries.GetByIdAsync(project.Id, CancellationToken.None);
+        Assert.Equal(2, detail.SourceAssetCount);
+        Assert.Equal(0, detail.OutputAssetCount);
+        Assert.Equal(2, detail.AssetCount);
+
+        // Idempotent second call.
+        await _commands.LinkAssetsBatchAsync(
+            project.Id,
+            new ProjectLinkAssetsBatchRequest { AssetIds = [a, b], Role = "Source" },
+            CancellationToken.None);
+        detail = await _queries.GetByIdAsync(project.Id, CancellationToken.None);
+        Assert.Equal(2, detail.AssetCount);
+    }
+
+    [Fact]
     public async Task AssetList_OmittingRole_ReturnsAllMemberships()
     {
         var project = await _commands.CreateAsync(

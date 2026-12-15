@@ -18,6 +18,12 @@ namespace Scribe.Server
         public const string PromptPropertyName = "Prompt";
         public const string WorkflowPropertyName = "Workflow";
 
+        /// <summary>
+        /// Marker printed by the second <c>-execute</c> pass so Add can set
+        /// <see cref="AssetViewModel.HasWorkflow"/> without dumping the full Workflow JSON.
+        /// </summary>
+        public const string HasWorkflowMarkerPrefix = "ScribeHasWorkflow=";
+
         private readonly string _executablePath;
 
         public ExiftoolWrapper(IConfiguration configuration, IWebHostEnvironment environment)
@@ -41,18 +47,94 @@ namespace Scribe.Server
             _executablePath = path;
         }
 
-        public async Task<string> GetMetadataAsync(IFormFile file, CancellationToken cancellationToken)
+        /// <summary>
+        /// Materialize <paramref name="file"/> once, then run the path-based preview
+        /// (HasWorkflow via flag, not full Workflow JSON on stdout).
+        /// </summary>
+        public async Task<AssetViewModel> PreviewAssetAsync(IFormFile file, CancellationToken cancellationToken)
         {
+            var tempPath = Path.Combine(Path.GetTempPath(), $"scribe-exif-{Guid.NewGuid():N}");
+            try
+            {
+                await using (var input = file.OpenReadStream())
+                await using (var output = File.Create(tempPath))
+                {
+                    await input.CopyToAsync(output, cancellationToken);
+                }
+
+                return await PreviewAssetAsync(tempPath, file.FileName, file.Length, cancellationToken);
+            }
+            finally
+            {
+                TryDelete(tempPath);
+            }
+        }
+
+        /// <summary>
+        /// Read Add-path metadata from an on-disk file. Requests Prompt (for nodes) but only a
+        /// boolean HasWorkflow marker — avoids shipping multi‑MB Workflow JSON through stdout/JSON parse.
+        /// </summary>
+        public async Task<AssetViewModel> PreviewAssetAsync(
+            string filePath,
+            string? fileName,
+            long sizeBytes,
+            CancellationToken cancellationToken)
+        {
+            var result = new AssetViewModel
+            {
+                FileName = fileName,
+                SizeBytes = sizeBytes
+            };
+
+            var (metadata, hasWorkflow) = await GetMetadataAsync(filePath, cancellationToken);
+            result.HasWorkflow = hasWorkflow;
+
+            if (string.IsNullOrWhiteSpace(metadata))
+            {
+                return result;
+            }
+
+            using var fileMetadata = JsonDocument.Parse(metadata);
+
+            var tags = fileMetadata.RootElement
+                .EnumerateArray()
+                .FirstOrDefault();
+
+            ApplyCommonMetadataTags(result, tags);
+
+            if (TryGetMetadataTag(tags, PromptPropertyName, out var promptElem))
+            {
+                var prompt = MetadataTagText(promptElem);
+                result.HasPrompt = !string.IsNullOrWhiteSpace(prompt);
+                result.ComfyUINodes = ParseNodes(prompt);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// ExifTool JSON (no Workflow) plus a trailing <c>ScribeHasWorkflow=0|1</c> line from <c>-execute</c>.
+        /// </summary>
+        public async Task<(string Json, bool HasWorkflow)> GetMetadataAsync(
+            string filePath,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            {
+                throw new ServerException(ErrorCode.FailedToExtractMetadata,
+                    "ExifTool could not read this asset.", StatusCodes.Status400BadRequest);
+            }
+
             var psi = new ProcessStartInfo
             {
                 FileName = _executablePath,
-                RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
 
+            // Pass 1: structural tags + Prompt (needed for AssetNodes). No -Workflow.
             psi.ArgumentList.Add("-json");
             psi.ArgumentList.Add($"-{FileTypePropertyName}");
             psi.ArgumentList.Add($"-{MIMETypePropertyName}");
@@ -61,10 +143,20 @@ namespace Scribe.Server
             psi.ArgumentList.Add($"-{DurationPropertyName}");
             psi.ArgumentList.Add($"-{VideoFrameRatePropertyName}");
             psi.ArgumentList.Add($"-{PromptPropertyName}");
-            psi.ArgumentList.Add($"-{WorkflowPropertyName}");
             psi.ArgumentList.Add($"-{WidthPropertyName}");
             psi.ArgumentList.Add($"-{HeightPropertyName}");
-            psi.ArgumentList.Add("-");
+            psi.ArgumentList.Add(filePath);
+
+            // Pass 2: presence only — print 0/1, never the Workflow body.
+            psi.ArgumentList.Add("-execute");
+            psi.ArgumentList.Add("-q");
+            psi.ArgumentList.Add("-q");
+            psi.ArgumentList.Add("-f");
+            psi.ArgumentList.Add("-p");
+            // Print 0/1 only — never the Workflow body (can be multi‑MB Comfy JSON).
+            psi.ArgumentList.Add(
+                HasWorkflowMarkerPrefix + "${Workflow;$_=($_ and length($_) and $_ ne '-')?1:0}");
+            psi.ArgumentList.Add(filePath);
 
             using var process = new Process { StartInfo = psi };
 
@@ -74,18 +166,11 @@ namespace Scribe.Server
                     "ExifTool could not be started.", StatusCodes.Status400BadRequest);
             }
 
-            // Drain stdout/stderr while writing stdin to avoid pipe deadlocks on large metadata.
             var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
             var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
 
             try
             {
-                await using (var stream = file.OpenReadStream())
-                {
-                    await stream.CopyToAsync(process.StandardInput.BaseStream, cancellationToken);
-                }
-
-                process.StandardInput.Close();
                 await process.WaitForExitAsync(cancellationToken);
             }
             catch (OperationCanceledException)
@@ -110,29 +195,61 @@ namespace Scribe.Server
                     detail, StatusCodes.Status400BadRequest);
             }
 
-            return output.Trim();
+            return SplitMetadataOutput(output);
         }
 
-        public async Task<AssetViewModel> PreviewAssetAsync(IFormFile file, CancellationToken cancellationToken)
+        /// <summary>
+        /// Split ExifTool stdout from GetMetadataAsync into JSON + HasWorkflow flag.
+        /// Internal for tests.
+        /// </summary>
+        internal static (string Json, bool HasWorkflow) SplitMetadataOutput(string? output)
         {
-            var result = new AssetViewModel
+            var text = (output ?? string.Empty).Trim();
+            if (text.Length == 0)
             {
-                FileName = file.FileName,
-                SizeBytes = file.Length
-            };
-
-            var metadata = await GetMetadataAsync(file, cancellationToken);
-
-            if (string.IsNullOrWhiteSpace(metadata))
-            {
-                return result;
+                return (string.Empty, false);
             }
 
-            using var fileMetadata = JsonDocument.Parse(metadata);
+            var hasWorkflow = false;
+            var jsonEnd = text.Length;
 
-            var tags = fileMetadata.RootElement
-                .EnumerateArray()
-                .FirstOrDefault();
+            // Walk trailing lines for ScribeHasWorkflow=0|1 (from the -execute pass).
+            var lineStart = text.Length;
+            while (lineStart > 0)
+            {
+                var prevNl = text.LastIndexOf('\n', lineStart - 1);
+                var start = prevNl + 1;
+                var line = text[start..lineStart].Trim();
+                lineStart = prevNl;
+
+                if (line.Length == 0)
+                {
+                    continue;
+                }
+
+                if (line.StartsWith(HasWorkflowMarkerPrefix, StringComparison.Ordinal))
+                {
+                    var value = line[HasWorkflowMarkerPrefix.Length..].Trim();
+                    hasWorkflow = value == "1";
+                    jsonEnd = start;
+                    // Continue in case of blank lines after the marker; stop at first marker.
+                    break;
+                }
+
+                // Non-marker trailing line — leave attached to JSON region.
+                break;
+            }
+
+            var json = text[..jsonEnd].Trim();
+            return (json, hasWorkflow);
+        }
+
+        private static void ApplyCommonMetadataTags(AssetViewModel result, JsonElement tags)
+        {
+            if (tags.ValueKind != JsonValueKind.Object)
+            {
+                return;
+            }
 
             if (tags.TryGetProperty(FileTypePropertyName, out var fileTypeElem))
             {
@@ -168,21 +285,6 @@ namespace Scribe.Server
             {
                 result.FrameRate = frameRateElem.GetDouble();
             }
-
-            if (TryGetMetadataTag(tags, PromptPropertyName, out var promptElem))
-            {
-                var prompt = MetadataTagText(promptElem);
-                result.HasPrompt = !string.IsNullOrWhiteSpace(prompt);
-                result.ComfyUINodes = ParseNodes(prompt);
-            }
-
-            if (TryGetMetadataTag(tags, WorkflowPropertyName, out var workflowElem))
-            {
-                var workflow = MetadataTagText(workflowElem);
-                result.HasWorkflow = !string.IsNullOrWhiteSpace(workflow);
-            }
-
-            return result;
         }
 
         /// <summary>

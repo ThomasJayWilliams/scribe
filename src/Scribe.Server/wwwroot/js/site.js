@@ -1903,16 +1903,20 @@
     }
 
     function normalizeShort(item) {
+        const isVideo = Boolean(item.isVideo)
+            || String(item.fileType || item.FileType || "").toLowerCase() === "video"
+            || String(item.mimeType || item.MIMEType || "").toLowerCase().startsWith("video/")
+            || (Number(item.duration ?? item.Duration) > 0 && Number(item.frameRate ?? item.FrameRate) > 0);
         return {
             id: Number(item.id),
             fileName: String(item.fileName || item.FileName || "").trim(),
-            thumbnail: filerUrl(item.thumbnailStorageKey),
-            assetUrl: filerUrl(item.assetStorageKey),
-            thumbnailStorageKey: item.thumbnailStorageKey || "",
-            assetStorageKey: item.assetStorageKey || "",
-            nsfw: Boolean(item.isNSFW),
-            isVideo: Boolean(item.isVideo),
-            type: item.isVideo ? "video" : "image"
+            thumbnail: filerUrl(item.thumbnailStorageKey || item.ThumbnailStorageKey),
+            assetUrl: filerUrl(item.assetStorageKey || item.AssetStorageKey),
+            thumbnailStorageKey: item.thumbnailStorageKey || item.ThumbnailStorageKey || "",
+            assetStorageKey: item.assetStorageKey || item.AssetStorageKey || "",
+            nsfw: Boolean(item.isNSFW ?? item.IsNSFW),
+            isVideo: isVideo,
+            type: isVideo ? "video" : "image"
         };
     }
 
@@ -2369,7 +2373,7 @@
         if (!keepId && !keepOpen) {
             closeSidebar();
         }
-        cards.replaceChildren();
+        // Keep existing cards visible until the new list arrives (no blank gallery flash).
         listRequest = new AbortController();
         beginListLoad();
         try {
@@ -2380,6 +2384,7 @@
             if (!response.ok) {
                 galleryItems = [];
                 galleryTotal = 0;
+                cards.replaceChildren();
                 endListLoad("");
                 showErrorToast("The asset list could not be loaded.", { title: "Load failed" });
                 showPager(1, 0);
@@ -2394,9 +2399,11 @@
             galleryTotal = Math.max(0, Number(body.totalCount) || 0);
             assetPage = showPager(assetPage, galleryTotal);
             endListLoad("");
+            const fragment = document.createDocumentFragment();
             for (const item of items) {
-                cards.append(renderCard(item));
+                fragment.append(renderCard(item));
             }
+            cards.replaceChildren(fragment);
             settleBatchPick();
             if (keepOpen && keepId) {
                 markOpenCard(keepId);
@@ -2419,10 +2426,52 @@
             }
             galleryItems = [];
             galleryTotal = 0;
+            cards.replaceChildren();
             endListLoad("");
             showErrorToast("The asset list could not be loaded.", { title: "Load failed" });
             showPager(1, 0);
         }
+    }
+
+    /**
+     * Prefetch new Add results into the gallery (page 1, no search) so cards appear
+     * before the list GET finishes. Soft refresh still reconciles totals/order.
+     */
+    function prependUploadedAssets(assets) {
+        if (!Array.isArray(assets) || assets.length === 0) {
+            return;
+        }
+        if (assetPage !== 1 || appliedSearch) {
+            return;
+        }
+        if (activeProject && activeProject.id > 0) {
+            // Project Mode list is membership-filtered; wait for refresh after auto-link.
+            return;
+        }
+        const existing = new Set(galleryItems.map((item) => Number(item.id)));
+        const incoming = [];
+        for (const raw of assets) {
+            if (!raw || !(Number(raw.id) > 0)) {
+                continue;
+            }
+            const short = normalizeShort(raw);
+            if (existing.has(short.id)) {
+                continue;
+            }
+            existing.add(short.id);
+            incoming.push(short);
+        }
+        if (!incoming.length) {
+            return;
+        }
+        // Newest first (matches default gallery order).
+        for (let i = incoming.length - 1; i >= 0; i--) {
+            const item = incoming[i];
+            galleryItems.unshift(item);
+            cards.prepend(renderCard(item));
+        }
+        galleryTotal += incoming.length;
+        showPager(assetPage, galleryTotal);
     }
 
     function markOpenCard(id) {
@@ -2591,6 +2640,10 @@
         renderPlace(null);
         setSidebarOpen(true);
         markOpenCard(jobContext ? null : item.id);
+        // Show thumbnail immediately so Add/open feels instant while detail + full Filer load.
+        if (item && (item.thumbnail || item.assetUrl)) {
+            presentMedia(sidebarMedia, item, { preferThumb: true });
+        }
         try {
             const response = await fetch("/api/assets/" + item.id);
             if (ticket !== loadTicket) {
@@ -2606,7 +2659,7 @@
             }
             activeItem = detail;
             revealed = revealedIds.has(revealKey(detail.id));
-            presentMedia(sidebarMedia, detail);
+            presentMedia(sidebarMedia, detail, { preferThumb: false });
             // Opening from top-bar search results: mirror the committed query into
             // sidebar find so the same client-side highlight/filter runs as typing there.
             if (!jobContext && appliedSearch && sidebarFind) {
@@ -2632,25 +2685,35 @@
         }
     }
 
-    function presentMedia(container, item) {
+    function presentMedia(container, item, options) {
         container.replaceChildren();
         delete container.dataset.placeholder;
-        const url = item.assetUrl || item.thumbnail || "";
+        const preferThumb = Boolean(options && options.preferThumb);
+        const url = preferThumb
+            ? (item.thumbnail || item.assetUrl || "")
+            : (item.assetUrl || item.thumbnail || "");
         if (!url) {
             return;
         }
-        if (item.type === "video" || item.isVideo) {
+        // Thumb-first open always uses an <img> (including video posters) so the
+        // sidebar paints before the full asset/video is fetched from Filer.
+        if (!preferThumb && (item.type === "video" || item.isVideo)) {
             const video = document.createElement("video");
             video.controls = true;
             video.playsInline = true;
             video.src = url;
+            if (item.thumbnail) {
+                video.poster = item.thumbnail;
+            }
             container.append(video);
             return;
         }
         const image = document.createElement("img");
         image.alt = item.fileName || "Saved image";
         image.src = url;
-        image.addEventListener("click", () => openLightbox(url, image.alt));
+        if (!preferThumb) {
+            image.addEventListener("click", () => openLightbox(url, image.alt));
+        }
         container.append(image);
     }
 
@@ -3577,8 +3640,6 @@
             detail.hidden = !show;
         }
 
-        applySidebarVersionDetailSearch(needle);
-
         if (!needle && list) {
             clearSidebarSearchHighlights(list);
             if (sidebarVersionDetail) {
@@ -3601,29 +3662,6 @@
 
         // parentHits=0 so each field hides independently across every section.
         return applyRecipeGridSearch(detail, needle, 0);
-    }
-
-    function applySidebarVersionDetailSearch(needle) {
-        if (!sidebarVersionDetail || sidebarVersionDetail.hidden) {
-            return 0;
-        }
-        const meta = sidebarVersionDetail.querySelector(".sidebar-version-meta");
-        if (!meta) {
-            return 0;
-        }
-        const raw = String(meta.dataset.searchText || meta.textContent || "");
-        if (!meta.dataset.searchText) {
-            meta.dataset.searchText = raw;
-        }
-        if (!needle) {
-            writeHighlightedText(meta, raw, "");
-            meta.hidden = false;
-            return 0;
-        }
-        const count = countNeedleHits(raw, needle);
-        writeHighlightedText(meta, raw, count > 0 ? needle : "");
-        // Keep meta visible for context even when query misses — do not hide chrome.
-        return count;
     }
 
     function clearSidebarSearchHighlights(list) {
@@ -4920,7 +4958,12 @@
         item.assetId = Number(asset && asset.id) || 0;
         renderUploadQueue();
         updateOverallUploadProgress(item);
-        return { added: 1, lastId: item.assetId || 0, duplicates: [] };
+        return {
+            added: 1,
+            lastId: item.assetId || 0,
+            duplicates: [],
+            assets: asset && item.assetId ? [asset] : []
+        };
     }
 
     async function uploadBatchChunk(chunkItems, comment, tags, nsfw, ignoreDuplicates, chunkOrdinal, chunkTotal) {
@@ -5020,6 +5063,7 @@
         let added = 0;
         let lastId = 0;
         const duplicates = [];
+        const assets = [];
         const namedDuplicates = Array.isArray(body.duplicateFileNames)
             ? body.duplicateFileNames.map((name) => ({
                 name: String(name || "").trim() || "Untitled asset",
@@ -5048,6 +5092,9 @@
                 if (item.assetId) {
                     lastId = item.assetId;
                 }
+                if (row.asset && item.assetId) {
+                    assets.push(row.asset);
+                }
                 added += 1;
             } else {
                 item.status = "failed";
@@ -5064,7 +5111,8 @@
         return {
             added,
             lastId,
-            duplicates: duplicates.length ? duplicates : namedDuplicates
+            duplicates: duplicates.length ? duplicates : namedDuplicates,
+            assets
         };
     }
 
@@ -5133,6 +5181,7 @@
         let lastId = 0;
         let addedCount = 0;
         const duplicateNames = [];
+        const uploadedAssets = [];
         try {
             if (targets.length === 1) {
                 // Keep single-asset POST for clearer per-item progress.
@@ -5145,6 +5194,9 @@
                 }
                 for (const name of single.duplicates || []) {
                     duplicateNames.push(name);
+                }
+                for (const asset of single.assets || []) {
+                    uploadedAssets.push(asset);
                 }
             } else {
                 const chunks = chunkUploadTargets(targets);
@@ -5165,6 +5217,9 @@
                     for (const name of outcome.duplicates || []) {
                         duplicateNames.push(name);
                     }
+                    for (const asset of outcome.assets || []) {
+                        uploadedAssets.push(asset);
+                    }
                 }
             }
 
@@ -5181,6 +5236,8 @@
                 }
                 await loadTagCatalog();
                 assetPage = 1;
+                // Paint new cards immediately when possible, then soft-refresh without blanking.
+                prependUploadedAssets(uploadedAssets);
                 await refresh(lastId ? { keepId: lastId } : undefined);
             }
             if (failedLeft.length === 0 && finishedOk) {
@@ -5382,12 +5439,15 @@
                 ? Array.from(modelCardsEl.querySelectorAll(".card"))
                 : [];
         }
+        if (dashboardMode === "workflows" && workflowsSheetList) {
+            return Array.from(workflowsSheetList.querySelectorAll(".jobs-sheet-item[data-id]"));
+        }
         return Array.from(cards.querySelectorAll(".card"));
     }
 
     function enterSelectMode() {
-        if (dashboardMode === "jobs" || dashboardMode === "workflows") {
-            showInfoToast("Batch Edit tags works on Assets and Models.", { title: "Tags" });
+        if (dashboardMode === "jobs") {
+            showInfoToast("Batch Edit tags works on Assets, Workflows, and Models.", { title: "Tags" });
             return;
         }
         leaveBatchPick();
@@ -5402,8 +5462,8 @@
             tagsPanel.hidden = false;
             tagsToggle.setAttribute("aria-expanded", "true");
         }
-        // Project Mode: tag bulk only — NSFW entity fields stay read-only.
-        const nsfwOff = isProjectModeActive();
+        // NSFW bulk is Assets/Models only; Project Mode is tags-only.
+        const nsfwOff = isProjectModeActive() || dashboardMode === "workflows";
         if (selectNsfwOn) {
             selectNsfwOn.hidden = nsfwOff;
         }
@@ -5418,6 +5478,24 @@
                 check.setAttribute("aria-label", "Select");
             }
             card.classList.remove("is-picked");
+        }
+        updateSelectBar();
+    }
+
+    function settleSelectMode() {
+        if (!selectMode) {
+            return;
+        }
+        viewer.classList.add("is-selecting");
+        for (const item of selectModeCards()) {
+            const id = String(item.dataset.id || "");
+            const picked = selectedIds.has(id);
+            const check = item.querySelector(".card-check");
+            if (check) {
+                check.hidden = false;
+                syncCardCheck(item, picked);
+            }
+            item.classList.toggle("is-picked", picked);
         }
         updateSelectBar();
     }
@@ -5593,6 +5671,45 @@
         }
     }
 
+    async function fetchWorkflowDetailForTags(id) {
+        const response = await fetch("/api/workflows/" + id);
+        if (!response.ok) {
+            throw new Error(await errorMessage(response, "The workflow could not be loaded."));
+        }
+        return normalizeWorkflow(await response.json());
+    }
+
+    async function putWorkflowDetailForTags(id, detail, nextTags) {
+        const response = await fetch("/api/workflows/" + id, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                name: detail.name || "",
+                tags: nextTags
+            })
+        });
+        if (!response.ok) {
+            throw new Error(await errorMessage(response, "The workflow could not be saved."));
+        }
+    }
+
+    function nextTagNames(current, tags, mode, removeKeys) {
+        if (mode === "remove") {
+            return current.filter((name) => !removeKeys.has(name.toLowerCase()));
+        }
+        const next = current.slice();
+        const seen = new Set(current.map((name) => name.toLowerCase()));
+        for (const name of tags) {
+            const key = name.toLowerCase();
+            if (seen.has(key)) {
+                continue;
+            }
+            seen.add(key);
+            next.push(name);
+        }
+        return next;
+    }
+
     async function applyBulkTags() {
         if (!selectMode || selectedIds.size === 0 || selectBusy || !bulkTagMode) {
             return;
@@ -5610,8 +5727,9 @@
         const ids = [...selectedIds];
         const mode = bulkTagMode;
         const onModels = dashboardMode === "models";
-        const entityLabel = onModels ? "model" : "asset";
-        const entityLabelPlural = onModels ? "models" : "assets";
+        const onWorkflows = dashboardMode === "workflows";
+        const entityLabel = onModels ? "model" : onWorkflows ? "workflow" : "asset";
+        const entityLabelPlural = onModels ? "models" : onWorkflows ? "workflows" : "assets";
         const removeKeys = new Set(tags.map((name) => name.toLowerCase()));
         setSelectBarBusy(true);
         if (bulkTagApply) {
@@ -5634,41 +5752,15 @@
                 try {
                     if (onModels) {
                         const detail = await fetchModelDetailForTags(id);
-                        const current = tagNamesOf(detail);
-                        let next;
-                        if (mode === "remove") {
-                            next = current.filter((name) => !removeKeys.has(name.toLowerCase()));
-                        } else {
-                            next = current.slice();
-                            const seen = new Set(current.map((name) => name.toLowerCase()));
-                            for (const name of tags) {
-                                const key = name.toLowerCase();
-                                if (seen.has(key)) {
-                                    continue;
-                                }
-                                seen.add(key);
-                                next.push(name);
-                            }
-                        }
+                        const next = nextTagNames(tagNamesOf(detail), tags, mode, removeKeys);
                         await putModelDetailForTags(id, detail, next);
+                    } else if (onWorkflows) {
+                        const detail = await fetchWorkflowDetailForTags(id);
+                        const next = nextTagNames(tagNamesOf(detail), tags, mode, removeKeys);
+                        await putWorkflowDetailForTags(id, detail, next);
                     } else {
                         const detail = await fetchAssetDetail(id);
-                        const current = tagNamesOf(detail);
-                        let next;
-                        if (mode === "remove") {
-                            next = current.filter((name) => !removeKeys.has(name.toLowerCase()));
-                        } else {
-                            next = current.slice();
-                            const seen = new Set(current.map((name) => name.toLowerCase()));
-                            for (const name of tags) {
-                                const key = name.toLowerCase();
-                                if (seen.has(key)) {
-                                    continue;
-                                }
-                                seen.add(key);
-                                next.push(name);
-                            }
-                        }
+                        const next = nextTagNames(tagNamesOf(detail), tags, mode, removeKeys);
                         await putAssetDetail(id, {
                             comment: detail.comment || "",
                             isNSFW: Boolean(detail.nsfw),
@@ -5690,7 +5782,10 @@
             }
             await loadTagCatalog();
             if (onModels) {
-                await refreshModels({ keepPick: true, quiet: true });
+                await refreshModels({ keepSelect: true, quiet: true });
+            } else if (onWorkflows) {
+                await loadWorkflowsSheet();
+                settleSelectMode();
             } else {
                 await refresh({ keepSelect: true, keepOpen: true });
             }
@@ -5733,11 +5828,17 @@
     }
 
     async function applyBulkNsfw(value) {
-        // Project Mode keeps NSFW entity fields read-only (tags-only).
+        // Project Mode keeps NSFW entity fields read-only (tags-only). Workflows have no NSFW.
         if (!selectMode || selectedIds.size === 0 || selectBusy || isProjectModeActive()) {
             return;
         }
+        if (dashboardMode === "workflows" || dashboardMode === "jobs") {
+            return;
+        }
+        const onModels = dashboardMode === "models";
         const ids = [...selectedIds];
+        const entityLabel = onModels ? "model" : "asset";
+        const entityLabelPlural = onModels ? "models" : "assets";
         setSelectBarBusy(true);
         showBatchToast({
             kind: "bulk-nsfw",
@@ -5753,12 +5854,17 @@
         try {
             for (const id of ids) {
                 try {
-                    const detail = await fetchAssetDetail(id);
-                    await putAssetDetail(id, {
-                        comment: detail.comment || "",
-                        isNSFW: Boolean(value),
-                        tags: tagNamesOf(detail)
-                    });
+                    if (onModels) {
+                        const detail = await fetchModelDetailForTags(id);
+                        await putModelDetailForTags(id, Object.assign({}, detail, { nsfw: Boolean(value) }), tagNamesOf(detail));
+                    } else {
+                        const detail = await fetchAssetDetail(id);
+                        await putAssetDetail(id, {
+                            comment: detail.comment || "",
+                            isNSFW: Boolean(value),
+                            tags: tagNamesOf(detail)
+                        });
+                    }
                 } catch (error) {
                     failed += 1;
                     lastError = error && error.message ? error.message : lastError;
@@ -5772,11 +5878,15 @@
                     ratio: completed / ids.length
                 });
             }
-            await refresh({ keepSelect: true, keepOpen: true });
+            if (onModels) {
+                await refreshModels({ keepSelect: true, quiet: true });
+            } else {
+                await refresh({ keepSelect: true, keepOpen: true });
+            }
             if (failed) {
                 const failText = failed === ids.length
-                    ? (lastError || "The selected assets could not be updated.")
-                    : failed + " of " + ids.length + " assets could not be updated.";
+                    ? (lastError || ("The selected " + entityLabelPlural + " could not be updated."))
+                    : failed + " of " + ids.length + " " + entityLabelPlural + " could not be updated.";
                 settleBatchToast({
                     kind: "bulk-nsfw",
                     state: failed === ids.length ? "error" : "partial",
@@ -5787,8 +5897,12 @@
                 });
             } else {
                 const okText = value
-                    ? (ids.length === 1 ? "Marked 1 asset NSFW." : "Marked " + ids.length + " assets NSFW.")
-                    : (ids.length === 1 ? "Cleared NSFW on 1 asset." : "Cleared NSFW on " + ids.length + " assets.");
+                    ? (ids.length === 1
+                        ? "Marked 1 " + entityLabel + " NSFW."
+                        : "Marked " + ids.length + " " + entityLabelPlural + " NSFW.")
+                    : (ids.length === 1
+                        ? "Cleared NSFW on 1 " + entityLabel + "."
+                        : "Cleared NSFW on " + ids.length + " " + entityLabelPlural + ".");
                 settleBatchToast({
                     kind: "bulk-nsfw",
                     state: "success",
@@ -9153,6 +9267,9 @@
         if (batchPickBusy && isWorkflowsDashboardActive()) {
             settleBatchPick();
         }
+        if (selectMode && isWorkflowsDashboardActive()) {
+            settleSelectMode();
+        }
     }
 
     function buildWorkflowsSheetItem(workflow) {
@@ -9191,19 +9308,29 @@
         const time = document.createElement("span");
         time.className = "jobs-sheet-time";
         time.textContent = formatUploadDate(workflow.updatedAt || workflow.createdAt);
+        const pickWorkflowRow = () => {
+            const row = workflowsSheetList
+                && workflowsSheetList.querySelector(
+                    '.jobs-sheet-item[data-id="' + workflow.id + '"]'
+                );
+            if (!row) {
+                return;
+            }
+            if (batchPickBusy && isWorkflowsDashboardActive()) {
+                togglePick(row);
+                return;
+            }
+            if (selectMode && isWorkflowsDashboardActive()) {
+                toggleSelection(row);
+            }
+        };
         const actions = [
             {
                 label: "View",
                 tone: "gold",
                 onClick: () => {
-                    if (batchPickBusy && isWorkflowsDashboardActive()) {
-                        const row = workflowsSheetList
-                            && workflowsSheetList.querySelector(
-                                '.jobs-sheet-item[data-id="' + workflow.id + '"]'
-                            );
-                        if (row) {
-                            togglePick(row);
-                        }
+                    if ((batchPickBusy || selectMode) && isWorkflowsDashboardActive()) {
+                        pickWorkflowRow();
                         return;
                     }
                     openWorkflowViewModal(workflow.id);
@@ -9215,14 +9342,8 @@
                 label: "Run",
                 tone: "gold",
                 onClick: () => {
-                    if (batchPickBusy && isWorkflowsDashboardActive()) {
-                        const row = workflowsSheetList
-                            && workflowsSheetList.querySelector(
-                                '.jobs-sheet-item[data-id="' + workflow.id + '"]'
-                            );
-                        if (row) {
-                            togglePick(row);
-                        }
+                    if ((batchPickBusy || selectMode) && isWorkflowsDashboardActive()) {
+                        pickWorkflowRow();
                         return;
                     }
                     openCloudWizard(workflow, { source: "workflow" });
@@ -9239,11 +9360,16 @@
             onMainClick: () => {
                 if (batchPickBusy && isWorkflowsDashboardActive()) {
                     togglePick(row);
+                } else if (selectMode && isWorkflowsDashboardActive()) {
+                    toggleSelection(row);
                 }
             }
         });
         row.append(checkButton(row));
-        if (batchPickBusy && batchPicked.has(row.dataset.id)) {
+        if (
+            (batchPickBusy && batchPicked.has(row.dataset.id))
+            || (selectMode && selectedIds.has(row.dataset.id))
+        ) {
             row.classList.add("is-picked");
         }
         return row;
@@ -14121,6 +14247,22 @@
         }
         const role = options && options.role === "Output" ? "Output" : "Source";
         // Link-only: POST junction rows; never mutate asset/workflow fields.
+        // Assets: one batch POST when linking 2+ ids (Add multi-file Project Mode).
+        if (kind === "asset" && unique.length > 1) {
+            try {
+                const response = await fetch("/api/projects/" + projectId + "/assets/batch", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ assetIds: unique, role: role })
+                });
+                if (!response.ok && response.status !== 409) {
+                    console.warn("Project auto-link batch failed", response.status);
+                }
+            } catch (error) {
+                console.warn("Project auto-link batch error", error);
+            }
+            return;
+        }
         for (const id of unique) {
             try {
                 let response;
@@ -17184,6 +17326,9 @@
         if (!(options && options.keepPick)) {
             leaveBatchPick();
         }
+        if (!(options && options.keepSelect)) {
+            leaveSelectMode();
+        }
         const keepId = options && options.keepId;
         const keepOpen = Boolean(options && options.keepOpen);
         const quiet = Boolean(options && options.quiet);
@@ -17194,9 +17339,7 @@
         if (!keepId && !keepOpen) {
             closeSidebar();
         }
-        if (modelCards) {
-            modelCards.replaceChildren();
-        }
+        // Keep existing cards visible until the new list arrives (no blank gallery flash).
         modelListRequest = new AbortController();
         if (!quiet) {
             showBatchToast({
@@ -17214,6 +17357,9 @@
             if (!response.ok) {
                 modelGalleryItems = [];
                 modelGalleryTotal = 0;
+                if (modelCards) {
+                    modelCards.replaceChildren();
+                }
                 settleBatchToast({
                     kind: "models-list",
                     state: "error",
@@ -17233,12 +17379,15 @@
             modelGalleryTotal = Math.max(0, Number(body.totalCount) || 0);
             modelPage = 1;
             syncModelGalleryChrome(modelGalleryTotal);
-            for (const item of items) {
-                if (modelCards) {
-                    modelCards.append(renderModelCard(item));
+            if (modelCards) {
+                const fragment = document.createDocumentFragment();
+                for (const item of items) {
+                    fragment.append(renderModelCard(item));
                 }
+                modelCards.replaceChildren(fragment);
             }
             settleBatchPick();
+            settleSelectMode();
             applyBlur();
             if (!quiet) {
                 hideBatchToastIf("models-list");
@@ -17672,30 +17821,13 @@
             return;
         }
         sidebarVersionDetail.replaceChildren();
-        if (!version) {
+        // Status line (type · filename · date) removed — version pills + image carry context.
+        // Keep Edit/Delete for manual models only; hide the detail chrome when empty.
+        if (!version || isCivitAiLockedModel(detail)) {
             sidebarVersionDetail.hidden = true;
             return;
         }
         sidebarVersionDetail.hidden = false;
-        const meta = document.createElement("div");
-        meta.className = "sidebar-version-meta";
-        const bits = [];
-        if (version.modelType) {
-            bits.push(version.modelType);
-        }
-        if (version.filename) {
-            bits.push(version.filename);
-        }
-        if (version.releaseDate) {
-            bits.push(formatModelRelease(version.releaseDate));
-        }
-        const metaText = bits.length ? bits.join(" · ") : "—";
-        meta.dataset.searchText = metaText;
-        meta.textContent = metaText;
-        sidebarVersionDetail.append(meta);
-        if (isCivitAiLockedModel(detail)) {
-            return;
-        }
         const actions = document.createElement("div");
         actions.className = "sidebar-version-actions";
         actions.append(

@@ -9,13 +9,27 @@ namespace Scribe.Server
     {
         public const int MaxEdge = 320;
 
+        /// <summary>
+        /// Lossy WebP quality for library thumbs. NearLossless was much slower for little gain at ≤320px.
+        /// </summary>
+        public const int WebpQuality = 70;
+
+        public static WebpEncoder CreateThumbEncoder() => new()
+        {
+            FileFormat = WebpFileFormatType.Lossy,
+            Quality = WebpQuality,
+            Method = WebpEncodingMethod.Level3,
+            NearLossless = false
+        };
+
         public async Task<Stream> GenerateThumbnailForImageAsync(Stream input, int width, int height, CancellationToken cancellationToken)
         {
-            var scale = Math.Min(1d, MaxEdge / (double)Math.Max(width, height));
-            var thumbnailWidth = Math.Max(1, (int)Math.Round(width * scale));
-            var thumbnailHeight = Math.Max(1, (int)Math.Round(height * scale));
+            var (thumbnailWidth, thumbnailHeight) = FitMaxEdge(width, height);
 
-            input.Position = 0;
+            if (input.CanSeek)
+            {
+                input.Position = 0;
+            }
 
             using var image = await Image.LoadAsync(input, cancellationToken);
 
@@ -30,57 +44,55 @@ namespace Scribe.Server
 
             var output = new MemoryStream();
 
-            await image.SaveAsync(output, new WebpEncoder
-            {
-                Quality = 0,
-                NearLossless = true,
-                NearLosslessQuality = 100
-            }, cancellationToken);
+            await image.SaveAsync(output, CreateThumbEncoder(), cancellationToken);
 
             output.Position = 0;
 
             return output;
         }
 
-        public async Task<Stream> GenerateThumbnailForVideoAsync(Stream videoStream, int width, int height,
+        /// <summary>
+        /// Snapshot from an on-disk video path (avoids an extra full-file temp copy when the caller
+        /// already materialized the ingest file). FFmpeg scales to ≤<see cref="MaxEdge"/>.
+        /// </summary>
+        public Task<Stream> GenerateThumbnailForVideoAsync(
+            string videoPath,
+            int width,
+            int height,
             CancellationToken cancellationToken)
         {
-            var inputPath = Path.Combine(
-                Path.GetTempPath(),
-                $"{Guid.NewGuid():N}.video");
+            return GenerateThumbnailForVideoPathAsync(videoPath, width, height, cancellationToken);
+        }
 
+        private static async Task<Stream> GenerateThumbnailForVideoPathAsync(
+            string inputPath,
+            int width,
+            int height,
+            CancellationToken cancellationToken)
+        {
             var framePath = Path.Combine(
                 Path.GetTempPath(),
                 $"{Guid.NewGuid():N}.jpg");
 
             try
             {
-                // FFmpegCore requires a file path.
-                await using (var file = File.Create(inputPath))
-                {
-                    videoStream.Position = 0;
-
-                    await videoStream.CopyToAsync(
-                        file,
-                        cancellationToken);
-                }
-
+                var (thumbnailWidth, thumbnailHeight) = FitMaxEdge(width, height);
                 var capturePosition = TimeSpan.FromSeconds(1);
 
-                // Extract one frame.
+                // Extract one frame already scaled to thumb size — avoid full-res decode.
                 await FFMpeg
-                    .Snapshot(inputPath, framePath, new System.Drawing.Size(width, height), capturePosition)
+                    .Snapshot(
+                        inputPath,
+                        framePath,
+                        new System.Drawing.Size(thumbnailWidth, thumbnailHeight),
+                        capturePosition)
                     .ProcessAsynchronously(cancellationToken: cancellationToken);
 
-                // Resize and encode as WebP.
                 using var image = await Image.LoadAsync(
                     framePath,
                     cancellationToken);
 
-                var scale = Math.Min(1d, MaxEdge / (double)Math.Max(width, height));
-                var thumbnailWidth = Math.Max(1, (int)Math.Round(width * scale));
-                var thumbnailHeight = Math.Max(1, (int)Math.Round(height * scale));
-
+                // Guard against odd FFmpeg aspect rounding; still ≤ MaxEdge.
                 image.Mutate(x => x
                     .Resize(new ResizeOptions
                     {
@@ -92,12 +104,7 @@ namespace Scribe.Server
 
                 await image.SaveAsync(
                     output,
-                    new WebpEncoder
-                    {
-                        Quality = 0,
-                        NearLossless = true,
-                        NearLosslessQuality = 100
-                    },
+                    CreateThumbEncoder(),
                     cancellationToken);
 
                 output.Position = 0;
@@ -106,9 +113,18 @@ namespace Scribe.Server
             }
             finally
             {
-                TryDelete(inputPath);
                 TryDelete(framePath);
             }
+        }
+
+        public static (int Width, int Height) FitMaxEdge(int width, int height)
+        {
+            var safeWidth = Math.Max(1, width);
+            var safeHeight = Math.Max(1, height);
+            var scale = Math.Min(1d, MaxEdge / (double)Math.Max(safeWidth, safeHeight));
+            return (
+                Math.Max(1, (int)Math.Round(safeWidth * scale)),
+                Math.Max(1, (int)Math.Round(safeHeight * scale)));
         }
 
         private static void TryDelete(string path)

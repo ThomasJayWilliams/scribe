@@ -276,32 +276,6 @@
                     </label>
                     <button type="button" id="filters-clear">Clear</button>
                 </div>
-                <button type="button" id="tags-toggle" class="assets-models-only" aria-expanded="false" aria-controls="tags-panel">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M4.5 7.5 H12.2 L19.5 14.2 L13.8 19.9 L4.5 11.2 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
-                        <circle cx="8.4" cy="10.6" r="1.15" fill="currentColor" />
-                    </svg>
-                    <span>Tags</span>
-                </button>
-                <div id="tags-panel" class="batch-panel assets-models-only" hidden>
-                    <button type="button" id="batch-edit-toggle" aria-pressed="false">Batch Edit</button>
-                    <button type="button" id="tags-open">Browse</button>
-                </div>
-                <button type="button" id="projects-open" aria-haspopup="dialog">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M4 7.5 H20 V18.5 H4 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
-                        <path d="M4 7.5 L9.5 4.5 H14.5 L20 7.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
-                    </svg>
-                    <span>Projects</span>
-                </button>
-                <button type="button" id="pipelines-open" aria-haspopup="dialog">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M5 7 H10 V12 H5 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
-                        <path d="M14 12 H19 V17 H14 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
-                        <path d="M10 9.5 H14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-                    </svg>
-                    <span>Pipelines</span>
-                </button>
                 <div id="project-asset-role-panel" class="project-asset-role-panel" hidden>
                     <span class="project-asset-role-caption">Asset role</span>
                     <div id="project-asset-role-tabs" class="project-asset-role-tabs mode-switch" data-index="0" role="tablist" aria-label="Project asset role">
@@ -327,6 +301,34 @@
                     <span class="nav-credits-caption">Comfy Cloud Credits</span>
                     <span id="nav-credits-value" class="nav-credits-value">—</span>
                 </div>
+                <div class="library-menu-general" aria-label="General">
+                    <button type="button" id="tags-toggle" aria-expanded="false" aria-controls="tags-panel">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4.5 7.5 H12.2 L19.5 14.2 L13.8 19.9 L4.5 11.2 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
+                            <circle cx="8.4" cy="10.6" r="1.15" fill="currentColor" />
+                        </svg>
+                        <span>Tags</span>
+                    </button>
+                    <div id="tags-panel" class="batch-panel" hidden>
+                        <button type="button" id="batch-edit-toggle" aria-pressed="false">Batch Edit</button>
+                        <button type="button" id="tags-open">Browse</button>
+                    </div>
+                    <button type="button" id="projects-open" aria-haspopup="dialog">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4 7.5 H20 V18.5 H4 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                            <path d="M4 7.5 L9.5 4.5 H14.5 L20 7.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
+                        </svg>
+                        <span>Projects</span>
+                    </button>
+                    <button type="button" id="pipelines-open" aria-haspopup="dialog">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M5 7 H10 V12 H5 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                            <path d="M14 12 H19 V17 H14 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                            <path d="M10 9.5 H14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                        </svg>
+                        <span>Pipelines</span>
+                    </button>
+                </div>
                 <button type="button" id="settings-open">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.75" />
@@ -348,6 +350,16 @@
                         <button type="button" id="batch-pick-cancel">Cancel</button>
                     </div>
                 </div>
+                <div id="select-bar" class="select-bar" hidden>
+                    <p id="select-bar-count">0 selected</p>
+                    <div class="select-bar-actions">
+                        <button type="button" id="select-add-tag" class="app-cta app-cta-green">Add tag</button>
+                        <button type="button" id="select-remove-tag">Remove tag</button>
+                        <button type="button" id="select-nsfw-on">NSFW on</button>
+                        <button type="button" id="select-nsfw-off">NSFW off</button>
+                        <button type="button" id="select-clear">Clear</button>
+                    </div>
+                </div>
                 <div id="assets-dashboard" class="assets-dashboard">
                     <p id="status" role="status"></p>
                     <div id="cards" class="cards"></div>
@@ -357,16 +369,6 @@
                         <span id="page-label" class="page-label">1 / 1</span>
                         <button type="button" id="page-next" disabled>Next</button>
                     </nav>
-                    <div id="select-bar" class="select-bar" hidden>
-                        <p id="select-bar-count">0 selected</p>
-                        <div class="select-bar-actions">
-                            <button type="button" id="select-add-tag" class="app-cta app-cta-green">Add tag</button>
-                            <button type="button" id="select-remove-tag">Remove tag</button>
-                            <button type="button" id="select-nsfw-on">NSFW on</button>
-                            <button type="button" id="select-nsfw-off">NSFW off</button>
-                            <button type="button" id="select-clear">Clear</button>
-                        </div>
-                    </div>
                 </div>
                 <div id="workflows-dashboard" class="workflows-dashboard" hidden>
                     <div id="workflows-sheet-list" class="jobs-sheet-list" aria-live="polite"></div>

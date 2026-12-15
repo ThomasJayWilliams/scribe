@@ -5,15 +5,21 @@
 .DESCRIPTION
   Run on Windows (PowerShell 5.1+ or 7+). Requires:
     - .NET SDK that can build TargetFramework net10.0
-    - Network access the first time (downloads ffmpeg + weed, restores WiX SDK)
+    - Node.js 18+ (npm) for MSI-only wwwroot bundle/minify via esbuild
+    - Network access the first time (downloads ffmpeg + weed, restores WiX SDK, npm esbuild)
 
   Output:
-    artifacts\publish\win-x64\     — published app + bundled tools
+    artifacts\publish\win-x64\     — published app + bundled tools (minified wwwroot)
     artifacts\msi\Scribe.msi
+
+  Frontend: after publish, packaging/minify-wwwroot.mjs writes scribe*.min.js/css into the
+  publish wwwroot (Debug/dev source tree stays readable). Layout serves the bundle when those
+  files exist. Minify only — no obfuscation.
 
 .EXAMPLE
   .\packaging\build-msi.ps1
   .\packaging\build-msi.ps1 -SkipToolDownload   # when ffmpeg/ and seaweed/ already exist
+  .\packaging\build-msi.ps1 -SkipFrontendMinify  # publish without esbuild (not for shipping)
 #>
 [CmdletBinding()]
 param(
@@ -21,7 +27,8 @@ param(
     [string]$Runtime = "win-x64",
     [string]$ProductVersion = "",
     [switch]$SkipToolDownload,
-    [switch]$SkipPublish
+    [switch]$SkipPublish,
+    [switch]$SkipFrontendMinify
 )
 
 $ErrorActionPreference = "Stop"
@@ -143,6 +150,49 @@ foreach ($required in @(
 $notices = Join-Path $PSScriptRoot "licenses\THIRD-PARTY-NOTICES.md"
 if (Test-Path $notices) {
     Copy-Item -Force $notices (Join-Path $PublishDir "THIRD-PARTY-NOTICES.md")
+}
+
+# MSI-only: bundle + minify wwwroot (esbuild). Source tree / Debug stay readable.
+if (-not $SkipFrontendMinify) {
+    $publishedWwwroot = Join-Path $PublishDir "wwwroot"
+    if (-not (Test-Path $publishedWwwroot)) {
+        throw "Publish output is missing wwwroot at $publishedWwwroot"
+    }
+    $node = Get-Command node -ErrorAction SilentlyContinue
+    $npm = Get-Command npm -ErrorAction SilentlyContinue
+    if (-not $node -or -not $npm) {
+        throw "Node.js + npm are required to minify wwwroot for the MSI. Install Node 18+ or pass -SkipFrontendMinify."
+    }
+    Write-Host "Installing packaging npm deps (esbuild)..."
+    Push-Location $PSScriptRoot
+    try {
+        if (Test-Path (Join-Path $PSScriptRoot "package-lock.json")) {
+            & npm ci --no-fund --no-audit
+        }
+        else {
+            & npm install --no-fund --no-audit
+        }
+        if ($LASTEXITCODE -ne 0) {
+            throw "npm install failed with exit code $LASTEXITCODE"
+        }
+        Write-Host "Bundling/minifying publish wwwroot..."
+        & node .\minify-wwwroot.mjs $publishedWwwroot
+        if ($LASTEXITCODE -ne 0) {
+            throw "minify-wwwroot.mjs failed with exit code $LASTEXITCODE"
+        }
+    }
+    finally {
+        Pop-Location
+    }
+    foreach ($required in @(
+        (Join-Path $publishedWwwroot "js\scribe-controls.min.js"),
+        (Join-Path $publishedWwwroot "js\scribe.min.js"),
+        (Join-Path $publishedWwwroot "css\scribe.min.css")
+    )) {
+        if (-not (Test-Path $required)) {
+            throw "Frontend minify did not produce: $required"
+        }
+    }
 }
 
 New-Item -ItemType Directory -Force -Path $MsiOutDir | Out-Null
