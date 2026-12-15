@@ -1,9 +1,10 @@
 # Release CI for Scribe.
 #
 # Triggers:
-#   - Push to main (PR merge): tag from AppVersion/csproj, build dual MSIs, create GitHub Release
+#   - After CI completes successfully on main (PR merge push) — waits for green CI
 #   - Push of version tags: v1.0.1, …
-#   - Manual: Actions → "Release" → Run workflow (builds MSI artifacts; publishes only on main/tag)
+#   - Manual: Actions → "Release" → Run workflow (builds MSI; publishes only when
+#     triggered via green CI on main or a version tag)
 #
 # Assets per release:
 #   Scribe-win-x64.msi (+ .sha256)
@@ -11,24 +12,59 @@
 #
 # Authenticode signing is skipped unless a cert/secret is added later.
 # Playwright / tests/e2e is opt-in only — not hooked into this workflow.
+# Note: codecov/patch is a separate GitHub status (not a CI workflow job); this
+# gate waits on the Actions workflow named "CI" concluding success.
 
 name: Release
 
 on:
+  # Do NOT push: branches: [main] — that raced CI. Wait for green CI instead.
+  workflow_run:
+    workflows:
+      - CI
+    types:
+      - completed
   push:
-    branches:
-      - main
     tags:
       - "v*.*.*"
   workflow_dispatch:
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event.workflow_run.head_sha || github.sha }}
   cancel-in-progress: true
 
 jobs:
+  # Fail closed: ignore failed/cancelled CI, and ignore PR CI (pull_request).
+  gate:
+    name: Require green CI on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    if: |
+      github.event_name != 'workflow_run' ||
+      (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main'
+      )
+    outputs:
+      checkout_ref: ${{ steps.ref.outputs.checkout_ref }}
+
+    steps:
+      - name: Resolve checkout ref
+        id: ref
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_run" ]]; then
+            REF="${{ github.event.workflow_run.head_sha }}"
+          else
+            REF="${{ github.sha }}"
+          fi
+          echo "checkout_ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "Checkout ref: $REF"
+
   resolve-version:
     name: Resolve version
+    needs: gate
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -37,10 +73,13 @@ jobs:
       product_version: ${{ steps.ver.outputs.product_version }}
       tag: ${{ steps.ver.outputs.tag }}
       should_publish: ${{ steps.ver.outputs.should_publish }}
+      checkout_ref: ${{ needs.gate.outputs.checkout_ref }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.gate.outputs.checkout_ref }}
 
       - name: Read AppVersion / csproj
         id: ver
@@ -65,7 +104,8 @@ jobs:
           SHOULD_PUBLISH=false
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             SHOULD_PUBLISH=true
-          elif [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" == "refs/heads/main" ]]; then
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_run" ]]; then
+            # Green CI on main (merge). Publish once per AppVersion tag.
             if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               echo "Release $TAG already exists; build MSI only (no re-publish)."
               SHOULD_PUBLISH=false
@@ -80,6 +120,7 @@ jobs:
 
   build-and-test:
     name: Build and test
+    needs: [gate, resolve-version]
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -88,6 +129,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.checkout_ref }}
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
@@ -120,6 +163,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.checkout_ref }}
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
@@ -162,10 +207,11 @@ jobs:
       contents: write
 
     steps:
-      - name: Checkout (for tagging on main)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Checkout (for tagging after green CI on main)
+        if: github.event_name == 'workflow_run'
         uses: actions/checkout@v5
         with:
+          ref: ${{ needs.resolve-version.outputs.checkout_ref }}
           fetch-depth: 0
 
       - name: Download win-x64 MSI
@@ -181,20 +227,19 @@ jobs:
           path: dist
 
       - name: Create tag on main (when missing)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.resolve-version.outputs.tag }}
+          SHA: ${{ needs.resolve-version.outputs.checkout_ref }}
         run: |
           set -euo pipefail
-          if git rev-parse "$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists locally/remotely."
-          elif git ls-remote --tags origin "refs/tags/$TAG" | grep -q "$TAG"; then
+          if git ls-remote --tags origin "refs/tags/$TAG" | grep -q "$TAG"; then
             echo "Tag $TAG already on origin."
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git tag -a "$TAG" -m "Scribe $TAG"
+            git tag -a "$TAG" "$SHA" -m "Scribe $TAG"
             git push origin "$TAG"
           fi
 
@@ -210,6 +255,7 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --generate-notes \
               --title "$TAG" \
+              --target "${{ needs.resolve-version.outputs.checkout_ref }}" \
               dist/Scribe-win-x64.msi \
               dist/Scribe-win-x64.msi.sha256 \
               dist/Scribe-win-arm64.msi \

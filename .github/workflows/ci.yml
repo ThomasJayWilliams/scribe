@@ -6,7 +6,8 @@
 # Feature branches run only via PR → main (not on push to the feature branch).
 #
 # Jobs: Build+test (Roslynator/NetAnalyzers), ESLint, SonarCloud, CodeQL.
-# Tag / manual release path stays in release.yml (separate ship workflow).
+# Tag / ship path stays in release.yml (separate workflow). On main, Release
+# waits for this CI workflow to conclude success (workflow_run) before tagging.
 # Playwright / tests/e2e is opt-in only — not hooked here.
 # See docs/static-analysis.md.
 
