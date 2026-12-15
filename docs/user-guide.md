@@ -1,6 +1,6 @@
 # Scribe user guide
 
-Practical guide for running and using **Scribe** (v1.0.0). For architecture, packaging details, and development layout, see the root [README](../README.md). For what shipped in this cut, see the project release notes.
+Practical guide for running and using **Scribe** (v1.0.1). For architecture, packaging details, and development layout, see the root [README](../README.md). For what shipped in this cut, see the project release notes.
 
 Scribe is a **local** asset library and run console: a Windows ASP.NET Core host serves a browser SPA, stores media in SeaweedFS, and proxies generation jobs to Comfy (Cloud or local). It is intended for local use, not remote server deployment.
 
@@ -173,8 +173,8 @@ Scribe applies schema with `CREATE TABLE IF NOT EXISTS` on startup. **There are 
 When you pull a build that changes tables (Workflows, Projects, Pipelines, Models `Filename` UNIQUE, etc.):
 
 1. Stop Scribe.
-2. Delete **`Scribe.Server.db`** next to the content root (project directory for `dotnet run`; install folder for MSI).
-3. Optionally clear Seaweed data under the content root if you want a clean media slate.
+2. Delete **`%LocalAppData%\Scribe\Scribe.Server.db`** (older builds used the content root / install folder — delete that copy too if present).
+3. Optionally clear **`%LocalAppData%\Scribe\seaweed\data`** if you want a clean media slate.
 4. Start Scribe again — tables are recreated empty.
 
 Skipping this after a schema roll leaves you on an old layout and features may fail.

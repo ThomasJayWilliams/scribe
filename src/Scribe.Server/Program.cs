@@ -107,9 +107,12 @@ namespace Scribe.Server
             builder.Services.AddControllers(options =>
                 options.Filters.Add<GlobalExceptionFilter>());
 
+            var userData = ScribeUserData.EnsureLayoutAndMigrate(builder.Environment.ContentRootPath);
+            StartupLogBuffer.Shared.Info("Scribe", "User data root: " + userData.Root);
+
             var scribeDbOptions = new ScribeDBOptions
             {
-                DatabasePath = Path.Combine(builder.Environment.ContentRootPath, DataConstants.DBName)
+                DatabasePath = userData.DatabasePath
             };
 
             StartupLogBuffer.Shared.Info("Scribe", "Initializing SQLite…");
@@ -126,6 +129,7 @@ namespace Scribe.Server
             }
 
             seaweedOptions.ContentRootPath = builder.Environment.ContentRootPath;
+            seaweedOptions.UserDataRootPath = userData.Root;
 
             builder.Services.AddSingleton(seaweedOptions);
             builder.Services.AddSingleton(scribeDbOptions);
@@ -182,6 +186,11 @@ namespace Scribe.Server
             builder.Services.AddSingleton<LocalSessionGate>();
             builder.Services.AddHostedService<SeeweadFSHostedService>();
             // Default tab-close mode keeps the host up; Settings can opt into shutdown-on-close.
+
+            builder.Services.Configure<UpdateOptions>(
+                builder.Configuration.GetSection(UpdateOptions.SectionName));
+            builder.Services.AddHttpClient<AppUpdateService>(client =>
+                client.Timeout = TimeSpan.FromMinutes(10));
 
             StartupLogBuffer.Shared.Info("Scribe", "Starting Kestrel…");
             var app = builder.Build();

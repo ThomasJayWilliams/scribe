@@ -6,7 +6,9 @@
 # Feature branches run only via PR → main (not on push to the feature branch).
 #
 # Jobs: Build+test (Roslynator/NetAnalyzers), ESLint, SonarCloud, CodeQL.
-# Tag / manual release path stays in release.yml (separate ship workflow).
+# Tag / ship path stays in release.yml. On push to main, the release job below
+# calls that workflow only after build-and-test, lint-js, sonarcloud, and codeql
+# all succeed (same-repo workflow_call — not workflow_run).
 # Playwright / tests/e2e is opt-in only — not hooked here.
 # See docs/static-analysis.md.
 
@@ -34,6 +36,7 @@ jobs:
       contents: read
     env:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE_KEY }}
 
     steps:
       - name: Checkout
@@ -48,7 +51,7 @@ jobs:
       - name: Restore (locked)
         run: dotnet restore Scribe.slnx --locked-mode
 
-      # Debug build; Six Labors license MSBuild check is skipped (Directory.Build.targets).
+      # SixLaborsLicenseKey from SIXLABORS_LICENSE_KEY (Directory.Build.props maps either name).
       # Roslynator + NetAnalyzers run with TreatWarningsAsErrors (Directory.Build.props).
       - name: Build (Debug)
         run: dotnet build Scribe.slnx -c Debug --no-restore
@@ -113,6 +116,7 @@ jobs:
       SONAR_SECRET_TOKEN: ${{ secrets.SONAR_SECRET_TOKEN }}
       SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
       SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+      SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE_KEY }}
 
     steps:
       - name: Skip when SONAR_SECRET_TOKEN is unset
@@ -176,7 +180,7 @@ jobs:
             exit 1
           fi
           # Locked restore so packages.lock.json is used (SonarCloud .NET expectation).
-          # Debug: Six Labors license check is skipped via Directory.Build.targets
+          # SixLaborsLicenseKey from job env (SIXLABORS_LICENSE_KEY secret).
           dotnet restore Scribe.slnx --locked-mode
           dotnet build Scribe.slnx -c Debug --no-restore --no-incremental
           dotnet test tests/Scribe.Server.Tests/Scribe.Server.Tests.csproj -c Debug --no-build --verbosity normal
@@ -198,6 +202,8 @@ jobs:
             build-mode: manual
           - language: javascript
             build-mode: none
+    env:
+      SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE_KEY }}
 
     steps:
       - name: Checkout
@@ -225,3 +231,14 @@ jobs:
         uses: github/codeql-action/analyze@v3
         with:
           category: "/language:${{ matrix.language }}"
+
+  # Only after every CI job above is green. Invokes release.yml (MSI + GitHub Release).
+  release:
+    name: Release after green CI
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build-and-test, lint-js, sonarcloud, codeql]
+    uses: ./.github/workflows/release.yml
+    secrets: inherit
+    permissions:
+      contents: write
+      actions: read

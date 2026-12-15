@@ -6,7 +6,7 @@ Free analysis stack for the public [scribe](https://github.com/ThomasJayWilliams
 
 - `Directory.Build.props` enables **Microsoft.CodeAnalysis.NetAnalyzers** + **Roslynator.Analyzers** for all `.csproj` projects, with `TreatWarningsAsErrors=true`.
 - `.editorconfig` downgrades or silences noisy style rules; prefer fixing real findings over new suppressions.
-- **Six Labors ImageSharp license check** is skipped in `Directory.Build.targets` (`SixLabors_ValidateLicense` no-op). Without a key, ImageSharp emits a Debug warning / Release failure that would break CI under warnings-as-errors. Get a key from [sixlabors.com/pricing](https://sixlabors.com/pricing/) if Release publish needs the check re-enabled.
+- **Six Labors ImageSharp license:** CI and Release set `SixLaborsLicenseKey` from GitHub secret **`SIXLABORS_LICENSE_KEY`** (`Directory.Build.props` also maps that env name). ImageSharp’s `SixLabors_ValidateLicense` runs normally (not no-op’d). Debug without a key warns and continues; Release / MSI require the secret. Locally: set the env var, `-p:SixLaborsLicenseKey=…`, or place `sixlabors.lic` at the repo root ([pricing](https://sixlabors.com/pricing/)).
 
 ```bash
 dotnet build Scribe.slnx -c Debug
@@ -34,6 +34,7 @@ Job **SonarCloud scan** in the single workflow `.github/workflows/ci.yml` (Linux
 | --- | --- | --- |
 | **`SONAR_SECRET_TOKEN`** | Yes | Scanner auth for the SonarCloud job in `ci.yml` |
 | **`CODECOV_TOKEN`** | Yes | Coverlet upload from the Build and test job (`codecov/codecov-action@v5`) |
+| **`SIXLABORS_LICENSE_KEY`** | Yes | ImageSharp build-time license for CI + Release/MSI (`SixLaborsLicenseKey`) |
 | `SONAR_CLIENT_TOKEN` | No | UI / local client only — unused by Actions |
 
 Path: GitHub repo → **Settings → Secrets and variables → Actions**  

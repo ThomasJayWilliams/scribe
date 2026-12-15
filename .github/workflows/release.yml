@@ -1,32 +1,96 @@
-# Release-oriented CI for Scribe.
+# Release CI for Scribe.
 #
 # Triggers:
-#   - Push of version tags: v1.0.0, v1.2.3, …
-#   - Manual run: Actions → "Release" → Run workflow
+#   - workflow_call from ci.yml after all CI jobs succeed on push to main
+#   - Push of version tags: v1.0.1, …
+#   - Manual: Actions → "Release" → Run workflow (builds MSI; publishes only on
+#     workflow_call / version tag — not bare workflow_dispatch)
 #
-# Runs restore + Debug build + xUnit tests on Windows.
+# Assets per release:
+#   Scribe-win-x64.msi (+ .sha256)
+#   Scribe-win-arm64.msi (+ .sha256)
+#
+# Authenticode signing is skipped unless a cert/secret is added later.
 # Playwright / tests/e2e is opt-in only — not hooked into this workflow.
+#
+# Intentionally NOT using workflow_run + checkout of head_sha (Sonar
+# githubactions fork/untrusted-code rule). Main-merge publish is invoked
+# only via workflow_call after green CI jobs in the same repository.
 
 name: Release
 
 on:
+  workflow_call:
   push:
     tags:
       - "v*.*.*"
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
+  resolve-version:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      product_version: ${{ steps.ver.outputs.product_version }}
+      tag: ${{ steps.ver.outputs.tag }}
+      should_publish: ${{ steps.ver.outputs.should_publish }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Read AppVersion / csproj
+        id: ver
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            VERSION="${BASH_REMATCH[1]}"
+          else
+            VERSION="$(python3 - <<'PY'
+          import re, pathlib
+          text = pathlib.Path("src/Scribe.Server/AppVersion.cs").read_text()
+          major = int(re.search(r"Major\s*=\s*(\d+)", text).group(1))
+          feature = int(re.search(r"Feature\s*=\s*(\d+)", text).group(1))
+          bugfix = int(re.search(r"BugFix\s*=\s*(\d+)", text).group(1))
+          print(f"{major}.{feature}.{bugfix}")
+          PY
+          )"
+          fi
+          TAG="v${VERSION}"
+          SHOULD_PUBLISH=false
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            SHOULD_PUBLISH=true
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_call" ]]; then
+            # Called from CI after green jobs on main push.
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "Release $TAG already exists; build MSI only (no re-publish)."
+              SHOULD_PUBLISH=false
+            else
+              SHOULD_PUBLISH=true
+            fi
+          fi
+          echo "product_version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "should_publish=$SHOULD_PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "Version=$VERSION Tag=$TAG Publish=$SHOULD_PUBLISH"
+
   build-and-test:
     name: Build and test
     runs-on: windows-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE_KEY }}
 
     steps:
       - name: Checkout
@@ -35,15 +99,133 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
-          # net10.0 — pin to a SDK that can build TargetFramework in Scribe.Server.csproj
           dotnet-version: "10.0.x"
 
       - name: Restore (locked)
         run: dotnet restore Scribe.slnx --locked-mode
 
-      # Debug avoids Six Labors ImageSharp commercial license (Release publish needs it).
       - name: Build (Debug)
         run: dotnet build Scribe.slnx -c Debug --no-restore
 
       - name: Test (xUnit)
         run: dotnet test tests/Scribe.Server.Tests/Scribe.Server.Tests.csproj -c Debug --no-build --verbosity normal
+
+  build-msi:
+    name: Build MSI (${{ matrix.runtime }})
+    needs: [resolve-version, build-and-test]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [win-x64, win-arm64]
+    env:
+      SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE_KEY }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: packaging/package-lock.json
+
+      - name: Build MSI
+        shell: pwsh
+        run: |
+          if (-not $env:SixLaborsLicenseKey) {
+            Write-Error "SIXLABORS_LICENSE_KEY secret is required for Release/MSI (ImageSharp license). Set it under repo Actions secrets."
+            exit 1
+          }
+          .\packaging\build-msi.ps1 `
+            -Runtime "${{ matrix.runtime }}" `
+            -ProductVersion "${{ needs.resolve-version.outputs.product_version }}"
+
+      - name: Upload MSI artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: scribe-msi-${{ matrix.runtime }}
+          path: |
+            artifacts/msi/Scribe-${{ matrix.runtime }}.msi
+            artifacts/msi/Scribe-${{ matrix.runtime }}.msi.sha256
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [resolve-version, build-msi]
+    if: needs.resolve-version.outputs.should_publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout (for tagging after green CI on main)
+        if: github.event_name == 'workflow_call'
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Download win-x64 MSI
+        uses: actions/download-artifact@v4
+        with:
+          name: scribe-msi-win-x64
+          path: dist
+
+      - name: Download win-arm64 MSI
+        uses: actions/download-artifact@v4
+        with:
+          name: scribe-msi-win-arm64
+          path: dist
+
+      - name: Create tag on main (when missing)
+        if: github.event_name == 'workflow_call'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve-version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --tags origin "refs/tags/$TAG" | grep -q "$TAG"; then
+            echo "Tag $TAG already on origin."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "Scribe $TAG"
+            git push origin "$TAG"
+          fi
+
+      - name: Create release and upload assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve-version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          ls -la dist
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --generate-notes \
+              --title "$TAG" \
+              dist/Scribe-win-x64.msi \
+              dist/Scribe-win-x64.msi.sha256 \
+              dist/Scribe-win-arm64.msi \
+              dist/Scribe-win-arm64.msi.sha256
+          else
+            gh release upload "$TAG" \
+              dist/Scribe-win-x64.msi \
+              dist/Scribe-win-x64.msi.sha256 \
+              dist/Scribe-win-arm64.msi \
+              dist/Scribe-win-arm64.msi.sha256 \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          fi

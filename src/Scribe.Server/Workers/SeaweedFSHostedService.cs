@@ -36,19 +36,11 @@ namespace Scribe.Server
             };
         }
 
-        private string WeedWorkingDirectory
-        {
-            get
-            {
-                if (Path.IsPathRooted(_options.WeedWorkingDirName))
-                {
-                    return _options.WeedWorkingDirName;
-                }
+        private string WeedWorkingDirectory => _options.ResolveWeedWorkingDirectory();
 
-                var root = _options.ContentRootPath ?? Directory.GetCurrentDirectory();
-                return Path.Combine(root, _options.WeedWorkingDirName);
-            }
-        }
+        private string DataDirectory => _options.ResolveDataDirectory();
+
+        private string ProcessRegistryFilePath => _options.ResolveProcessRegistryPath();
 
         public Task StartAsync(CancellationToken cancellationToken)
         {
@@ -87,12 +79,12 @@ namespace Scribe.Server
                 }
 
                 _logger.LogInformation("Starting SeaweedFS weed.exe…");
-                Directory.CreateDirectory(Path.Combine(WeedWorkingDirectory, _options.DataDirName));
+                Directory.CreateDirectory(DataDirectory);
 
                 _seaweedProcess = StartProcess(
                     "server",
                     "-filer",
-                    "-dir=./" + _options.DataDirName,
+                    "-dir=" + DataDirectory,
                     "-master.raftHashicorp");
 
                 if (!await IsMasterRunning(cancellationToken))
@@ -132,11 +124,12 @@ namespace Scribe.Server
                     throw new InvalidOperationException("Failed to start SeaweedFS.");
                 }
 
+                Directory.CreateDirectory(Path.GetDirectoryName(ProcessRegistryFilePath)!);
                 await File.WriteAllTextAsync(
-                    Path.Combine(WeedWorkingDirectory, _options.ProcessRegistryPath),
+                    ProcessRegistryFilePath,
                     "{\"seaweedId\":" + _seaweedProcess.Id.ToString(CultureInfo.InvariantCulture) + "}",
                     cancellationToken);
-                _logger.LogInformation("SeaweedFS is ready.");
+                _logger.LogInformation("SeaweedFS is ready (data at {DataDir}).", DataDirectory);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -207,7 +200,7 @@ namespace Scribe.Server
 
         private void AdoptOwnedProcesses()
         {
-            var registryPath = Path.Combine(WeedWorkingDirectory, _options.ProcessRegistryPath);
+            var registryPath = ProcessRegistryFilePath;
 
             if (!File.Exists(registryPath))
             {
@@ -244,7 +237,7 @@ namespace Scribe.Server
 
         private void StopOwned()
         {
-            var registryPath = Path.Combine(WeedWorkingDirectory, _options.ProcessRegistryPath);
+            var registryPath = ProcessRegistryFilePath;
 
             Stop(_seaweedProcess);
 

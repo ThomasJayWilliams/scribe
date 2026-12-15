@@ -8,7 +8,8 @@ that ship with each download.
 ## FFmpeg (`ffmpeg.exe`, `ffprobe.exe`)
 
 - **Upstream:** https://ffmpeg.org/
-- **Windows build used by the packaging script:** [gyan.dev FFmpeg essentials](https://www.gyan.dev/ffmpeg/builds/) (`ffmpeg-release-essentials.zip`)
+- **Windows x64 build used by the packaging script:** [gyan.dev FFmpeg essentials](https://www.gyan.dev/ffmpeg/builds/) (`ffmpeg-release-essentials.zip`)
+- **Windows arm64 build used by the packaging script:** [BtbN FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds/releases) (`ffmpeg-master-latest-winarm64-gpl.zip`)
 - **Typical license for “essentials” builds:** LGPL (see the `LICENSE` / `LICENSE.txt` inside the zip). GPL builds also exist — do **not** substitute a GPL build unless you accept GPL redistribution obligations for the combined work.
 - **Requirements (LGPL summary):** allow reverse engineering for debugging LGPL parts, provide attribution, and if you modify LGPL libraries ship object files / offer corresponding source as required by the license. Shipping unmodified LGPL binaries next to a proprietary/other-licensed app is a common pattern; still read the actual license files.
 
@@ -26,11 +27,11 @@ that ship with each download.
 
 ## .NET runtime (self-contained publish)
 
-- Self-contained `win-x64` publish embeds the .NET runtime under Microsoft’s terms for redistributing the runtime with apps.
+- Self-contained `win-x64` / `win-arm64` publish embeds the .NET runtime under Microsoft’s terms for redistributing the runtime with apps.
 - See: https://dotnet.microsoft.com/
 
 ## Notes for Scribe packaging
 
-- The MSI build script downloads **ffmpeg essentials** and **SeaweedFS `windows_amd64.zip`**; ExifTool is taken from the repo’s committed `exiftool\` folder.
+- The MSI build script downloads arch-matched **ffmpeg** and **SeaweedFS** (`windows_amd64.zip` / `windows_arm64.zip`); ExifTool is taken from the repo’s committed `exiftool\` folder (x64 pack; Windows on ARM may run it via emulation).
 - Do not commit downloaded ffmpeg/weed binaries to git (they are gitignored). Build machines fetch them at package time.
 - After install, runtime data (SQLite DB, SeaweedFS volume files) is created under the install directory.

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Publishes Scribe.Server as self-contained win-x64 and builds an MSI with WiX v5.
+  Publishes Scribe.Server as self-contained Windows and builds an MSI with WiX v5.
 
 .DESCRIPTION
   Run on Windows (PowerShell 5.1+ or 7+). Requires:
@@ -8,9 +8,12 @@
     - Node.js 18+ (npm) for MSI-only wwwroot bundle/minify via esbuild
     - Network access the first time (downloads ffmpeg + weed, restores WiX SDK, npm esbuild)
 
-  Output:
-    artifacts\publish\win-x64\     — published app + bundled tools (minified wwwroot)
-    artifacts\msi\Scribe.msi
+  Output (per -Runtime):
+    artifacts\publish\win-x64\       — published app + bundled tools (minified wwwroot)
+    artifacts\msi\Scribe-win-x64.msi
+    artifacts\publish\win-arm64\
+    artifacts\msi\Scribe-win-arm64.msi
+  Plus companion .sha256 next to each MSI.
 
   Frontend: after publish, packaging/minify-wwwroot.mjs writes scribe*.min.js/css into the
   publish wwwroot (Debug/dev source tree stays readable). Layout serves the bundle when those
@@ -18,12 +21,14 @@
 
 .EXAMPLE
   .\packaging\build-msi.ps1
+  .\packaging\build-msi.ps1 -Runtime win-arm64
   .\packaging\build-msi.ps1 -SkipToolDownload   # when ffmpeg/ and seaweed/ already exist
   .\packaging\build-msi.ps1 -SkipFrontendMinify  # publish without esbuild (not for shipping)
 #>
 [CmdletBinding()]
 param(
     [string]$Configuration = "Release",
+    [ValidateSet("win-x64", "win-arm64")]
     [string]$Runtime = "win-x64",
     [string]$ProductVersion = "",
     [switch]$SkipToolDownload,
@@ -39,6 +44,10 @@ $PublishDir = Join-Path $RepoRoot "artifacts\publish\$Runtime"
 $MsiOutDir = Join-Path $RepoRoot "artifacts\msi"
 $WixProj = Join-Path $PSScriptRoot "msi\Scribe.Installer.wixproj"
 
+$Arch = if ($Runtime -eq "win-arm64") { "arm64" } else { "x64" }
+$InstallerPlatform = if ($Arch -eq "arm64") { "arm64" } else { "x64" }
+$MsiBaseName = "Scribe-$Runtime"
+
 if (-not $ProductVersion) {
     [xml]$csproj = Get-Content $ServerProj
     $ProductVersion = $csproj.Project.PropertyGroup.Version |
@@ -53,7 +62,9 @@ if ($ProductVersion -notmatch '^\d+(\.\d+){1,3}$') {
 }
 
 Write-Host "ProductVersion=$ProductVersion"
+Write-Host "Runtime=$Runtime Arch=$Arch InstallerPlatform=$InstallerPlatform"
 Write-Host "PublishDir=$PublishDir"
+Write-Host "MsiBaseName=$MsiBaseName"
 
 # ImageSharp 4.x requires a Six Labors license for non-Debug builds.
 $sixLaborsArgs = @()
@@ -77,7 +88,9 @@ Place sixlabors.lic at the repo root, or:
 }
 
 if (-not $SkipToolDownload) {
-    & (Join-Path $PSScriptRoot "download-native-tools.ps1") -ServerDir (Join-Path $RepoRoot "src\Scribe.Server")
+    & (Join-Path $PSScriptRoot "download-native-tools.ps1") `
+        -ServerDir (Join-Path $RepoRoot "src\Scribe.Server") `
+        -Arch $Arch
 }
 
 if (-not $SkipPublish) {
@@ -108,7 +121,10 @@ if (-not $SkipPublish) {
 # Ensure tools exist in the publish tree even if CopyToPublishDirectory skipped missing files.
 $toolScript = Join-Path $PSScriptRoot "download-native-tools.ps1"
 if (-not $SkipToolDownload) {
-    & $toolScript -ServerDir (Join-Path $RepoRoot "src\Scribe.Server") -StagingDir $PublishDir
+    & $toolScript `
+        -ServerDir (Join-Path $RepoRoot "src\Scribe.Server") `
+        -StagingDir $PublishDir `
+        -Arch $Arch
 }
 else {
     foreach ($pair in @(
@@ -200,25 +216,43 @@ New-Item -ItemType Directory -Force -Path $MsiOutDir | Out-Null
 # Trailing separator helps WiX Files Include="$(PublishDir)**"
 $PublishDirForWix = $PublishDir.TrimEnd('\', '/') + '\'
 
-Write-Host "Building MSI with WiX..."
+Write-Host "Building MSI with WiX ($InstallerPlatform)..."
 dotnet build $WixProj `
     -c $Configuration `
     -p:ProductVersion=$ProductVersion `
     -p:PublishDir=$PublishDirForWix `
-    -p:OutputPath=$MsiOutDir\
+    -p:OutputPath=$MsiOutDir\ `
+    -p:OutputName=$MsiBaseName `
+    -p:InstallerPlatform=$InstallerPlatform
 
 if ($LASTEXITCODE -ne 0) {
     throw "WiX build failed with exit code $LASTEXITCODE"
 }
 
-$msi = Get-ChildItem $MsiOutDir -Filter "*.msi" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$msi = Get-ChildItem $MsiOutDir -Filter "$MsiBaseName.msi" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $msi) {
-    throw "No .msi produced under $MsiOutDir"
+    # Fallback: any newly built msi matching runtime name prefix.
+    $msi = Get-ChildItem $MsiOutDir -Filter "*.msi" |
+        Where-Object { $_.Name -like "$MsiBaseName*" } |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 1
+}
+if (-not $msi) {
+    throw "No .msi produced under $MsiOutDir for $MsiBaseName"
 }
 
+$shaTarget = Join-Path $MsiOutDir "$MsiBaseName.msi"
+if ($msi.FullName -ne $shaTarget) {
+    Copy-Item -Force $msi.FullName $shaTarget
+}
+$hash = (Get-FileHash -Algorithm SHA256 -Path $shaTarget).Hash.ToLowerInvariant()
+Set-Content -Path ($shaTarget + ".sha256") -Value "$hash  $MsiBaseName.msi" -Encoding ascii
+
 Write-Host ""
-Write-Host "MSI ready: $($msi.FullName)"
+Write-Host "MSI ready: $shaTarget"
+Write-Host "SHA256: $($shaTarget).sha256"
 Write-Host "Installs to: %ProgramFiles%\Scribe"
+Write-Host "User data: %LocalAppData%\Scribe (SQLite DB + Seaweed volume)"
 Write-Host "Start Menu: Scribe (Working Directory = install folder)"
 Write-Host "Launch: Start Menu Scribe (WinExe opens browser to loading tab on :18765, then :5062)"
 Write-Host "Installer UI lets you choose the install folder (WixUI_InstallDir)."

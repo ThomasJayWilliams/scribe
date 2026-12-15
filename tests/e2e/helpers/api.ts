@@ -21,7 +21,14 @@ export type SeededJob = {
 };
 
 const fixturesDir = path.join(__dirname, "..", ".fixtures");
-const dbPath = path.resolve(__dirname, "../../../src/Scribe.Server/Scribe.Server.db");
+function resolveUserDataDbPath(): string {
+  const local =
+    process.env.LOCALAPPDATA
+    || process.env.XDG_DATA_HOME
+    || path.join(process.env.HOME || process.env.USERPROFILE || "", ".local", "share");
+  return path.join(local, "Scribe", "Scribe.Server.db");
+}
+const dbPath = resolveUserDataDbPath();
 const baseURL = () => process.env.SCRIBE_BASE_URL || "http://127.0.0.1:5062";
 /** Fixed PATH for spawned tools (Sonar S4036 — no user-writable PATH entries). */
 const SAFE_TOOL_ENV = {
