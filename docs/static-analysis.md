@@ -26,17 +26,17 @@ Commit the updated lock files with the package change.
 
 ## SonarQube Cloud (OSS)
 
-Workflow: `.github/workflows/sonarcloud.yml` (Linux, SonarScanner for .NET).
+Job **SonarCloud scan** in the single workflow `.github/workflows/ci.yml` (Linux, SonarScanner for .NET).
 
 ### Tokens (never paste into chat)
 
 | GitHub secret | Used by CI? | Purpose |
 | --- | --- | --- |
-| **`SONAR_SECRET_TOKEN`** | Yes | Scanner auth for `.github/workflows/sonarcloud.yml` |
+| **`SONAR_SECRET_TOKEN`** | Yes | Scanner auth for the SonarCloud job in `ci.yml` |
 | `SONAR_CLIENT_TOKEN` | No | UI / local client only — unused by Actions |
 
 Path: GitHub repo → **Settings → Secrets and variables → Actions**  
-If `SONAR_SECRET_TOKEN` is empty, the workflow still runs but scan steps are skipped (`env.SONAR_SECRET_TOKEN` gate — Actions does not allow `if: secrets.*` on jobs).
+If `SONAR_SECRET_TOKEN` is empty, the job still starts but scan steps are skipped (`env.SONAR_SECRET_TOKEN` gate — Actions does not allow `if: secrets.*` on jobs).
 
 ### Organization + project key (safe to share)
 
@@ -59,7 +59,7 @@ If Jerry’s SonarCloud org key or project key **differs**, reply with those two
 
 ## GitHub CodeQL
 
-Workflow: `.github/workflows/codeql.yml` — C# (manual `dotnet build`) and JavaScript on push/PR to `main`, plus a weekly schedule. Results appear under the repo **Security** tab (enable Code scanning if prompted).
+Job **CodeQL** in `.github/workflows/ci.yml` — C# (manual `dotnet build`) and JavaScript, same triggers as the rest of CI (push/`main`, PR→`main`). Results appear under the repo **Security** tab (enable Code scanning if prompted).
 
 ## ESLint (light)
 
@@ -70,4 +70,11 @@ npm install
 npm run lint:js
 ```
 
-CI job: `lint-js` in `.github/workflows/ci.yml`.
+CI job: **ESLint (wwwroot)** in `.github/workflows/ci.yml`.
+
+## Workflows on disk
+
+| File | Role |
+| --- | --- |
+| `.github/workflows/ci.yml` | Day-to-day: build/test, ESLint, SonarCloud, CodeQL |
+| `.github/workflows/release.yml` | Separate ship path: version tags `v*.*.*` + `workflow_dispatch` |

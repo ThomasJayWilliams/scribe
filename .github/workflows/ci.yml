@@ -1,14 +1,14 @@
-# Continuous integration for Scribe.
+# Single CI workflow for Scribe (Jerry: one Actions workflow for day-to-day checks).
 #
-# Triggers:
-#   - Push to main
+# Triggers (only):
+#   - Push to main (every commit)
 #   - Pull requests targeting main
+# Feature branches run only via PR → main (not on push to the feature branch).
 #
-# Windows: restore + Debug build (analyzers + TreatWarningsAsErrors) + xUnit.
-# Ubuntu: light ESLint on wwwroot/js.
-# Playwright / tests/e2e is opt-in only — not hooked into this workflow.
-# SonarCloud / CodeQL are separate workflows. See docs/static-analysis.md.
-# Tag/release builds stay in release.yml.
+# Jobs: Build+test (Roslynator/NetAnalyzers), ESLint, SonarCloud, CodeQL.
+# Tag / manual release path stays in release.yml (separate ship workflow).
+# Playwright / tests/e2e is opt-in only — not hooked here.
+# See docs/static-analysis.md.
 
 name: CI
 
@@ -22,6 +22,9 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
+  security-events: write
+  actions: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -74,3 +77,114 @@ jobs:
 
       - name: Lint
         run: npm run lint:js
+
+  sonarcloud:
+    name: SonarCloud scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Job-level if: secrets.* is invalid; map secret to env and gate steps.
+    env:
+      SONAR_SECRET_TOKEN: ${{ secrets.SONAR_SECRET_TOKEN }}
+      SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+      SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+
+    steps:
+      - name: Skip when SONAR_SECRET_TOKEN is unset
+        if: ${{ env.SONAR_SECRET_TOKEN == '' }}
+        run: echo "SONAR_SECRET_TOKEN not configured; skipping SonarCloud scan."
+
+      - name: Checkout
+        if: ${{ env.SONAR_SECRET_TOKEN != '' }}
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        if: ${{ env.SONAR_SECRET_TOKEN != '' }}
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Setup Java (scanner)
+        if: ${{ env.SONAR_SECRET_TOKEN != '' }}
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache Sonar scanner
+        if: ${{ env.SONAR_SECRET_TOKEN != '' }}
+        id: cache-sonar-scanner
+        uses: actions/cache@v4
+        with:
+          path: .sonar/scanner
+          key: ${{ runner.os }}-sonar-scanner-dotnet
+          restore-keys: |
+            ${{ runner.os }}-sonar-scanner-
+
+      - name: Install SonarScanner for .NET
+        if: ${{ env.SONAR_SECRET_TOKEN != '' && steps.cache-sonar-scanner.outputs.cache-hit != 'true' }}
+        run: |
+          mkdir -p .sonar/scanner
+          dotnet tool update dotnet-sonarscanner --tool-path .sonar/scanner
+
+      - name: Begin / build / end
+        if: ${{ env.SONAR_SECRET_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          ORG="${SONAR_ORGANIZATION:-thomasjaywilliams}"
+          KEY="${SONAR_PROJECT_KEY:-ThomasJayWilliams_scribe}"
+          echo "SonarCloud org=$ORG projectKey=$KEY (token from SONAR_SECRET_TOKEN; value not logged)"
+          if ! .sonar/scanner/dotnet-sonarscanner begin \
+            /k:"$KEY" \
+            /o:"$ORG" \
+            /d:sonar.token="$SONAR_SECRET_TOKEN" \
+            /d:sonar.host.url="https://sonarcloud.io"; then
+            echo "::error::SonarCloud authentication/pre-processing failed. Check GitHub secret SONAR_SECRET_TOKEN (SonarCloud user or analysis token with access to org '$ORG') and that org/projectKey match SonarCloud project Information (or set Actions vars SONAR_ORGANIZATION / SONAR_PROJECT_KEY). Do not paste the token into chat."
+            exit 1
+          fi
+          # Locked restore so packages.lock.json is used (SonarCloud .NET expectation).
+          # Debug: Six Labors license check is skipped via Directory.Build.targets
+          dotnet restore Scribe.slnx --locked-mode
+          dotnet build Scribe.slnx -c Debug --no-restore --no-incremental
+          .sonar/scanner/dotnet-sonarscanner end /d:sonar.token="$SONAR_SECRET_TOKEN"
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            build-mode: manual
+          - language: javascript
+            build-mode: none
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup .NET
+        if: matrix.language == 'csharp'
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - name: Restore + build (C#)
+        if: matrix.language == 'csharp'
+        run: |
+          dotnet restore Scribe.slnx --locked-mode
+          dotnet build Scribe.slnx -c Debug --no-restore
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"

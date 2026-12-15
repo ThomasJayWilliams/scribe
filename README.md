@@ -261,7 +261,7 @@ tests/
 
 ### Tests
 
-CI: `.github/workflows/ci.yml` (push/PR to `main`) — Debug build (Roslynator + NetAnalyzers, warnings as errors) + xUnit + light ESLint. SonarCloud / CodeQL are separate workflows — see [`docs/static-analysis.md`](docs/static-analysis.md). Coverage badge above is a **manual Coverlet stub** (not Codecov); re-measure with:
+CI: single `.github/workflows/ci.yml` (push to `main` / PR→`main`) — Debug build (Roslynator + NetAnalyzers, warnings as errors) + xUnit + ESLint + SonarCloud + CodeQL. Tag releases stay in `release.yml`. Details: [`docs/static-analysis.md`](docs/static-analysis.md). Coverage badge above is a **manual Coverlet stub** (not Codecov); re-measure with:
 
 ```bash
 dotnet test tests/Scribe.Server.Tests/Scribe.Server.Tests.csproj -c Debug \
