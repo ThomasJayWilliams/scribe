@@ -14,7 +14,7 @@
 #
 # Intentionally NOT using workflow_run + checkout of head_sha (Sonar
 # githubactions fork/untrusted-code rule). Main-merge publish is invoked
-# only via workflow_call after green CI jobs in the same repository.
+# via workflow_call after green CI; caller event_name is usually "push".
 
 name: Release
 
