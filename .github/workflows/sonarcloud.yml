@@ -1,11 +1,10 @@
 # SonarQube Cloud analysis (public OSS / free tier).
-# Requires Jerry to:
-#   1. Create a SonarCloud org + import this public GitHub repo
-#   2. Add repository secret SONAR_TOKEN (My Account → Security → Generate Tokens)
-#   3. Align sonar.organization / sonar.projectKey in sonar-project.properties
-#      (or set GitHub Actions variables SONAR_ORGANIZATION / SONAR_PROJECT_KEY)
 #
-# Job is skipped when SONAR_TOKEN is missing so the branch stays green before setup.
+# Auth: repository secret named exactly SONAR_TOKEN (never put the token in git/chat).
+# Org/project defaults (override with vars SONAR_ORGANIZATION / SONAR_PROJECT_KEY):
+#   /o thomasjaywilliams
+#   /k ThomasJayWilliams_scribe
+# See docs/static-analysis.md. Job skipped when SONAR_TOKEN is unset.
 
 name: SonarCloud
 

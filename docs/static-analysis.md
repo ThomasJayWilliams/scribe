@@ -14,16 +14,37 @@ dotnet build Scribe.slnx -c Debug
 
 ## SonarQube Cloud (OSS)
 
-Workflow: `.github/workflows/sonarcloud.yml` (Linux, SonarScanner for .NET). Skips when `SONAR_TOKEN` is unset.
+Workflow: `.github/workflows/sonarcloud.yml` (Linux, SonarScanner for .NET).
 
-**Jerry must:**
+### Token (never paste into chat)
 
-1. Sign up at [SonarQube Cloud](https://sonarcloud.io) (free for public repos) and import this GitHub org/repo.
-2. Create a GitHub Actions repository secret **`SONAR_TOKEN`** (SonarCloud → My Account → Security → Generate Tokens).
-3. Set org/project keys to match SonarCloud project Information:
-   - Edit `sonar-project.properties` (`sonar.organization`, `sonar.projectKey`), **or**
-   - Set Actions variables **`SONAR_ORGANIZATION`** and **`SONAR_PROJECT_KEY`** (override the properties defaults).
-4. Confirm the README SonarCloud badge `id=` matches `sonar.projectKey`.
+The workflow reads **only** the GitHub Actions repository secret named exactly:
+
+**`SONAR_TOKEN`**
+
+Path: GitHub repo → **Settings → Secrets and variables → Actions → New repository secret**  
+Name: `SONAR_TOKEN`  
+Value: token from SonarCloud → **My Account → Security → Generate Tokens**
+
+Do **not** put the token in the repo, PR comments, or chat. The SonarCloud job is skipped while this secret is empty (`if: secrets.SONAR_TOKEN != ''`).
+
+### Organization + project key (safe to share)
+
+Scanner args `/o` and `/k` default to the values in `sonar-project.properties` (overridable by Actions variables `SONAR_ORGANIZATION` / `SONAR_PROJECT_KEY`):
+
+| Setting | Current repo value | Where to confirm in SonarCloud |
+| --- | --- | --- |
+| `sonar.organization` (`/o`) | `thomasjaywilliams` | Org → **Administration** / URL `sonarcloud.io/organizations/<key>` |
+| `sonar.projectKey` (`/k`) | `ThomasJayWilliams_scribe` | Project → **Information** (also README badge `id=`) |
+
+If Jerry’s SonarCloud org key or project key **differs**, reply with those two strings only (not the API token) so `sonar-project.properties` (and the README badge `id=`) can be aligned. Optional: set GitHub Actions **variables** `SONAR_ORGANIZATION` and `SONAR_PROJECT_KEY` instead of editing the file.
+
+**Jerry checklist:**
+
+1. Import this public GitHub repo into SonarCloud (free OSS).
+2. Add GitHub secret **`SONAR_TOKEN`** (name must match exactly).
+3. Confirm org/project keys match the table above, or share the real keys for a repo update.
+4. After the first green SonarCloud run on `main`, the quality-gate badge should resolve.
 
 ## GitHub CodeQL
 
