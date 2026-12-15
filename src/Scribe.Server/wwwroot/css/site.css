@@ -3144,14 +3144,6 @@ main {
     display: none !important;
 }
 
-.sidebar-version-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 10px;
-    color: var(--muted);
-    font-size: 0.78rem;
-}
-
 .sidebar-version-actions {
     display: flex;
     flex-wrap: wrap;

@@ -17770,30 +17770,13 @@
             return;
         }
         sidebarVersionDetail.replaceChildren();
-        if (!version) {
+        // Status line (type · filename · date) removed — version pills + image carry context.
+        // Keep Edit/Delete for manual models only; hide the detail chrome when empty.
+        if (!version || isCivitAiLockedModel(detail)) {
             sidebarVersionDetail.hidden = true;
             return;
         }
         sidebarVersionDetail.hidden = false;
-        const meta = document.createElement("div");
-        meta.className = "sidebar-version-meta";
-        const bits = [];
-        if (version.modelType) {
-            bits.push(version.modelType);
-        }
-        if (version.filename) {
-            bits.push(version.filename);
-        }
-        if (version.releaseDate) {
-            bits.push(formatModelRelease(version.releaseDate));
-        }
-        const metaText = bits.length ? bits.join(" · ") : "—";
-        meta.dataset.searchText = metaText;
-        meta.textContent = metaText;
-        sidebarVersionDetail.append(meta);
-        if (isCivitAiLockedModel(detail)) {
-            return;
-        }
         const actions = document.createElement("div");
         actions.className = "sidebar-version-actions";
         actions.append(
