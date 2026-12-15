@@ -219,8 +219,21 @@ if (-not $msi) {
 Write-Host ""
 Write-Host "MSI ready: $($msi.FullName)"
 Write-Host "Installs to: %ProgramFiles%\Scribe"
+Write-Host "User data: %LocalAppData%\Scribe (SQLite DB + Seaweed volume)"
 Write-Host "Start Menu: Scribe (Working Directory = install folder)"
 Write-Host "Launch: Start Menu Scribe (WinExe opens browser to loading tab on :18765, then :5062)"
 Write-Host "Installer UI lets you choose the install folder (WixUI_InstallDir)."
 Write-Host "Close the Scribe browser tab to shut the app down gracefully."
 Write-Host "Six Labors: set `$env:SixLaborsLicenseKey or place sixlabors.lic at repo root before Release publish."
+
+# Companion checksum for Settings → Check for Updates (hash verify before msiexec).
+$shaTarget = Join-Path $MsiOutDir "Scribe.msi"
+if ($msi.Name -ne "Scribe.msi") {
+    Copy-Item -Force $msi.FullName $shaTarget
+}
+else {
+    $shaTarget = $msi.FullName
+}
+$hash = (Get-FileHash -Algorithm SHA256 -Path $shaTarget).Hash.ToLowerInvariant()
+Set-Content -Path ($shaTarget + ".sha256") -Value "$hash  Scribe.msi" -Encoding ascii
+Write-Host "SHA256: $($shaTarget).sha256"

@@ -88,8 +88,8 @@
       </Component>
 
       <!--
-        SQLite DB and SeaweedFS volume data live under the install directory.
-        Grant Users modify so a normal Start Menu launch can write without elevation.
+        Mutable SQLite / Seaweed volume data live under %LocalAppData%\Scribe (migrated on startup).
+        Still grant Users modify on the install folder for process registries and any leftover writes.
       -->
       <Component Id="InstallFolderAcl" Guid="C2D3E4F5-A6B7-4890-9C1D-2E3F4A5B6C7D">
         <CreateFolder>

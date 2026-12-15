@@ -173,8 +173,8 @@ Scribe applies schema with `CREATE TABLE IF NOT EXISTS` on startup. **There are 
 When you pull a build that changes tables (Workflows, Projects, Pipelines, Models `Filename` UNIQUE, etc.):
 
 1. Stop Scribe.
-2. Delete **`Scribe.Server.db`** next to the content root (project directory for `dotnet run`; install folder for MSI).
-3. Optionally clear Seaweed data under the content root if you want a clean media slate.
+2. Delete **`%LocalAppData%\Scribe\Scribe.Server.db`** (older builds used the content root / install folder — delete that copy too if present).
+3. Optionally clear **`%LocalAppData%\Scribe\seaweed\data`** if you want a clean media slate.
 4. Start Scribe again — tables are recreated empty.
 
 Skipping this after a schema roll leaves you on an old layout and features may fail.

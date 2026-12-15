@@ -874,6 +874,14 @@
                         <h4 class="settings-block-heading">When this tab closes</h4>
                         <div id="server-tab-close-host" class="server-tab-close-host" aria-live="polite"></div>
                     </div>
+                    <div class="settings-block">
+                        <h4 class="settings-block-heading">Updates</h4>
+                        <p class="settings-hint">Checks GitHub Releases for a newer MSI. When an update is available, Install downloads it, verifies SHA-256, stops Scribe and Seaweed, then runs an elevated silent upgrade and relaunches.</p>
+                        <div class="settings-cloud-actions">
+                            <button type="button" id="server-update-check">Check for updates</button>
+                            <button type="button" id="server-update-install" class="danger" hidden disabled>Install update</button>
+                        </div>
+                    </div>
                 </section>
             </div>
         </div>

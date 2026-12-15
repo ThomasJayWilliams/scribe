@@ -179,7 +179,7 @@ Default URLs (`appsettings.json` / launchSettings):
 }
 ```
 
-Seaweed data and the SQLite DB live under the content root (project directory for `dotnet run`; install folder for MSI).
+SQLite DB and Seaweed volume data live under `%LocalAppData%\Scribe\` (migrated automatically from an older install-/content-root copy on startup). The MSI still installs the WinExe + tools under Program Files; Settings → **Check for Updates** can download a newer MSI from GitHub Releases.
 
 ### Settings UI (server-side secrets)
 

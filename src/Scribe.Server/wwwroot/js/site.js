@@ -453,6 +453,8 @@
     const serverSettingsIntro = document.querySelector("#server-settings-intro");
     const serverStatusRefresh = document.querySelector("#server-status-refresh");
     const serverShutdown = document.querySelector("#server-shutdown");
+    const serverUpdateCheck = document.querySelector("#server-update-check");
+    const serverUpdateInstall = document.querySelector("#server-update-install");
     const COMFY_DEFAULT_BASE_URL = "https://cloud.comfy.org";
     const SERVER_READY_POLL_MS = 5000;
     let serverStatusPollTimer = 0;
@@ -462,6 +464,8 @@
     let serverTabCloseMode = "keep";
     let serverTabCloseControl = null;
     let serverTabCloseSaveBusy = false;
+    let serverUpdateBusy = false;
+    let serverUpdateCanInstall = false;
     const TAB_CLOSE_OPTIONS = [
         {
             value: "shutdown",
@@ -1659,6 +1663,21 @@
                 "Shut down Scribe?",
                 "This stops the background server and Seaweed storage. Relaunch from the Start Menu shortcut when you want to use Scribe again.",
                 "Shutdown"
+            );
+        });
+    }
+    if (serverUpdateCheck) {
+        serverUpdateCheck.addEventListener("click", () => {
+            void checkForAppUpdates();
+        });
+    }
+    if (serverUpdateInstall) {
+        serverUpdateInstall.addEventListener("click", () => {
+            showConfirm(
+                "app-update-install",
+                "Install update?",
+                "Scribe will download the MSI, verify its hash, prompt for elevation, shut down, run a silent upgrade, then relaunch. Save any in-progress work first.",
+                "Install"
             );
         });
     }
@@ -6087,6 +6106,10 @@
     async function confirmRemoval() {
         if (removalKind === "tab-close-ask") {
             await resolveTabCloseAsk("shutdown");
+            return;
+        }
+        if (removalKind === "app-update-install") {
+            await runAppUpdateInstall();
             return;
         }
         if (removalKind === "shutdown") {
@@ -11289,6 +11312,137 @@
             confirmDelete.disabled = false;
             if (serverShutdown) {
                 serverShutdown.disabled = serverStatusState === "offline";
+            }
+        }
+    }
+
+    function applyServerUpdateInstallVisibility(data) {
+        serverUpdateCanInstall = !!(data && (data.canInstall || data.CanInstall));
+        if (serverUpdateInstall) {
+            serverUpdateInstall.hidden = !serverUpdateCanInstall;
+            serverUpdateInstall.disabled = !serverUpdateCanInstall || serverUpdateBusy;
+        }
+    }
+
+    function toastForUpdateCheck(data) {
+        const state = ((data && (data.state || data.State)) || "").toLowerCase();
+        const current = (data && (data.currentVersion || data.CurrentVersion)) || "";
+        const latest = (data && (data.latestVersion || data.LatestVersion)) || "";
+        const message = (data && (data.message || data.Message)) || "";
+        if (state === "available") {
+            showInfoToast(
+                message
+                || ((current && latest)
+                    ? ("Update " + latest + " is available (current " + current + ").")
+                    : "An update is available."),
+                { title: "Check for updates" }
+            );
+            return;
+        }
+        if (state === "uptodate") {
+            showInfoToast(
+                message || (current ? ("You are up to date (" + current + ").") : "You are up to date."),
+                { title: "Check for updates" }
+            );
+            return;
+        }
+        showErrorToast(
+            message || "Could not check for updates.",
+            { title: "Check for updates" }
+        );
+    }
+
+    async function checkForAppUpdates() {
+        if (serverUpdateBusy) {
+            return;
+        }
+        serverUpdateBusy = true;
+        if (serverUpdateCheck) {
+            serverUpdateCheck.disabled = true;
+        }
+        if (serverUpdateInstall) {
+            serverUpdateInstall.disabled = true;
+        }
+        showInfoToast("Checking GitHub Releases…", { title: "Check for updates" });
+        try {
+            const response = await fetch("/api/updates/status", { cache: "no-store" });
+            if (!response.ok) {
+                throw new Error("status " + response.status);
+            }
+            const data = await response.json();
+            applyServerUpdateInstallVisibility(data);
+            toastForUpdateCheck(data);
+        } catch (error) {
+            serverUpdateCanInstall = false;
+            if (serverUpdateInstall) {
+                serverUpdateInstall.hidden = true;
+                serverUpdateInstall.disabled = true;
+            }
+            showErrorToast("Could not reach the update service.", { title: "Check for updates" });
+        } finally {
+            serverUpdateBusy = false;
+            if (serverUpdateCheck) {
+                serverUpdateCheck.disabled = false;
+            }
+            if (serverUpdateInstall) {
+                serverUpdateInstall.disabled = !serverUpdateCanInstall;
+            }
+        }
+    }
+
+    async function runAppUpdateInstall() {
+        if (serverUpdateBusy || !serverUpdateCanInstall) {
+            return;
+        }
+        serverUpdateBusy = true;
+        confirmDelete.disabled = true;
+        if (serverUpdateCheck) {
+            serverUpdateCheck.disabled = true;
+        }
+        if (serverUpdateInstall) {
+            serverUpdateInstall.disabled = true;
+        }
+        showInfoToast("Downloading and verifying MSI…", { title: "Updating" });
+        try {
+            const response = await fetch("/api/updates/apply", { method: "POST" });
+            const data = await response.json().catch(() => null);
+            if (!response.ok || !data || !(data.accepted || data.Accepted)) {
+                closeConfirm();
+                const message = (data && (data.message || data.Message))
+                    || ("Install failed (HTTP " + response.status + ").");
+                showErrorToast(message, { title: "Update failed" });
+                return;
+            }
+            closeConfirm();
+            applyServerStatusView("offline", "Updating…");
+            showInfoToast(
+                data.message || data.Message
+                || "Approve the elevation prompt. Scribe will shut down, install, then relaunch.",
+                { title: "Updating" }
+            );
+            for (let attempt = 0; attempt < 40; attempt += 1) {
+                await new Promise((resolve) => window.setTimeout(resolve, 500));
+                try {
+                    const ready = await fetch("/api/ready", { cache: "no-store" });
+                    if (!ready.ok) {
+                        break;
+                    }
+                } catch (error) {
+                    break;
+                }
+            }
+            applyServerStatusView("offline", "Offline");
+        } catch (error) {
+            closeConfirm();
+            showErrorToast("Could not start the update.", { title: "Update failed" });
+        } finally {
+            serverUpdateBusy = false;
+            confirmDelete.disabled = false;
+            if (serverUpdateCheck) {
+                serverUpdateCheck.disabled = false;
+            }
+            if (serverUpdateInstall) {
+                serverUpdateInstall.disabled = !serverUpdateCanInstall;
             }
         }
     }
