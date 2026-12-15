@@ -12,6 +12,18 @@ Free analysis stack for the public [scribe](https://github.com/ThomasJayWilliams
 dotnet build Scribe.slnx -c Debug
 ```
 
+## NuGet lock files
+
+`RestorePackagesWithLockFile` is enabled in `Directory.Build.props`. Each project commits a `packages.lock.json` (SonarCloud uses these for full .NET dependency scanning). CI restores with `--locked-mode`.
+
+After changing `PackageReference`s:
+
+```bash
+dotnet restore Scribe.slnx --force-evaluate
+```
+
+Commit the updated lock files with the package change.
+
 ## SonarQube Cloud (OSS)
 
 Workflow: `.github/workflows/sonarcloud.yml` (Linux, SonarScanner for .NET).
@@ -24,7 +36,7 @@ Workflow: `.github/workflows/sonarcloud.yml` (Linux, SonarScanner for .NET).
 | `SONAR_CLIENT_TOKEN` | No | UI / local client only — unused by Actions |
 
 Path: GitHub repo → **Settings → Secrets and variables → Actions**  
-The SonarCloud job is skipped while `SONAR_SECRET_TOKEN` is empty (`if: secrets.SONAR_SECRET_TOKEN != ''`).
+If `SONAR_SECRET_TOKEN` is empty, the workflow still runs but scan steps are skipped (`env.SONAR_SECRET_TOKEN` gate — Actions does not allow `if: secrets.*` on jobs).
 
 ### Organization + project key (safe to share)
 

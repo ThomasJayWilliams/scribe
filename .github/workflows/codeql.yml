@@ -52,9 +52,11 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
 
-      - name: Build (C#)
+      - name: Restore + build (C#)
         if: matrix.language == 'csharp'
-        run: dotnet build Scribe.slnx -c Debug
+        run: |
+          dotnet restore Scribe.slnx --locked-mode
+          dotnet build Scribe.slnx -c Debug --no-restore
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@v3

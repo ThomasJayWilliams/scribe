@@ -15,6 +15,13 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- NuGet advisory noise only — Six Labors license check is skipped in Directory.Build.targets. -->
     <WarningsNotAsErrors>NU1603;NU1701;NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+
+    <!--
+      NuGet lock files (packages.lock.json): SonarCloud .NET scanning + reproducible restores.
+      Regenerate after PackageReference changes: dotnet restore Scribe.slnx -force-evaluate
+      CI workflows pass locked-mode restore (not auto via CI=true; cloud agents set CI).
+    -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
 
   <ItemGroup>

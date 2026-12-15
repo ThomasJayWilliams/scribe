@@ -5,7 +5,10 @@
 # Org/project defaults (override with vars SONAR_ORGANIZATION / SONAR_PROJECT_KEY):
 #   /o thomasjaywilliams
 #   /k ThomasJayWilliams_scribe
-# See docs/static-analysis.md. Job skipped when SONAR_SECRET_TOKEN is unset.
+# See docs/static-analysis.md.
+#
+# Note: job-level `if: secrets.*` is invalid in Actions ("Unrecognized named-value secrets").
+# Map the secret to job env, then gate steps with `env.SONAR_SECRET_TOKEN`.
 
 name: SonarCloud
 
@@ -30,26 +33,37 @@ jobs:
     name: SonarCloud scan
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    if: ${{ secrets.SONAR_SECRET_TOKEN != '' }}
+    env:
+      SONAR_SECRET_TOKEN: ${{ secrets.SONAR_SECRET_TOKEN }}
+      SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+      SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
 
     steps:
+      - name: Skip when SONAR_SECRET_TOKEN is unset
+        if: ${{ env.SONAR_SECRET_TOKEN == '' }}
+        run: echo "SONAR_SECRET_TOKEN not configured; skipping SonarCloud scan."
+
       - name: Checkout
+        if: ${{ env.SONAR_SECRET_TOKEN != '' }}
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
       - name: Setup .NET
+        if: ${{ env.SONAR_SECRET_TOKEN != '' }}
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "10.0.x"
 
       - name: Setup Java (scanner)
+        if: ${{ env.SONAR_SECRET_TOKEN != '' }}
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Cache Sonar scanner
+        if: ${{ env.SONAR_SECRET_TOKEN != '' }}
         id: cache-sonar-scanner
         uses: actions/cache@v4
         with:
@@ -59,16 +73,13 @@ jobs:
             ${{ runner.os }}-sonar-scanner-
 
       - name: Install SonarScanner for .NET
-        if: steps.cache-sonar-scanner.outputs.cache-hit != 'true'
+        if: ${{ env.SONAR_SECRET_TOKEN != '' && steps.cache-sonar-scanner.outputs.cache-hit != 'true' }}
         run: |
           mkdir -p .sonar/scanner
           dotnet tool update dotnet-sonarscanner --tool-path .sonar/scanner
 
       - name: Begin / build / end
-        env:
-          SONAR_SECRET_TOKEN: ${{ secrets.SONAR_SECRET_TOKEN }}
-          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
-          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+        if: ${{ env.SONAR_SECRET_TOKEN != '' }}
         run: |
           set -euo pipefail
           ORG="${SONAR_ORGANIZATION:-thomasjaywilliams}"
@@ -78,6 +89,8 @@ jobs:
             /o:"$ORG" \
             /d:sonar.token="$SONAR_SECRET_TOKEN" \
             /d:sonar.host.url="https://sonarcloud.io"
+          # Locked restore so packages.lock.json is used (SonarCloud .NET expectation).
           # Debug: Six Labors license check is skipped via Directory.Build.targets
-          dotnet build Scribe.slnx -c Debug --no-incremental
+          dotnet restore Scribe.slnx --locked-mode
+          dotnet build Scribe.slnx -c Debug --no-restore --no-incremental
           .sonar/scanner/dotnet-sonarscanner end /d:sonar.token="$SONAR_SECRET_TOKEN"
