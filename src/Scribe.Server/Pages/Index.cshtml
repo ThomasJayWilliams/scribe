@@ -1,8 +1,7 @@
 @page
 @inject SeaweedFSOptions Seaweed
 @{
-    // Local desktop Filer is HTTP-only (loopback / LAN); not a public TLS endpoint.
-    var filerBase = $"http://{Seaweed.Host}:{Seaweed.FilerPort}"; // NOSONAR S5332
+    var filerBase = Seaweed.FilerBaseUrl;
 }
 
 <script>
