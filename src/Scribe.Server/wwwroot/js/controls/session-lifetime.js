@@ -81,7 +81,7 @@
         if (!session || !owner || !appBase) {
             return;
         }
-        post("/api/shutdown", { beacon: true, keepalive: true });
+        void post("/api/shutdown", { beacon: true, keepalive: true });
     }
 
     function onPageHide(event) {
@@ -134,7 +134,7 @@
         if (!active || handingOff) {
             return;
         }
-        post("/api/session/heartbeat", { keepalive: true });
+        void post("/api/session/heartbeat", { keepalive: true });
     }
 
     function startHeartbeat() {
@@ -180,7 +180,7 @@
         return post("/api/session/claim", { keepalive: true }).then((ok) => {
             if (ok) {
                 startHeartbeat();
-                post("/api/session/heartbeat", { keepalive: true });
+                void post("/api/session/heartbeat", { keepalive: true });
             } else {
                 active = false;
             }
@@ -269,6 +269,12 @@
         if (window.crypto && typeof window.crypto.randomUUID === "function") {
             return window.crypto.randomUUID().replace(/-/g, "");
         }
-        return "o" + String(Date.now()) + Math.random().toString(16).slice(2);
+        if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+            const bytes = new Uint8Array(16);
+            window.crypto.getRandomValues(bytes);
+            return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+        }
+        // Last resort without Web Crypto: time-based id (not Math.random).
+        return "o" + String(Date.now()) + String(performance.now()).replace(".", "");
     };
 })();

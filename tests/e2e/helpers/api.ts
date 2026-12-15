@@ -23,6 +23,18 @@ export type SeededJob = {
 const fixturesDir = path.join(__dirname, "..", ".fixtures");
 const dbPath = path.resolve(__dirname, "../../../src/Scribe.Server/Scribe.Server.db");
 const baseURL = () => process.env.SCRIBE_BASE_URL || "http://127.0.0.1:5062";
+/** Fixed PATH for spawned tools (Sonar S4036 — no user-writable PATH entries). */
+const SAFE_TOOL_ENV = {
+  ...process.env,
+  PATH: "/usr/bin:/bin:/usr/local/bin",
+};
+
+function runTool(command: string, args: string[]): string {
+  return execFileSync(command, args, {
+    encoding: "utf8",
+    env: SAFE_TOOL_ENV,
+  });
+}
 
 export function getDbPath() {
   return dbPath;
@@ -34,9 +46,7 @@ export async function waitForFilerReady(timeoutMs = 120_000) {
   let last = "";
   while (Date.now() - started < timeoutMs) {
     try {
-      const raw = execFileSync("curl", ["-sS", `${baseURL()}/api/ready`], {
-        encoding: "utf8",
-      });
+      const raw = runTool("curl", ["-sS", `${baseURL()}/api/ready`]);
       last = raw;
       const body = JSON.parse(raw);
       if (body && (body.filer === true || body.status === "ready")) {
@@ -84,7 +94,7 @@ export async function uploadPng(
   } = {};
   // Brief retry when a cold start still races the first filer write.
   for (let attempt = 0; attempt < 8; attempt += 1) {
-    raw = execFileSync("curl", args, { encoding: "utf8" });
+    raw = runTool("curl", args);
     try {
       body = JSON.parse(raw);
     } catch {
@@ -107,11 +117,10 @@ export async function uploadPng(
   // IgnoreDuplicates can skip a content-hash hit; reuse the existing library row.
   if (!asset?.id && body.skippedDuplicate && body.existingAssetId) {
     const existingId = Number(body.existingAssetId);
-    const getRaw = execFileSync(
-      "curl",
-      ["-sS", `${baseURL()}/api/assets/${existingId}`],
-      { encoding: "utf8" }
-    );
+    const getRaw = runTool("curl", [
+      "-sS",
+      `${baseURL()}/api/assets/${existingId}`,
+    ]);
     asset = JSON.parse(getRaw);
   }
   if (!asset?.id) {
@@ -202,7 +211,7 @@ INSERT INTO ComfyCloudJobs (
 SELECT Id FROM ComfyCloudJobs WHERE CloudJobId = '${esc(cloudJobId)}';
 `;
 
-  const out = execFileSync("sqlite3", [dbPath, sql], { encoding: "utf8" }).trim();
+  const out = runTool("sqlite3", [dbPath, sql]).trim();
   const id = Number(out.split("\n").pop());
   if (!Number.isFinite(id) || id <= 0) {
     throw new Error(`seedJobWithNodes failed; sqlite out=${JSON.stringify(out)}`);
@@ -277,7 +286,7 @@ INSERT INTO ComfyCloudJobs (
 SELECT Id FROM ComfyCloudJobs WHERE CloudJobId = '${esc(cloudJobId)}';
 `;
 
-  const out = execFileSync("sqlite3", [dbPath, sql], { encoding: "utf8" }).trim();
+  const out = runTool("sqlite3", [dbPath, sql]).trim();
   const id = Number(out.split("\n").pop());
   if (!Number.isFinite(id) || id <= 0) {
     throw new Error(`seedWorkflowJob failed; sqlite out=${JSON.stringify(out)}`);

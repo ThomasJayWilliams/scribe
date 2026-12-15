@@ -139,7 +139,9 @@
         return list.map((node, index) => {
             const id = node.comfyUIId || ("idx:" + index);
             const titleRole = titleRoleToken(node.title);
-            const linkRoles = Array.from(producerRoles.get(id) || []).sort();
+            const linkRoles = Array.from(producerRoles.get(id) || []).sort((a, b) =>
+                String(a).localeCompare(String(b))
+            );
             let graphRole = "";
             if (linkRoles.includes("positive") && !linkRoles.includes("negative")) {
                 graphRole = "positive";

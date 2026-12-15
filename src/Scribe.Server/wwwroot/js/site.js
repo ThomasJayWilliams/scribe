@@ -946,7 +946,7 @@
         assetPage = 1;
         refreshActiveLibrary();
         if (cloudAssetPicker && !cloudAssetPicker.hidden) {
-            loadCloudAssetPickerPage(1, false);
+            void loadCloudAssetPickerPage(1, false);
         }
     });
     if (comfyCloudBaseSave) {
@@ -968,7 +968,7 @@
         comfyCloudBaseInput.addEventListener("keydown", (event) => {
             if (event.key === "Enter") {
                 event.preventDefault();
-                saveComfyCloudBaseUrl();
+                void saveComfyCloudBaseUrl();
             }
         });
     }
@@ -976,7 +976,7 @@
         comfyCloudKeyInput.addEventListener("keydown", (event) => {
             if (event.key === "Enter") {
                 event.preventDefault();
-                saveComfyCloudKey();
+                void saveComfyCloudKey();
             }
         });
     }
@@ -1009,11 +1009,11 @@
             return;
         }
         assetPage -= 1;
-        refresh({ keepPick: true });
+        void refresh({ keepPick: true });
     });
     pageNext.addEventListener("click", () => {
         assetPage += 1;
-        refresh({ keepPick: true });
+        void refresh({ keepPick: true });
     });
     sidebarClose.addEventListener("click", () => closeSidebar());
     scrim.addEventListener("click", () => closeSidebar());
@@ -1084,7 +1084,7 @@
         if (!activeItem || !hasExportableMeta(activeItem)) {
             return;
         }
-        exportWorkflow(activeItem);
+        void exportWorkflow(activeItem);
     });
     if (sidebarSaveWorkflow) {
         sidebarSaveWorkflow.addEventListener("click", () => openWorkflowSaveDialog());
@@ -1098,7 +1098,7 @@
         if (!activeItem || !hasPublishableMeta(activeItem)) {
             return;
         }
-        publishAsset(activeItem);
+        void publishAsset(activeItem);
     });
     if (cloudLoadButton) {
         cloudLoadButton.addEventListener("click", () => {
@@ -1114,7 +1114,7 @@
     if (cloudLoadForm) {
         cloudLoadForm.addEventListener("submit", (event) => {
             event.preventDefault();
-            submitCloudLoadDialog();
+            void submitCloudLoadDialog();
         });
     }
     if (cloudRunButton) {
@@ -1122,7 +1122,7 @@
             if (!activeItem || !canRunOnCloud(activeItem) || cloudRunBusy || cloudWizardLoading) {
                 return;
             }
-            openCloudWizard(activeItem);
+            void openCloudWizard(activeItem);
         });
     }
     if (cloudWizardCancel) {
@@ -1160,7 +1160,7 @@
             }
             event.preventDefault();
             cloudAssetPickerSearchValue = String(cloudAssetPickerSearch.value || "").trim();
-            loadCloudAssetPickerPage(1, false);
+            void loadCloudAssetPickerPage(1, false);
         });
         const searchClear = cloudAssetPickerSearch.closest(".search-field")
             ? cloudAssetPickerSearch.closest(".search-field").querySelector(".search-clear")
@@ -1169,13 +1169,13 @@
             searchClear.addEventListener("click", () => {
                 cloudAssetPickerSearch.value = "";
                 cloudAssetPickerSearchValue = "";
-                loadCloudAssetPickerPage(1, false);
+                void loadCloudAssetPickerPage(1, false);
             });
         }
     }
     editForm.addEventListener("submit", (event) => {
         event.preventDefault();
-        saveEdit();
+        void saveEdit();
     });
     revealButton.addEventListener("click", () => {
         const modelActive = window.__scribeModels && window.__scribeModels.active;
@@ -1347,13 +1347,13 @@
             }
             const item = openWorkflowView;
             closeWorkflowView();
-            openCloudWizard(item, { source: "workflow" });
+            void openCloudWizard(item, { source: "workflow" });
         });
     }
     if (workflowViewExport) {
         workflowViewExport.addEventListener("click", () => {
             if (openWorkflowView && !workflowEditing) {
-                exportLibraryWorkflow(openWorkflowView);
+                void exportLibraryWorkflow(openWorkflowView);
             }
         });
     }
@@ -1424,7 +1424,7 @@
             }
         }
         renderUploadQueue();
-        submitUpload({ retryFailedOnly: true });
+        void submitUpload({ retryFailedOnly: true });
     });
     uploadQueueEl.addEventListener("click", (event) => {
         const button = event.target.closest("[data-upload-action]");
@@ -1446,7 +1446,7 @@
             item.progress = 0;
             item.phase = "queued";
             renderUploadQueue();
-            submitUpload({ onlyIds: [item.id] });
+            void submitUpload({ onlyIds: [item.id] });
             return;
         }
         if (action === "remove") {
@@ -1465,7 +1465,7 @@
     });
     uploadForm.addEventListener("submit", (event) => {
         event.preventDefault();
-        submitUpload();
+        void submitUpload();
     });
     batchToggle.addEventListener("click", () => {
         const open = batchPanel.hidden;
@@ -1546,7 +1546,7 @@
     if (bulkTagForm) {
         bulkTagForm.addEventListener("submit", (event) => {
             event.preventDefault();
-            applyBulkTags();
+            void applyBulkTags();
         });
     }
     if (bulkTagCancel) {
@@ -1554,7 +1554,7 @@
     }
     confirmCancel.addEventListener("click", () => {
         if (removalKind === "tab-close-ask") {
-            resolveTabCloseAsk("keep");
+            void resolveTabCloseAsk("keep");
             return;
         }
         closeConfirm();
@@ -1684,7 +1684,7 @@
         if (event.key === "Enter") {
             event.preventDefault();
             if (tagPickerCreate && !tagPickerCreate.disabled) {
-                createTagPickerTag();
+                void createTagPickerTag();
             }
         }
     });
@@ -1808,12 +1808,12 @@
             return;
         }
         event.preventDefault();
-        openNeighbor(neighbor);
+        void openNeighbor(neighbor);
     });
 
     wireSearchClears();
     mountTagEditors();
-    bootstrapApp();
+    void bootstrapApp();
 
     async function bootstrapApp() {
         const boot = window.ScribeBoot;
@@ -1869,9 +1869,9 @@
             await restoreProjectModeFromSession();
             await refresh();
             if (activeProject && dashboardMode === "workflows") {
-                loadWorkflowsSheet();
+                void loadWorkflowsSheet();
             } else if (activeProject && dashboardMode === "jobs") {
-                loadJobsSheet();
+                void loadJobsSheet();
             }
 
             setBoot("Ready", "Opening the library…", 1);
@@ -2284,14 +2284,14 @@
             return;
         }
         if (isWorkflowsDashboardActive()) {
-            loadWorkflowsSheet();
+            void loadWorkflowsSheet();
             return;
         }
         if (dashboardMode === "models" && window.__scribeModels) {
             window.__scribeModels.refresh(options);
             return;
         }
-        refresh(options);
+        void refresh(options);
     }
 
     function showPager(page, total) {
@@ -2408,7 +2408,7 @@
             if (keepOpen && keepId) {
                 markOpenCard(keepId);
                 if (activeItem && String(activeItem.id) === String(keepId)) {
-                    loadPlace();
+                    void loadPlace();
                 }
             } else if (keepId) {
                 const match = items.find((item) => item.id === keepId);
@@ -2417,7 +2417,7 @@
                     closeSidebar();
                 } else {
                     markOpenCard(keepId);
-                    openAsset(match, card);
+                    void openAsset(match, card);
                 }
             }
         } catch (error) {
@@ -2493,7 +2493,7 @@
                 toggleSelection(card);
                 return;
             }
-            openAsset(item, card);
+            void openAsset(item, card);
         };
         const preview = thumbnail(item, open);
         if (preview) {
@@ -2829,8 +2829,8 @@
         }
         // Links come from the linked Cloud job (Job + optional Workflow) plus Used models.
         // Save-from-asset is fire-and-forget — no workflow↔asset backlink.
-        refreshSidebarJobSection(item && item.id);
-        refreshSidebarUsedModels(item);
+        void refreshSidebarJobSection(item && item.id);
+        void refreshSidebarUsedModels(item);
         setSidebarPayloadTab(sidebarActiveTab || "metadata");
         applyPromptSearch(sidebarPayload, sidebarFind.value, sidebarFind);
     }
@@ -4261,7 +4261,7 @@
             const previous = sidebarReturnStack.pop();
             const returnId = Number(previous && previous.id) || 0;
             if (returnId > 0) {
-                openAsset(
+                void openAsset(
                     { id: returnId },
                     null,
                     {
@@ -4269,7 +4269,8 @@
                         keepReturnStack: true
                     }
                 );
-                return true;
+                // Navigated to previous asset instead of fully closing.
+                return false;
             }
         }
         loadTicket += 1;
@@ -4561,7 +4562,7 @@
         if (note) {
             showInfoToast(note, { title: "Upload note" });
         }
-        submitUpload({
+        void submitUpload({
             omitComment: true,
             tags: uploadSharedTags,
             nsfw: uploadSharedNsfw,
@@ -6046,7 +6047,7 @@
                     onClick: () => {
                         // Keep the details dialog open underneath; elevate the asset sidebar.
                         setAssetOverDialog(true);
-                        openAsset({ id: assetId });
+                        void openAsset({ id: assetId });
                     }
                 });
                 rowHost.append(view);
@@ -6131,7 +6132,7 @@
                     closeWorkflowView();
                     showInfoToast("Removed from project.", { title: "Project", success: true });
                     if (isWorkflowsDashboardActive()) {
-                        loadWorkflowsSheet();
+                        void loadWorkflowsSheet();
                     }
                     return;
                 }
@@ -6146,7 +6147,7 @@
                 closeWorkflowView();
                 showInfoToast("Workflow deleted.", { title: "Deleted", success: true });
                 if (isWorkflowsDashboardActive()) {
-                    loadWorkflowsSheet();
+                    void loadWorkflowsSheet();
                 }
             } catch (error) {
                 showErrorToast(
@@ -6264,13 +6265,13 @@
                     await openRemovedNeighbor(follow, removedId);
                     if (!sidebar.hidden && activeItem && String(activeItem.id) !== String(removedId)) {
                         showInfoToast("Removed from project.", { title: "Project", success: true });
-                        refresh();
+                        void refresh();
                         return;
                     }
                 }
                 closeSidebar();
                 showInfoToast("Removed from project.", { title: "Project", success: true });
-                refresh();
+                void refresh();
                 return;
             }
             const response = await fetch("/api/assets/" + removedId, { method: "DELETE" });
@@ -6289,7 +6290,7 @@
             }
             closeSidebar();
             showInfoToast("Asset deleted.", { title: "Deleted", success: true });
-            refresh();
+            void refresh();
         } catch (error) {
             showErrorToast(
                 isProjectModeActive()
@@ -6420,11 +6421,11 @@
                 pctText: "100%"
             });
             if (workflows) {
-                loadWorkflowsSheet();
+                void loadWorkflowsSheet();
             } else if (models && window.__scribeModels) {
                 window.__scribeModels.refresh({ quiet: true });
             } else {
-                refresh();
+                void refresh();
             }
         } catch (error) {
             settleBatchToast({
@@ -6560,8 +6561,8 @@
 
     function lightboxShownSize() {
         return {
-            width: parseFloat(lightboxImage.style.width) || 0,
-            height: parseFloat(lightboxImage.style.height) || 0
+            width: Number.parseFloat(lightboxImage.style.width) || 0,
+            height: Number.parseFloat(lightboxImage.style.height) || 0
         };
     }
 
@@ -6900,7 +6901,7 @@
         tagSheet.hidden = false;
         syncTagSheetCreate();
         tagSheetSearch.focus();
-        loadTagSheet();
+        void loadTagSheet();
     }
 
     function closeTagSheet() {
@@ -6988,10 +6989,10 @@
             }
         }
         if (selected === "assets" && openJobModalJob) {
-            renderJobAssetsPanel(openJobModalJob);
+            void renderJobAssetsPanel(openJobModalJob);
         }
         if (selected === "compare" && openJobModalJob) {
-            renderJobComparePanel(openJobModalJob);
+            void renderJobComparePanel(openJobModalJob);
         }
     }
 
@@ -7106,13 +7107,13 @@
         if (!job) {
             return;
         }
-        renderJobInfoPanel(job);
+        void renderJobInfoPanel(job);
         renderJobInfoActions(job);
         if (openJobModalPanel === "assets") {
-            renderJobAssetsPanel(job);
+            void renderJobAssetsPanel(job);
         }
         if (openJobModalPanel === "compare") {
-            renderJobComparePanel(job);
+            void renderJobComparePanel(job);
         }
     }
 
@@ -7454,7 +7455,7 @@
             if (job.hasPrompt) {
                 append("Rerun", "green", () => {
                     closeJobSheet();
-                    rerunCloudJobFromHistory(job.id);
+                    void rerunCloudJobFromHistory(job.id);
                 });
             }
         }
@@ -7991,7 +7992,7 @@
                     return;
                 }
                 if (openJobModalJob && openJobModalPanel === "compare") {
-                    renderJobComparePanel(openJobModalJob);
+                    void renderJobComparePanel(openJobModalJob);
                 }
             }
         };
@@ -8564,7 +8565,7 @@
                 if (sidebarLinkedJobId > 0) {
                     // Job modal on top of the current asset sidebar.
                     setAssetOverJob(false);
-                    openJobSheet(sidebarLinkedJobId);
+                    void openJobSheet(sidebarLinkedJobId);
                 }
             }
         });
@@ -8661,7 +8662,7 @@
             ariaLabel: "View workflow",
             onClick: () => {
                 if (sidebarLinkedWorkflowId > 0) {
-                    openWorkflowViewModal(sidebarLinkedWorkflowId);
+                    void openWorkflowViewModal(sidebarLinkedWorkflowId);
                 }
             }
         });
@@ -8685,7 +8686,7 @@
             });
         }
         // Source opens on top of the current output asset sidebar; close restores it.
-        openAsset({ id: id }, null, { jobContext: true, keepReturnStack: true });
+        void openAsset({ id: id }, null, { jobContext: true, keepReturnStack: true });
     }
 
     async function refreshSidebarJobSection(assetId) {
@@ -8965,9 +8966,9 @@
                     : "assets";
         if (mode === dashboardMode && !allowSwitch) {
             if (mode === "jobs") {
-                loadJobsSheet();
+                void loadJobsSheet();
             } else if (mode === "workflows") {
-                loadWorkflowsSheet();
+                void loadWorkflowsSheet();
             } else if (mode === "models" && window.__scribeModels) {
                 window.__scribeModels.refresh();
             }
@@ -9055,9 +9056,9 @@
         }
 
         if (jobs) {
-            loadJobsSheet();
+            void loadJobsSheet();
             scheduleJobsHistoryPoll();
-            refreshComfyCredits();
+            void refreshComfyCredits();
             scheduleComfyCreditsPoll();
             return;
         }
@@ -9071,7 +9072,7 @@
         }
 
         if (workflows) {
-            loadWorkflowsSheet();
+            void loadWorkflowsSheet();
             return;
         }
 
@@ -9098,7 +9099,7 @@
         }
 
         if (manual || modeChanged) {
-            refresh();
+            void refresh();
         }
     }
 
@@ -9166,9 +9167,9 @@
     function openJobsSheet() {
         // Do not switch the global Assets|Workflows|Jobs tab. Refresh only when already on Jobs.
         if (isJobsDashboardActive()) {
-            loadJobsSheet();
+            void loadJobsSheet();
             scheduleJobsHistoryPoll();
-            refreshComfyCredits();
+            void refreshComfyCredits();
             scheduleComfyCreditsPoll();
             return;
         }
@@ -9333,7 +9334,7 @@
                         pickWorkflowRow();
                         return;
                     }
-                    openWorkflowViewModal(workflow.id);
+                    void openWorkflowViewModal(workflow.id);
                 }
             }
         ];
@@ -9346,7 +9347,7 @@
                         pickWorkflowRow();
                         return;
                     }
-                    openCloudWizard(workflow, { source: "workflow" });
+                    void openCloudWizard(workflow, { source: "workflow" });
                 }
             });
         }
@@ -9577,7 +9578,7 @@
                 if (typeof autoLinkNewMembersToActiveProject === "function") {
                     await autoLinkNewMembersToActiveProject("workflow", [createdId]);
                 }
-                loadWorkflowsSheet();
+                void loadWorkflowsSheet();
             } catch (error) {
                 hideBatchToastIf("workflow-add");
                 showErrorToast("Could not add workflow.", { title: "Add workflows" });
@@ -9654,7 +9655,7 @@
                     .filter((id) => id > 0);
                 await autoLinkNewMembersToActiveProject("workflow", createdIds);
             }
-            loadWorkflowsSheet();
+            void loadWorkflowsSheet();
         } catch (error) {
             hideBatchToastIf("workflow-add");
             showErrorToast("Could not add workflows.", { title: "Add workflows" });
@@ -9936,7 +9937,7 @@
                 // Still exit edit; list refresh may pick up changes.
                 setWorkflowEditing(false);
                 if (isWorkflowsDashboardActive()) {
-                    loadWorkflowsSheet();
+                    void loadWorkflowsSheet();
                 }
                 return;
             }
@@ -9949,7 +9950,7 @@
                 renderWorkflowNodesPanel(detail);
             }
             if (isWorkflowsDashboardActive()) {
-                loadWorkflowsSheet();
+                void loadWorkflowsSheet();
             }
             settleBatchToast({
                 kind: "workflow-edit",
@@ -10159,7 +10160,7 @@
             }
             // No Links backlink — save-from-asset is fire-and-forget.
             if (isWorkflowsDashboardActive()) {
-                loadWorkflowsSheet();
+                void loadWorkflowsSheet();
             }
         } catch (error) {
             hideBatchToastIf("workflow-save");
@@ -10600,7 +10601,7 @@
         if (jobSheet && !jobSheet.hidden) {
             setAssetOverJob(true);
         }
-        openAsset({ id: id }, null, { jobContext: true });
+        void openAsset({ id: id }, null, { jobContext: true });
     }
 
     function pruneJobsSheetItems() {
@@ -10674,7 +10675,7 @@
             return;
         }
         jobsHistoryPollTimer = window.setTimeout(() => {
-            pollJobsHistoryLive();
+            void pollJobsHistoryLive();
         }, 2000);
     }
 
@@ -10728,7 +10729,7 @@
             if (updatedOpen && !cloudJobsEqualForModal(openJobModalJob, updatedOpen)) {
                 openJobModalJob = updatedOpen;
                 if (openJobModalPanel === "info") {
-                    renderJobInfoPanel(updatedOpen);
+                    void renderJobInfoPanel(updatedOpen);
                     renderJobInfoActions(updatedOpen);
                 } else {
                     renderJobSheet(updatedOpen);
@@ -10796,7 +10797,7 @@
         }
         if (status === "succeeded") {
             toastJobCompleted(next);
-            refreshComfyCredits();
+            void refreshComfyCredits();
             return;
         }
         if (status === "canceled" || status === "cancelled") {
@@ -10907,8 +10908,8 @@
             panel.hidden = panel.dataset.settingsPanel !== selected;
         }
         if (selected === "comfy-cloud") {
-            refreshComfyCloudSettings();
-            refreshComfyCredits();
+            void refreshComfyCloudSettings();
+            void refreshComfyCredits();
             scheduleComfyCreditsPoll();
             if (comfyCloudBaseInput) {
                 comfyCloudBaseInput.focus();
@@ -10928,8 +10929,8 @@
                     civitaiKey.focus();
                 }
             } else if (selected === "server") {
-                refreshServerStatus({ force: true });
-                loadServerTabCloseSettings();
+                void refreshServerStatus({ force: true });
+                void loadServerTabCloseSettings();
                 if (serverShutdown) {
                     serverShutdown.focus();
                 }
@@ -11075,7 +11076,7 @@
             value: serverTabCloseMode,
             options: TAB_CLOSE_OPTIONS,
             onChange: (value) => {
-                saveServerTabCloseMode(value);
+                void saveServerTabCloseMode(value);
             }
         });
         serverTabCloseHost.replaceChildren(serverTabCloseControl);
@@ -11229,18 +11230,18 @@
 
     function startServerStatusPolling() {
         stopServerStatusPolling();
-        refreshServerStatus();
+        void refreshServerStatus();
         serverStatusPollTimer = window.setInterval(() => {
             if (document.hidden) {
                 return;
             }
-            refreshServerStatus();
+            void refreshServerStatus();
         }, SERVER_READY_POLL_MS);
         if (!serverStatusVisBound) {
             serverStatusVisBound = true;
             document.addEventListener("visibilitychange", () => {
                 if (!document.hidden) {
-                    refreshServerStatus();
+                    void refreshServerStatus();
                 }
             });
         }
@@ -11316,7 +11317,7 @@
         }
         setComfyCloudStatusText(parts.join(" · "));
         setComfySidebarActions(!sidebar.hidden);
-        refreshComfyCredits();
+        void refreshComfyCredits();
     }
 
     function formatComfyCredits(value) {
@@ -11379,7 +11380,7 @@
             return;
         }
         comfyCreditsPollTimer = window.setTimeout(() => {
-            refreshComfyCredits().finally(() => scheduleComfyCreditsPoll());
+            void refreshComfyCredits().finally(() => scheduleComfyCreditsPoll());
         }, COMFY_CREDITS_POLL_MS);
     }
 
@@ -11600,7 +11601,7 @@
                     comfyCreditsMessage = "";
                     renderComfyCreditsUi();
                 } else {
-                    refreshComfyCredits();
+                    void refreshComfyCredits();
                 }
                 showInfoToast(data.message || "Connected.", {
                     title: "Comfy API",
@@ -11719,7 +11720,7 @@
             input.addEventListener("keydown", (event) => {
                 if (event.key === "Enter") {
                     event.preventDefault();
-                    saveTagRename(id);
+                    void saveTagRename(id);
                 }
             });
             row.append(input);
@@ -11770,10 +11771,10 @@
                 }
                 if (targetMode === "models") {
                     modelPage = 1;
-                    refreshModels();
+                    void refreshModels();
                 } else {
                     assetPage = 1;
-                    refresh();
+                    void refresh();
                 }
             });
             const edit = ctaButton({ label: "Edit", tone: "gold", className: "tag-sheet-action tag-sheet-edit" });
@@ -11888,7 +11889,7 @@
                 await loadTagSheet();
             }
             showInfoToast("Tag renamed to \"" + read.name + "\".", { title: "Renamed", success: true });
-            refresh();
+            void refresh();
         } catch (error) {
             tagSheetBusy = false;
             if (ticket === tagSheetTicket && !tagSheet.hidden) {
@@ -11993,7 +11994,7 @@
         if (children.length === 0) {
             return 0;
         }
-        const gap = parseFloat(getComputedStyle(row).columnGap);
+        const gap = Number.parseFloat(getComputedStyle(row).columnGap);
         const spacing = Number.isFinite(gap) ? gap : 0;
         let total = spacing * (children.length - 1);
         for (const child of children) {
@@ -13276,7 +13277,7 @@
         if (cloudAssetPickerSearch) {
             cloudAssetPickerSearch.focus();
         }
-        loadCloudAssetPickerPage(1, false);
+        void loadCloudAssetPickerPage(1, false);
     }
 
     async function loadCloudAssetPickerPage(page, append) {
@@ -13427,14 +13428,14 @@
             }
         };
         pick.addEventListener("click", () => {
-            selectAsset();
+            void selectAsset();
         });
         pick.addEventListener("keydown", (event) => {
             if (event.key !== "Enter" && event.key !== " ") {
                 return;
             }
             event.preventDefault();
-            selectAsset();
+            void selectAsset();
         });
 
         const view = window.ScribeControls && ctaButton({
@@ -13446,7 +13447,7 @@
             event.preventDefault();
             event.stopPropagation();
             setAssetOverCloudPicker(true);
-            openAsset({ id: asset.id });
+            void openAsset({ id: asset.id });
         });
 
         card.append(pick, view);
@@ -14064,7 +14065,7 @@
                         renderJobSheet(refreshed);
                     }
                 }
-                refresh({ keepPick: true });
+                void refresh({ keepPick: true });
                 return;
             }
             const savedId = result && result.asset && result.asset.id;
@@ -14095,7 +14096,7 @@
                 return;
             }
             if (savedId) {
-                openAsset({ id: savedId });
+                void openAsset({ id: savedId });
             }
         } catch (error) {
             hideBatchToastIf("cloud-save");
@@ -14396,7 +14397,7 @@
         if (changed || (options && options.force)) {
             if (dashboardMode === "assets" && activeProject) {
                 assetPage = 1;
-                refresh();
+                void refresh();
             }
         }
     }
@@ -14404,12 +14405,12 @@
     function refreshProjectModeScopedLists() {
         // Sticky dashboard tab: only refresh the active surface under the new scope.
         if (dashboardMode === "workflows") {
-            loadWorkflowsSheet();
+            void loadWorkflowsSheet();
         } else if (dashboardMode === "jobs") {
-            loadJobsSheet();
+            void loadJobsSheet();
         } else {
             assetPage = 1;
-            refresh();
+            void refresh();
         }
     }
 
@@ -14845,11 +14846,11 @@
                 await loadProjectSheet();
             }
             if (dashboardMode === "assets") {
-                refresh();
+                void refresh();
             } else if (dashboardMode === "workflows") {
-                loadWorkflowsSheet();
+                void loadWorkflowsSheet();
             } else if (dashboardMode === "jobs") {
-                loadJobsSheet();
+                void loadJobsSheet();
             }
         } catch (error) {
             showErrorToast("Could not delete project.", { title: "Projects" });
@@ -14941,9 +14942,9 @@
             });
             if (activeProject && activeProject.id === projectId) {
                 if (dashboardMode === "assets" && target.kind === "asset") {
-                    refresh({ keepOpen: true, keepId: true });
+                    void refresh({ keepOpen: true, keepId: true });
                 } else if (dashboardMode === "workflows" && target.kind === "workflow") {
-                    loadWorkflowsSheet();
+                    void loadWorkflowsSheet();
                 }
             }
         } catch (error) {
@@ -14954,7 +14955,7 @@
     // Project UI event wiring
     if (projectsOpen) {
         projectsOpen.addEventListener("click", () => {
-            openProjectSheet();
+            void openProjectSheet();
         });
     }
     if (projectSheetClose) {
@@ -14976,7 +14977,7 @@
         projectSheetSearch.addEventListener("keydown", (event) => {
             if (event.key === "Enter") {
                 event.preventDefault();
-                loadProjectSheet();
+                void loadProjectSheet();
             }
         });
         const clear = projectSheetSearch.closest(".search-field");
@@ -14984,7 +14985,7 @@
         if (clearBtn) {
             clearBtn.addEventListener("click", () => {
                 projectSheetSearch.value = "";
-                loadProjectSheet();
+                void loadProjectSheet();
             });
         }
     }
@@ -15085,7 +15086,7 @@
                 return;
             }
             closeSidebarActions();
-            openProjectPicker("asset", activeItem.id);
+            void openProjectPicker("asset", activeItem.id);
         });
     }
     if (workflowViewAddProject) {
@@ -15093,7 +15094,7 @@
             if (isProjectModeActive() || !openWorkflowView || !(openWorkflowView.id > 0)) {
                 return;
             }
-            openProjectPicker("workflow", openWorkflowView.id);
+            void openProjectPicker("workflow", openWorkflowView.id);
         });
     }
 
@@ -15951,7 +15952,7 @@
                     tone: "red",
                     onClick: () => {
                         pipelineSetupStageDrafts[i].handoffPins.splice(pinIndex, 1);
-                        renderPipelineSetupPins();
+                        void renderPipelineSetupPins();
                     }
                 });
                 cardHead.append(cardTitle, removePin);
@@ -16041,7 +16042,7 @@
                         from: { nodeId: "", slot: 0 },
                         to: { nodeId: "", slot: 0 }
                     });
-                    renderPipelineSetupPins();
+                    void renderPipelineSetupPins();
                 }
             });
             section.append(addPin);
@@ -16772,7 +16773,7 @@
         pipelineSheetSearch.addEventListener("keydown", (event) => {
             if (event.key === "Enter") {
                 event.preventDefault();
-                loadPipelineSheet();
+                void loadPipelineSheet();
             }
         });
         const clear = pipelineSheetSearch.closest(".search-field");
@@ -16781,7 +16782,7 @@
             if (btn) {
                 btn.addEventListener("click", () => {
                     pipelineSheetSearch.value = "";
-                    loadPipelineSheet();
+                    void loadPipelineSheet();
                 });
             }
         }
@@ -16857,7 +16858,7 @@
     if (pipelineViewEdit) {
         pipelineViewEdit.addEventListener("click", () => {
             if (openPipelineView && openPipelineView.id > 0) {
-                openPipelineSetup(openPipelineView.id);
+                void openPipelineSetup(openPipelineView.id);
             }
         });
     }
@@ -17162,7 +17163,7 @@
 
     function formatVersionSizeGb(version) {
         const file = resolveVersionDownloadFile(version);
-        const sizeKB = file && file.sizeKB != null ? Number(file.sizeKB) : NaN;
+        const sizeKB = file && file.sizeKB != null ? Number(file.sizeKB) : Number.NaN;
         if (!Number.isFinite(sizeKB) || sizeKB <= 0) {
             return "";
         }
@@ -17173,8 +17174,15 @@
         if (gb >= 1) {
             return gb.toFixed(2) + " GB";
         }
-        // Sub-GB weights still shown in GB as requested.
-        return gb.toFixed(3).replace(/0+$/, "").replace(/\.$/, "") + " GB";
+        // Sub-GB weights still shown in GB as requested (trim trailing zeros without regex).
+        let trimmed = gb.toFixed(3);
+        while (trimmed.includes(".") && trimmed.endsWith("0")) {
+            trimmed = trimmed.slice(0, -1);
+        }
+        if (trimmed.endsWith(".")) {
+            trimmed = trimmed.slice(0, -1);
+        }
+        return trimmed + " GB";
     }
 
     function setModelDownloadLabel(sizeLabel) {
@@ -17287,7 +17295,7 @@
                 toggleSelection(card);
                 return;
             }
-            openModel(item, card);
+            void openModel(item, card);
         };
         const preview = thumbnail(item, open);
         if (preview) {
@@ -17402,7 +17410,7 @@
                 if (!match) {
                     closeSidebar();
                 } else {
-                    openModel(match);
+                    void openModel(match);
                 }
             }
         } catch (error) {
@@ -17595,7 +17603,9 @@
         term.textContent = title;
         const detail = document.createElement("dd");
         detail.className = "recipe-card recipe-model model-description-html";
-        const plain = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        const stripHost = document.createElement("div");
+        stripHost.innerHTML = html;
+        const plain = String(stripHost.textContent || "").replace(/\s+/g, " ").trim();
         detail.dataset.searchText = plain;
         detail.dataset.searchHtml = html;
         detail.innerHTML = html;
@@ -18696,7 +18706,7 @@
         modelsCivitaiUrl.addEventListener("keydown", (event) => {
             if (event.key === "Enter") {
                 event.preventDefault();
-                uploadFromCivitAiUrl();
+                void uploadFromCivitAiUrl();
             }
         });
     }
@@ -18717,7 +18727,7 @@
     if (modelVersionAdd) {
         modelVersionAdd.addEventListener("click", () => {
             if (activeModel) {
-                openModelVersionDialog(activeModel, null);
+                void openModelVersionDialog(activeModel, null);
             }
         });
     }
@@ -18734,7 +18744,7 @@
         civitaiKeyInput.addEventListener("keydown", (event) => {
             if (event.key === "Enter") {
                 event.preventDefault();
-                saveCivitAiKey();
+                void saveCivitAiKey();
             }
         });
     }

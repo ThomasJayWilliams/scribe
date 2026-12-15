@@ -1,0 +1,12 @@
+{
+  "name": "scribe",
+  "private": true,
+  "description": "Root tooling for light wwwroot JS lint (not used by the WinExe host).",
+  "scripts": {
+    "lint:js": "eslint \"src/Scribe.Server/wwwroot/js/**/*.js\""
+  },
+  "devDependencies": {
+    "eslint": "^9.39.1",
+    "globals": "^16.4.0"
+  }
+}

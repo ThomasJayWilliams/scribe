@@ -18,5 +18,9 @@ namespace Scribe.Server
         public string MasterUrl => Host + ":" + MasterPort;
         public string VolumeUrl => Host + ":" + VolumePort;
         public string FilerUrl => Host + ":" + FilerPort;
+
+        // Local desktop Filer is HTTP-only (loopback / LAN); not a public TLS endpoint.
+        public string FilerBaseUrl =>
+            new UriBuilder("http", Host, FilerPort).Uri.GetLeftPart(UriPartial.Authority); // NOSONAR S5332
     }
 }

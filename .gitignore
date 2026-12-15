@@ -299,6 +299,9 @@ FakesAssemblies/
 .ntvs_analysis.dat
 node_modules/
 
+# SonarScanner for .NET local tool / cache (CI)
+.sonar/
+
 # NuGet packages restored into this repo
 .nuget/
 

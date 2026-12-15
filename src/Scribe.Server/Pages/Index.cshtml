@@ -1,7 +1,7 @@
 @page
 @inject SeaweedFSOptions Seaweed
 @{
-    var filerBase = $"http://{Seaweed.Host}:{Seaweed.FilerPort}";
+    var filerBase = Seaweed.FilerBaseUrl;
 }
 
 <script>
@@ -17,7 +17,7 @@
         <div class="sidebar-bar" id="sidebar-view-bar">
             <div class="sidebar-top">
                 <div class="sidebar-head" id="sidebar-head">
-                    <h2 id="sidebar-title" class="sidebar-title" hidden></h2>
+                    <h2 id="sidebar-title" class="sidebar-title" hidden>Details</h2>
                     <div class="sidebar-head-end">
                         <div id="sidebar-tags" class="tags sidebar-tags is-fit"></div>
                     </div>
@@ -399,7 +399,7 @@
         <section class="add-section">
             <h3 class="add-heading">Workflows</h3>
             <div id="workflow-upload-drop" class="upload-drop">
-                <input id="workflow-upload-file" type="file" accept="application/json,.json" multiple />
+                <input id="workflow-upload-file" type="file" accept="application/json,.json" multiple aria-label="Choose workflow JSON files" />
                 <div class="upload-drop-copy">
                     <button type="button" id="workflow-upload-browse" class="app-cta">Choose JSON</button>
                     <span id="workflow-upload-drop-hint">or drop .json here (Prompt, UI Workflow, or Scribe envelope)</span>
@@ -587,7 +587,7 @@
         <section class="add-section">
             <h3 class="add-heading">Assets</h3>
             <div id="upload-drop" class="upload-drop">
-                <input id="upload-file" type="file" accept="image/*,video/*" multiple />
+                <input id="upload-file" type="file" accept="image/*,video/*" multiple aria-label="Choose asset files" />
                 <div class="upload-drop-copy">
                     <button type="button" id="upload-browse">Choose assets</button>
                     <span id="upload-drop-hint">or drop images and videos here (up to 1000)</span>
@@ -733,7 +733,7 @@
         </nav>
         <div class="job-work">
             <div class="job-work-head">
-                <h3 id="job-work-title" class="job-panel-title" hidden></h3>
+                <h3 id="job-work-title" class="job-panel-title" hidden>Job</h3>
                 <div id="job-info-actions" class="job-info-actions"></div>
                 <div id="job-assets-blur-switch-host" class="job-compare-switch-host job-assets-blur-switch-host" hidden></div>
                 <div id="job-asset-output-actions" class="job-asset-output-actions" hidden></div>

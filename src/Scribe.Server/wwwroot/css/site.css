@@ -4192,7 +4192,10 @@ button:focus-visible {
     border-style: solid;
     border-radius: 999px;
     box-shadow: none;
-    font: 400 0.75rem/1.7 inherit;
+    font-weight: 400;
+    font-size: 0.75rem;
+    line-height: 1.7;
+    font-family: inherit;
     cursor: pointer;
 }
 
@@ -5136,7 +5139,10 @@ button:focus-visible {
     border-style: solid;
     border-radius: 999px;
     box-shadow: none;
-    font: 400 0.75rem/1.7 inherit;
+    font-weight: 400;
+    font-size: 0.75rem;
+    line-height: 1.7;
+    font-family: inherit;
     text-transform: none;
     letter-spacing: 0;
     cursor: pointer;

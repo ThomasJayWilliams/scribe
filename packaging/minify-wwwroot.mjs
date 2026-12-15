@@ -54,12 +54,22 @@ const OUT_CONTROLS = "js/scribe-controls.min.js";
 const OUT_SITE = "js/scribe.min.js";
 const OUT_CSS = "css/scribe.min.css";
 
+/** Resolve a path under wwwroot; reject .. escape (Sonar path-traversal). */
+function resolveUnderRoot(rel) {
+    const full = path.resolve(root, rel);
+    const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
+    if (full !== root && !full.startsWith(rootPrefix)) {
+        throw new Error(`Path escapes wwwroot: ${rel}`);
+    }
+    return full;
+}
+
 function existsRel(rel) {
-    return fs.existsSync(path.join(root, rel));
+    return fs.existsSync(resolveUnderRoot(rel));
 }
 
 function readRel(rel) {
-    const full = path.join(root, rel);
+    const full = resolveUnderRoot(rel);
     if (!fs.existsSync(full)) {
         throw new Error(`Missing ${full}`);
     }
@@ -106,7 +116,7 @@ async function minifyCss(code, label) {
 }
 
 function writeRel(rel, contents) {
-    const full = path.join(root, rel);
+    const full = resolveUnderRoot(rel);
     fs.mkdirSync(path.dirname(full), { recursive: true });
     fs.writeFileSync(full, contents);
     const kb = (Buffer.byteLength(contents) / 1024).toFixed(1);
@@ -114,7 +124,7 @@ function writeRel(rel, contents) {
 }
 
 function removeRel(rel) {
-    const full = path.join(root, rel);
+    const full = resolveUnderRoot(rel);
     if (fs.existsSync(full)) {
         fs.unlinkSync(full);
     }

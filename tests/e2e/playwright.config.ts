@@ -18,7 +18,7 @@ const pathEnv = [dotnetHome, process.env.PATH].filter(Boolean).join(path.delimit
 
 export default defineConfig({
   testDir: "./",
-  testMatch: /.*\.spec\.ts/,
+  testMatch: /\.spec\.ts$/,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 0,

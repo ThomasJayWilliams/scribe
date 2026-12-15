@@ -1,6 +1,6 @@
 ﻿namespace Scribe.Server
 {
-    public class CommonValidator
+    public static class CommonValidator
     {
         public static bool IsIdValid(long id)
         {
