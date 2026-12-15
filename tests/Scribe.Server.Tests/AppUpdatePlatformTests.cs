@@ -1,5 +1,6 @@
 namespace Scribe.Server.Tests;
 
+[Collection(AppUpdateTestCollection.Name)]
 public sealed class AppUpdatePlatformTests
 {
     [Fact]
@@ -20,8 +21,9 @@ public sealed class AppUpdatePlatformTests
 
 #if DEBUG
     [Fact]
-    public void IsSupported_IsFalseInDebug()
+    public void IsSupported_WithoutOverride_IsFalseInDebug()
     {
+        AppUpdatePlatform.IsSupportedOverride = null;
         Assert.False(AppUpdatePlatform.IsSupported);
     }
 #endif

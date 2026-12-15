@@ -7,10 +7,18 @@ namespace Scribe.Server;
 /// </summary>
 public static class AppUpdatePlatform
 {
+    /// <summary>Test hook only — production code must leave this null.</summary>
+    internal static Func<bool>? IsSupportedOverride { get; set; }
+
     public static bool IsSupported
     {
         get
         {
+            if (IsSupportedOverride is not null)
+            {
+                return IsSupportedOverride();
+            }
+
 #if DEBUG
             return false;
 #else

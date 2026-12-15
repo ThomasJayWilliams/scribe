@@ -50,6 +50,37 @@ public sealed class ScribeUserDataTests
     }
 
     [Fact]
+    public void EnsureLayoutAndMigrate_MovesProcessRegistry()
+    {
+        var contentRoot = Path.Combine(Path.GetTempPath(), "scribe-user-data-" + Guid.NewGuid().ToString("N"));
+        var isolatedLocal = Path.Combine(Path.GetTempPath(), "scribe-local-" + Guid.NewGuid().ToString("N"));
+        var previous = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+        try
+        {
+            Environment.SetEnvironmentVariable("LOCALAPPDATA", isolatedLocal);
+            Directory.CreateDirectory(Path.Combine(contentRoot, "seaweed"));
+            File.WriteAllText(Path.Combine(contentRoot, "seaweed", "process-registry.json"), "{\"seaweedId\":1}");
+
+            var paths = ScribeUserData.EnsureLayoutAndMigrate(contentRoot);
+            Assert.True(File.Exists(paths.SeaweedProcessRegistryPath));
+            Assert.False(File.Exists(Path.Combine(contentRoot, "seaweed", "process-registry.json")));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("LOCALAPPDATA", previous);
+            if (Directory.Exists(contentRoot))
+            {
+                Directory.Delete(contentRoot, recursive: true);
+            }
+
+            if (Directory.Exists(isolatedLocal))
+            {
+                Directory.Delete(isolatedLocal, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void EnsureLayoutAndMigrate_KeepsExistingLocalAppData()
     {
         var contentRoot = Path.Combine(Path.GetTempPath(), "scribe-user-data-" + Guid.NewGuid().ToString("N"));
