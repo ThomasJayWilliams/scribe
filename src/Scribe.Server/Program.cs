@@ -73,6 +73,23 @@ namespace Scribe.Server
             bool openBrowser,
             DesktopBootHost? bootHost)
         {
+            var app = BuildWebApplication(args, contentRootOverride, appUrl, openBrowser, bootHost);
+            StartupLogBuffer.Shared.Info("Scribe", "SeaweedFS starting in the background…");
+            app.Run();
+        }
+
+        /// <summary>
+        /// Builds the desktop/web host without calling <see cref="WebApplication.Run()"/>.
+        /// Used by production <see cref="RunApp"/> and by unit tests.
+        /// </summary>
+        internal static WebApplication BuildWebApplication(
+            string[] args,
+            string? contentRootOverride,
+            string appUrl,
+            bool openBrowser,
+            DesktopBootHost? bootHost,
+            Action<string>? openBrowserOverride = null)
+        {
             var builder = contentRootOverride is null
                 ? WebApplication.CreateBuilder(args)
                 : WebApplication.CreateBuilder(new WebApplicationOptions
@@ -210,19 +227,32 @@ namespace Scribe.Server
             app.MapRazorPages().WithStaticAssets();
             app.MapControllers();
 
+            RegisterLifetimeHooks(
+                app,
+                builder.Environment.ContentRootPath,
+                appUrl,
+                openBrowser,
+                bootHost,
+                openBrowserOverride);
+
+            return app;
+        }
+
+        /// <summary>ApplicationStarted / ApplicationStopping hooks extracted for tests.</summary>
+        internal static void RegisterLifetimeHooks(
+            WebApplication app,
+            string contentRoot,
+            string appUrl,
+            bool openBrowser,
+            DesktopBootHost? bootHost,
+            Action<string>? openBrowserOverride = null)
+        {
             var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
-            var contentRoot = builder.Environment.ContentRootPath;
+            var openBrowserAction = openBrowserOverride ?? DesktopBootHost.OpenBrowser;
+
             lifetime.ApplicationStarted.Register(() =>
             {
-                try
-                {
-                    ScribeProcessRegistry.Write(contentRoot);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
-                {
-                    StartupLogBuffer.Shared.Info("Scribe", "Could not write process registry: " + ex.Message);
-                }
-
+                TryWriteProcessRegistry(contentRoot);
                 StartupLogBuffer.Shared.Info("Scribe", $"Kestrel is listening at {appUrl}");
                 // Keep the boot listener briefly so a slow handoff can still fetch logo/session script.
                 _ = Task.Run(async () =>
@@ -245,15 +275,24 @@ namespace Scribe.Server
                 // (in-app boot overlay + Info logs — never a blank refused page).
                 if (ShouldOpenAppAfterKestrelStart(openBrowser, bootHostStarted: bootHost is not null))
                 {
-                    DesktopBootHost.OpenBrowser(appUrl);
+                    openBrowserAction(appUrl);
                 }
             });
 
             lifetime.ApplicationStopping.Register(() =>
                 ScribeProcessRegistry.Clear(contentRoot));
+        }
 
-            StartupLogBuffer.Shared.Info("Scribe", "SeaweedFS starting in the background…");
-            app.Run();
+        internal static void TryWriteProcessRegistry(string contentRoot)
+        {
+            try
+            {
+                ScribeProcessRegistry.Write(contentRoot);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                StartupLogBuffer.Shared.Info("Scribe", "Could not write process registry: " + ex.Message);
+            }
         }
 
         /// <summary>

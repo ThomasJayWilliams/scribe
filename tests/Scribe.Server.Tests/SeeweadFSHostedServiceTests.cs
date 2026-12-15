@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Net;
+using System.Text;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -20,6 +22,14 @@ public sealed class SeeweadFSHostedServiceTests
         ContentRootPath = root,
         UserDataRootPath = root
     };
+
+    private static void EnqueueOk(QueueHttpHandler handler, int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            handler.Enqueue(HttpStatusCode.OK);
+        }
+    }
 
     [Fact]
     public async Task Startup_WhenAlreadyHealthy_MarksFilerReady()
@@ -112,6 +122,87 @@ public sealed class SeeweadFSHostedServiceTests
         }
         finally
         {
+            try { Directory.Delete(root, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public async Task Startup_ProcessStart_HealthyPath_MarksReadyAndWritesRegistry()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"scribe-weed-proc-{Guid.NewGuid():N}");
+        var weedDir = Path.Combine(root, "seaweed");
+        Directory.CreateDirectory(weedDir);
+        File.WriteAllText(Path.Combine(weedDir, "weed"), "fake-weed");
+        var settingsBytes = Encoding.UTF8.GetBytes("""{"test":true}""");
+        File.WriteAllBytes(Path.Combine(root, "appsettings.json"), settingsBytes);
+
+        var (http, handler) = TestHttp.Create();
+        // Initial master probe (noRetry) — down so we start a process.
+        handler.Enqueue(_ => throw new HttpRequestException("down"));
+        // After start: master (4), volume (1), filer (2)
+        EnqueueOk(handler, 4 + 1 + 2);
+        // E2E: mkdir, upload, read, delete file, delete dir
+        handler.Enqueue(HttpStatusCode.Created);
+        handler.Enqueue(HttpStatusCode.Created);
+        handler.EnqueueBytes(HttpStatusCode.OK, settingsBytes, "application/json");
+        handler.Enqueue(HttpStatusCode.NoContent);
+        handler.Enqueue(HttpStatusCode.NoContent);
+
+        string[]? startedArgs = null;
+        Process? fakeWeed = null;
+        var prevCwd = Directory.GetCurrentDirectory();
+        try
+        {
+            Directory.SetCurrentDirectory(root);
+            using var readiness = new SeaweedReadiness(Options(root));
+            var lifetime = new FakeLifetime();
+            var service = new SeeweadFSHostedService(
+                NullLogger<SeeweadFSHostedService>.Instance,
+                Options(root),
+                readiness,
+                lifetime,
+                http,
+                processStarter: args =>
+                {
+                    startedArgs = args;
+                    fakeWeed = Process.Start(new ProcessStartInfo
+                    {
+                        FileName = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sleep",
+                        Arguments = OperatingSystem.IsWindows() ? "/c ping -n 30 127.0.0.1 >nul" : "30",
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    })!;
+                    return fakeWeed;
+                });
+
+            await service.RunStartupCoreForTestsAsync(CancellationToken.None);
+
+            Assert.False(lifetime.StoppingRequested,
+                $"Host stopped early; requests={handler.Requests.Count}, starterCalled={startedArgs is not null}");
+            Assert.NotNull(startedArgs);
+            Assert.Contains("server", startedArgs!);
+            Assert.Contains("-filer", startedArgs!);
+            Assert.True(readiness.IsFilerReady);
+            var registry = Path.Combine(root, "seaweed", "process-registry.json");
+            Assert.True(File.Exists(registry), $"missing registry at {registry}");
+            Assert.Contains("seaweedId", File.ReadAllText(registry));
+
+            await service.StopAsync(CancellationToken.None);
+        }
+        finally
+        {
+            try { Directory.SetCurrentDirectory(prevCwd); } catch { /* ignore */ }
+            try
+            {
+                if (fakeWeed is { HasExited: false })
+                {
+                    fakeWeed.Kill(entireProcessTree: true);
+                }
+
+                fakeWeed?.Dispose();
+            }
+            catch { /* ignore */ }
+
             try { Directory.Delete(root, recursive: true); } catch { /* ignore */ }
         }
     }
