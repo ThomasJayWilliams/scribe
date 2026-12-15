@@ -20,12 +20,7 @@ on:
     branches:
       - main
 
-permissions:
-  contents: read
-  pull-requests: read
-  security-events: write
-  actions: read
-
+# No workflow-level permissions (Sonar githubactions:S8264/S8233) — each job declares its own.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -35,6 +30,8 @@ jobs:
     name: Build and test
     runs-on: windows-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout
@@ -61,6 +58,8 @@ jobs:
     name: ESLint (wwwroot)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout
@@ -73,7 +72,7 @@ jobs:
           cache: npm
 
       - name: Install
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Lint
         run: npm run lint:js
@@ -82,6 +81,9 @@ jobs:
     name: SonarCloud scan
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: read
     # Job-level if: secrets.* is invalid; map secret to env and gate steps.
     env:
       SONAR_SECRET_TOKEN: ${{ secrets.SONAR_SECRET_TOKEN }}
@@ -128,7 +130,7 @@ jobs:
           mkdir -p .sonar/scanner
           dotnet tool update dotnet-sonarscanner --tool-path .sonar/scanner
 
-      - name: Begin / build / end
+      - name: Begin / build / test / end
         if: ${{ env.SONAR_SECRET_TOKEN != '' }}
         run: |
           set -euo pipefail
@@ -139,7 +141,8 @@ jobs:
             /k:"$KEY" \
             /o:"$ORG" \
             /d:sonar.token="$SONAR_SECRET_TOKEN" \
-            /d:sonar.host.url="https://sonarcloud.io"; then
+            /d:sonar.host.url="https://sonarcloud.io" \
+            /d:sonar.cs.opencover.reportsPaths="${GITHUB_WORKSPACE}/TestResults/**/coverage.opencover.xml"; then
             echo "::error::SonarCloud authentication/pre-processing failed. Check GitHub secret SONAR_SECRET_TOKEN (SonarCloud user or analysis token with access to org '$ORG') and that org/projectKey match SonarCloud project Information (or set Actions vars SONAR_ORGANIZATION / SONAR_PROJECT_KEY). Do not paste the token into chat."
             exit 1
           fi
@@ -147,12 +150,20 @@ jobs:
           # Debug: Six Labors license check is skipped via Directory.Build.targets
           dotnet restore Scribe.slnx --locked-mode
           dotnet build Scribe.slnx -c Debug --no-restore --no-incremental
+          dotnet test tests/Scribe.Server.Tests/Scribe.Server.Tests.csproj -c Debug --no-build --verbosity normal \
+            --collect:"XPlat Code Coverage" \
+            --results-directory TestResults \
+            -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
           .sonar/scanner/dotnet-sonarscanner end /d:sonar.token="$SONAR_SECRET_TOKEN"
 
   codeql:
     name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
     strategy:
       fail-fast: false
       matrix:

@@ -4269,7 +4269,8 @@
                         keepReturnStack: true
                     }
                 );
-                return true;
+                // Navigated to previous asset instead of fully closing.
+                return false;
             }
         }
         loadTicket += 1;

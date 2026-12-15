@@ -87,30 +87,25 @@ namespace Scribe.Server
             // MSI / Start Menu launches may not start with ContentRoot as CWD.
             Directory.SetCurrentDirectory(builder.Environment.ContentRootPath);
             GlobalFFOptions.Configure(o =>
-            {
-                o.BinaryFolder = Path.Combine(builder.Environment.ContentRootPath, "ffmpeg");
-            });
+                o.BinaryFolder = Path.Combine(builder.Environment.ContentRootPath, "ffmpeg"));
 
             // Always capture Information+ lines for the boot / loading UI (no Debug/Trace).
+            // LoggerFactory owns/disposes providers registered via AddProvider.
+#pragma warning disable CA2000 // ownership transferred to LoggingBuilder / LoggerFactory
             builder.Logging.AddProvider(new StartupLogLoggerProvider());
+#pragma warning restore CA2000
             ConfigureDesktopLogging(builder);
             StartupLogBuffer.Shared.Info("Scribe", "Building web host…");
 
             builder.WebHost.ConfigureKestrel(options =>
-            {
-                options.Limits.MaxRequestBodySize = GeneralConstants.MaxUploadBytes;
-            });
+                options.Limits.MaxRequestBodySize = GeneralConstants.MaxUploadBytes);
 
             builder.Services.Configure<FormOptions>(options =>
-            {
-                options.MultipartBodyLengthLimit = GeneralConstants.MaxUploadBytes;
-            });
+                options.MultipartBodyLengthLimit = GeneralConstants.MaxUploadBytes);
 
             builder.Services.AddRazorPages();
             builder.Services.AddControllers(options =>
-            {
-                options.Filters.Add<GlobalExceptionFilter>();
-            });
+                options.Filters.Add<GlobalExceptionFilter>());
 
             var scribeDbOptions = new ScribeDBOptions
             {
@@ -127,7 +122,7 @@ namespace Scribe.Server
 
             if (seaweedOptions is null)
             {
-                throw new NullReferenceException("Failed to get SeaweedFS options.");
+                throw new InvalidOperationException("Failed to get SeaweedFS options.");
             }
 
             seaweedOptions.ContentRootPath = builder.Environment.ContentRootPath;
@@ -144,9 +139,7 @@ namespace Scribe.Server
                 .Get<ComfyCloudOptions>() ?? new ComfyCloudOptions();
             builder.Services.AddSingleton(comfyCloudOptions);
             builder.Services.AddHttpClient<ComfyCloudClient>(client =>
-            {
-                client.Timeout = TimeSpan.FromMinutes(10);
-            });
+                client.Timeout = TimeSpan.FromMinutes(10));
 
             builder.Services.AddSingleton<TagCommands>();
             builder.Services.AddSingleton<TagQueries>();
@@ -168,9 +161,7 @@ namespace Scribe.Server
             builder.Services.AddSingleton<ModelQueries>();
             builder.Services.AddSingleton<ModelCommands>();
             builder.Services.AddHttpClient<CivitAiClient>(client =>
-            {
-                client.Timeout = TimeSpan.FromMinutes(2);
-            });
+                client.Timeout = TimeSpan.FromMinutes(2));
             builder.Services.AddScoped<CivitAiImportService>();
             builder.Services.AddSingleton<PipelineQueries>();
             builder.Services.AddSingleton<PipelineCommands>();
@@ -221,7 +212,7 @@ namespace Scribe.Server
                 {
                     ScribeProcessRegistry.Write(contentRoot);
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
                 {
                     StartupLogBuffer.Shared.Info("Scribe", "Could not write process registry: " + ex.Message);
                 }
@@ -253,9 +244,7 @@ namespace Scribe.Server
             });
 
             lifetime.ApplicationStopping.Register(() =>
-            {
-                ScribeProcessRegistry.Clear(contentRoot);
-            });
+                ScribeProcessRegistry.Clear(contentRoot));
 
             StartupLogBuffer.Shared.Info("Scribe", "SeaweedFS starting in the background…");
             app.Run();
@@ -274,7 +263,10 @@ namespace Scribe.Server
                 : Path.Combine(localAppData, "Scribe", "logs");
             Directory.CreateDirectory(logDir);
             var logPath = Path.Combine(logDir, "scribe.log");
+            // LoggerFactory owns/disposes providers registered via AddProvider.
+#pragma warning disable CA2000 // ownership transferred to LoggingBuilder / LoggerFactory
             builder.Logging.AddProvider(new SimpleFileLoggerProvider(logPath));
+#pragma warning restore CA2000
         }
 
         private static bool ShouldOpenBrowser(string[] args)
