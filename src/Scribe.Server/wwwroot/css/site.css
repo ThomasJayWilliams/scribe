@@ -2308,7 +2308,24 @@ main {
 
 .library-menu > *,
 .library-menu .batch-panel > *,
-.library-menu .filter-panel > * {
+.library-menu .filter-panel > *,
+.library-menu .library-menu-general > * {
+    flex-shrink: 0;
+}
+
+/* Hairline between tab-specific nav (Add/Batch/Filters/Tags) and general (Projects/Pipelines). */
+.library-menu .library-menu-sep {
+    flex: 0 0 auto;
+    height: 1px;
+    margin: 10px 16px;
+    background: rgba(var(--accent-rgb), 0.28);
+    border: 0;
+}
+
+.library-menu .library-menu-general {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
     flex-shrink: 0;
 }
 
