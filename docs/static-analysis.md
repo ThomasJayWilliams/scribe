@@ -6,7 +6,7 @@ Free analysis stack for the public [scribe](https://github.com/ThomasJayWilliams
 
 - `Directory.Build.props` enables **Microsoft.CodeAnalysis.NetAnalyzers** + **Roslynator.Analyzers** for all `.csproj` projects, with `TreatWarningsAsErrors=true`.
 - `.editorconfig` downgrades or silences noisy style rules; prefer fixing real findings over new suppressions.
-- **Six Labors ImageSharp license:** CI and Release set `SixLaborsLicenseKey` from GitHub secret **`SIXLABORS_LICENSE_KEY`** (`Directory.Build.props` also maps that env name). ImageSharp’s `SixLabors_ValidateLicense` runs normally (not no-op’d). Debug without a key warns and continues; Release / MSI require the secret. Locally: set the env var, `-p:SixLaborsLicenseKey=…`, or place `sixlabors.lic` at the repo root ([pricing](https://sixlabors.com/pricing/)).
+- **Six Labors ImageSharp license:** CI and Release set `SixLaborsLicenseKey` from GitHub secret **`SIXLABORS_LICENSE_KEY`** (`Directory.Build.props` also maps that env name). ImageSharp’s `SixLabors_ValidateLicense` runs normally (not no-op’d). Debug without a key warns and continues; Release / MSI require the secret. Locally: set the env var or place `sixlabors.lic` at the repo root ([pricing](https://sixlabors.com/pricing/)). Do not pass the raw key via `-p:SixLaborsLicenseKey=…` unless every `;` is escaped as `%253B` (otherwise MSBuild splits fields and validation fails with missing `Kind`).
 
 ```bash
 dotnet build Scribe.slnx -c Debug

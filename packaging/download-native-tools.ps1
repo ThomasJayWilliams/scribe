@@ -84,14 +84,16 @@ function Install-ToolsInto {
         # BtbN static GPL win-arm64 (bin\ffmpeg.exe + ffprobe.exe).
         $ffmpegUrl = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-winarm64-gpl.zip"
         $ffmpegZip = Join-Path $CacheDir "ffmpeg-master-latest-winarm64-gpl.zip"
-        $seaweedAsset = "windows_arm64.zip"
     }
     else {
         # gyan.dev essentials (x64) — historical Scribe packaging source.
         $ffmpegUrl = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
         $ffmpegZip = Join-Path $CacheDir "ffmpeg-release-essentials.zip"
-        $seaweedAsset = "windows_amd64.zip"
     }
+
+    # SeaweedFS ships Windows amd64 only (no windows_arm64.zip on their releases).
+    # On Windows on ARM, weed.exe runs via x64 emulation (same approach as committed exiftool).
+    $seaweedAsset = "windows_amd64.zip"
 
     Get-ZipFile -Url $ffmpegUrl -OutFile $ffmpegZip
     Expand-NeededBins -ZipPath $ffmpegZip -DestDir $ffmpegDir -RenameMap @{
