@@ -54,7 +54,8 @@ If Jerry’s SonarCloud org key or project key **differs**, reply with those two
 1. Import this public GitHub repo into SonarCloud (free OSS).
 2. Ensure GitHub secret **`SONAR_SECRET_TOKEN`** is set (scanner). `SONAR_CLIENT_TOKEN` is optional for UI and unused in CI.
 3. Confirm org/project keys match the table above, or share the real keys for a repo update.
-4. After the first green SonarCloud run on `main` (and org/projectKey match), switch the README Sonar badge from the pending Shields stub to the quality-gate image:
+4. **Disable Automatic Analysis** for the project (SonarCloud → project → **Administration → Analysis Method** / **Automatic Analysis** → Off). CI scanner and Automatic Analysis cannot both run — otherwise `end` fails with: `You are running CI analysis while Automatic Analysis is enabled`.
+5. After the first green CI SonarCloud job on `main`, switch the README Sonar badge from the pending Shields stub to the quality-gate image:
    `https://sonarcloud.io/api/project_badges/measure?project=<projectKey>&metric=alert_status`
 
 ## GitHub CodeQL
