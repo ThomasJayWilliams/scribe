@@ -35,6 +35,7 @@
           CreateIdentifier("fls", "INSTALLFOLDER", "e_sqlite3.dll").
           Microsoft.Data.Sqlite's native DLL is versioned but has no LANGID in VERSIONINFO.
           Author it explicitly with language-neutral LANGID 0 (ICE60 guidance).
+          That emits WIX1101 — suppressed in Scribe.Installer.wixproj (not TreatWarningsAsErrors).
         -->
         <Exclude Files="$(var.PublishDir)e_sqlite3.dll" />
       </Files>
