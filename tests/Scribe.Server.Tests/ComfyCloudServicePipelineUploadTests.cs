@@ -356,6 +356,89 @@ public sealed class ComfyCloudServicePipelineUploadTests : IDisposable
     }
 
     [Fact]
+    public async Task StartPipelineRunAsync_Stage0_SubmitsJob()
+    {
+        await SetLocalBaseAsync();
+        var wf0 = await _workflowCommands.CreateAsync(
+            new WorkflowCreateRequest { Name = "pipe-start0", Prompt = SavePrompt() },
+            CancellationToken.None);
+        var wf1 = await _workflowCommands.CreateAsync(
+            new WorkflowCreateRequest { Name = "pipe-start1", Prompt = LoadPrompt() },
+            CancellationToken.None);
+        var pipeline = await _pipelineCommands.CreateAsync(
+            new PipelineCreateRequest
+            {
+                Name = "start-pipe",
+                Stages =
+                [
+                    new PipelineStageWriteModel { WorkflowId = wf0.Id },
+                    new PipelineStageWriteModel
+                    {
+                        WorkflowId = wf1.Id,
+                        HandoffPins =
+                        [
+                            new PipelineHandoffPin
+                            {
+                                From = new PipelineHandoffEndpoint { NodeId = "9", Slot = 0 },
+                                To = new PipelineHandoffEndpoint { NodeId = "1", Slot = 0 }
+                            }
+                        ]
+                    }
+                ]
+            },
+            CancellationToken.None);
+
+        var (http, handler) = TestHttp.Create();
+        handler.Enqueue(HttpStatusCode.Created, """{"id":"cloud-pipe-0","status":"pending"}""");
+        var service = CreateService(http);
+
+        var run = await service.StartPipelineRunAsync(
+            pipeline.Id,
+            new PipelineStartRunRequest { PauseAfterEachStage = true },
+            CancellationToken.None);
+
+        Assert.Equal("cloud-pipe-0", run.CurrentJob!.CloudJobId);
+        Assert.Equal(0, run.CurrentStageOrder);
+        Assert.True(run.CurrentJob.PipelinePauseAfterEachStage);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task StartRunAsync_WithInputBinding_UploadsAssetThenSubmits()
+    {
+        await SetLocalBaseAsync();
+        var assetId = await InsertMinimalAssetAsync("bind.png", "hash-bind");
+        _seaweedHandler.EnqueueBytes(HttpStatusCode.OK, [7, 7, 7], "image/png");
+
+        var (http, handler) = TestHttp.Create();
+        handler.Enqueue(HttpStatusCode.Created, """{"id":"comfy-bind","hash":"bb","file_path":"bind.png"}""");
+        handler.Enqueue(HttpStatusCode.Created, """{"id":"cloud-bind-job","status":"queued"}""");
+        var service = CreateService(http);
+
+        var job = await service.StartRunAsync(
+            assetId,
+            new ComfyCloudStartJobRequest
+            {
+                Workflow = LoadPrompt(),
+                Inputs =
+                [
+                    new ComfyCloudJobInputBinding
+                    {
+                        NodeId = "1",
+                        Input = "image",
+                        AssetId = assetId
+                    }
+                ]
+            },
+            CancellationToken.None);
+
+        Assert.Equal("cloud-bind-job", job.CloudJobId);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Contains("/api/v2/assets", handler.Requests[0].RequestUri!.AbsolutePath);
+        Assert.Contains("/api/v2/jobs", handler.Requests[1].RequestUri!.AbsolutePath);
+    }
+
+    [Fact]
     public async Task UploadLibraryAssetAsync_ReadsSeaweedAndUploads()
     {
         await SetLocalBaseAsync();

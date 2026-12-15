@@ -483,4 +483,69 @@ public sealed class ComfyCloudClientTests
                 "image/png",
                 CancellationToken.None));
     }
+
+    [Fact]
+    public async Task UploadLibraryAssetAsync_FromHashWithoutInput_DeletesAndReuploads()
+    {
+        var (http, handler) = TestHttp.Create();
+        // Multipart: dedupe without input
+        handler.Enqueue(
+            HttpStatusCode.OK,
+            """{"id":"lib-old","name":"a.png","hash":"abc123","tags":["output"],"created_new":false,"mime_type":"image/png"}""");
+        // from-hash also without input
+        handler.Enqueue(
+            HttpStatusCode.Created,
+            """{"id":"lib-hash","name":"a.png","hash":"abc123","tags":["output"],"created_new":false,"mime_type":"image/png"}""");
+        // delete old + from-hash ids
+        handler.Enqueue(HttpStatusCode.NoContent);
+        handler.Enqueue(HttpStatusCode.NoContent);
+        // re-upload with input
+        handler.Enqueue(
+            HttpStatusCode.Created,
+            """{"id":"lib-new","name":"a.png","hash":"abc123","tags":["input"],"created_new":true,"mime_type":"image/png"}""");
+
+        var client = Create(http);
+        var dto = await client.UploadLibraryAssetAsync(
+            "https://cloud.comfy.org/",
+            "key",
+            [1, 2, 3],
+            "image/png",
+            "a.png",
+            CancellationToken.None);
+
+        Assert.Equal("lib-new", dto.Id);
+        Assert.Contains("input", dto.Tags!);
+        Assert.True(handler.Requests.Count >= 4);
+        Assert.Contains(handler.Requests, r => r.Method == HttpMethod.Delete);
+    }
+
+    [Fact]
+    public async Task UploadLibraryAssetAsync_NoHash_FetchesDetailThenFromHash()
+    {
+        var (http, handler) = TestHttp.Create();
+        // Multipart without hash/tags
+        handler.Enqueue(
+            HttpStatusCode.OK,
+            """{"id":"lib-bare","name":"a.png","tags":[],"created_new":false,"mime_type":"image/png"}""");
+        // GET detail → hash, still no input
+        handler.Enqueue(
+            HttpStatusCode.OK,
+            """{"id":"lib-bare","name":"a.png","asset_hash":"deadbeef","tags":["output"]}""");
+        // from-hash with input
+        handler.Enqueue(
+            HttpStatusCode.Created,
+            """{"id":"lib-ok","name":"a.png","hash":"deadbeef","tags":["input"],"created_new":true}""");
+
+        var client = Create(http);
+        var dto = await client.UploadLibraryAssetAsync(
+            "http://127.0.0.1:8180/",
+            "k",
+            [1, 2, 3],
+            "image/png",
+            "a.png",
+            CancellationToken.None);
+
+        Assert.Equal("lib-ok", dto.Id);
+        Assert.Contains("/api/assets/lib-bare", handler.Requests[1].RequestUri!.AbsolutePath);
+    }
 }

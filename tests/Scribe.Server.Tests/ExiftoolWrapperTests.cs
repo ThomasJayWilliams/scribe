@@ -123,6 +123,37 @@ public sealed class ExiftoolWrapperTests
         Assert.Equal((false, false), await scope.Wrapper.ProbeComfyTagsAsync([], CancellationToken.None));
     }
 
+    [Fact]
+    public async Task StripAllAsync_WithFakeExe_ReturnsBytes()
+    {
+        using var scope = CreateWrapperWithFake();
+        var input = "payload-bytes"u8.ToArray();
+        var stripped = await scope.Wrapper.StripAllAsync(input, "image/png", CancellationToken.None);
+        Assert.NotEmpty(stripped);
+    }
+
+    [Fact]
+    public async Task WriteComfyTagsAsync_WithFakeExe_ReturnsBytes()
+    {
+        using var scope = CreateWrapperWithFake();
+        var input = "payload-bytes"u8.ToArray();
+        var written = await scope.Wrapper.WriteComfyTagsAsync(
+            input,
+            "image/png",
+            """{"1":{"class_type":"X","inputs":{}}}""",
+            """{"nodes":[],"links":[]}""",
+            CancellationToken.None);
+        Assert.NotEmpty(written);
+    }
+
+    [Fact]
+    public async Task StripAllAsync_Empty_Throws()
+    {
+        using var scope = CreateWrapperWithFake();
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => scope.Wrapper.StripAllAsync([], "image/png", CancellationToken.None));
+    }
+
     private static WrapperScope CreateWrapperWithFake()
     {
         var root = Path.Combine(Path.GetTempPath(), $"scribe-exif-root-{Guid.NewGuid():N}");
