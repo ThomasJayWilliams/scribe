@@ -67,20 +67,41 @@ Write-Host "PublishDir=$PublishDir"
 Write-Host "MsiBaseName=$MsiBaseName"
 
 # ImageSharp 4.x requires a Six Labors license for non-Debug builds.
-# License string is "Id=...;Kind=...;ExpiryDateUtc=...;Key=..." — MSBuild -p: splits on ';'
-# unless each ';' is escaped as '%253B'. Prefer env inheritance (no -p:) or a license file.
+# License string is "Id=...;Kind=...;ExpiryDateUtc=...;Key=...".
+# MSBuild splits on ';' in BOTH -p:SixLaborsLicenseKey=... AND env-imported properties
+# (ValidateLicense then fails with: key 'Kind' was not present in the dictionary).
+# Always feed the key via a temp sixlabors.lic + SixLaborsLicenseFile, and clear the
+# env properties so ImageSharp's target reads the file instead of a truncated key.
 $sixLaborsArgs = @()
+$tempLicensePath = $null
 $licFile = Get-ChildItem -Path $RepoRoot -Filter "sixlabors.lic" -Recurse -ErrorAction SilentlyContinue |
     Select-Object -First 1
+
+$rawLicense = $null
 if ($env:SixLaborsLicenseKey) {
-    # MSBuild already imports SixLaborsLicenseKey from the environment. Do NOT pass -p:
-    # with the raw value — unescaped ';' drops fields (error: key 'Kind' not in dictionary).
-    Write-Host "Using SixLaborsLicenseKey from environment (MSBuild env property; not -p:)."
+    $rawLicense = $env:SixLaborsLicenseKey
 }
 elseif ($env:SIXLABORS_LICENSE_KEY) {
-    # Normalize GitHub secret name so ImageSharp sees SixLaborsLicenseKey.
-    $env:SixLaborsLicenseKey = $env:SIXLABORS_LICENSE_KEY
-    Write-Host "Using SIXLABORS_LICENSE_KEY from environment (mapped to SixLaborsLicenseKey)."
+    $rawLicense = $env:SIXLABORS_LICENSE_KEY
+}
+
+if ($rawLicense) {
+    $trimmed = $rawLicense.Trim()
+    if ($trimmed -notmatch '(?i)(^|;)\s*Kind=') {
+        throw @"
+SIXLABORS_LICENSE_KEY / SixLaborsLicenseKey must be the full sixlabors.lic contents
+(must include Kind=..., e.g. Id=...;Kind=Community;ExpiryDateUtc=...;Key=...).
+Secret length after Trim=$($trimmed.Length). Re-paste the full file from
+https://sixlabors.com/pricing/ into the GitHub Actions secret (not only the Key field).
+"@
+    }
+    $tempLicensePath = Join-Path ([System.IO.Path]::GetTempPath()) ("scribe-sixlabors-" + [guid]::NewGuid().ToString("N") + ".lic")
+    [System.IO.File]::WriteAllText($tempLicensePath, $trimmed)
+    Write-Host "Wrote Six Labors license to temp file for SixLaborsLicenseFile (avoids MSBuild ';' splitting)."
+    $sixLaborsArgs += "-p:SixLaborsLicenseFile=$tempLicensePath"
+    # Clear so Directory.Build.props / ImageSharp do not prefer a truncated env property.
+    Remove-Item Env:SixLaborsLicenseKey -ErrorAction SilentlyContinue
+    Remove-Item Env:SIXLABORS_LICENSE_KEY -ErrorAction SilentlyContinue
 }
 elseif ($licFile) {
     Write-Host "Using SixLabors license file: $($licFile.FullName)"
@@ -90,8 +111,8 @@ elseif ($Configuration -notlike "Debug*") {
     Write-Warning @"
 No SixLaborsLicenseKey / SIXLABORS_LICENSE_KEY env var and no sixlabors.lic found.
 Release publish will fail until you add one (https://sixlabors.com/pricing/).
-Place sixlabors.lic at the repo root, or:
-  `$env:SixLaborsLicenseKey = '<full license string with Kind=...>'
+Place sixlabors.lic at the repo root, or set the env to the full license string
+(Id=...;Kind=...;ExpiryDateUtc=...;Key=...).
 "@
 }
 
@@ -119,10 +140,17 @@ if (-not $SkipPublish) {
         "-o", $PublishDir
     ) + $sixLaborsArgs
 
-    & dotnet @publishArgs
+    try {
+        & dotnet @publishArgs
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "dotnet publish failed with exit code $LASTEXITCODE"
+        if ($LASTEXITCODE -ne 0) {
+            throw "dotnet publish failed with exit code $LASTEXITCODE"
+        }
+    }
+    finally {
+        if ($tempLicensePath -and (Test-Path $tempLicensePath)) {
+            Remove-Item -Force $tempLicensePath -ErrorAction SilentlyContinue
+        }
     }
 }
 
