@@ -2313,20 +2313,17 @@ main {
     flex-shrink: 0;
 }
 
-/* Hairline between tab-specific nav (Add/Batch/Filters/Tags) and general (Projects/Pipelines). */
-.library-menu .library-menu-sep {
-    flex: 0 0 auto;
-    height: 1px;
-    margin: 10px 16px;
-    background: rgba(var(--accent-rgb), 0.28);
-    border: 0;
-}
-
+/* Projects/Pipelines sit with bottom chrome, immediately above Settings. */
 .library-menu .library-menu-general {
     display: flex;
     flex-direction: column;
     align-items: stretch;
     flex-shrink: 0;
+    margin-top: auto;
+}
+
+.library-menu .nav-credits:not([hidden]) + .library-menu-general {
+    margin-top: 0;
 }
 
 .library-menu #upload-open,
@@ -2354,14 +2351,6 @@ main {
     font: 600 1.05rem/1 "Segoe UI", sans-serif;
     text-align: left;
     cursor: pointer;
-}
-
-.library-menu #settings-open {
-    margin-top: auto;
-}
-
-.library-menu .nav-credits:not([hidden]) + #settings-open {
-    margin-top: 0;
 }
 
 .library-menu #server-status-open.server-status-chip,

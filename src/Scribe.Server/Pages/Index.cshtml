@@ -287,24 +287,6 @@
                     <button type="button" id="batch-edit-toggle" aria-pressed="false">Batch Edit</button>
                     <button type="button" id="tags-open">Browse</button>
                 </div>
-                <div class="library-menu-sep" role="separator" aria-hidden="true"></div>
-                <div class="library-menu-general" aria-label="General">
-                    <button type="button" id="projects-open" aria-haspopup="dialog">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M4 7.5 H20 V18.5 H4 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
-                            <path d="M4 7.5 L9.5 4.5 H14.5 L20 7.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
-                        </svg>
-                        <span>Projects</span>
-                    </button>
-                    <button type="button" id="pipelines-open" aria-haspopup="dialog">
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M5 7 H10 V12 H5 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
-                            <path d="M14 12 H19 V17 H14 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
-                            <path d="M10 9.5 H14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-                        </svg>
-                        <span>Pipelines</span>
-                    </button>
-                </div>
                 <div id="project-asset-role-panel" class="project-asset-role-panel" hidden>
                     <span class="project-asset-role-caption">Asset role</span>
                     <div id="project-asset-role-tabs" class="project-asset-role-tabs mode-switch" data-index="0" role="tablist" aria-label="Project asset role">
@@ -329,6 +311,23 @@
                 <div id="nav-credits" class="nav-credits" hidden aria-live="polite">
                     <span class="nav-credits-caption">Comfy Cloud Credits</span>
                     <span id="nav-credits-value" class="nav-credits-value">—</span>
+                </div>
+                <div class="library-menu-general" aria-label="General">
+                    <button type="button" id="projects-open" aria-haspopup="dialog">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4 7.5 H20 V18.5 H4 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                            <path d="M4 7.5 L9.5 4.5 H14.5 L20 7.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
+                        </svg>
+                        <span>Projects</span>
+                    </button>
+                    <button type="button" id="pipelines-open" aria-haspopup="dialog">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M5 7 H10 V12 H5 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                            <path d="M14 12 H19 V17 H14 Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+                            <path d="M10 9.5 H14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                        </svg>
+                        <span>Pipelines</span>
+                    </button>
                 </div>
                 <button type="button" id="settings-open">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
