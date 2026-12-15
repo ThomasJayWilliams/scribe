@@ -16,17 +16,15 @@ dotnet build Scribe.slnx -c Debug
 
 Workflow: `.github/workflows/sonarcloud.yml` (Linux, SonarScanner for .NET).
 
-### Token (never paste into chat)
+### Tokens (never paste into chat)
 
-The workflow reads **only** the GitHub Actions repository secret named exactly:
+| GitHub secret | Used by CI? | Purpose |
+| --- | --- | --- |
+| **`SONAR_SECRET_TOKEN`** | Yes | Scanner auth for `.github/workflows/sonarcloud.yml` |
+| `SONAR_CLIENT_TOKEN` | No | UI / local client only — unused by Actions |
 
-**`SONAR_TOKEN`**
-
-Path: GitHub repo → **Settings → Secrets and variables → Actions → New repository secret**  
-Name: `SONAR_TOKEN`  
-Value: token from SonarCloud → **My Account → Security → Generate Tokens**
-
-Do **not** put the token in the repo, PR comments, or chat. The SonarCloud job is skipped while this secret is empty (`if: secrets.SONAR_TOKEN != ''`).
+Path: GitHub repo → **Settings → Secrets and variables → Actions**  
+The SonarCloud job is skipped while `SONAR_SECRET_TOKEN` is empty (`if: secrets.SONAR_SECRET_TOKEN != ''`).
 
 ### Organization + project key (safe to share)
 
@@ -42,7 +40,7 @@ If Jerry’s SonarCloud org key or project key **differs**, reply with those two
 **Jerry checklist:**
 
 1. Import this public GitHub repo into SonarCloud (free OSS).
-2. Add GitHub secret **`SONAR_TOKEN`** (name must match exactly).
+2. Ensure GitHub secret **`SONAR_SECRET_TOKEN`** is set (scanner). `SONAR_CLIENT_TOKEN` is optional for UI and unused in CI.
 3. Confirm org/project keys match the table above, or share the real keys for a repo update.
 4. After the first green SonarCloud run on `main`, the quality-gate badge should resolve.
 
