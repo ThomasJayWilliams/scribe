@@ -76,7 +76,7 @@ namespace Scribe.Server
                 RETURNING {TModels_Id}
                 """;
             insert.Parameters.AddWithValue("$name", name);
-            insert.Parameters.AddWithValue("$isNsfw", request.IsNSFW ? 1 : 0);
+            insert.Parameters.AddWithValue("$isNsfw", request.IsNSFW == true ? 1 : 0);
             insert.Parameters.AddWithValue("$description", SqliteHelper.DbNullIfWhiteSpace(description));
             insert.Parameters.AddWithValue("$civitId", SqliteHelper.DbNullIfNull(civitId));
             insert.Parameters.AddWithValue("$civitUrl", SqliteHelper.DbNullIfWhiteSpace(civitUrl));
@@ -393,7 +393,7 @@ namespace Scribe.Server
             var civitId = NormalizeOptionalId(request.CivitAIId);
             var releaseDate = NormalizeReleaseDate(request.ReleaseDate);
 
-            var clearImage = request.ClearImage || request.ClearThumbnail;
+            var clearImage = request.ClearImage == true || request.ClearThumbnail == true;
 
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync(cancellationToken);

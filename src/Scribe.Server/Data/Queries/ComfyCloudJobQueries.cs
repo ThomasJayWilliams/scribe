@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using static Scribe.Server.DataConstants;
@@ -32,11 +33,12 @@ namespace Scribe.Server
             await connection.OpenAsync(cancellationToken);
 
             await using var read = connection.CreateCommand();
-            read.CommandText = $"""
-                SELECT {JobDetailSelectColumns}
-                {JobFromClause}
-                WHERE j.{TComfyCloudJobs_Id} = $id
-                """;
+            // Column/FROM fragments are DataConstants only; values are bound parameters.
+            var sql = new StringBuilder();
+            sql.Append("SELECT ").Append(JobDetailSelectColumns).AppendLine()
+                .Append(JobFromClause).AppendLine()
+                .Append("WHERE j.").Append(TComfyCloudJobs_Id).Append(" = $id");
+            read.CommandText = sql.ToString();
             read.Parameters.AddWithValue("$id", id);
 
             using var reader = await read.ExecuteReaderAsync(cancellationToken);
@@ -63,25 +65,22 @@ namespace Scribe.Server
 
             await using var read = connection.CreateCommand();
             // Slim list: skip OutputsJson / IngestMeta (open job fetches full detail).
-            var where = "";
+            var sql = new StringBuilder();
+            sql.Append("SELECT ").Append(JobListSelectColumns).AppendLine()
+                .Append(JobFromClause);
             if (projectId is > 0)
             {
-                where = $"""
-                     WHERE EXISTS (
-                        SELECT 1 FROM {TProjectJobs} AS pj
-                        WHERE pj.{TProjectJobs_JobId} = j.{TComfyCloudJobs_Id}
-                          AND pj.{TProjectJobs_ProjectId} = $projectId)
-                    """;
+                sql.Append(" WHERE EXISTS (SELECT 1 FROM ").Append(TProjectJobs)
+                    .Append(" AS pj WHERE pj.").Append(TProjectJobs_JobId)
+                    .Append(" = j.").Append(TComfyCloudJobs_Id)
+                    .Append(" AND pj.").Append(TProjectJobs_ProjectId)
+                    .Append(" = $projectId)");
                 read.Parameters.AddWithValue("$projectId", projectId.Value);
             }
 
-            read.CommandText = $"""
-                SELECT {JobListSelectColumns}
-                {JobFromClause}
-                {where}
-                ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC
-                LIMIT $limit
-                """;
+            sql.Append(" ORDER BY j.").Append(TComfyCloudJobs_CreatedAt)
+                .Append(" DESC LIMIT $limit");
+            read.CommandText = sql.ToString();
             read.Parameters.AddWithValue("$limit", take);
 
             var jobs = new List<ComfyCloudJobViewModel>();
@@ -114,24 +113,25 @@ namespace Scribe.Server
             await connection.OpenAsync(cancellationToken);
 
             await using var read = connection.CreateCommand();
-            var minFilter = createdAtMin is > 0
-                ? $" AND j.{TComfyCloudJobs_CreatedAt} >= $createdAtMin"
-                : "";
-            read.CommandText = $"""
-                SELECT {JobDetailSelectColumns}
-                {JobFromClause}
-                WHERE j.{TComfyCloudJobs_PipelineId} = $pipelineId
-                  AND j.{TComfyCloudJobs_PipelineStageOrder} = $stageOrder
-                  {minFilter}
-                ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC, j.{TComfyCloudJobs_Id} DESC
-                LIMIT 1
-                """;
-            read.Parameters.AddWithValue("$pipelineId", pipelineId);
-            read.Parameters.AddWithValue("$stageOrder", stageOrder);
+            var sql = new StringBuilder();
+            sql.Append("SELECT ").Append(JobDetailSelectColumns).AppendLine()
+                .Append(JobFromClause).AppendLine()
+                .Append("WHERE j.").Append(TComfyCloudJobs_PipelineId).Append(" = $pipelineId")
+                .Append(" AND j.").Append(TComfyCloudJobs_PipelineStageOrder)
+                .Append(" = $stageOrder");
             if (createdAtMin is > 0)
             {
+                sql.Append(" AND j.").Append(TComfyCloudJobs_CreatedAt)
+                    .Append(" >= $createdAtMin");
                 read.Parameters.AddWithValue("$createdAtMin", createdAtMin.Value);
             }
+
+            sql.Append(" ORDER BY j.").Append(TComfyCloudJobs_CreatedAt)
+                .Append(" DESC, j.").Append(TComfyCloudJobs_Id)
+                .Append(" DESC LIMIT 1");
+            read.CommandText = sql.ToString();
+            read.Parameters.AddWithValue("$pipelineId", pipelineId);
+            read.Parameters.AddWithValue("$stageOrder", stageOrder);
 
             using var reader = await read.ExecuteReaderAsync(cancellationToken);
             if (!await reader.ReadAsync(cancellationToken))
@@ -158,21 +158,17 @@ namespace Scribe.Server
             await connection.OpenAsync(cancellationToken);
 
             await using var read = connection.CreateCommand();
-            read.CommandText = $"""
-                SELECT {JobDetailSelectColumns}
-                {JobFromClause}
-                WHERE j.{TComfyCloudJobs_SourceAssetId} = $assetId
-                   OR (
-                        j.{TComfyCloudJobs_IngestedAssetIds} IS NOT NULL
-                        AND EXISTS (
-                            SELECT 1
-                            FROM json_each(j.{TComfyCloudJobs_IngestedAssetIds}) AS ingested
-                            WHERE ingested.value = $assetId
-                        )
-                   )
-                ORDER BY j.{TComfyCloudJobs_CreatedAt} DESC
-                LIMIT 1
-                """;
+            var sql = new StringBuilder();
+            sql.Append("SELECT ").Append(JobDetailSelectColumns).AppendLine()
+                .Append(JobFromClause).AppendLine()
+                .Append("WHERE j.").Append(TComfyCloudJobs_SourceAssetId).Append(" = $assetId")
+                .Append(" OR (j.").Append(TComfyCloudJobs_IngestedAssetIds).Append(" IS NOT NULL")
+                .Append(" AND EXISTS (SELECT 1 FROM json_each(j.")
+                .Append(TComfyCloudJobs_IngestedAssetIds)
+                .Append(") AS ingested WHERE ingested.value = $assetId))")
+                .Append(" ORDER BY j.").Append(TComfyCloudJobs_CreatedAt)
+                .Append(" DESC LIMIT 1");
+            read.CommandText = sql.ToString();
             read.Parameters.AddWithValue("$assetId", assetId);
 
             using var reader = await read.ExecuteReaderAsync(cancellationToken);

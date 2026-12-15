@@ -201,24 +201,24 @@ namespace Scribe.Server
                 await connection.OpenAsync(cancellationToken);
                 await EnsureExistsAsync(connection, id, cancellationToken);
 
-                if (request.DeleteSourceAssets)
+                if (request.DeleteSourceAssets == true)
                 {
                     sourceAssetIds = await ReadLinkedAssetIdsAsync(
                         connection, id, ProjectAssetRole_Source, cancellationToken);
                 }
 
-                if (request.DeleteOutputAssets)
+                if (request.DeleteOutputAssets == true)
                 {
                     outputAssetIds = await ReadLinkedAssetIdsAsync(
                         connection, id, ProjectAssetRole_Output, cancellationToken);
                 }
 
-                if (request.DeleteWorkflows)
+                if (request.DeleteWorkflows == true)
                 {
                     workflowIds = await ReadLinkedWorkflowIdsAsync(connection, id, cancellationToken);
                 }
 
-                if (request.DeletePipelines)
+                if (request.DeletePipelines == true)
                 {
                     pipelineIds = await ReadLinkedPipelineIdsAsync(connection, id, cancellationToken);
                 }

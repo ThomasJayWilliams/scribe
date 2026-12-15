@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Scribe.Server
 {
     public sealed class ModelListRequest
@@ -17,7 +19,7 @@ namespace Scribe.Server
     public sealed class ModelCreateRequest
     {
         public string? Name { get; set; }
-        public bool IsNSFW { get; set; }
+        public bool? IsNSFW { get; set; }
         public string? Description { get; set; }
         public long? CivitAIId { get; set; }
         public string? CivitAIURL { get; set; }
@@ -36,6 +38,7 @@ namespace Scribe.Server
     public sealed class ModelUpdateRequest
     {
         public string? Name { get; set; }
+        [JsonRequired]
         public bool IsNSFW { get; set; }
         public string? Description { get; set; }
         public long? CivitAIId { get; set; }
@@ -70,8 +73,8 @@ namespace Scribe.Server
         public string? CivitAIURL { get; set; }
         public string? ReleaseDate { get; set; }
         /// <summary>When true, clears both ImageStorageKey and ThumbnailStorageKey.</summary>
-        public bool ClearImage { get; set; }
+        public bool? ClearImage { get; set; }
         /// <summary>Legacy alias; treated as ClearImage when true.</summary>
-        public bool ClearThumbnail { get; set; }
+        public bool? ClearThumbnail { get; set; }
     }
 }

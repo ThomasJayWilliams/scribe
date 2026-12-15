@@ -452,28 +452,26 @@ namespace Scribe.Server
             }
 
             await using var read = connection.CreateCommand();
-            read.CommandText = $"""
-                SELECT {TComfyCloudJobs_Id},
-                    {TComfyCloudJobs_PipelineStageOrder},
-                    {TComfyCloudJobs_Status}
-                FROM {TComfyCloudJobs}
-                WHERE {TComfyCloudJobs_PipelineId} = $pipelineId
-                  AND {TComfyCloudJobs_PipelineStageOrder} IS NOT NULL
-                  AND (
-                    {TComfyCloudJobs_CreatedAt} > $rootCreated
-                    OR (
-                      {TComfyCloudJobs_CreatedAt} = $rootCreated
-                      AND {TComfyCloudJobs_Id} >= $rootId
-                    )
-                  )
-                ORDER BY {TComfyCloudJobs_PipelineStageOrder} ASC,
-                    {TComfyCloudJobs_CreatedAt} ASC,
-                    {TComfyCloudJobs_Id} ASC
-                LIMIT {PipelineLimits.RunJobWindowLimit}
-                """;
+            var sql = new StringBuilder();
+            sql.Append("SELECT ").Append(TComfyCloudJobs_Id).Append(", ")
+                .Append(TComfyCloudJobs_PipelineStageOrder).Append(", ")
+                .Append(TComfyCloudJobs_Status)
+                .Append(" FROM ").Append(TComfyCloudJobs)
+                .Append(" WHERE ").Append(TComfyCloudJobs_PipelineId).Append(" = $pipelineId")
+                .Append(" AND ").Append(TComfyCloudJobs_PipelineStageOrder).Append(" IS NOT NULL")
+                .Append(" AND (")
+                .Append(TComfyCloudJobs_CreatedAt).Append(" > $rootCreated OR (")
+                .Append(TComfyCloudJobs_CreatedAt).Append(" = $rootCreated AND ")
+                .Append(TComfyCloudJobs_Id).Append(" >= $rootId))")
+                .Append(" ORDER BY ").Append(TComfyCloudJobs_PipelineStageOrder).Append(" ASC, ")
+                .Append(TComfyCloudJobs_CreatedAt).Append(" ASC, ")
+                .Append(TComfyCloudJobs_Id).Append(" ASC")
+                .Append(" LIMIT $limit");
+            read.CommandText = sql.ToString();
             read.Parameters.AddWithValue("$pipelineId", pipelineId);
             read.Parameters.AddWithValue("$rootCreated", rootCreated);
             read.Parameters.AddWithValue("$rootId", rootId);
+            read.Parameters.AddWithValue("$limit", PipelineLimits.RunJobWindowLimit);
 
             var map = new Dictionary<int, ComfyCloudJobViewModel>();
             await using var reader = await read.ExecuteReaderAsync(cancellationToken);

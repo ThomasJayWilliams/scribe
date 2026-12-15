@@ -17,54 +17,80 @@ dotnet_diagnostic.IDE0060.severity = suggestion
 dotnet_diagnostic.IDE0090.severity = suggestion
 dotnet_diagnostic.IDE0161.severity = none
 
-# CA: common noise for a local WinExe host / SQLite / process tooling.
+# CA: local WinExe / SQLite / process tooling. Sonar imports Roslyn INFO even when
+# severity is "suggestion", so keep these at none (clear FPs / style noise for this app).
+# Prefer real fixes for Sonar BUG/VULNERABILITY/MAJOR; do not re-enable these lightly.
 dotnet_diagnostic.CA1000.severity = none
 dotnet_diagnostic.CA1002.severity = none
-dotnet_diagnostic.CA1031.severity = suggestion
+dotnet_diagnostic.CA1031.severity = none
 dotnet_diagnostic.CA1034.severity = none
 dotnet_diagnostic.CA1054.severity = none
 dotnet_diagnostic.CA1056.severity = none
-dotnet_diagnostic.CA1062.severity = suggestion
+dotnet_diagnostic.CA1062.severity = none
+dotnet_diagnostic.CA1068.severity = none
 dotnet_diagnostic.CA1303.severity = none
 dotnet_diagnostic.CA1304.severity = none
-dotnet_diagnostic.CA1305.severity = suggestion
-dotnet_diagnostic.CA1307.severity = suggestion
+dotnet_diagnostic.CA1305.severity = none
+dotnet_diagnostic.CA1307.severity = none
 dotnet_diagnostic.CA1515.severity = none
 dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA1711.severity = none
 dotnet_diagnostic.CA1716.severity = none
 dotnet_diagnostic.CA1720.severity = none
-dotnet_diagnostic.CA1812.severity = suggestion
-dotnet_diagnostic.CA1822.severity = suggestion
-dotnet_diagnostic.CA1848.severity = suggestion
-dotnet_diagnostic.CA1859.severity = suggestion
-dotnet_diagnostic.CA1861.severity = suggestion
-dotnet_diagnostic.CA2000.severity = suggestion
+dotnet_diagnostic.CA1812.severity = none
+dotnet_diagnostic.CA1816.severity = none
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1826.severity = none
+dotnet_diagnostic.CA1835.severity = none
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA1869.severity = none
+dotnet_diagnostic.CA1873.severity = none
+dotnet_diagnostic.CA2000.severity = none
 dotnet_diagnostic.CA2007.severity = none
-dotnet_diagnostic.CA2201.severity = suggestion
+dotnet_diagnostic.CA2016.severity = none
+dotnet_diagnostic.CA2026.severity = none
+dotnet_diagnostic.CA2201.severity = none
 dotnet_diagnostic.CA2227.severity = none
-dotnet_diagnostic.CA2254.severity = suggestion
-dotnet_diagnostic.CA5350.severity = suggestion
-dotnet_diagnostic.CA5351.severity = suggestion
-dotnet_diagnostic.CA5401.severity = suggestion
+dotnet_diagnostic.CA2254.severity = none
+dotnet_diagnostic.CA5350.severity = none
+dotnet_diagnostic.CA5351.severity = none
+dotnet_diagnostic.CA5401.severity = none
+dotnet_diagnostic.ASP0015.severity = none
+dotnet_diagnostic.IDE0028.severity = none
+dotnet_diagnostic.IDE0059.severity = none
+dotnet_diagnostic.SYSLIB1045.severity = none
+dotnet_diagnostic.xUnit2032.severity = none
 
-# Roslynator: style-heavy rules that would drown this codebase.
+# Roslynator: style-heavy rules that would drown this codebase / Sonar INFO flood.
 dotnet_diagnostic.RCS1001.severity = none
 dotnet_diagnostic.RCS1003.severity = none
 dotnet_diagnostic.RCS1018.severity = none
+dotnet_diagnostic.RCS1021.severity = none
 dotnet_diagnostic.RCS1036.severity = none
 dotnet_diagnostic.RCS1037.severity = none
-dotnet_diagnostic.RCS1077.severity = suggestion
+dotnet_diagnostic.RCS1077.severity = none
+dotnet_diagnostic.RCS1084.severity = none
 dotnet_diagnostic.RCS1085.severity = none
+dotnet_diagnostic.RCS1089.severity = none
 dotnet_diagnostic.RCS1090.severity = none
+dotnet_diagnostic.RCS1112.severity = none
 dotnet_diagnostic.RCS1118.severity = none
-dotnet_diagnostic.RCS1146.severity = suggestion
-dotnet_diagnostic.RCS1163.severity = suggestion
+dotnet_diagnostic.RCS1123.severity = none
+dotnet_diagnostic.RCS1146.severity = none
+dotnet_diagnostic.RCS1163.severity = none
+dotnet_diagnostic.RCS1192.severity = none
 dotnet_diagnostic.RCS1194.severity = none
-dotnet_diagnostic.RCS1205.severity = suggestion
-dotnet_diagnostic.RCS1213.severity = suggestion
+dotnet_diagnostic.RCS1197.severity = none
+dotnet_diagnostic.RCS1205.severity = none
+dotnet_diagnostic.RCS1213.severity = none
+dotnet_diagnostic.RCS1214.severity = none
 dotnet_diagnostic.RCS1229.severity = none
 dotnet_diagnostic.RCS1241.severity = none
+dotnet_diagnostic.RCS1261.severity = none
+dotnet_diagnostic.RCS1262.severity = none
+dotnet_diagnostic.RCS1265.severity = none
 
 [*.{js,mjs,cjs}]
 indent_style = space

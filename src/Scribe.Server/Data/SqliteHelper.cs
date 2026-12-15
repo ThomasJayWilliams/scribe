@@ -8,6 +8,12 @@ namespace Scribe.Server
     /// </summary>
     public static class SqliteHelper
     {
+        /// <summary>
+        /// Cap IN-clause size so caller-supplied id lists cannot expand SQL unboundedly
+        /// (SQLite default variable limit is commonly 999).
+        /// </summary>
+        public const int MaxInClauseParameters = 999;
+
         public static string BuildConnectionString(string databasePath)
         {
             return new SqliteConnectionStringBuilder
@@ -36,6 +42,14 @@ namespace Scribe.Server
             if (ids.Count == 0)
             {
                 return false;
+            }
+
+            if (ids.Count > MaxInClauseParameters)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(ids),
+                    ids.Count,
+                    $"IN clause supports at most {MaxInClauseParameters} ids.");
             }
 
             sql.Append(columnSql).Append(" IN (");

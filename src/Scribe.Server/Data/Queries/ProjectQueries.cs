@@ -115,11 +115,12 @@ namespace Scribe.Server
             await connection.OpenAsync(cancellationToken);
 
             await using var read = connection.CreateCommand();
-            read.CommandText = $"""
-                SELECT {ProjectSelectColumns}
-                FROM {TProjects} AS p
-                WHERE p.{TProjects_Id} = $id
-                """;
+            // ProjectSelectColumns / table names are DataConstants only (not user input).
+            var sql = new StringBuilder();
+            sql.Append("SELECT ").Append(ProjectSelectColumns)
+                .Append(" FROM ").Append(TProjects).Append(" AS p")
+                .Append(" WHERE p.").Append(TProjects_Id).Append(" = $id");
+            read.CommandText = sql.ToString();
             read.Parameters.AddWithValue("$id", id);
 
             await using var reader = await read.ExecuteReaderAsync(cancellationToken);

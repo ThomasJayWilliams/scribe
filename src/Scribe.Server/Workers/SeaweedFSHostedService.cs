@@ -132,9 +132,10 @@ namespace Scribe.Server
                     throw new InvalidOperationException("Failed to start SeaweedFS.");
                 }
 
-                File.WriteAllText(
+                await File.WriteAllTextAsync(
                     Path.Combine(WeedWorkingDirectory, _options.ProcessRegistryPath),
-                    "{\"seaweedId\":" + _seaweedProcess.Id.ToString(CultureInfo.InvariantCulture) + "}");
+                    "{\"seaweedId\":" + _seaweedProcess.Id.ToString(CultureInfo.InvariantCulture) + "}",
+                    cancellationToken);
                 _logger.LogInformation("SeaweedFS is ready.");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -556,8 +557,8 @@ namespace Scribe.Server
 
                 // compare files
                 var downloadedFileBytes = await readFromSeaweedFSResponse
-                    .Content.ReadAsByteArrayAsync();
-                var fileBytes = await File.ReadAllBytesAsync($@"{testFilePath}");
+                    .Content.ReadAsByteArrayAsync(cancellationToken);
+                var fileBytes = await File.ReadAllBytesAsync(testFilePath, cancellationToken);
 
                 if (downloadedFileBytes is null ||
                     downloadedFileBytes.Length != fileBytes.Length)

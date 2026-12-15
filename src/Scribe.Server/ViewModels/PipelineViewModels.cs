@@ -143,6 +143,7 @@ namespace Scribe.Server
         /// Per-run: after each stage job finishes, wait for Continue (wizard Run option).
         /// Not stored on the Pipeline entity.
         /// </summary>
+        [JsonRequired]
         public bool PauseAfterEachStage { get; set; }
 
         /// <summary>
@@ -151,14 +152,14 @@ namespace Scribe.Server
         public List<ComfyCloudJobInputBinding>? Inputs { get; set; }
 
         public string[]? Tags { get; set; }
-        public bool IsNsfw { get; set; }
+        public bool? IsNsfw { get; set; }
         public string? Comment { get; set; }
         public long? ProjectId { get; set; }
 
         /// <summary>
         /// Optional edited Prompt for stage 0. When omitted, uses the workflow Prompt.
         /// </summary>
-        public JsonElement Workflow { get; set; }
+        public JsonElement? Workflow { get; set; }
     }
 
     public sealed class PipelineContinueRunRequest
@@ -166,6 +167,7 @@ namespace Scribe.Server
         /// <summary>
         /// Local job id of the completed stage to continue from (chain key).
         /// </summary>
+        [JsonRequired]
         public long AfterJobId { get; set; }
 
         /// <summary>
@@ -177,7 +179,7 @@ namespace Scribe.Server
         /// Optional edited Prompt for the next stage (from the Run wizard).
         /// When omitted, uses that stage's workflow Prompt. Handoff pins apply after.
         /// </summary>
-        public JsonElement Workflow { get; set; }
+        public JsonElement? Workflow { get; set; }
 
         /// <summary>
         /// Optional library asset bindings for the next stage (applied before handoff pins).
@@ -185,7 +187,7 @@ namespace Scribe.Server
         public List<ComfyCloudJobInputBinding>? Inputs { get; set; }
 
         public string[]? Tags { get; set; }
-        public bool IsNsfw { get; set; }
+        public bool? IsNsfw { get; set; }
         public string? Comment { get; set; }
         public long? ProjectId { get; set; }
     }
@@ -195,6 +197,7 @@ namespace Scribe.Server
         /// <summary>
         /// Local job id of the active (or last) stage — cancels that Cloud job and stops the chain.
         /// </summary>
+        [JsonRequired]
         public long JobId { get; set; }
     }
 }

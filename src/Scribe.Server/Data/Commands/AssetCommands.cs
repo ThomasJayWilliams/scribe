@@ -164,9 +164,9 @@ namespace Scribe.Server
                 request.File,
                 fileName,
                 request.Comment,
-                request.IsNSFW,
+                request.IsNSFW == true,
                 tags,
-                request.IgnoreDuplicates,
+                request.IgnoreDuplicates == true,
                 cancellationToken);
 
             return new AssetUploadResult
@@ -308,9 +308,9 @@ namespace Scribe.Server
                     file,
                     fileName,
                     request.Comment,
-                    request.IsNSFW,
+                    request.IsNSFW == true,
                     tags,
-                    request.IgnoreDuplicates,
+                    request.IgnoreDuplicates == true,
                     cancellationToken);
 
                 if (outcome.SkippedDuplicate)
