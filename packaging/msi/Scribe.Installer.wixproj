@@ -8,6 +8,13 @@
     <!-- Absolute path to the publish folder (set by build-msi.ps1). -->
     <PublishDir Condition="'$(PublishDir)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\artifacts\publish\win-x64'))</PublishDir>
     <DefineConstants>ProductVersion=$(ProductVersion);PublishDir=$(PublishDir)</DefineConstants>
+    <!--
+      Directory.Build.props sets TreatWarningsAsErrors for Roslyn; do not escalate WiX warnings.
+      e_sqlite3.dll is versioned but has no LANGID — Package.wxs sets DefaultLanguage=0 for ICE60,
+      which emits WIX1101 (expected for native SQLite; suppress rather than fail the MSI build).
+    -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <SuppressSpecificWarnings>1101</SuppressSpecificWarnings>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
