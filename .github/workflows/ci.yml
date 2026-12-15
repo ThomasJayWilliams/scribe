@@ -4,8 +4,10 @@
 #   - Push to main
 #   - Pull requests targeting main
 #
-# Runs restore + Debug build + xUnit tests on Windows.
+# Windows: restore + Debug build (analyzers + TreatWarningsAsErrors) + xUnit.
+# Ubuntu: light ESLint on wwwroot/js.
 # Playwright / tests/e2e is opt-in only — not hooked into this workflow.
+# SonarCloud / CodeQL are separate workflows. See docs/static-analysis.md.
 # Tag/release builds stay in release.yml.
 
 name: CI
@@ -44,9 +46,31 @@ jobs:
       - name: Restore
         run: dotnet restore Scribe.slnx
 
-      # Debug avoids Six Labors ImageSharp commercial license (Release publish needs it).
+      # Debug build; Six Labors license MSBuild check is skipped (Directory.Build.targets).
+      # Roslynator + NetAnalyzers run with TreatWarningsAsErrors (Directory.Build.props).
       - name: Build (Debug)
         run: dotnet build Scribe.slnx -c Debug --no-restore
 
       - name: Test (xUnit)
         run: dotnet test tests/Scribe.Server.Tests/Scribe.Server.Tests.csproj -c Debug --no-build --verbosity normal
+
+  lint-js:
+    name: ESLint (wwwroot)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint:js

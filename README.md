@@ -1,10 +1,13 @@
 # Scribe
 
-[![CI](https://img.shields.io/github/actions/workflow/status/ThomasJayWilliams/scribe/ci.yml?branch=main&label=CI)](https://github.com/ThomasJayWilliams/scribe/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-37.9%25_line-yellow)](tests/Scribe.Server.Tests)
-
 <p align="center">
   <img src="src/Scribe.Server/wwwroot/images/scribe-logo.png" alt="Scribe" width="160" height="160" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/ThomasJayWilliams/scribe/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ThomasJayWilliams/scribe/ci.yml?branch=main&event=push&label=CI&logo=github" alt="CI" /></a>
+  <a href="tests/Scribe.Server.Tests"><img src="https://img.shields.io/badge/coverage-37.9%25_line-yellow" alt="Coverage" /></a>
+  <a href="https://sonarcloud.io/summary/new_code?id=ThomasJayWilliams_scribe"><img src="https://img.shields.io/sonar/quality_gate/ThomasJayWilliams_scribe?server=https%3A%2F%2Fsonarcloud.io&label=SonarCloud" alt="SonarCloud Quality Gate" /></a>
 </p>
 
 **Scribe** is a local asset library for generative image/video workflows. It hosts a browser SPA from an ASP.NET Core Windows server, stores media in SeaweedFS, and talks to generation backends through a server-side API proxy.
@@ -258,7 +261,7 @@ tests/
 
 ### Tests
 
-CI: `.github/workflows/ci.yml` (push/PR to `main`) — Debug build + xUnit. Coverage badge above is a **manual Coverlet stub** (not Codecov); re-measure with:
+CI: `.github/workflows/ci.yml` (push/PR to `main`) — Debug build (Roslynator + NetAnalyzers, warnings as errors) + xUnit + light ESLint. SonarCloud / CodeQL are separate workflows — see [`docs/static-analysis.md`](docs/static-analysis.md). Coverage badge above is a **manual Coverlet stub** (not Codecov); re-measure with:
 
 ```bash
 dotnet test tests/Scribe.Server.Tests/Scribe.Server.Tests.csproj -c Debug \

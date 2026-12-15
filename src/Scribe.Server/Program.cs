@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Http.Features;
 
 namespace Scribe.Server
 {
-    public class Program
+    public static class Program
     {
         private const string SingleInstanceMutexName = @"Local\Scribe.Server";
 

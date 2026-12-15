@@ -1,0 +1,83 @@
+# SonarQube Cloud analysis (public OSS / free tier).
+# Requires Jerry to:
+#   1. Create a SonarCloud org + import this public GitHub repo
+#   2. Add repository secret SONAR_TOKEN (My Account → Security → Generate Tokens)
+#   3. Align sonar.organization / sonar.projectKey in sonar-project.properties
+#      (or set GitHub Actions variables SONAR_ORGANIZATION / SONAR_PROJECT_KEY)
+#
+# Job is skipped when SONAR_TOKEN is missing so the branch stays green before setup.
+
+name: SonarCloud
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: sonarcloud-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sonarcloud:
+    name: SonarCloud scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: ${{ secrets.SONAR_TOKEN != '' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Setup Java (scanner)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache Sonar scanner
+        id: cache-sonar-scanner
+        uses: actions/cache@v4
+        with:
+          path: .sonar/scanner
+          key: ${{ runner.os }}-sonar-scanner-dotnet
+          restore-keys: |
+            ${{ runner.os }}-sonar-scanner-
+
+      - name: Install SonarScanner for .NET
+        if: steps.cache-sonar-scanner.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .sonar/scanner
+          dotnet tool update dotnet-sonarscanner --tool-path .sonar/scanner
+
+      - name: Begin / build / end
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+        run: |
+          set -euo pipefail
+          ORG="${SONAR_ORGANIZATION:-thomasjaywilliams}"
+          KEY="${SONAR_PROJECT_KEY:-ThomasJayWilliams_scribe}"
+          .sonar/scanner/dotnet-sonarscanner begin \
+            /k:"$KEY" \
+            /o:"$ORG" \
+            /d:sonar.token="$SONAR_TOKEN" \
+            /d:sonar.host.url="https://sonarcloud.io"
+          # Debug: Six Labors license check is skipped via Directory.Build.targets
+          dotnet build Scribe.slnx -c Debug --no-incremental
+          .sonar/scanner/dotnet-sonarscanner end /d:sonar.token="$SONAR_TOKEN"
