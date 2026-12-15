@@ -44,7 +44,7 @@ Default app URL: `http://localhost:5062`. Installed launches also use a loading 
 
 ### MSI (optional)
 
-On Windows, with WiX and a Six Labors ImageSharp license for Release publish:
+On Windows, with WiX, Node.js 18+ (esbuild minify), and a Six Labors ImageSharp license for Release publish:
 
 ```powershell
 .\packaging\build-msi.ps1
@@ -52,7 +52,7 @@ On Windows, with WiX and a Six Labors ImageSharp license for Release publish:
 .\packaging\build-msi.ps1 -SkipToolDownload
 ```
 
-Output: `artifacts\msi\Scribe.msi`. Installs under `%ProgramFiles%\Scribe` by default; Start Menu **Scribe** opens the loading screen, then the app. Packaging alone does **not** bump the version — bump `AppVersion` and the matching csproj Version properties together.
+Output: `artifacts\msi\Scribe.msi`. Installs under `%ProgramFiles%\Scribe` by default; Start Menu **Scribe** opens the loading screen, then the app. Packaging alone does **not** bump the version — bump `AppVersion` and the matching csproj Version properties together. The MSI publish tree gets bundled/minified wwwroot (`packaging/minify-wwwroot.mjs`); day-to-day Debug builds stay unminified.
 
 ---
 

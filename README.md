@@ -204,11 +204,22 @@ Windows packaging lives under `packaging/`:
 .\packaging\build-msi.ps1 -SkipToolDownload
 ```
 
+Requires **Node.js 18+** on the packaging machine (for MSI-only frontend minify).
+
 What it does:
 
 1. Optionally downloads ffmpeg + SeaweedFS via `download-native-tools.ps1`.
 2. `dotnet publish` of `src/Scribe.Server` as **self-contained win-x64** (Release → WinExe).
-3. Builds `artifacts\msi\Scribe.msi` with WiX v5 (`packaging/msi/`).
+3. **Bundles + minifies** publish `wwwroot` JS/CSS with esbuild (`packaging/minify-wwwroot.mjs`) — minify only, no obfuscation. Debug/`dotnet run` keeps the readable sources; the layout serves `scribe*.min.*` only when those files exist in wwwroot.
+4. Builds `artifacts\msi\Scribe.msi` with WiX v5 (`packaging/msi/`).
+
+To re-run minify alone against an existing publish tree:
+
+```powershell
+cd packaging
+npm ci
+node .\minify-wwwroot.mjs ..\artifacts\publish\win-x64\wwwroot
+```
 
 Install behavior:
 

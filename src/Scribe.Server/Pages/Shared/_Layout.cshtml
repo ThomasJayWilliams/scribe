@@ -1,3 +1,12 @@
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment HostEnvironment
+@{
+    // MSI publish runs packaging/minify-wwwroot.mjs → scribe*.min.*; Debug/dev keeps readable sources.
+    var webRoot = HostEnvironment.WebRootPath ?? "";
+    var useFrontendBundle = !string.IsNullOrEmpty(webRoot)
+        && System.IO.File.Exists(System.IO.Path.Combine(webRoot, "js", "scribe-controls.min.js"))
+        && System.IO.File.Exists(System.IO.Path.Combine(webRoot, "js", "scribe.min.js"))
+        && System.IO.File.Exists(System.IO.Path.Combine(webRoot, "css", "scribe.min.css"));
+}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -78,7 +87,14 @@
         }
         .boot-screen .batch-toast[hidden] { display: block !important; }
     </style>
-    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @if (useFrontendBundle)
+    {
+        <link rel="stylesheet" href="~/css/scribe.min.css" asp-append-version="true" />
+    }
+    else
+    {
+        <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    }
 </head>
 <body>
     <div id="boot-screen" class="boot-screen" aria-live="polite" aria-busy="true">
@@ -216,21 +232,28 @@
     <main>
         @RenderBody()
     </main>
-    <script src="~/js/controls/icons.js" asp-append-version="true"></script>
-    <script src="~/js/controls/dismiss-x.js" asp-append-version="true"></script>
-    <script src="~/js/controls/cta.js" asp-append-version="true"></script>
-    <script src="~/js/controls/switch.js" asp-append-version="true"></script>
-    <script src="~/js/controls/segmented.js" asp-append-version="true"></script>
-    <script src="~/js/controls/select.js" asp-append-version="true"></script>
-    <script src="~/js/controls/text-field.js" asp-append-version="true"></script>
-    <script src="~/js/controls/list-item.js" asp-append-version="true"></script>
-    <script src="~/js/controls/modal.js" asp-append-version="true"></script>
-    <script src="~/js/controls/node-edit.js" asp-append-version="true"></script>
-    <script src="~/js/controls/toast.js" asp-append-version="true"></script>
-    <script src="~/js/controls/progress.js" asp-append-version="true"></script>
-    <script src="~/js/controls/tag-browse.js" asp-append-version="true"></script>
-    <script src="~/js/controls/session-lifetime.js" asp-append-version="true"></script>
-    <script src="~/js/job-compare.js" asp-append-version="true"></script>
+    @if (useFrontendBundle)
+    {
+        <script src="~/js/scribe-controls.min.js" asp-append-version="true"></script>
+    }
+    else
+    {
+        <script src="~/js/controls/icons.js" asp-append-version="true"></script>
+        <script src="~/js/controls/dismiss-x.js" asp-append-version="true"></script>
+        <script src="~/js/controls/cta.js" asp-append-version="true"></script>
+        <script src="~/js/controls/switch.js" asp-append-version="true"></script>
+        <script src="~/js/controls/segmented.js" asp-append-version="true"></script>
+        <script src="~/js/controls/select.js" asp-append-version="true"></script>
+        <script src="~/js/controls/text-field.js" asp-append-version="true"></script>
+        <script src="~/js/controls/list-item.js" asp-append-version="true"></script>
+        <script src="~/js/controls/modal.js" asp-append-version="true"></script>
+        <script src="~/js/controls/node-edit.js" asp-append-version="true"></script>
+        <script src="~/js/controls/toast.js" asp-append-version="true"></script>
+        <script src="~/js/controls/progress.js" asp-append-version="true"></script>
+        <script src="~/js/controls/tag-browse.js" asp-append-version="true"></script>
+        <script src="~/js/controls/session-lifetime.js" asp-append-version="true"></script>
+        <script src="~/js/job-compare.js" asp-append-version="true"></script>
+    }
     <script>
         // Claim the local session before the heavy SPA boots (Shutdown + tab-close policy).
         // Boot → app handoff passes ?session=&owner=; tab-close mode comes from Settings.
@@ -268,7 +291,14 @@
             }
         })();
     </script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
+    @if (useFrontendBundle)
+    {
+        <script src="~/js/scribe.min.js" asp-append-version="true"></script>
+    }
+    else
+    {
+        <script src="~/js/site.js" asp-append-version="true"></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

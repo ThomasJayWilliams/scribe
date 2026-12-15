@@ -1,0 +1,12 @@
+{
+  "name": "scribe-packaging",
+  "private": true,
+  "description": "MSI-only frontend bundle/minify (esbuild). Not used for Debug/dev.",
+  "type": "module",
+  "scripts": {
+    "minify-wwwroot": "node ./minify-wwwroot.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
