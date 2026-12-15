@@ -317,6 +317,74 @@ namespace Scribe.Server
             await TouchAsync(connection, projectId, cancellationToken);
         }
 
+        /// <summary>
+        /// Link many assets in one transaction (Add multi-file Project Mode auto-link).
+        /// Missing asset ids are skipped; duplicates are ignored.
+        /// </summary>
+        public async Task LinkAssetsBatchAsync(
+            long projectId,
+            ProjectLinkAssetsBatchRequest? request,
+            CancellationToken cancellationToken)
+        {
+            var ids = (request?.AssetIds ?? [])
+                .Where(id => id > 0)
+                .Distinct()
+                .ToArray();
+
+            if (ids.Length == 0)
+            {
+                throw new ServerException(
+                    ErrorCode.IdIsInvalid,
+                    "Asset id is invalid.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            var role = ProjectNames.NormalizeRole(
+                string.IsNullOrWhiteSpace(request?.Role) ? ProjectAssetRole_Source : request!.Role);
+
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync(cancellationToken);
+            await EnsureActiveAsync(connection, projectId, cancellationToken);
+
+            await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                foreach (var assetId in ids)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    // Soft-skip missing assets so one bad id does not undo the Add.
+                    if (!await AssetExistsAsync(connection, transaction, assetId, cancellationToken))
+                    {
+                        continue;
+                    }
+
+                    await using var insert = connection.CreateCommand();
+                    insert.Transaction = transaction;
+                    insert.CommandText = $"""
+                        INSERT OR IGNORE INTO {TProjectAssets} (
+                            {TProjectAssets_ProjectId},
+                            {TProjectAssets_AssetId},
+                            {TProjectAssets_Role}
+                        ) VALUES ($projectId, $assetId, $role)
+                        """;
+                    insert.Parameters.AddWithValue("$projectId", projectId);
+                    insert.Parameters.AddWithValue("$assetId", assetId);
+                    insert.Parameters.AddWithValue("$role", role);
+                    await insert.ExecuteNonQueryAsync(cancellationToken);
+                }
+
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                throw;
+            }
+
+            await TouchAsync(connection, projectId, cancellationToken);
+        }
+
         public async Task UnlinkAssetAsync(
             long projectId,
             long assetId,
@@ -832,19 +900,33 @@ namespace Scribe.Server
             long assetId,
             CancellationToken cancellationToken)
         {
-            await using var read = connection.CreateCommand();
-            read.CommandText = $"""
-                SELECT 1 FROM {TAssets} WHERE {TAssets_Id} = $id
-                """;
-            read.Parameters.AddWithValue("$id", assetId);
-            var found = await read.ExecuteScalarAsync(cancellationToken);
-            if (found is null || found is DBNull)
+            if (!await AssetExistsAsync(connection, transaction: null, assetId, cancellationToken))
             {
                 throw new ServerException(
                     ErrorCode.AssetNotFound,
                     "Asset is not found.",
                     StatusCodes.Status404NotFound);
             }
+        }
+
+        private static async Task<bool> AssetExistsAsync(
+            SqliteConnection connection,
+            SqliteTransaction? transaction,
+            long assetId,
+            CancellationToken cancellationToken)
+        {
+            await using var read = connection.CreateCommand();
+            if (transaction is not null)
+            {
+                read.Transaction = transaction;
+            }
+
+            read.CommandText = $"""
+                SELECT 1 FROM {TAssets} WHERE {TAssets_Id} = $id
+                """;
+            read.Parameters.AddWithValue("$id", assetId);
+            var found = await read.ExecuteScalarAsync(cancellationToken);
+            return found is not null && found is not DBNull;
         }
 
         private static async Task EnsureWorkflowExistsAsync(

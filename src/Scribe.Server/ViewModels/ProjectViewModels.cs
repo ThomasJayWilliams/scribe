@@ -71,6 +71,15 @@ namespace Scribe.Server
         public string? Role { get; set; }
     }
 
+    /// <summary>
+    /// Link many assets to a project in one request (Project Mode auto-link after multi-Add).
+    /// </summary>
+    public sealed class ProjectLinkAssetsBatchRequest
+    {
+        public long[]? AssetIds { get; set; }
+        public string? Role { get; set; }
+    }
+
     public sealed class ProjectLinkWorkflowRequest
     {
         public long WorkflowId { get; set; }

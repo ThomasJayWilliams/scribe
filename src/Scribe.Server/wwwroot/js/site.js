@@ -1903,16 +1903,20 @@
     }
 
     function normalizeShort(item) {
+        const isVideo = Boolean(item.isVideo)
+            || String(item.fileType || item.FileType || "").toLowerCase() === "video"
+            || String(item.mimeType || item.MIMEType || "").toLowerCase().startsWith("video/")
+            || (Number(item.duration ?? item.Duration) > 0 && Number(item.frameRate ?? item.FrameRate) > 0);
         return {
             id: Number(item.id),
             fileName: String(item.fileName || item.FileName || "").trim(),
-            thumbnail: filerUrl(item.thumbnailStorageKey),
-            assetUrl: filerUrl(item.assetStorageKey),
-            thumbnailStorageKey: item.thumbnailStorageKey || "",
-            assetStorageKey: item.assetStorageKey || "",
-            nsfw: Boolean(item.isNSFW),
-            isVideo: Boolean(item.isVideo),
-            type: item.isVideo ? "video" : "image"
+            thumbnail: filerUrl(item.thumbnailStorageKey || item.ThumbnailStorageKey),
+            assetUrl: filerUrl(item.assetStorageKey || item.AssetStorageKey),
+            thumbnailStorageKey: item.thumbnailStorageKey || item.ThumbnailStorageKey || "",
+            assetStorageKey: item.assetStorageKey || item.AssetStorageKey || "",
+            nsfw: Boolean(item.isNSFW ?? item.IsNSFW),
+            isVideo: isVideo,
+            type: isVideo ? "video" : "image"
         };
     }
 
@@ -2369,7 +2373,7 @@
         if (!keepId && !keepOpen) {
             closeSidebar();
         }
-        cards.replaceChildren();
+        // Keep existing cards visible until the new list arrives (no blank gallery flash).
         listRequest = new AbortController();
         beginListLoad();
         try {
@@ -2380,6 +2384,7 @@
             if (!response.ok) {
                 galleryItems = [];
                 galleryTotal = 0;
+                cards.replaceChildren();
                 endListLoad("");
                 showErrorToast("The asset list could not be loaded.", { title: "Load failed" });
                 showPager(1, 0);
@@ -2394,9 +2399,11 @@
             galleryTotal = Math.max(0, Number(body.totalCount) || 0);
             assetPage = showPager(assetPage, galleryTotal);
             endListLoad("");
+            const fragment = document.createDocumentFragment();
             for (const item of items) {
-                cards.append(renderCard(item));
+                fragment.append(renderCard(item));
             }
+            cards.replaceChildren(fragment);
             settleBatchPick();
             if (keepOpen && keepId) {
                 markOpenCard(keepId);
@@ -2419,10 +2426,52 @@
             }
             galleryItems = [];
             galleryTotal = 0;
+            cards.replaceChildren();
             endListLoad("");
             showErrorToast("The asset list could not be loaded.", { title: "Load failed" });
             showPager(1, 0);
         }
+    }
+
+    /**
+     * Prefetch new Add results into the gallery (page 1, no search) so cards appear
+     * before the list GET finishes. Soft refresh still reconciles totals/order.
+     */
+    function prependUploadedAssets(assets) {
+        if (!Array.isArray(assets) || assets.length === 0) {
+            return;
+        }
+        if (assetPage !== 1 || appliedSearch) {
+            return;
+        }
+        if (activeProject && activeProject.id > 0) {
+            // Project Mode list is membership-filtered; wait for refresh after auto-link.
+            return;
+        }
+        const existing = new Set(galleryItems.map((item) => Number(item.id)));
+        const incoming = [];
+        for (const raw of assets) {
+            if (!raw || !(Number(raw.id) > 0)) {
+                continue;
+            }
+            const short = normalizeShort(raw);
+            if (existing.has(short.id)) {
+                continue;
+            }
+            existing.add(short.id);
+            incoming.push(short);
+        }
+        if (!incoming.length) {
+            return;
+        }
+        // Newest first (matches default gallery order).
+        for (let i = incoming.length - 1; i >= 0; i--) {
+            const item = incoming[i];
+            galleryItems.unshift(item);
+            cards.prepend(renderCard(item));
+        }
+        galleryTotal += incoming.length;
+        showPager(assetPage, galleryTotal);
     }
 
     function markOpenCard(id) {
@@ -2591,6 +2640,10 @@
         renderPlace(null);
         setSidebarOpen(true);
         markOpenCard(jobContext ? null : item.id);
+        // Show thumbnail immediately so Add/open feels instant while detail + full Filer load.
+        if (item && (item.thumbnail || item.assetUrl)) {
+            presentMedia(sidebarMedia, item, { preferThumb: true });
+        }
         try {
             const response = await fetch("/api/assets/" + item.id);
             if (ticket !== loadTicket) {
@@ -2606,7 +2659,7 @@
             }
             activeItem = detail;
             revealed = revealedIds.has(revealKey(detail.id));
-            presentMedia(sidebarMedia, detail);
+            presentMedia(sidebarMedia, detail, { preferThumb: false });
             // Opening from top-bar search results: mirror the committed query into
             // sidebar find so the same client-side highlight/filter runs as typing there.
             if (!jobContext && appliedSearch && sidebarFind) {
@@ -2632,25 +2685,35 @@
         }
     }
 
-    function presentMedia(container, item) {
+    function presentMedia(container, item, options) {
         container.replaceChildren();
         delete container.dataset.placeholder;
-        const url = item.assetUrl || item.thumbnail || "";
+        const preferThumb = Boolean(options && options.preferThumb);
+        const url = preferThumb
+            ? (item.thumbnail || item.assetUrl || "")
+            : (item.assetUrl || item.thumbnail || "");
         if (!url) {
             return;
         }
-        if (item.type === "video" || item.isVideo) {
+        // Thumb-first open always uses an <img> (including video posters) so the
+        // sidebar paints before the full asset/video is fetched from Filer.
+        if (!preferThumb && (item.type === "video" || item.isVideo)) {
             const video = document.createElement("video");
             video.controls = true;
             video.playsInline = true;
             video.src = url;
+            if (item.thumbnail) {
+                video.poster = item.thumbnail;
+            }
             container.append(video);
             return;
         }
         const image = document.createElement("img");
         image.alt = item.fileName || "Saved image";
         image.src = url;
-        image.addEventListener("click", () => openLightbox(url, image.alt));
+        if (!preferThumb) {
+            image.addEventListener("click", () => openLightbox(url, image.alt));
+        }
         container.append(image);
     }
 
@@ -4920,7 +4983,12 @@
         item.assetId = Number(asset && asset.id) || 0;
         renderUploadQueue();
         updateOverallUploadProgress(item);
-        return { added: 1, lastId: item.assetId || 0, duplicates: [] };
+        return {
+            added: 1,
+            lastId: item.assetId || 0,
+            duplicates: [],
+            assets: asset && item.assetId ? [asset] : []
+        };
     }
 
     async function uploadBatchChunk(chunkItems, comment, tags, nsfw, ignoreDuplicates, chunkOrdinal, chunkTotal) {
@@ -5020,6 +5088,7 @@
         let added = 0;
         let lastId = 0;
         const duplicates = [];
+        const assets = [];
         const namedDuplicates = Array.isArray(body.duplicateFileNames)
             ? body.duplicateFileNames.map((name) => ({
                 name: String(name || "").trim() || "Untitled asset",
@@ -5048,6 +5117,9 @@
                 if (item.assetId) {
                     lastId = item.assetId;
                 }
+                if (row.asset && item.assetId) {
+                    assets.push(row.asset);
+                }
                 added += 1;
             } else {
                 item.status = "failed";
@@ -5064,7 +5136,8 @@
         return {
             added,
             lastId,
-            duplicates: duplicates.length ? duplicates : namedDuplicates
+            duplicates: duplicates.length ? duplicates : namedDuplicates,
+            assets
         };
     }
 
@@ -5133,6 +5206,7 @@
         let lastId = 0;
         let addedCount = 0;
         const duplicateNames = [];
+        const uploadedAssets = [];
         try {
             if (targets.length === 1) {
                 // Keep single-asset POST for clearer per-item progress.
@@ -5145,6 +5219,9 @@
                 }
                 for (const name of single.duplicates || []) {
                     duplicateNames.push(name);
+                }
+                for (const asset of single.assets || []) {
+                    uploadedAssets.push(asset);
                 }
             } else {
                 const chunks = chunkUploadTargets(targets);
@@ -5165,6 +5242,9 @@
                     for (const name of outcome.duplicates || []) {
                         duplicateNames.push(name);
                     }
+                    for (const asset of outcome.assets || []) {
+                        uploadedAssets.push(asset);
+                    }
                 }
             }
 
@@ -5181,6 +5261,8 @@
                 }
                 await loadTagCatalog();
                 assetPage = 1;
+                // Paint new cards immediately when possible, then soft-refresh without blanking.
+                prependUploadedAssets(uploadedAssets);
                 await refresh(lastId ? { keepId: lastId } : undefined);
             }
             if (failedLeft.length === 0 && finishedOk) {
@@ -14121,6 +14203,22 @@
         }
         const role = options && options.role === "Output" ? "Output" : "Source";
         // Link-only: POST junction rows; never mutate asset/workflow fields.
+        // Assets: one batch POST when linking 2+ ids (Add multi-file Project Mode).
+        if (kind === "asset" && unique.length > 1) {
+            try {
+                const response = await fetch("/api/projects/" + projectId + "/assets/batch", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ assetIds: unique, role: role })
+                });
+                if (!response.ok && response.status !== 409) {
+                    console.warn("Project auto-link batch failed", response.status);
+                }
+            } catch (error) {
+                console.warn("Project auto-link batch error", error);
+            }
+            return;
+        }
         for (const id of unique) {
             try {
                 let response;
