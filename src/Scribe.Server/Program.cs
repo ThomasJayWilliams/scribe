@@ -278,7 +278,7 @@ namespace Scribe.Server
 #pragma warning restore CA2000
         }
 
-        private static bool ShouldOpenBrowser(string[] args)
+        internal static bool ShouldOpenBrowser(string[] args)
         {
             if (args.Any(a => string.Equals(a, "--no-browser", StringComparison.OrdinalIgnoreCase)))
             {
@@ -297,7 +297,7 @@ namespace Scribe.Server
             return IsDesktopHost();
         }
 
-        private static bool IsDesktopHost()
+        internal static bool IsDesktopHost()
         {
             // WinExe Release has no console; treat as the desktop shipping path.
             if (!OperatingSystem.IsWindows())
@@ -312,7 +312,7 @@ namespace Scribe.Server
 #endif
         }
 
-        private static string ResolvePublishedContentRoot()
+        internal static string ResolvePublishedContentRoot()
         {
             // Prefer the directory of the running exe (Program Files install / publish folder).
             var baseDir = AppContext.BaseDirectory;

@@ -204,4 +204,204 @@ public sealed class ComfyCloudClientTests
         Assert.Equal([9], bytes);
         Assert.Equal(2, handler.Requests.Count);
     }
+
+    [Fact]
+    public async Task UploadLibraryAssetAsync_WithInputTag_ReturnsUploaded()
+    {
+        var (http, handler) = TestHttp.Create();
+        handler.Enqueue(
+            HttpStatusCode.Created,
+            """{"id":"lib-1","name":"a.png","hash":"abc","tags":["input"],"created_new":true,"mime_type":"image/png"}""");
+        var client = Create(http);
+
+        var dto = await client.UploadLibraryAssetAsync(
+            "http://127.0.0.1:8180/",
+            "k",
+            [1, 2, 3],
+            "image/png",
+            "a.png",
+            CancellationToken.None);
+
+        Assert.Equal("lib-1", dto.Id);
+        Assert.Equal("abc", dto.ResolvedHash);
+        Assert.Contains("input", dto.Tags!);
+        Assert.Equal(HttpMethod.Post, handler.Requests[0].Method);
+        Assert.Contains("/api/assets", handler.Requests[0].RequestUri!.AbsolutePath);
+        Assert.DoesNotContain("from-hash", handler.Requests[0].RequestUri!.AbsolutePath);
+    }
+
+    [Fact]
+    public async Task UploadLibraryAssetAsync_Empty_Throws()
+    {
+        var (http, _) = TestHttp.Create();
+        var client = Create(http);
+        await Assert.ThrowsAsync<ServerException>(
+            () => client.UploadLibraryAssetAsync(
+                "http://127.0.0.1:8180/",
+                null,
+                [],
+                "image/png",
+                "a.png",
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task GetLibraryAssetAsync_Ok()
+    {
+        var (http, handler) = TestHttp.Create();
+        handler.Enqueue(
+            HttpStatusCode.OK,
+            """{"id":"lib-1","name":"a.png","asset_hash":"deadbeef","tags":["input"]}""");
+        var client = Create(http);
+
+        var dto = await client.GetLibraryAssetAsync(
+            "http://127.0.0.1:8180/",
+            "k",
+            "lib-1",
+            CancellationToken.None);
+
+        Assert.NotNull(dto);
+        Assert.Equal("lib-1", dto!.Id);
+        Assert.Equal("deadbeef", dto.ResolvedHash);
+        Assert.Contains("/api/assets/lib-1", handler.Requests[0].RequestUri!.AbsolutePath);
+    }
+
+    [Fact]
+    public async Task GetLibraryAssetAsync_EmptyId_ReturnsNull()
+    {
+        var (http, _) = TestHttp.Create();
+        var client = Create(http);
+        Assert.Null(await client.GetLibraryAssetAsync(
+            "http://127.0.0.1:8180/",
+            "k",
+            "  ",
+            CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task GetLibraryAssetAsync_NotFound_ReturnsNull()
+    {
+        var (http, handler) = TestHttp.Create();
+        handler.Enqueue(HttpStatusCode.NotFound, "missing");
+        var client = Create(http);
+
+        Assert.Null(await client.GetLibraryAssetAsync(
+            "http://127.0.0.1:8180/",
+            "k",
+            "missing-id",
+            CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task CreateLibraryAssetFromHashAsync_Ok()
+    {
+        var (http, handler) = TestHttp.Create();
+        handler.Enqueue(
+            HttpStatusCode.Created,
+            """{"id":"lib-from-hash","name":"imported.png","hash":"abc123","tags":["input"],"mime_type":"image/png"}""");
+        var client = Create(http);
+
+        var dto = await client.CreateLibraryAssetFromHashAsync(
+            "https://cloud.comfy.org/",
+            "key",
+            "abc123",
+            "imported.png",
+            "image/png",
+            CancellationToken.None);
+
+        Assert.Equal("lib-from-hash", dto.Id);
+        Assert.Contains("input", dto.Tags!);
+        Assert.Equal(HttpMethod.Post, handler.Requests[0].Method);
+        Assert.Contains("/api/assets/from-hash", handler.Requests[0].RequestUri!.AbsolutePath);
+    }
+
+    [Fact]
+    public async Task TryGetJobCreditsUsedAsync_FromEvents()
+    {
+        var (http, handler) = TestHttp.Create();
+        handler.Enqueue(
+            HttpStatusCode.OK,
+            """{"events":[{"type":"api_node_usage","job_id":"job-xyz","credits_used":3.5}],"has_more":false}""");
+        var client = Create(http);
+
+        var credits = await client.TryGetJobCreditsUsedAsync(
+            "https://cloud.comfy.org/",
+            "key",
+            "job-xyz",
+            CancellationToken.None);
+
+        Assert.Equal(3.5, credits);
+        Assert.Contains("/api/billing/events", handler.Requests[0].RequestUri!.AbsolutePath);
+    }
+
+    [Fact]
+    public async Task TryGetJobCreditsUsedAsync_LocalOrMissing_ReturnsNull()
+    {
+        var (http, _) = TestHttp.Create();
+        var client = Create(http);
+
+        Assert.Null(await client.TryGetJobCreditsUsedAsync(
+            "http://127.0.0.1:8180/",
+            "key",
+            "job-1",
+            CancellationToken.None));
+        Assert.Null(await client.TryGetJobCreditsUsedAsync(
+            "https://cloud.comfy.org/",
+            null,
+            "job-1",
+            CancellationToken.None));
+        Assert.Null(await client.TryGetJobCreditsUsedAsync(
+            "https://cloud.comfy.org/",
+            "key",
+            "",
+            CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task TryGetJobCreditsUsedAsync_HttpFailure_ReturnsNull()
+    {
+        var (http, handler) = TestHttp.Create();
+        handler.Enqueue(HttpStatusCode.InternalServerError, "boom");
+        var client = Create(http);
+
+        Assert.Null(await client.TryGetJobCreditsUsedAsync(
+            "https://cloud.comfy.org/",
+            "key",
+            "job-xyz",
+            CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task TryGetJobCreditsMapAsync_FromEvents()
+    {
+        var (http, handler) = TestHttp.Create();
+        handler.Enqueue(
+            HttpStatusCode.OK,
+            """{"events":[{"type":"api_node_usage","job_id":"job-a","credits_used":1.25},{"type":"api_node_usage","job_id":"job-b","credits_used":2},{"type":"cloud_workflow_executed","job_id":"job-gpu","params":{"gpu_seconds":12}}],"has_more":false}""");
+        var client = Create(http);
+
+        var map = await client.TryGetJobCreditsMapAsync(
+            "https://cloud.comfy.org/",
+            "key",
+            CancellationToken.None);
+
+        Assert.Equal(2, map.Count);
+        Assert.Equal(1.25, map["job-a"]);
+        Assert.Equal(2, map["job-b"]);
+        Assert.False(map.ContainsKey("job-gpu"));
+        Assert.Contains("page=1", handler.Requests[0].RequestUri!.Query);
+    }
+
+    [Fact]
+    public async Task TryGetJobCreditsMapAsync_Local_ReturnsEmpty()
+    {
+        var (http, _) = TestHttp.Create();
+        var client = Create(http);
+
+        var map = await client.TryGetJobCreditsMapAsync(
+            "http://127.0.0.1:8180/",
+            "key",
+            CancellationToken.None);
+        Assert.Empty(map);
+    }
 }
