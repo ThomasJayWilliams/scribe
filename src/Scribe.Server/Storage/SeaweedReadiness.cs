@@ -11,12 +11,29 @@ namespace Scribe.Server
     {
         private readonly SeaweedFSOptions _options;
         private readonly HttpClient _http;
+        private readonly bool _ownsHttp;
         private int _filerReady;
 
         public SeaweedReadiness(SeaweedFSOptions options)
+            : this(options, CreateDefaultHttpClient(), ownsHttp: true)
+        {
+        }
+
+        /// <summary>Test seam — inject a handler-backed <see cref="HttpClient"/> (mock weed health).</summary>
+        public SeaweedReadiness(SeaweedFSOptions options, HttpClient http)
+            : this(options, http, ownsHttp: false)
+        {
+        }
+
+        private SeaweedReadiness(SeaweedFSOptions options, HttpClient http, bool ownsHttp)
         {
             _options = options;
-            _http = new HttpClient(new SocketsHttpHandler
+            _http = http ?? throw new ArgumentNullException(nameof(http));
+            _ownsHttp = ownsHttp;
+        }
+
+        private static HttpClient CreateDefaultHttpClient() =>
+            new(new SocketsHttpHandler
             {
                 AutomaticDecompression = DecompressionMethods.None,
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5),
@@ -25,7 +42,6 @@ namespace Scribe.Server
             {
                 Timeout = TimeSpan.FromSeconds(2)
             };
-        }
 
         public bool IsFilerReady => Volatile.Read(ref _filerReady) != 0;
 
@@ -124,7 +140,10 @@ namespace Scribe.Server
 
         public void Dispose()
         {
-            _http.Dispose();
+            if (_ownsHttp)
+            {
+                _http.Dispose();
+            }
         }
     }
 }
