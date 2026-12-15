@@ -443,21 +443,17 @@ public sealed class ControllerSmokeTests : IDisposable
         var gate = new LocalSessionGate(lifetime);
         var controller = Bind(new SessionController(gate));
 
-        // Loopback claim via query string.
+        // Loopback claim via query-bound parameters (same shape as model binding).
         var http = controller.ControllerContext.HttpContext;
         http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
         http.Request.Method = HttpMethods.Post;
-        http.Request.QueryString = new QueryString(
-            $"?session={gate.SessionToken}&owner=owner-a");
 
-        var claimed = await controller.Claim();
+        var claimed = await controller.Claim(session: gate.SessionToken, owner: "owner-a");
         Assert.IsType<OkObjectResult>(claimed);
 
         // Non-loopback is forbidden.
         http.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("8.8.8.8");
-        http.Request.QueryString = new QueryString(
-            $"?session={gate.SessionToken}&owner=owner-a");
-        var remote = await controller.Claim();
+        var remote = await controller.Claim(session: gate.SessionToken, owner: "owner-a");
         Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(remote).StatusCode);
     }
 

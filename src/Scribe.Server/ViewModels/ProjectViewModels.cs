@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Scribe.Server
 {
     public sealed class ProjectViewModel
@@ -46,14 +48,15 @@ namespace Scribe.Server
 
     public sealed class ProjectDeleteRequest
     {
-        public bool DeleteSourceAssets { get; set; }
-        public bool DeleteOutputAssets { get; set; }
-        public bool DeleteWorkflows { get; set; }
-        public bool DeletePipelines { get; set; }
+        public bool? DeleteSourceAssets { get; set; }
+        public bool? DeleteOutputAssets { get; set; }
+        public bool? DeleteWorkflows { get; set; }
+        public bool? DeletePipelines { get; set; }
     }
 
     public sealed class ProjectLinkPipelineRequest
     {
+        [JsonRequired]
         public long PipelineId { get; set; }
     }
 
@@ -67,6 +70,7 @@ namespace Scribe.Server
 
     public sealed class ProjectLinkAssetRequest
     {
+        [JsonRequired]
         public long AssetId { get; set; }
         public string? Role { get; set; }
     }
@@ -82,6 +86,7 @@ namespace Scribe.Server
 
     public sealed class ProjectLinkWorkflowRequest
     {
+        [JsonRequired]
         public long WorkflowId { get; set; }
     }
 }

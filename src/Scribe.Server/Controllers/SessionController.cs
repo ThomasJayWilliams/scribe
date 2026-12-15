@@ -19,26 +19,35 @@ namespace Scribe.Server
         /// </summary>
         [HttpPost("session/claim")]
         [HttpOptions("session/claim")]
-        public async Task<IActionResult> Claim()
+        public async Task<IActionResult> Claim(
+            [FromForm] SessionClientRequest? form = null,
+            [FromQuery] string? session = null,
+            [FromQuery] string? owner = null)
         {
             // Form / beacon / JSON — do not use [FromBody] (urlencoded would 415).
-            var body = await ReadClientRequestAsync(null);
+            var body = await ReadClientRequestAsync(form, session, owner);
             return Handle(body, _gate.Claim);
         }
 
         [HttpPost("session/heartbeat")]
         [HttpOptions("session/heartbeat")]
-        public async Task<IActionResult> Heartbeat()
+        public async Task<IActionResult> Heartbeat(
+            [FromForm] SessionClientRequest? form = null,
+            [FromQuery] string? session = null,
+            [FromQuery] string? owner = null)
         {
-            var body = await ReadClientRequestAsync(null);
+            var body = await ReadClientRequestAsync(form, session, owner);
             return Handle(body, _gate.Heartbeat);
         }
 
         [HttpPost("shutdown")]
         [HttpOptions("shutdown")]
-        public async Task<IActionResult> Shutdown()
+        public async Task<IActionResult> Shutdown(
+            [FromForm] SessionClientRequest? form = null,
+            [FromQuery] string? session = null,
+            [FromQuery] string? owner = null)
         {
-            var body = await ReadClientRequestAsync(null);
+            var body = await ReadClientRequestAsync(form, session, owner);
             return Handle(body, _gate.TryShutdown);
         }
 
@@ -70,37 +79,37 @@ namespace Scribe.Server
             return Ok(new { ok = true });
         }
 
-        private async Task<SessionClientRequest> ReadClientRequestAsync(SessionClientRequest? body)
+        private async Task<SessionClientRequest> ReadClientRequestAsync(
+            SessionClientRequest? form,
+            string? querySession,
+            string? queryOwner)
         {
-            if (body is not null
-                && !string.IsNullOrWhiteSpace(body.Session)
-                && !string.IsNullOrWhiteSpace(body.Owner))
+            if (form is not null
+                && !string.IsNullOrWhiteSpace(form.Session)
+                && !string.IsNullOrWhiteSpace(form.Owner))
             {
-                return body;
+                return form;
             }
 
+            // Multipart/urlencoded already model-bound via [FromForm].
             if (Request.HasFormContentType)
             {
-                return new SessionClientRequest
-                {
-                    Session = Request.Form["session"],
-                    Owner = Request.Form["owner"]
-                };
+                return form ?? new SessionClientRequest();
             }
 
-            if (!string.IsNullOrWhiteSpace(Request.Query["session"]))
+            if (!string.IsNullOrWhiteSpace(querySession))
             {
                 return new SessionClientRequest
                 {
-                    Session = Request.Query["session"],
-                    Owner = Request.Query["owner"]
+                    Session = querySession,
+                    Owner = queryOwner
                 };
             }
 
             // sendBeacon with URLSearchParams may arrive as text/plain.
             if (Request.ContentLength is null or 0)
             {
-                return body ?? new SessionClientRequest();
+                return form ?? new SessionClientRequest();
             }
 
             Request.EnableBuffering();
@@ -109,7 +118,7 @@ namespace Scribe.Server
             Request.Body.Position = 0;
             if (string.IsNullOrWhiteSpace(raw))
             {
-                return body ?? new SessionClientRequest();
+                return form ?? new SessionClientRequest();
             }
 
             try

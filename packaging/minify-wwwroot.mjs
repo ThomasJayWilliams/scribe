@@ -54,12 +54,35 @@ const OUT_CONTROLS = "js/scribe-controls.min.js";
 const OUT_SITE = "js/scribe.min.js";
 const OUT_CSS = "css/scribe.min.css";
 
-/** Resolve a path under wwwroot; reject .. escape (Sonar path-traversal). */
+/**
+ * Resolve a path under wwwroot; reject .. / absolute escape (Sonar path-traversal).
+ * Uses path.relative so canonical checks stay under root before any IO.
+ */
 function resolveUnderRoot(rel) {
+    if (typeof rel !== "string" || rel.length === 0) {
+        throw new Error("Relative path is required");
+    }
     const full = path.resolve(root, rel);
-    const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
-    if (full !== root && !full.startsWith(rootPrefix)) {
+    const relative = path.relative(root, full);
+    if (
+        relative === ".." ||
+        relative.startsWith(".." + path.sep) ||
+        path.isAbsolute(relative)
+    ) {
         throw new Error(`Path escapes wwwroot: ${rel}`);
+    }
+    return full;
+}
+
+/** Re-assert a previously resolved path still sits under wwwroot before IO. */
+function assertUnderRoot(full) {
+    const relative = path.relative(root, full);
+    if (
+        relative === ".." ||
+        relative.startsWith(".." + path.sep) ||
+        path.isAbsolute(relative)
+    ) {
+        throw new Error(`Path escapes wwwroot: ${full}`);
     }
     return full;
 }
@@ -69,7 +92,7 @@ function existsRel(rel) {
 }
 
 function readRel(rel) {
-    const full = resolveUnderRoot(rel);
+    const full = assertUnderRoot(resolveUnderRoot(rel));
     if (!fs.existsSync(full)) {
         throw new Error(`Missing ${full}`);
     }
@@ -116,15 +139,16 @@ async function minifyCss(code, label) {
 }
 
 function writeRel(rel, contents) {
-    const full = resolveUnderRoot(rel);
-    fs.mkdirSync(path.dirname(full), { recursive: true });
+    const full = assertUnderRoot(resolveUnderRoot(rel));
+    const dir = assertUnderRoot(path.dirname(full));
+    fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(full, contents);
     const kb = (Buffer.byteLength(contents) / 1024).toFixed(1);
     console.log(`  wrote ${rel} (${kb} KiB)`);
 }
 
 function removeRel(rel) {
-    const full = resolveUnderRoot(rel);
+    const full = assertUnderRoot(resolveUnderRoot(rel));
     if (fs.existsSync(full)) {
         fs.unlinkSync(full);
     }

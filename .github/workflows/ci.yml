@@ -32,6 +32,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    env:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
     steps:
       - name: Checkout
@@ -51,8 +53,30 @@ jobs:
       - name: Build (Debug)
         run: dotnet build Scribe.slnx -c Debug --no-restore
 
-      - name: Test (xUnit)
-        run: dotnet test tests/Scribe.Server.Tests/Scribe.Server.Tests.csproj -c Debug --no-build --verbosity normal
+      # Coverlet for Codecov only — Sonar job intentionally does not ingest coverage (Free QG).
+      - name: Test (xUnit + Coverlet)
+        run: >
+          dotnet test tests/Scribe.Server.Tests/Scribe.Server.Tests.csproj
+          -c Debug --no-build --verbosity normal
+          --collect:"XPlat Code Coverage"
+          --results-directory ${{ github.workspace }}/TestResults
+          --
+          DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+
+      - name: Upload coverage to Codecov
+        if: ${{ env.CODECOV_TOKEN != '' }}
+        # Pin full SHA (Sonar githubactions:S7637); equals codecov/codecov-action@v5 (v5.5.5).
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ${{ github.workspace }}/TestResults/**/coverage.opencover.xml
+          flags: unittests
+          name: scribe-server-tests
+          fail_ci_if_error: true
+
+      - name: Skip Codecov when CODECOV_TOKEN is unset
+        if: ${{ env.CODECOV_TOKEN == '' }}
+        run: echo "CODECOV_TOKEN not configured; skipping Codecov upload."
 
   lint-js:
     name: ESLint (wwwroot)

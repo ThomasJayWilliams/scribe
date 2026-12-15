@@ -77,7 +77,7 @@ namespace Scribe.Server
         /// <summary>
         /// Edited API-format Prompt. When omitted/undefined, Scribe reads Prompt from the source asset.
         /// </summary>
-        public JsonElement Workflow { get; set; }
+        public JsonElement? Workflow { get; set; }
 
         /// <summary>
         /// Optional Scribe→Comfy input bindings. Server uploads each asset and replaces
@@ -87,7 +87,7 @@ namespace Scribe.Server
         public List<ComfyCloudJobInputBinding>? Inputs { get; set; }
 
         public string[]? Tags { get; set; }
-        public bool IsNsfw { get; set; }
+        public bool? IsNsfw { get; set; }
         public string? Comment { get; set; }
 
         /// <summary>

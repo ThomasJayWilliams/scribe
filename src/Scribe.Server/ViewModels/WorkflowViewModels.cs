@@ -29,16 +29,20 @@ namespace Scribe.Server
     public sealed class WorkflowCreateRequest
     {
         public string? Name { get; set; }
-        public JsonElement Prompt { get; set; }
-        public JsonElement Workflow { get; set; }
+        /// <summary>Optional API-format prompt. Provide Prompt and/or Workflow.</summary>
+        public JsonElement? Prompt { get; set; }
+        /// <summary>Optional UI workflow. Provide Prompt and/or Workflow.</summary>
+        public JsonElement? Workflow { get; set; }
         public string[]? Tags { get; set; }
     }
 
     public sealed class WorkflowUpdateRequest
     {
         public string? Name { get; set; }
-        public JsonElement Prompt { get; set; }
-        public JsonElement Workflow { get; set; }
+        /// <summary>When omitted, Prompt is left unchanged.</summary>
+        public JsonElement? Prompt { get; set; }
+        /// <summary>When omitted, Workflow is left unchanged.</summary>
+        public JsonElement? Workflow { get; set; }
         public string[]? Tags { get; set; }
     }
 

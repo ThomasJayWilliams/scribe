@@ -176,16 +176,16 @@ namespace Scribe.Server
             var touchPrompt = false;
             var touchWorkflow = false;
 
-            if (request.Prompt.ValueKind is not JsonValueKind.Undefined)
+            if (request.Prompt is { } prompt && prompt.ValueKind is not JsonValueKind.Undefined)
             {
                 touchPrompt = true;
-                if (request.Prompt.ValueKind is JsonValueKind.Null)
+                if (prompt.ValueKind is JsonValueKind.Null)
                 {
                     promptJson = null;
                 }
-                else if (WorkflowJson.IsApiPrompt(request.Prompt))
+                else if (WorkflowJson.IsApiPrompt(prompt))
                 {
-                    promptJson = request.Prompt.GetRawText();
+                    promptJson = prompt.GetRawText();
                 }
                 else
                 {
@@ -196,16 +196,16 @@ namespace Scribe.Server
                 }
             }
 
-            if (request.Workflow.ValueKind is not JsonValueKind.Undefined)
+            if (request.Workflow is { } workflow && workflow.ValueKind is not JsonValueKind.Undefined)
             {
                 touchWorkflow = true;
-                if (request.Workflow.ValueKind is JsonValueKind.Null)
+                if (workflow.ValueKind is JsonValueKind.Null)
                 {
                     workflowJson = null;
                 }
-                else if (WorkflowJson.IsUiWorkflow(request.Workflow))
+                else if (WorkflowJson.IsUiWorkflow(workflow))
                 {
-                    workflowJson = request.Workflow.GetRawText();
+                    workflowJson = workflow.GetRawText();
                 }
                 else
                 {
@@ -256,11 +256,12 @@ namespace Scribe.Server
                         string.IsNullOrWhiteSpace(workflowJson) ? DBNull.Value : workflowJson);
                 }
 
-                update.CommandText = $"""
-                    UPDATE {TWorkflows}
-                    SET {string.Join(", ", sets)}
-                    WHERE {TWorkflows_Id} = $id
-                    """;
+                // SET fragments are fixed column assignments; values are bound parameters.
+                var sql = new StringBuilder();
+                sql.Append("UPDATE ").Append(TWorkflows).Append(" SET ");
+                sql.Append(string.Join(", ", sets));
+                sql.Append(" WHERE ").Append(TWorkflows_Id).Append(" = $id");
+                update.CommandText = sql.ToString();
 
                 try
                 {
@@ -619,9 +620,10 @@ namespace Scribe.Server
             string? promptJson = null;
             string? workflowJson = null;
 
-            if (request.Prompt.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null)
+            if (request.Prompt is { } prompt
+                && prompt.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null)
             {
-                if (!WorkflowJson.IsApiPrompt(request.Prompt))
+                if (!WorkflowJson.IsApiPrompt(prompt))
                 {
                     throw new ServerException(
                         ErrorCode.WorkflowJsonInvalid,
@@ -629,12 +631,13 @@ namespace Scribe.Server
                         StatusCodes.Status400BadRequest);
                 }
 
-                promptJson = request.Prompt.GetRawText();
+                promptJson = prompt.GetRawText();
             }
 
-            if (request.Workflow.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null)
+            if (request.Workflow is { } workflow
+                && workflow.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null)
             {
-                if (!WorkflowJson.IsUiWorkflow(request.Workflow))
+                if (!WorkflowJson.IsUiWorkflow(workflow))
                 {
                     throw new ServerException(
                         ErrorCode.WorkflowJsonInvalid,
@@ -642,7 +645,7 @@ namespace Scribe.Server
                         StatusCodes.Status400BadRequest);
                 }
 
-                workflowJson = request.Workflow.GetRawText();
+                workflowJson = workflow.GetRawText();
             }
 
             if (promptJson is null && workflowJson is null)

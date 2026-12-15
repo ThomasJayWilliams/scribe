@@ -97,7 +97,7 @@ namespace Scribe.Server
 
             var reader = await insert.ExecuteReaderAsync(cancellationToken);
 
-            while (!await reader.ReadAsync(cancellationToken))
+            if (!await reader.ReadAsync(cancellationToken))
             {
                 throw new ServerException(ErrorCode.TagNameIsOccupied, "Name is already occupied.", StatusCodes.Status409Conflict);
             }

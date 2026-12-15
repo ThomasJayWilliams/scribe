@@ -6,8 +6,8 @@
 
 <p align="center">
   <a href="https://github.com/ThomasJayWilliams/scribe/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ThomasJayWilliams/scribe/ci.yml?branch=main&event=push&label=CI&logo=github" alt="CI" /></a>
-  <a href="tests/Scribe.Server.Tests"><img src="https://img.shields.io/badge/coverage-37.9%25_line-yellow" alt="Coverage" /></a>
-  <a href="https://sonarcloud.io/summary/new_code?id=ThomasJayWilliams_scribe"><img src="https://img.shields.io/badge/SonarCloud-pending_analysis-lightgrey?logo=sonarcloud&logoColor=white" alt="SonarCloud" /></a>
+  <a href="https://codecov.io/gh/ThomasJayWilliams/scribe"><img src="https://codecov.io/gh/ThomasJayWilliams/scribe/graph/badge.svg" alt="Codecov" /></a>
+  <a href="https://sonarcloud.io/summary/new_code?id=ThomasJayWilliams_scribe"><img src="https://sonarcloud.io/api/project_badges/measure?project=ThomasJayWilliams_scribe&metric=alert_status" alt="SonarCloud Quality Gate" /></a>
 </p>
 
 **Scribe** is a local asset library for generative image/video workflows. It hosts a browser SPA from an ASP.NET Core Windows server, stores media in SeaweedFS, and talks to generation backends through a server-side API proxy.
@@ -261,7 +261,7 @@ tests/
 
 ### Tests
 
-CI: single `.github/workflows/ci.yml` (push to `main` / PR→`main`) — Debug build (Roslynator + NetAnalyzers, warnings as errors) + xUnit + ESLint + SonarCloud + CodeQL. Tag releases stay in `release.yml`. Details: [`docs/static-analysis.md`](docs/static-analysis.md). Coverage badge above is a **manual Coverlet stub** (not Codecov); re-measure with:
+CI: single `.github/workflows/ci.yml` (push to `main` / PR→`main`) — Debug build (Roslynator + NetAnalyzers, warnings as errors) + xUnit + Coverlet→**Codecov** (`CODECOV_TOKEN`) + ESLint + SonarCloud + CodeQL. Tag releases stay in `release.yml`. Details: [`docs/static-analysis.md`](docs/static-analysis.md). Coverage badge is Codecov (Sonar does not ingest Coverlet on Free QG). Local Coverlet:
 
 ```bash
 dotnet test tests/Scribe.Server.Tests/Scribe.Server.Tests.csproj -c Debug \

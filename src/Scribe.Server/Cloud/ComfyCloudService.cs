@@ -593,7 +593,7 @@ namespace Scribe.Server
 
             // Prefer the Run-wizard edited Prompt for this stage; else the workflow Prompt.
             JsonElement nextPrompt;
-            var edited = request.Workflow;
+            var edited = request.Workflow ?? default;
             if (edited.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null)
             {
                 nextPrompt = edited.Clone();
@@ -622,7 +622,7 @@ namespace Scribe.Server
                 // Bindings already applied above (before handoffs).
                 Inputs = null,
                 Tags = request.Tags,
-                IsNsfw = request.IsNsfw,
+                IsNsfw = request.IsNsfw == true,
                 Comment = request.Comment,
                 ProjectId = request.ProjectId
             };

@@ -405,8 +405,14 @@ namespace Scribe.Server
                 trimmed = trimmed[..200_000];
             }
 
-            // Drop empty tag-only blobs.
-            var textProbe = Regex.Replace(trimmed, "<[^>]+>", " ").Trim();
+            // Drop empty tag-only blobs (timeout bounds ReDoS on hostile HTML).
+            var textProbe = Regex.Replace(
+                    trimmed,
+                    "<[^>]+>",
+                    " ",
+                    RegexOptions.None,
+                    TimeSpan.FromMilliseconds(250))
+                .Trim();
             return textProbe.Length == 0 ? null : trimmed;
         }
     }

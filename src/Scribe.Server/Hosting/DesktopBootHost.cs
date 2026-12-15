@@ -81,19 +81,31 @@ namespace Scribe.Server
             {
                 if (OperatingSystem.IsWindows())
                 {
-                    Process.Start(new ProcessStartInfo("cmd", "/c start \"\" \"" + url + "\"")
+                    Process.Start(new ProcessStartInfo
                     {
+                        FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                        Arguments = "/c start \"\" \"" + url + "\"",
                         CreateNoWindow = true,
                         UseShellExecute = false
                     });
                 }
                 else if (OperatingSystem.IsMacOS())
                 {
-                    Process.Start("open", url);
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "/usr/bin/open",
+                        Arguments = url,
+                        UseShellExecute = false
+                    });
                 }
                 else
                 {
-                    Process.Start("xdg-open", url);
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "/usr/bin/xdg-open",
+                        Arguments = url,
+                        UseShellExecute = false
+                    });
                 }
             }
         }
@@ -242,7 +254,8 @@ namespace Scribe.Server
             try { _cts.Cancel(); } catch { /* ignore */ }
             try { _listener.Stop(); } catch { /* ignore */ }
             try { _listener.Close(); } catch { /* ignore */ }
-            try { _serveTask?.Wait(TimeSpan.FromSeconds(2)); } catch { /* ignore */ }
+            // Token already cancelled above; None lets the timeout apply during dispose.
+            try { _serveTask?.Wait(TimeSpan.FromSeconds(2), CancellationToken.None); } catch { /* ignore */ }
             _cts.Dispose();
         }
     }
