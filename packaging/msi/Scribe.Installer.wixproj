@@ -1,10 +1,11 @@
 <Project Sdk="WixToolset.Sdk/5.0.2">
   <PropertyGroup>
     <OutputType>Package</OutputType>
-    <InstallerPlatform>x64</InstallerPlatform>
-    <OutputName>Scribe</OutputName>
-    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.0</ProductVersion>
-    <!-- Absolute path to the win-x64 publish folder (set by build-msi.ps1). -->
+    <!-- Overridden by packaging/build-msi.ps1 for win-x64 (x64) or win-arm64 (arm64). -->
+    <InstallerPlatform Condition="'$(InstallerPlatform)' == ''">x64</InstallerPlatform>
+    <OutputName Condition="'$(OutputName)' == ''">Scribe-win-x64</OutputName>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.1</ProductVersion>
+    <!-- Absolute path to the publish folder (set by build-msi.ps1). -->
     <PublishDir Condition="'$(PublishDir)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\artifacts\publish\win-x64'))</PublishDir>
     <DefineConstants>ProductVersion=$(ProductVersion);PublishDir=$(PublishDir)</DefineConstants>
   </PropertyGroup>

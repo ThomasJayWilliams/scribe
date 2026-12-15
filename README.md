@@ -179,7 +179,7 @@ Default URLs (`appsettings.json` / launchSettings):
 }
 ```
 
-SQLite DB and Seaweed volume data live under `%LocalAppData%\Scribe\` (migrated automatically from an older install-/content-root copy on startup). The MSI still installs the WinExe + tools under Program Files; Settings → **Check for Updates** can download a newer MSI from GitHub Releases.
+SQLite DB and Seaweed volume data live under `%LocalAppData%\Scribe\` (migrated automatically from an older install-/content-root copy on startup). The MSI still installs the WinExe + tools under Program Files. Shipped builds expose Settings → **Check for updates** (toast feedback; picks `Scribe-win-x64.msi` or `Scribe-win-arm64.msi`). Debug / `dotnet run` hides the control and the API no-ops.
 
 ### Settings UI (server-side secrets)
 
@@ -206,6 +206,9 @@ Windows packaging lives under `packaging/`:
 # Full publish + WiX MSI (self-contained win-x64)
 .\packaging\build-msi.ps1
 
+# Windows ARM64
+.\packaging\build-msi.ps1 -Runtime win-arm64
+
 # Skip re-downloading ffmpeg/weed if already present
 .\packaging\build-msi.ps1 -SkipToolDownload
 ```
@@ -214,10 +217,12 @@ Requires **Node.js 18+** on the packaging machine (for MSI-only frontend minify)
 
 What it does:
 
-1. Optionally downloads ffmpeg + SeaweedFS via `download-native-tools.ps1`.
-2. `dotnet publish` of `src/Scribe.Server` as **self-contained win-x64** (Release → WinExe).
+1. Optionally downloads arch-matched ffmpeg + SeaweedFS via `download-native-tools.ps1` (`-Arch x64|arm64`).
+2. `dotnet publish` of `src/Scribe.Server` as **self-contained** `win-x64` or `win-arm64` (Release → WinExe).
 3. **Bundles + minifies** publish `wwwroot` JS/CSS with esbuild (`packaging/minify-wwwroot.mjs`) — minify only, no obfuscation. Debug/`dotnet run` keeps the readable sources; the layout serves `scribe*.min.*` only when those files exist in wwwroot.
-4. Builds `artifacts\msi\Scribe.msi` with WiX v5 (`packaging/msi/`).
+4. Builds `artifacts\msi\Scribe-win-x64.msi` or `Scribe-win-arm64.msi` (+ `.sha256`) with WiX v5 (`packaging/msi/`).
+
+Merges to `main` run `.github/workflows/release.yml`: tag from `AppVersion`, dual MSI matrix, GitHub Release assets.
 
 To re-run minify alone against an existing publish tree:
 

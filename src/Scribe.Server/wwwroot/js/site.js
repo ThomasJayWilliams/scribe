@@ -453,8 +453,10 @@
     const serverSettingsIntro = document.querySelector("#server-settings-intro");
     const serverStatusRefresh = document.querySelector("#server-status-refresh");
     const serverShutdown = document.querySelector("#server-shutdown");
+    const serverUpdateBlock = document.querySelector("#settings-block-updates");
     const serverUpdateCheck = document.querySelector("#server-update-check");
     const serverUpdateInstall = document.querySelector("#server-update-install");
+    const updatesEnabled = !!(window.SCRIBE && window.SCRIBE.updatesEnabled);
     const COMFY_DEFAULT_BASE_URL = "https://cloud.comfy.org";
     const SERVER_READY_POLL_MS = 5000;
     let serverStatusPollTimer = 0;
@@ -1668,17 +1670,20 @@
             );
         });
     }
-    if (serverUpdateCheck) {
+    if (serverUpdateBlock) {
+        serverUpdateBlock.hidden = !updatesEnabled;
+    }
+    if (updatesEnabled && serverUpdateCheck) {
         serverUpdateCheck.addEventListener("click", () => {
             void checkForAppUpdates();
         });
     }
-    if (serverUpdateInstall) {
+    if (updatesEnabled && serverUpdateInstall) {
         serverUpdateInstall.addEventListener("click", () => {
             showConfirm(
                 "app-update-install",
                 "Install update?",
-                "Scribe will download the MSI, verify its hash, prompt for elevation, shut down, run a silent upgrade, then relaunch. Save any in-progress work first.",
+                "Scribe will download the MSI for this PC, verify its hash, prompt for elevation, shut down, run a silent upgrade, then relaunch. Save any in-progress work first.",
                 "Install"
             );
         });
@@ -11355,7 +11360,7 @@
     }
 
     async function checkForAppUpdates() {
-        if (serverUpdateBusy) {
+        if (!updatesEnabled || serverUpdateBusy) {
             return;
         }
         serverUpdateBusy = true;
@@ -11393,7 +11398,7 @@
     }
 
     async function runAppUpdateInstall() {
-        if (serverUpdateBusy || !serverUpdateCanInstall) {
+        if (!updatesEnabled || serverUpdateBusy || !serverUpdateCanInstall) {
             return;
         }
         serverUpdateBusy = true;

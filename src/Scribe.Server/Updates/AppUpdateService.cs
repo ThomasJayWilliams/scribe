@@ -50,14 +50,11 @@ public sealed class AppUpdateService
 
     public async Task<UpdateStatusResponse> CheckAsync(CancellationToken cancellationToken)
     {
-        if (!_options.Enabled)
+        if (!AppUpdatePlatform.IsSupported || !_options.Enabled)
         {
-            return Status("disabled", message: "Updates are disabled in configuration.");
-        }
-
-        if (!OperatingSystem.IsWindows())
-        {
-            return Status("unsupported", message: "Inline MSI updates are only supported on Windows.");
+            return Status(
+                "disabled",
+                message: "Check for updates is only available in the shipped Windows build.");
         }
 
         try
@@ -78,7 +75,7 @@ public sealed class AppUpdateService
                     message: "Latest release tag is not a parseable version.");
             }
 
-            var msi = FindAsset(release, _options.MsiAssetName);
+            var (msi, msiName) = FindMsiAsset(release);
             var cmp = AppVersionComparer.Compare(AppVersionComparer.Current, latest);
             if (cmp >= 0)
             {
@@ -87,18 +84,20 @@ public sealed class AppUpdateService
                     latestVersion: AppVersionComparer.Format(latest),
                     releaseName: release.Name,
                     releaseUrl: release.HtmlUrl,
+                    msiAssetName: msiName,
                     msiUrl: msi?.BrowserDownloadUrl,
                     message: "You are on the latest release.");
             }
 
-            if (msi is null || string.IsNullOrWhiteSpace(msi.BrowserDownloadUrl))
+            if (msi is null || string.IsNullOrWhiteSpace(msi.BrowserDownloadUrl) || string.IsNullOrWhiteSpace(msiName))
             {
+                var wanted = string.Join(", ", AppUpdatePlatform.ResolveMsiAssetCandidates(_options));
                 return Status(
                     "error",
                     latestVersion: AppVersionComparer.Format(latest),
                     releaseName: release.Name,
                     releaseUrl: release.HtmlUrl,
-                    message: $"Release is missing asset '{_options.MsiAssetName}'.");
+                    message: $"Release is missing an MSI for {AppUpdatePlatform.ResolveRuntimeId()} (tried: {wanted}).");
             }
 
             return Status(
@@ -106,6 +105,7 @@ public sealed class AppUpdateService
                 latestVersion: AppVersionComparer.Format(latest),
                 releaseName: release.Name,
                 releaseUrl: release.HtmlUrl,
+                msiAssetName: msiName,
                 msiUrl: msi.BrowserDownloadUrl,
                 canInstall: true,
                 message: "A newer MSI is available. Install will prompt for elevation, then restart Scribe.");
@@ -119,17 +119,12 @@ public sealed class AppUpdateService
 
     public async Task<UpdateApplyResponse> ApplyAsync(CancellationToken cancellationToken)
     {
-        if (!_options.Enabled)
-        {
-            return new UpdateApplyResponse { Accepted = false, Message = "Updates are disabled." };
-        }
-
-        if (!OperatingSystem.IsWindows())
+        if (!AppUpdatePlatform.IsSupported || !_options.Enabled)
         {
             return new UpdateApplyResponse
             {
                 Accepted = false,
-                Message = "Inline MSI updates are only supported on Windows."
+                Message = "Updates are disabled in this build."
             };
         }
 
@@ -147,7 +142,8 @@ public sealed class AppUpdateService
             var status = await CheckAsync(cancellationToken);
             if (!status.CanInstall
                 || string.IsNullOrWhiteSpace(status.MsiUrl)
-                || string.IsNullOrWhiteSpace(status.LatestVersion))
+                || string.IsNullOrWhiteSpace(status.LatestVersion)
+                || string.IsNullOrWhiteSpace(status.MsiAssetName))
             {
                 Interlocked.Exchange(ref ApplyStarted, 0);
                 return new UpdateApplyResponse
@@ -159,21 +155,25 @@ public sealed class AppUpdateService
 
             var workDir = Path.Combine(Path.GetTempPath(), "ScribeUpdate");
             Directory.CreateDirectory(workDir);
-            var msiPath = Path.Combine(workDir, _options.MsiAssetName);
-            var shaPath = Path.Combine(workDir, _options.Sha256AssetName);
+            var msiPath = Path.Combine(workDir, status.MsiAssetName);
+            var shaName = AppUpdatePlatform.Sha256AssetName(status.MsiAssetName);
+            var shaPath = Path.Combine(workDir, shaName);
 
-            _logger.LogInformation("Downloading update MSI from {Url}", status.MsiUrl);
+            _logger.LogInformation(
+                "Downloading update MSI {Asset} from {Url}",
+                status.MsiAssetName,
+                status.MsiUrl);
             await DownloadToFileAsync(status.MsiUrl, msiPath, cancellationToken);
 
             var release = await FetchLatestReleaseAsync(cancellationToken);
-            var shaAsset = release is null ? null : FindAsset(release, _options.Sha256AssetName);
+            var shaAsset = release is null ? null : FindAsset(release, shaName);
             if (shaAsset?.BrowserDownloadUrl is null)
             {
                 Interlocked.Exchange(ref ApplyStarted, 0);
                 return new UpdateApplyResponse
                 {
                     Accepted = false,
-                    Message = $"Release is missing asset '{_options.Sha256AssetName}' (hash verify required)."
+                    Message = $"Release is missing asset '{shaName}' (hash verify required)."
                 };
             }
 
@@ -228,10 +228,10 @@ public sealed class AppUpdateService
             }
 
             _logger.LogInformation(
-                "Update helper launched for {Version}; shutting down host for MSI MajorUpgrade.",
-                status.LatestVersion);
+                "Update helper launched for {Version} ({Arch}); shutting down host for MSI MajorUpgrade.",
+                status.LatestVersion,
+                AppUpdatePlatform.ResolveRuntimeId());
 
-            // Let the HTTP response flush, then stop (Seaweed StopAsync kills weed).
             _ = Task.Run(async () =>
             {
                 try
@@ -270,6 +270,7 @@ public sealed class AppUpdateService
         string? latestVersion = null,
         string? releaseName = null,
         string? releaseUrl = null,
+        string? msiAssetName = null,
         string? msiUrl = null,
         bool canInstall = false,
         string? message = null) =>
@@ -277,13 +278,29 @@ public sealed class AppUpdateService
         {
             CurrentVersion = AppVersion.Display,
             State = state,
+            Architecture = AppUpdatePlatform.IsSupported ? AppUpdatePlatform.ResolveRuntimeId() : null,
             LatestVersion = latestVersion,
             ReleaseName = releaseName,
             ReleaseUrl = releaseUrl,
+            MsiAssetName = msiAssetName,
             MsiUrl = msiUrl,
             CanInstall = canInstall,
             Message = message
         };
+
+    private (GitHubAsset? Asset, string? Name) FindMsiAsset(GitHubRelease release)
+    {
+        foreach (var name in AppUpdatePlatform.ResolveMsiAssetCandidates(_options))
+        {
+            var asset = FindAsset(release, name);
+            if (asset?.BrowserDownloadUrl is not null)
+            {
+                return (asset, name);
+            }
+        }
+
+        return (null, null);
+    }
 
     private async Task<GitHubRelease?> FetchLatestReleaseAsync(CancellationToken cancellationToken)
     {

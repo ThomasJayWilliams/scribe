@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Scribe Windows installer (WiX Toolset v5).
-  Harvests the self-contained win-x64 publish folder produced by packaging/build-msi.ps1.
+  Harvests the self-contained win-x64 or win-arm64 publish folder produced by packaging/build-msi.ps1.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
