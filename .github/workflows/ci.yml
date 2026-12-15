@@ -36,6 +36,7 @@ jobs:
       contents: read
     env:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE_KEY }}
 
     steps:
       - name: Checkout
@@ -50,7 +51,7 @@ jobs:
       - name: Restore (locked)
         run: dotnet restore Scribe.slnx --locked-mode
 
-      # Debug build; Six Labors license MSBuild check is skipped (Directory.Build.targets).
+      # SixLaborsLicenseKey from SIXLABORS_LICENSE_KEY (Directory.Build.props maps either name).
       # Roslynator + NetAnalyzers run with TreatWarningsAsErrors (Directory.Build.props).
       - name: Build (Debug)
         run: dotnet build Scribe.slnx -c Debug --no-restore
@@ -115,6 +116,7 @@ jobs:
       SONAR_SECRET_TOKEN: ${{ secrets.SONAR_SECRET_TOKEN }}
       SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
       SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+      SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE_KEY }}
 
     steps:
       - name: Skip when SONAR_SECRET_TOKEN is unset
@@ -178,7 +180,7 @@ jobs:
             exit 1
           fi
           # Locked restore so packages.lock.json is used (SonarCloud .NET expectation).
-          # Debug: Six Labors license check is skipped via Directory.Build.targets
+          # SixLaborsLicenseKey from job env (SIXLABORS_LICENSE_KEY secret).
           dotnet restore Scribe.slnx --locked-mode
           dotnet build Scribe.slnx -c Debug --no-restore --no-incremental
           dotnet test tests/Scribe.Server.Tests/Scribe.Server.Tests.csproj -c Debug --no-build --verbosity normal
@@ -200,6 +202,8 @@ jobs:
             build-mode: manual
           - language: javascript
             build-mode: none
+    env:
+      SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE_KEY }}
 
     steps:
       - name: Checkout

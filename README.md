@@ -112,7 +112,7 @@ Browser ──► Scribe.Server (:5062) ──► SQLite
   - [SeaweedFS](https://github.com/seaweedfs/seaweedfs) — `weed.exe` under `seaweed/`
   - [ExifTool](https://exiftool.org/) — committed under `src/Scribe.Server/exiftool/` (also bundled in the MSI)
 - **Optional:** Comfy Cloud API key; CivitAI API key (required for `civitai.red`; `.com` can use anonymous access).
-- **Release publish:** Six Labors ImageSharp license (`SixLaborsLicenseKey` env var or `sixlabors.lic` at repo root). Debug builds do not need it.
+- **Six Labors ImageSharp license:** GitHub secret `SIXLABORS_LICENSE_KEY` (CI + Release/MSI). Locally: `SixLaborsLicenseKey` / `SIXLABORS_LICENSE_KEY` env, or `sixlabors.lic` at repo root. Debug builds warn without it; Release publish requires it.
 
 ---
 

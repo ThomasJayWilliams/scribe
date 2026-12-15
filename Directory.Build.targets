@@ -1,10 +1,11 @@
 <Project>
   <!--
-    Six Labors ImageSharp 4.x injects SixLabors_ValidateLicense (build-time license check).
-    Without a paid/community key it emits a warning on Debug and fails Release.
-    Scribe currently builds CI as Debug and has no SixLabors license in-repo — skip the
-    check so TreatWarningsAsErrors / local builds are not blocked by that warning.
-    Obtain a key from https://sixlabors.com/pricing/ if/when Release publish needs it.
+    Six Labors ImageSharp 4.x runs SixLabors_ValidateLicense before CoreCompile.
+    CI and Release set SixLaborsLicenseKey from GitHub secret SIXLABORS_LICENSE_KEY
+    (see ci.yml / release.yml). Locally: set that env var, pass
+    -p:SixLaborsLicenseKey=..., or place sixlabors.lic at the repo root.
+    Debug builds warn and continue without a key; Release / MSI publish require one.
+    Do not no-op SixLabors_ValidateLicense here — that skipped validation even when
+    a key was present.
   -->
-  <Target Name="SixLabors_ValidateLicense" />
 </Project>

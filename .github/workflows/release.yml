@@ -89,6 +89,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    env:
+      SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE_KEY }}
 
     steps:
       - name: Checkout
@@ -142,7 +144,8 @@ jobs:
         shell: pwsh
         run: |
           if (-not $env:SixLaborsLicenseKey) {
-            Write-Host "SIXLABORS_LICENSE_KEY secret not set; relying on Directory.Build.targets license no-op."
+            Write-Error "SIXLABORS_LICENSE_KEY secret is required for Release/MSI (ImageSharp license). Set it under repo Actions secrets."
+            exit 1
           }
           .\packaging\build-msi.ps1 `
             -Runtime "${{ matrix.runtime }}" `
