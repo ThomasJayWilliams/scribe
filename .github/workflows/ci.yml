@@ -1,0 +1,52 @@
+# Continuous integration for Scribe.
+#
+# Triggers:
+#   - Push to main
+#   - Pull requests targeting main
+#
+# Runs restore + Debug build + xUnit tests on Windows.
+# Playwright / tests/e2e is opt-in only — not hooked into this workflow.
+# Tag/release builds stay in release.yml.
+
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and test
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          # net10.0 — pin to a SDK that can build TargetFramework in Scribe.Server.csproj
+          dotnet-version: "10.0.x"
+
+      - name: Restore
+        run: dotnet restore Scribe.slnx
+
+      # Debug avoids Six Labors ImageSharp commercial license (Release publish needs it).
+      - name: Build (Debug)
+        run: dotnet build Scribe.slnx -c Debug --no-restore
+
+      - name: Test (xUnit)
+        run: dotnet test tests/Scribe.Server.Tests/Scribe.Server.Tests.csproj -c Debug --no-build --verbosity normal
