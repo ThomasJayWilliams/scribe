@@ -219,6 +219,62 @@ public sealed class ControllerSmokeTests : IDisposable
     }
 
     [Fact]
+    public async Task ProjectsController_LinkAssetsBatch_Ok()
+    {
+        var controller = Bind(new ProjectsController(_projectCommands, _projectQueries));
+        var create = Assert.IsType<OkObjectResult>(
+            await controller.CreateAsync(
+                new ProjectCreateRequest { Name = "ctrl-batch-link" },
+                CancellationToken.None));
+        var project = Assert.IsType<ProjectViewModel>(create.Value);
+        var a = await InsertStubAssetAsync("ctrl-batch-a", "a.png");
+        var b = await InsertStubAssetAsync("ctrl-batch-b", "b.png");
+
+        Assert.IsType<OkResult>(
+            await controller.LinkAssetsBatchAsync(
+                project.Id,
+                new ProjectLinkAssetsBatchRequest { AssetIds = [a, b, a], Role = "Source" },
+                CancellationToken.None));
+
+        var detail = await _projectQueries.GetByIdAsync(project.Id, CancellationToken.None);
+        Assert.Equal(2, detail.SourceAssetCount);
+    }
+
+    [Fact]
+    public async Task WorkflowsController_Update_TagsOnly_Ok()
+    {
+        var tag = await _tagCommands.InsertTagAsync("wf-batch-tag", CancellationToken.None);
+        var controller = Bind(new WorkflowsController(
+            _workflowCommands,
+            _workflowQueries,
+            new Lazy<ComfyCloudService>(() =>
+                throw new InvalidOperationException("Comfy not used."))));
+
+        var create = Assert.IsType<OkObjectResult>(
+            await controller.CreateAsync(
+                new WorkflowCreateRequest
+                {
+                    Name = "ctrl-wf-tags",
+                    Prompt = JsonDocument.Parse(ApiPrompt).RootElement.Clone()
+                },
+                CancellationToken.None));
+        var wf = Assert.IsType<WorkflowViewModel>(create.Value);
+
+        Assert.IsType<OkResult>(
+            await controller.UpdateAsync(
+                wf.Id,
+                new WorkflowUpdateRequest
+                {
+                    Name = "ctrl-wf-tags",
+                    Tags = [tag.Name!]
+                },
+                CancellationToken.None));
+
+        var reloaded = await _workflowQueries.GetByIdAsync(wf.Id, CancellationToken.None);
+        Assert.Contains(reloaded.Tags!, t => t.Name == "wf-batch-tag");
+    }
+
+    [Fact]
     public async Task PipelinesController_Create_List_Delete()
     {
         var wfA = await _workflowCommands.CreateAsync(
@@ -403,6 +459,33 @@ public sealed class ControllerSmokeTests : IDisposable
             $"?session={gate.SessionToken}&owner=owner-a");
         var remote = await controller.Claim();
         Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(remote).StatusCode);
+    }
+
+    private async Task<long> InsertStubAssetAsync(string hash, string fileName)
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        await using var connection = new SqliteConnection(
+            SqliteHelper.BuildConnectionString(_options.DatabasePath));
+        await connection.OpenAsync();
+        await using var insert = connection.CreateCommand();
+        insert.CommandText = """
+            INSERT INTO Assets (
+                FileName, FileType, MIMEType, ContentHash, IsNSFW, SizeBytes, Comment,
+                AssetStorageKey, ThumbnailStorageKey, PixelWidth, PixelHeight,
+                Duration, Megapixels, FrameRate, UploadDate, HasWorkflow, HasPrompt
+            ) VALUES (
+                $fileName, 'png', 'image/png', $hash, 0, 12, NULL,
+                $assetKey, $thumbKey, 8, 8,
+                NULL, 0.000064, NULL, $upload, 0, 0
+            )
+            RETURNING Id
+            """;
+        insert.Parameters.AddWithValue("$fileName", fileName);
+        insert.Parameters.AddWithValue("$hash", hash);
+        insert.Parameters.AddWithValue("$assetKey", "assets/" + hash);
+        insert.Parameters.AddWithValue("$thumbKey", "thumbs/" + hash);
+        insert.Parameters.AddWithValue("$upload", now);
+        return Convert.ToInt64(await insert.ExecuteScalarAsync());
     }
 
     private static T Bind<T>(T controller) where T : ControllerBase

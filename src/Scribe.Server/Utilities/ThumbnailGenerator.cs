@@ -64,37 +64,6 @@ namespace Scribe.Server
             return GenerateThumbnailForVideoPathAsync(videoPath, width, height, cancellationToken);
         }
 
-        public async Task<Stream> GenerateThumbnailForVideoAsync(Stream videoStream, int width, int height,
-            CancellationToken cancellationToken)
-        {
-            var inputPath = Path.Combine(
-                Path.GetTempPath(),
-                $"{Guid.NewGuid():N}.video");
-
-            try
-            {
-                // FFmpegCore requires a file path.
-                await using (var file = File.Create(inputPath))
-                {
-                    if (videoStream.CanSeek)
-                    {
-                        videoStream.Position = 0;
-                    }
-
-                    await videoStream.CopyToAsync(
-                        file,
-                        cancellationToken);
-                }
-
-                return await GenerateThumbnailForVideoPathAsync(
-                    inputPath, width, height, cancellationToken);
-            }
-            finally
-            {
-                TryDelete(inputPath);
-            }
-        }
-
         private static async Task<Stream> GenerateThumbnailForVideoPathAsync(
             string inputPath,
             int width,

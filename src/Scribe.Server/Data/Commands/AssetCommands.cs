@@ -249,11 +249,6 @@ namespace Scribe.Server
             var resultList = new List<AssetBatchItemResult>(files.Count);
             foreach (var row in results)
             {
-                if (row is null)
-                {
-                    continue;
-                }
-
                 resultList.Add(row);
                 if (row.SkippedDuplicate)
                 {
@@ -576,7 +571,25 @@ namespace Scribe.Server
 
                 asset.UploadDate = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-                var assetId = await SaveAssetToDatabaseAsync(asset, cancellationToken);
+                long assetId;
+                try
+                {
+                    assetId = await SaveAssetToDatabaseAsync(asset, cancellationToken);
+                }
+                catch (ServerException ex) when (ex.Code == ErrorCode.DuplicateAsset)
+                {
+                    // Parallel batch race: another worker inserted the same hash after our pre-check.
+                    await TryDeleteSeaweedKeyAsync(asset.AssetStorageKey, cancellationToken);
+                    await TryDeleteSeaweedKeyAsync(asset.ThumbnailStorageKey, cancellationToken);
+                    if (ignoreDuplicates)
+                    {
+                        var racedId = await FindDuplicateIdAsync(asset.ContentHash!, cancellationToken);
+                        return new InsertOneOutcome(null, true, racedId);
+                    }
+
+                    throw;
+                }
+
                 asset.Id = assetId;
 
                 if (tags is not null)
@@ -728,7 +741,11 @@ namespace Scribe.Server
             return Convert.ToInt64(value);
         }
 
-        private async Task<long> SaveAssetToDatabaseAsync(AssetViewModel asset, CancellationToken cancellationToken)
+        /// <summary>
+        /// Inserts the asset row. Concurrent same-hash inserts surface as <see cref="ErrorCode.DuplicateAsset"/>
+        /// (ON CONFLICT DO NOTHING), not a generic save failure.
+        /// </summary>
+        internal async Task<long> SaveAssetToDatabaseAsync(AssetViewModel asset, CancellationToken cancellationToken)
         {
             await using var connection = new SqliteConnection(_connectionString);
 
@@ -800,6 +817,17 @@ namespace Scribe.Server
 
             if (!await reader.ReadAsync(cancellationToken))
             {
+                await reader.CloseAsync();
+                // Another insert won the ContentHash UNIQUE race (parallel batch ingest).
+                var existingId = await FindDuplicateIdAsync(asset.ContentHash!, cancellationToken);
+                if (existingId > 0)
+                {
+                    throw new ServerException(
+                        ErrorCode.DuplicateAsset,
+                        "Exactly the same asset already exists.",
+                        StatusCodes.Status409Conflict);
+                }
+
                 throw new ServerException(
                     ErrorCode.FailedToSaveAssetToDatabase, "No rows inserted.", StatusCodes.Status400BadRequest);
             }

@@ -3640,8 +3640,6 @@
             detail.hidden = !show;
         }
 
-        applySidebarVersionDetailSearch(needle);
-
         if (!needle && list) {
             clearSidebarSearchHighlights(list);
             if (sidebarVersionDetail) {
@@ -3664,29 +3662,6 @@
 
         // parentHits=0 so each field hides independently across every section.
         return applyRecipeGridSearch(detail, needle, 0);
-    }
-
-    function applySidebarVersionDetailSearch(needle) {
-        if (!sidebarVersionDetail || sidebarVersionDetail.hidden) {
-            return 0;
-        }
-        const meta = sidebarVersionDetail.querySelector(".sidebar-version-meta");
-        if (!meta) {
-            return 0;
-        }
-        const raw = String(meta.dataset.searchText || meta.textContent || "");
-        if (!meta.dataset.searchText) {
-            meta.dataset.searchText = raw;
-        }
-        if (!needle) {
-            writeHighlightedText(meta, raw, "");
-            meta.hidden = false;
-            return 0;
-        }
-        const count = countNeedleHits(raw, needle);
-        writeHighlightedText(meta, raw, count > 0 ? needle : "");
-        // Keep meta visible for context even when query misses — do not hide chrome.
-        return count;
     }
 
     function clearSidebarSearchHighlights(list) {
@@ -5853,11 +5828,17 @@
     }
 
     async function applyBulkNsfw(value) {
-        // Project Mode keeps NSFW entity fields read-only (tags-only).
+        // Project Mode keeps NSFW entity fields read-only (tags-only). Workflows have no NSFW.
         if (!selectMode || selectedIds.size === 0 || selectBusy || isProjectModeActive()) {
             return;
         }
+        if (dashboardMode === "workflows" || dashboardMode === "jobs") {
+            return;
+        }
+        const onModels = dashboardMode === "models";
         const ids = [...selectedIds];
+        const entityLabel = onModels ? "model" : "asset";
+        const entityLabelPlural = onModels ? "models" : "assets";
         setSelectBarBusy(true);
         showBatchToast({
             kind: "bulk-nsfw",
@@ -5873,12 +5854,17 @@
         try {
             for (const id of ids) {
                 try {
-                    const detail = await fetchAssetDetail(id);
-                    await putAssetDetail(id, {
-                        comment: detail.comment || "",
-                        isNSFW: Boolean(value),
-                        tags: tagNamesOf(detail)
-                    });
+                    if (onModels) {
+                        const detail = await fetchModelDetailForTags(id);
+                        await putModelDetailForTags(id, Object.assign({}, detail, { nsfw: Boolean(value) }), tagNamesOf(detail));
+                    } else {
+                        const detail = await fetchAssetDetail(id);
+                        await putAssetDetail(id, {
+                            comment: detail.comment || "",
+                            isNSFW: Boolean(value),
+                            tags: tagNamesOf(detail)
+                        });
+                    }
                 } catch (error) {
                     failed += 1;
                     lastError = error && error.message ? error.message : lastError;
@@ -5892,11 +5878,15 @@
                     ratio: completed / ids.length
                 });
             }
-            await refresh({ keepSelect: true, keepOpen: true });
+            if (onModels) {
+                await refreshModels({ keepSelect: true, quiet: true });
+            } else {
+                await refresh({ keepSelect: true, keepOpen: true });
+            }
             if (failed) {
                 const failText = failed === ids.length
-                    ? (lastError || "The selected assets could not be updated.")
-                    : failed + " of " + ids.length + " assets could not be updated.";
+                    ? (lastError || ("The selected " + entityLabelPlural + " could not be updated."))
+                    : failed + " of " + ids.length + " " + entityLabelPlural + " could not be updated.";
                 settleBatchToast({
                     kind: "bulk-nsfw",
                     state: failed === ids.length ? "error" : "partial",
@@ -5907,8 +5897,12 @@
                 });
             } else {
                 const okText = value
-                    ? (ids.length === 1 ? "Marked 1 asset NSFW." : "Marked " + ids.length + " assets NSFW.")
-                    : (ids.length === 1 ? "Cleared NSFW on 1 asset." : "Cleared NSFW on " + ids.length + " assets.");
+                    ? (ids.length === 1
+                        ? "Marked 1 " + entityLabel + " NSFW."
+                        : "Marked " + ids.length + " " + entityLabelPlural + " NSFW.")
+                    : (ids.length === 1
+                        ? "Cleared NSFW on 1 " + entityLabel + "."
+                        : "Cleared NSFW on " + ids.length + " " + entityLabelPlural + ".");
                 settleBatchToast({
                     kind: "bulk-nsfw",
                     state: "success",
@@ -17345,9 +17339,7 @@
         if (!keepId && !keepOpen) {
             closeSidebar();
         }
-        if (modelCards) {
-            modelCards.replaceChildren();
-        }
+        // Keep existing cards visible until the new list arrives (no blank gallery flash).
         modelListRequest = new AbortController();
         if (!quiet) {
             showBatchToast({
@@ -17365,6 +17357,9 @@
             if (!response.ok) {
                 modelGalleryItems = [];
                 modelGalleryTotal = 0;
+                if (modelCards) {
+                    modelCards.replaceChildren();
+                }
                 settleBatchToast({
                     kind: "models-list",
                     state: "error",
@@ -17384,10 +17379,12 @@
             modelGalleryTotal = Math.max(0, Number(body.totalCount) || 0);
             modelPage = 1;
             syncModelGalleryChrome(modelGalleryTotal);
-            for (const item of items) {
-                if (modelCards) {
-                    modelCards.append(renderModelCard(item));
+            if (modelCards) {
+                const fragment = document.createDocumentFragment();
+                for (const item of items) {
+                    fragment.append(renderModelCard(item));
                 }
+                modelCards.replaceChildren(fragment);
             }
             settleBatchPick();
             settleSelectMode();
