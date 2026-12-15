@@ -222,7 +222,7 @@ What it does:
 3. **Bundles + minifies** publish `wwwroot` JS/CSS with esbuild (`packaging/minify-wwwroot.mjs`) — minify only, no obfuscation. Debug/`dotnet run` keeps the readable sources; the layout serves `scribe*.min.*` only when those files exist in wwwroot.
 4. Builds `artifacts\msi\Scribe-win-x64.msi` or `Scribe-win-arm64.msi` (+ `.sha256`) with WiX v5 (`packaging/msi/`).
 
-Merges to `main` run `.github/workflows/ci.yml` first; **Release** starts only after that CI workflow concludes **success** (`workflow_run`), then tags from `AppVersion`, builds the dual MSI matrix, and publishes GitHub Release assets.
+Merges to `main` run `.github/workflows/ci.yml`; the **Release after green CI** job calls `release.yml` only after build/test, ESLint, SonarCloud, and CodeQL all succeed, then tags from `AppVersion`, builds the dual MSI matrix, and publishes GitHub Release assets.
 
 To re-run minify alone against an existing publish tree:
 

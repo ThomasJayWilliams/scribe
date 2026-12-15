@@ -6,8 +6,9 @@
 # Feature branches run only via PR → main (not on push to the feature branch).
 #
 # Jobs: Build+test (Roslynator/NetAnalyzers), ESLint, SonarCloud, CodeQL.
-# Tag / ship path stays in release.yml (separate workflow). On main, Release
-# waits for this CI workflow to conclude success (workflow_run) before tagging.
+# Tag / ship path stays in release.yml. On push to main, the release job below
+# calls that workflow only after build-and-test, lint-js, sonarcloud, and codeql
+# all succeed (same-repo workflow_call — not workflow_run).
 # Playwright / tests/e2e is opt-in only — not hooked here.
 # See docs/static-analysis.md.
 
@@ -226,3 +227,14 @@ jobs:
         uses: github/codeql-action/analyze@v3
         with:
           category: "/language:${{ matrix.language }}"
+
+  # Only after every CI job above is green. Invokes release.yml (MSI + GitHub Release).
+  release:
+    name: Release after green CI
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build-and-test, lint-js, sonarcloud, codeql]
+    uses: ./.github/workflows/release.yml
+    secrets: inherit
+    permissions:
+      contents: write
+      actions: read
