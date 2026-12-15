@@ -32,6 +32,6 @@ that ship with each download.
 
 ## Notes for Scribe packaging
 
-- The MSI build script downloads arch-matched **ffmpeg** and **SeaweedFS** (`windows_amd64.zip` / `windows_arm64.zip`); ExifTool is taken from the repo’s committed `exiftool\` folder (x64 pack; Windows on ARM may run it via emulation).
+- The MSI build script downloads arch-matched **ffmpeg** and **SeaweedFS** (`windows_amd64.zip` only — SeaweedFS does not publish Windows arm64; WoA uses amd64 via emulation); ExifTool is taken from the repo’s committed `exiftool\` folder (x64 pack; Windows on ARM may run it via emulation).
 - Do not commit downloaded ffmpeg/weed binaries to git (they are gitignored). Build machines fetch them at package time.
 - After install, runtime data (SQLite DB, SeaweedFS volume files) is created under the install directory.
