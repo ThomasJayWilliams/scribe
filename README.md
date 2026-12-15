@@ -1,5 +1,8 @@
 # Scribe
 
+[![CI](https://img.shields.io/github/actions/workflow/status/ThomasJayWilliams/scribe/ci.yml?branch=main&label=CI)](https://github.com/ThomasJayWilliams/scribe/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/badge/coverage-37.9%25_line-yellow)](tests/Scribe.Server.Tests)
+
 <p align="center">
   <img src="src/Scribe.Server/wwwroot/images/scribe-logo.png" alt="Scribe" width="160" height="160" />
 </p>
@@ -254,6 +257,13 @@ tests/
 - When schema rolls (Workflows, Projects, Pipelines, Models `Filename` UNIQUE, etc.), **delete the local DB** (and typically Seaweed data if you need a clean slate) before running again.
 
 ### Tests
+
+CI: `.github/workflows/ci.yml` (push/PR to `main`) — Debug build + xUnit. Coverage badge above is a **manual Coverlet stub** (not Codecov); re-measure with:
+
+```bash
+dotnet test tests/Scribe.Server.Tests/Scribe.Server.Tests.csproj -c Debug \
+  --collect:"XPlat Code Coverage"
+```
 
 ```bash
 # Unit / integration (default CI path)
