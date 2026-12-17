@@ -8,9 +8,8 @@ that ship with each download.
 ## FFmpeg (`ffmpeg.exe`, `ffprobe.exe`)
 
 - **Upstream:** https://ffmpeg.org/
-- **Windows x64 build used by the packaging script:** [gyan.dev FFmpeg essentials](https://www.gyan.dev/ffmpeg/builds/) (`ffmpeg-release-essentials.zip`)
-- **Windows arm64 build used by the packaging script:** [BtbN FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds/releases) (`ffmpeg-master-latest-winarm64-gpl.zip`)
-- **Typical license for “essentials” builds:** LGPL (see the `LICENSE` / `LICENSE.txt` inside the zip). GPL builds also exist — do **not** substitute a GPL build unless you accept GPL redistribution obligations for the combined work.
+- **Binaries used by the packaging script (both win-x64 and win-arm64 MSIs):** `ffmpeg.exe` and `ffprobe.exe` from the Scribe GitHub Release [v1.0.1](https://github.com/ThomasJayWilliams/scribe/releases/tag/v1.0.1). Check the license of the build uploaded there (LGPL vs GPL) before redistributing.
+- **Typical license for LGPL builds:** LGPL (see the `LICENSE` text shipped with the build). GPL builds also exist — do **not** substitute a GPL build unless you accept GPL redistribution obligations for the combined work.
 - **Requirements (LGPL summary):** allow reverse engineering for debugging LGPL parts, provide attribution, and if you modify LGPL libraries ship object files / offer corresponding source as required by the license. Shipping unmodified LGPL binaries next to a proprietary/other-licensed app is a common pattern; still read the actual license files.
 
 ## ExifTool (`exiftool\` tree)
@@ -22,6 +21,7 @@ that ship with each download.
 ## SeaweedFS (`seaweed\weed.exe`)
 
 - **Upstream:** https://github.com/seaweedfs/seaweedfs
+- **Binary used by the packaging script (both MSIs):** `weed.exe` from the Scribe GitHub Release [v1.0.1](https://github.com/ThomasJayWilliams/scribe/releases/tag/v1.0.1) (Windows amd64; Windows on ARM runs it via emulation).
 - **License:** Apache License 2.0 (see the SeaweedFS repository `LICENSE`).
 - **Requirements (summary):** include the Apache 2.0 license and NOTICE (if any), and preserve copyright / attribution notices.
 
@@ -32,6 +32,6 @@ that ship with each download.
 
 ## Notes for Scribe packaging
 
-- The MSI build script downloads arch-matched **ffmpeg** and **SeaweedFS** (`windows_amd64.zip` only — SeaweedFS does not publish Windows arm64; WoA uses amd64 via emulation); ExifTool is taken from the repo’s committed `exiftool\` folder (x64 pack; Windows on ARM may run it via emulation).
+- The MSI build script downloads `ffmpeg.exe`, `ffprobe.exe` and `weed.exe` from the Scribe GitHub Release `v1.0.1` (the same binaries for win-x64 and win-arm64; WoA runs them via x64 emulation); ExifTool is taken from the repo’s committed `exiftool\` folder (x64 pack; Windows on ARM may run it via emulation).
 - Do not commit downloaded ffmpeg/weed binaries to git (they are gitignored). Build machines fetch them at package time.
 - After install, runtime data (SQLite DB, SeaweedFS volume files) is created under the install directory.

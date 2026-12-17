@@ -109,9 +109,9 @@ Browser ──► Scribe.Server (:5062) ──► SQLite
 - **Shipping target:** Windows x64 (MSI / Start Menu WinExe).
 - **.NET SDK:** able to build **`net10.0`** (see `Scribe.Server.csproj`).
 - **Browser:** any modern desktop browser. WebView2 is **not** required.
-- **Native tools** (all three ship with the MSI; for source builds, ffmpeg + SeaweedFS are fetched by `packaging/download-native-tools.ps1`):
-  - [FFmpeg](https://ffmpeg.org/) — `ffmpeg.exe` / `ffprobe.exe` under `ffmpeg/` (Windows essentials build from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/))
-  - [SeaweedFS](https://github.com/seaweedfs/seaweedfs) — `weed.exe` under `seaweed/`
+- **Native tools** (all three ship with the MSI; for source builds, ffmpeg, ffprobe and weed are fetched from the [v1.0.1 GitHub Release](https://github.com/ThomasJayWilliams/scribe/releases/tag/v1.0.1) by `packaging/download-native-tools.ps1`):
+  - [FFmpeg](https://ffmpeg.org/) — `ffmpeg.exe` / `ffprobe.exe` under `ffmpeg/` (prebuilt `ffmpeg.exe` / `ffprobe.exe` from the Scribe v1.0.1 Release assets)
+  - [SeaweedFS](https://github.com/seaweedfs/seaweedfs) — `weed.exe` under `seaweed/` (prebuilt `weed.exe` from the Scribe v1.0.1 Release assets)
   - [ExifTool](https://exiftool.org/) — committed under `src/Scribe.Server/exiftool/` (also bundled in the MSI)
 - **Optional:** Comfy Cloud API key; CivitAI API key (required for `civitai.red`; `.com` can use anonymous access).
 - **Six Labors ImageSharp license:** GitHub secret `SIXLABORS_LICENSE_KEY` (CI + Release/MSI). Locally: `SixLaborsLicenseKey` / `SIXLABORS_LICENSE_KEY` env, or `sixlabors.lic` at repo root. Debug builds warn without it; Release publish requires it.
@@ -125,7 +125,7 @@ Browser ──► Scribe.Server (:5062) ──► SQLite
 git clone https://github.com/ThomasJayWilliams/scribe.git
 cd scribe
 
-# On Windows, fetch ffmpeg + SeaweedFS into the project (gitignored)
+# On Windows, fetch ffmpeg, ffprobe + weed (Release v1.0.1) into the project (gitignored)
 pwsh ./packaging/download-native-tools.ps1
 
 # Run (Debug — console logs, no auto browser)
@@ -219,7 +219,7 @@ Requires **Node.js 18+** on the packaging machine (for MSI-only frontend minify)
 
 What it does:
 
-1. Optionally downloads arch-matched ffmpeg + SeaweedFS via `download-native-tools.ps1` (`-Arch x64|arm64`).
+1. Optionally downloads `ffmpeg.exe`, `ffprobe.exe` and `weed.exe` from the Scribe GitHub Release `v1.0.1` via `download-native-tools.ps1` (same binaries for `win-x64` and `win-arm64`; cached under `packaging/.tools-cache/`).
 2. `dotnet publish` of `src/Scribe.Server` as **self-contained** `win-x64` or `win-arm64` (Release → WinExe).
 3. **Bundles + minifies** publish `wwwroot` JS/CSS with esbuild (`packaging/minify-wwwroot.mjs`) — minify only, no obfuscation. Debug/`dotnet run` keeps the readable sources; the layout serves `scribe*.min.*` only when those files exist in wwwroot. The host serves wwwroot with `UseStaticFiles` (not `MapStaticAssets`) so the publish-time static asset manifest cannot drift from the minified files on disk.
 4. Builds `artifacts\msi\Scribe-win-x64.msi` or `Scribe-win-arm64.msi` (+ `.sha256`) with WiX v5 (`packaging/msi/`).

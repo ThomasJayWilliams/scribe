@@ -6,7 +6,7 @@
   Run on Windows (PowerShell 5.1+ or 7+). Requires:
     - .NET SDK that can build TargetFramework net10.0
     - Node.js 18+ (npm) for MSI-only wwwroot bundle/minify via esbuild
-    - Network access the first time (downloads ffmpeg + weed, restores WiX SDK, npm esbuild)
+    - Network access the first time (downloads ffmpeg/ffprobe/weed from the v1.0.1 GitHub Release, restores WiX SDK, npm esbuild)
 
   Output (per -Runtime):
     artifacts\publish\win-x64\       — published app + bundled tools (minified wwwroot)
