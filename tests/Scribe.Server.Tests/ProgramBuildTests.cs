@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Scribe.Server.Tests;
@@ -47,19 +48,8 @@ public sealed class ProgramBuildTests
         var prevEnv = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
         var prevCwd = Directory.GetCurrentDirectory();
         string? opened = null;
-        var endpointsSrc = Path.Combine(AppContext.BaseDirectory, "Scribe.Server.staticwebassets.endpoints.json");
-        var endpointsDest = Path.Combine(AppContext.BaseDirectory, "testhost.staticwebassets.endpoints.json");
         try
         {
-            if (File.Exists(endpointsSrc))
-            {
-                File.Copy(endpointsSrc, endpointsDest, overwrite: true);
-            }
-            else
-            {
-                File.WriteAllText(endpointsDest, """{"Version":1,"ManifestType":"Build","Endpoints":[]}""");
-            }
-
             Environment.SetEnvironmentVariable("LOCALAPPDATA", localAppData);
             Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Development");
 
@@ -83,6 +73,13 @@ public sealed class ProgramBuildTests
             var seaweed = (SeaweedFSOptions)app.Services.GetService(typeof(SeaweedFSOptions))!;
             Assert.Equal(contentRoot, seaweed.ContentRootPath);
             Assert.Null(opened);
+
+            // Release MSI minifies wwwroot after publish; a publish-time static asset manifest
+            // would then disagree with disk and fail SendFile (count > file length).
+            var dataSourceTypes = ((IEndpointRouteBuilder)app).DataSources
+                .Select(ds => ds.GetType().Name)
+                .ToList();
+            Assert.DoesNotContain(dataSourceTypes, n => n.Contains("StaticAssets", StringComparison.Ordinal));
         }
         finally
         {

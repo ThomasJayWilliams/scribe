@@ -1,6 +1,6 @@
 # Scribe user guide
 
-Practical guide for running and using **Scribe** (v1.0.1). For architecture, packaging details, and development layout, see the root [README](../README.md). For what shipped in this cut, see the project release notes.
+Practical guide for running and using **Scribe** (v1.0.2). For architecture, packaging details, and development layout, see the root [README](../README.md). For what shipped in this cut, see the project release notes.
 
 Scribe is a **local** asset library and run console: a Windows ASP.NET Core host serves a browser SPA, stores media in SeaweedFS, and proxies generation jobs to Comfy (Cloud or local). It is intended for local use, not remote server deployment.
 

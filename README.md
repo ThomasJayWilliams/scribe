@@ -221,7 +221,7 @@ What it does:
 
 1. Optionally downloads arch-matched ffmpeg + SeaweedFS via `download-native-tools.ps1` (`-Arch x64|arm64`).
 2. `dotnet publish` of `src/Scribe.Server` as **self-contained** `win-x64` or `win-arm64` (Release → WinExe).
-3. **Bundles + minifies** publish `wwwroot` JS/CSS with esbuild (`packaging/minify-wwwroot.mjs`) — minify only, no obfuscation. Debug/`dotnet run` keeps the readable sources; the layout serves `scribe*.min.*` only when those files exist in wwwroot.
+3. **Bundles + minifies** publish `wwwroot` JS/CSS with esbuild (`packaging/minify-wwwroot.mjs`) — minify only, no obfuscation. Debug/`dotnet run` keeps the readable sources; the layout serves `scribe*.min.*` only when those files exist in wwwroot. The host serves wwwroot with `UseStaticFiles` (not `MapStaticAssets`) so the publish-time static asset manifest cannot drift from the minified files on disk.
 4. Builds `artifacts\msi\Scribe-win-x64.msi` or `Scribe-win-arm64.msi` (+ `.sha256`) with WiX v5 (`packaging/msi/`).
 
 Merges to `main` run `.github/workflows/ci.yml`; the **Release after green CI** job calls `release.yml` only after build/test, ESLint, SonarCloud, and CodeQL all succeed, then tags from `AppVersion`, builds the dual MSI matrix, and publishes GitHub Release assets.

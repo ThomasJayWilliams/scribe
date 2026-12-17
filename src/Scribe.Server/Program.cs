@@ -222,9 +222,13 @@ namespace Scribe.Server
                 app.UseHttpsRedirection();
             }
 
+            // Physical wwwroot, not MapStaticAssets: the MSI build bundles/minifies wwwroot after
+            // `dotnet publish`, which would leave the publish-time static asset manifest (sizes,
+            // ETags, missing files) out of sync with disk and fail SendFile with
+            // ArgumentOutOfRangeException ('count').
+            app.UseStaticFiles();
             app.UseRouting();
-            app.MapStaticAssets();
-            app.MapRazorPages().WithStaticAssets();
+            app.MapRazorPages();
             app.MapControllers();
 
             RegisterLifetimeHooks(

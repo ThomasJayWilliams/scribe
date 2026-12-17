@@ -2,7 +2,7 @@
 #
 # Triggers:
 #   - workflow_call from ci.yml after all CI jobs succeed on push to main
-#   - Push of version tags: v1.0.1, …
+#   - Push of version tags: v1.0.2, …
 #   - Manual: Actions → "Release" → Run workflow (builds MSI only; does not publish)
 #
 # Assets per release:

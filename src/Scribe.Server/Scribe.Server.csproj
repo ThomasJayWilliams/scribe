@@ -9,13 +9,11 @@
     <Product>Scribe</Product>
     <AssemblyTitle>Scribe</AssemblyTitle>
     <!-- Same numbers as AppVersion. Scheme: Major.Feature.BugFix -->
-    <Version>1.0.1</Version>
-    <AssemblyVersion>1.0.1</AssemblyVersion>
-    <FileVersion>1.0.1</FileVersion>
-    <InformationalVersion>v1.0.1</InformationalVersion>
+    <Version>1.0.2</Version>
+    <AssemblyVersion>1.0.2</AssemblyVersion>
+    <FileVersion>1.0.2</FileVersion>
+    <InformationalVersion>v1.0.2</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <!-- Precompressed static files were served empty to browsers that send Accept-Encoding. -->
-    <CompressionEnabled>false</CompressionEnabled>
     <!--
       WinExe suppresses the black console window for normal Windows publish/run.
       Debug keeps Exe so `dotnet run` / Visual Studio still show useful console logs.
