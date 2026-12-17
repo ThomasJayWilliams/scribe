@@ -23,6 +23,9 @@ public sealed class AppUpdateService
     private readonly ILogger<AppUpdateService> _logger;
     private static int ApplyStarted; // 0 = idle, 1 = in flight (process-wide)
 
+    /// <summary>Test hook only — launches the elevated updater; tests must not run a real installer.</summary>
+    internal static Func<ProcessStartInfo, Process?> StartUpdaterProcess { get; set; } = Process.Start;
+
     public AppUpdateService(
         HttpClient http,
         IOptions<UpdateOptions> options,
@@ -214,7 +217,7 @@ public sealed class AppUpdateService
 
             try
             {
-                Process.Start(startInfo);
+                StartUpdaterProcess(startInfo);
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
             {

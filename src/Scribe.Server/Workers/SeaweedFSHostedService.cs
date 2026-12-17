@@ -15,26 +15,54 @@ namespace Scribe.Server
         private readonly IHostApplicationLifetime _lifetime;
         private Process? _seaweedProcess;
         private readonly HttpClient _httpClient;
+        private readonly bool _ownsHttp;
+        private readonly Func<string[], Process>? _processStarter;
 
         public SeeweadFSHostedService(
             ILogger<SeeweadFSHostedService> logger,
             SeaweedFSOptions options,
             SeaweedReadiness readiness,
             IHostApplicationLifetime lifetime)
+            : this(logger, options, readiness, lifetime, httpClient: null, processStarter: null)
+        {
+        }
+
+        /// <summary>Test seam — mock weed HTTP health/e2e and optional process starter.</summary>
+        public SeeweadFSHostedService(
+            ILogger<SeeweadFSHostedService> logger,
+            SeaweedFSOptions options,
+            SeaweedReadiness readiness,
+            IHostApplicationLifetime lifetime,
+            HttpClient? httpClient,
+            Func<string[], Process>? processStarter = null)
         {
             _logger = logger;
             _options = options;
             _readiness = readiness;
             _lifetime = lifetime;
-            _httpClient = new HttpClient(new SocketsHttpHandler
+            _processStarter = processStarter;
+            if (httpClient is null)
             {
-                AutomaticDecompression = DecompressionMethods.None,
-                PooledConnectionLifetime = TimeSpan.FromMinutes(5)
-            })
+                _ownsHttp = true;
+                _httpClient = new HttpClient(new SocketsHttpHandler
+                {
+                    AutomaticDecompression = DecompressionMethods.None,
+                    PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+                })
+                {
+                    Timeout = Timeout.InfiniteTimeSpan
+                };
+            }
+            else
             {
-                Timeout = Timeout.InfiniteTimeSpan
-            };
+                _ownsHttp = false;
+                _httpClient = httpClient;
+            }
         }
+
+        /// <summary>Runs the Seaweed boot sequence synchronously for unit tests.</summary>
+        internal Task RunStartupCoreForTestsAsync(CancellationToken cancellationToken)
+            => StartSeaweedCoreAsync(cancellationToken);
 
         private string WeedWorkingDirectory => _options.ResolveWeedWorkingDirectory();
 
@@ -152,6 +180,11 @@ namespace Scribe.Server
 
         private Process StartProcess(params string[] arguments)
         {
+            if (_processStarter is not null)
+            {
+                return _processStarter(arguments);
+            }
+
             var process = new Process
             {
                 StartInfo = new ProcessStartInfo
@@ -282,7 +315,10 @@ namespace Scribe.Server
         public Task StopAsync(CancellationToken cancellationToken)
         {
             StopOwned();
-            _httpClient.Dispose();
+            if (_ownsHttp)
+            {
+                _httpClient.Dispose();
+            }
 
             return Task.CompletedTask;
         }

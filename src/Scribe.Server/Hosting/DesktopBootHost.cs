@@ -112,9 +112,15 @@ namespace Scribe.Server
 
         public static bool IsAppAlreadyUp(string appUrl)
         {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+            return IsAppAlreadyUp(appUrl, http);
+        }
+
+        /// <summary>Test seam — inject a handler-backed client.</summary>
+        public static bool IsAppAlreadyUp(string appUrl, HttpClient http)
+        {
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
                 using var response = http.GetAsync(appUrl.TrimEnd('/') + "/api/ready").GetAwaiter().GetResult();
                 return (int)response.StatusCode is >= 200 and < 500;
             }
@@ -123,6 +129,10 @@ namespace Scribe.Server
                 return false;
             }
         }
+
+        /// <summary>Expose boot HTML resolution for tests.</summary>
+        internal static string? ResolveBootHtmlForTests(string contentRoot)
+            => ResolveBootHtml(contentRoot);
 
         private async Task ServeAsync(CancellationToken cancellationToken)
         {

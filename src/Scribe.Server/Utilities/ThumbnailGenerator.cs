@@ -5,6 +5,38 @@ using SixLabors.ImageSharp.Processing;
 
 namespace Scribe.Server
 {
+    /// <summary>Extracts one video frame to a JPEG path (production: FFmpeg).</summary>
+    public interface IVideoFrameExtractor
+    {
+        Task ExtractFrameAsync(
+            string inputPath,
+            string outputJpegPath,
+            int width,
+            int height,
+            TimeSpan position,
+            CancellationToken cancellationToken);
+    }
+
+    public sealed class FfmpegVideoFrameExtractor : IVideoFrameExtractor
+    {
+        public Task ExtractFrameAsync(
+            string inputPath,
+            string outputJpegPath,
+            int width,
+            int height,
+            TimeSpan position,
+            CancellationToken cancellationToken)
+        {
+            return FFMpeg
+                .Snapshot(
+                    inputPath,
+                    outputJpegPath,
+                    new System.Drawing.Size(width, height),
+                    position)
+                .ProcessAsynchronously(cancellationToken: cancellationToken);
+        }
+    }
+
     public sealed class ThumbnailGenerator
     {
         public const int MaxEdge = 320;
@@ -13,6 +45,18 @@ namespace Scribe.Server
         /// Lossy WebP quality for library thumbs. NearLossless was much slower for little gain at ≤320px.
         /// </summary>
         public const int WebpQuality = 70;
+
+        private readonly IVideoFrameExtractor _frameExtractor;
+
+        public ThumbnailGenerator()
+            : this(new FfmpegVideoFrameExtractor())
+        {
+        }
+
+        public ThumbnailGenerator(IVideoFrameExtractor frameExtractor)
+        {
+            _frameExtractor = frameExtractor ?? throw new ArgumentNullException(nameof(frameExtractor));
+        }
 
         public static WebpEncoder CreateThumbEncoder() => new()
         {
@@ -64,7 +108,7 @@ namespace Scribe.Server
             return GenerateThumbnailForVideoPathAsync(videoPath, width, height, cancellationToken);
         }
 
-        private static async Task<Stream> GenerateThumbnailForVideoPathAsync(
+        private async Task<Stream> GenerateThumbnailForVideoPathAsync(
             string inputPath,
             int width,
             int height,
@@ -80,13 +124,13 @@ namespace Scribe.Server
                 var capturePosition = TimeSpan.FromSeconds(1);
 
                 // Extract one frame already scaled to thumb size — avoid full-res decode.
-                await FFMpeg
-                    .Snapshot(
-                        inputPath,
-                        framePath,
-                        new System.Drawing.Size(thumbnailWidth, thumbnailHeight),
-                        capturePosition)
-                    .ProcessAsynchronously(cancellationToken: cancellationToken);
+                await _frameExtractor.ExtractFrameAsync(
+                    inputPath,
+                    framePath,
+                    thumbnailWidth,
+                    thumbnailHeight,
+                    capturePosition,
+                    cancellationToken);
 
                 using var image = await Image.LoadAsync(
                     framePath,

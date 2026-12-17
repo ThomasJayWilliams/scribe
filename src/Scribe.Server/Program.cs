@@ -17,16 +17,13 @@ namespace Scribe.Server
 
             // Second Start Menu click should focus the existing app, not spawn another host.
             using var mutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var createdNew);
-            if (!createdNew)
+            if (HandleSecondInstance(
+                    createdNew,
+                    openBrowser,
+                    appUrl,
+                    DesktopBootHost.IsAppAlreadyUp,
+                    DesktopBootHost.OpenBrowser))
             {
-                if (openBrowser || OperatingSystem.IsWindows())
-                {
-                    DesktopBootHost.OpenBrowser(
-                        DesktopBootHost.IsAppAlreadyUp(appUrl)
-                            ? appUrl
-                            : $"http://127.0.0.1:{DesktopBootHost.BootPort}/?app={Uri.EscapeDataString(appUrl)}");
-                }
-
                 return;
             }
 
@@ -75,6 +72,23 @@ namespace Scribe.Server
             string appUrl,
             bool openBrowser,
             DesktopBootHost? bootHost)
+        {
+            var app = BuildWebApplication(args, contentRootOverride, appUrl, openBrowser, bootHost);
+            StartupLogBuffer.Shared.Info("Scribe", "SeaweedFS starting in the background…");
+            app.Run();
+        }
+
+        /// <summary>
+        /// Builds the desktop/web host without calling <see cref="WebApplication.Run()"/>.
+        /// Used by production <see cref="RunApp"/> and by unit tests.
+        /// </summary>
+        internal static WebApplication BuildWebApplication(
+            string[] args,
+            string? contentRootOverride,
+            string appUrl,
+            bool openBrowser,
+            DesktopBootHost? bootHost,
+            Action<string>? openBrowserOverride = null)
         {
             var builder = contentRootOverride is null
                 ? WebApplication.CreateBuilder(args)
@@ -208,24 +222,41 @@ namespace Scribe.Server
                 app.UseHttpsRedirection();
             }
 
+            // Physical wwwroot, not MapStaticAssets: the MSI build bundles/minifies wwwroot after
+            // `dotnet publish`, which would leave the publish-time static asset manifest (sizes,
+            // ETags, missing files) out of sync with disk and fail SendFile with
+            // ArgumentOutOfRangeException ('count').
+            app.UseStaticFiles();
             app.UseRouting();
-            app.MapStaticAssets();
-            app.MapRazorPages().WithStaticAssets();
+            app.MapRazorPages();
             app.MapControllers();
 
+            RegisterLifetimeHooks(
+                app,
+                builder.Environment.ContentRootPath,
+                appUrl,
+                openBrowser,
+                bootHost,
+                openBrowserOverride);
+
+            return app;
+        }
+
+        /// <summary>ApplicationStarted / ApplicationStopping hooks extracted for tests.</summary>
+        internal static void RegisterLifetimeHooks(
+            WebApplication app,
+            string contentRoot,
+            string appUrl,
+            bool openBrowser,
+            DesktopBootHost? bootHost,
+            Action<string>? openBrowserOverride = null)
+        {
             var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
-            var contentRoot = builder.Environment.ContentRootPath;
+            var openBrowserAction = openBrowserOverride ?? DesktopBootHost.OpenBrowser;
+
             lifetime.ApplicationStarted.Register(() =>
             {
-                try
-                {
-                    ScribeProcessRegistry.Write(contentRoot);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
-                {
-                    StartupLogBuffer.Shared.Info("Scribe", "Could not write process registry: " + ex.Message);
-                }
-
+                TryWriteProcessRegistry(contentRoot);
                 StartupLogBuffer.Shared.Info("Scribe", $"Kestrel is listening at {appUrl}");
                 // Keep the boot listener briefly so a slow handoff can still fetch logo/session script.
                 _ = Task.Run(async () =>
@@ -246,17 +277,74 @@ namespace Scribe.Server
 
                 // If the early boot page could not start, open the app URL now that Kestrel is up
                 // (in-app boot overlay + Info logs — never a blank refused page).
-                if (openBrowser && bootHost is null)
+                if (ShouldOpenAppAfterKestrelStart(openBrowser, bootHostStarted: bootHost is not null))
                 {
-                    DesktopBootHost.OpenBrowser(appUrl);
+                    openBrowserAction(appUrl);
                 }
             });
 
             lifetime.ApplicationStopping.Register(() =>
                 ScribeProcessRegistry.Clear(contentRoot));
+        }
 
-            StartupLogBuffer.Shared.Info("Scribe", "SeaweedFS starting in the background…");
-            app.Run();
+        internal static void TryWriteProcessRegistry(string contentRoot)
+        {
+            try
+            {
+                ScribeProcessRegistry.Write(contentRoot);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                StartupLogBuffer.Shared.Info("Scribe", "Could not write process registry: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// When another instance owns the mutex, optionally open the running app / boot URL.
+        /// Returns true when this process should exit immediately.
+        /// </summary>
+        internal static bool HandleSecondInstance(
+            bool createdNew,
+            bool openBrowser,
+            string appUrl,
+            Func<string, bool> isAppAlreadyUp,
+            Action<string> openBrowserAction)
+        {
+            if (createdNew)
+            {
+                return false;
+            }
+
+            if (openBrowser || OperatingSystem.IsWindows())
+            {
+                var target = ResolveSecondInstanceUrl(appUrl, isAppAlreadyUp);
+                openBrowserAction(target);
+            }
+
+            return true;
+        }
+
+        internal static string ResolveSecondInstanceUrl(
+            string appUrl,
+            Func<string, bool> isAppAlreadyUp)
+        {
+            return isAppAlreadyUp(appUrl)
+                ? appUrl
+                : $"http://127.0.0.1:{DesktopBootHost.BootPort}/?app={Uri.EscapeDataString(appUrl)}";
+        }
+
+        /// <summary>
+        /// Whether the ApplicationStarted callback should open the app URL because early boot UI failed.
+        /// </summary>
+        internal static bool ShouldOpenAppAfterKestrelStart(bool openBrowser, bool bootHostStarted)
+            => openBrowser && !bootHostStarted;
+
+        internal static string ResolveDesktopLogDirectory(string contentRootPath)
+        {
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return string.IsNullOrWhiteSpace(localAppData)
+                ? Path.Combine(contentRootPath, "logs")
+                : Path.Combine(localAppData, "Scribe", "logs");
         }
 
         private static void ConfigureDesktopLogging(WebApplicationBuilder builder)
@@ -266,10 +354,7 @@ namespace Scribe.Server
                 return;
             }
 
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            var logDir = string.IsNullOrWhiteSpace(localAppData)
-                ? Path.Combine(builder.Environment.ContentRootPath, "logs")
-                : Path.Combine(localAppData, "Scribe", "logs");
+            var logDir = ResolveDesktopLogDirectory(builder.Environment.ContentRootPath);
             Directory.CreateDirectory(logDir);
             var logPath = Path.Combine(logDir, "scribe.log");
             // LoggerFactory owns/disposes providers registered via AddProvider.
@@ -278,7 +363,7 @@ namespace Scribe.Server
 #pragma warning restore CA2000
         }
 
-        private static bool ShouldOpenBrowser(string[] args)
+        internal static bool ShouldOpenBrowser(string[] args)
         {
             if (args.Any(a => string.Equals(a, "--no-browser", StringComparison.OrdinalIgnoreCase)))
             {
@@ -297,7 +382,7 @@ namespace Scribe.Server
             return IsDesktopHost();
         }
 
-        private static bool IsDesktopHost()
+        internal static bool IsDesktopHost()
         {
             // WinExe Release has no console; treat as the desktop shipping path.
             if (!OperatingSystem.IsWindows())
@@ -312,7 +397,7 @@ namespace Scribe.Server
 #endif
         }
 
-        private static string ResolvePublishedContentRoot()
+        internal static string ResolvePublishedContentRoot()
         {
             // Prefer the directory of the running exe (Program Files install / publish folder).
             var baseDir = AppContext.BaseDirectory;

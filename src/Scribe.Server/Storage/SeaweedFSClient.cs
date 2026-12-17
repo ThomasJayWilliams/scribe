@@ -8,10 +8,28 @@ namespace Scribe.Server
     {
         private readonly SeaweedFSOptions _options;
         private readonly HttpClient _http;
+        private readonly bool _ownsHttp;
 
         public SeaweedFSClient(SeaweedFSOptions options)
+            : this(options, CreateDefaultHttpClient(), ownsHttp: true)
         {
-            _http = new HttpClient(new SocketsHttpHandler
+        }
+
+        /// <summary>Test seam — inject a handler-backed <see cref="HttpClient"/> (mock weed/filer).</summary>
+        public SeaweedFSClient(SeaweedFSOptions options, HttpClient http)
+            : this(options, http, ownsHttp: false)
+        {
+        }
+
+        private SeaweedFSClient(SeaweedFSOptions options, HttpClient http, bool ownsHttp)
+        {
+            _options = options;
+            _http = http ?? throw new ArgumentNullException(nameof(http));
+            _ownsHttp = ownsHttp;
+        }
+
+        private static HttpClient CreateDefaultHttpClient() =>
+            new(new SocketsHttpHandler
             {
                 AutomaticDecompression = DecompressionMethods.None,
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5)
@@ -20,8 +38,6 @@ namespace Scribe.Server
                 // Large asset puts / reads; avoid forever-hung sockets on a wedged filer.
                 Timeout = TimeSpan.FromMinutes(30)
             };
-            _options = options;
-        }
 
         public async Task<int> GetFileCountAsync(string dirName, CancellationToken cancellationToken)
         {
@@ -235,7 +251,10 @@ namespace Scribe.Server
 
         public void Dispose()
         {
-            _http.Dispose();
+            if (_ownsHttp)
+            {
+                _http.Dispose();
+            }
         }
     }
 }

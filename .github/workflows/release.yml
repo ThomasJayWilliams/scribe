@@ -2,7 +2,7 @@
 #
 # Triggers:
 #   - workflow_call from ci.yml after all CI jobs succeed on push to main
-#   - Push of version tags: v1.0.1, …
+#   - Push of version tags: v1.0.2, …
 #   - Manual: Actions → "Release" → Run workflow (builds MSI only; does not publish)
 #
 # Assets per release:
@@ -156,7 +156,7 @@ jobs:
             -ProductVersion "${{ needs.resolve-version.outputs.product_version }}"
 
       - name: Upload MSI artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scribe-msi-${{ matrix.runtime }}
           path: |
@@ -181,17 +181,39 @@ jobs:
         with:
           fetch-depth: 0
 
+      # skip-decompress: download-artifact's unzip-stream still calls Buffer()
+      # (DEP0005). Keep the zip and extract with system unzip instead.
       - name: Download win-x64 MSI
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scribe-msi-win-x64
-          path: dist
+          path: dist-zips
+          skip-decompress: true
 
       - name: Download win-arm64 MSI
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: scribe-msi-win-arm64
-          path: dist
+          path: dist-zips
+          skip-decompress: true
+
+      - name: Extract MSI artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ls -la dist-zips
+          shopt -s nullglob
+          zips=(dist-zips/*.zip)
+          if (( ${#zips[@]} == 0 )); then
+            # Some runners leave the archive without a .zip suffix.
+            zips=(dist-zips/*)
+          fi
+          for z in "${zips[@]}"; do
+            [[ -f "$z" ]] || continue
+            echo "Extracting $z"
+            unzip -o -q "$z" -d dist
+          done
+          ls -la dist
 
       - name: Create tag on main (when missing)
         if: github.event_name == 'workflow_call' || (github.event_name == 'push' && github.ref == 'refs/heads/main')

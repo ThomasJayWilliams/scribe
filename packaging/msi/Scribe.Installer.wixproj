@@ -4,7 +4,7 @@
     <!-- Overridden by packaging/build-msi.ps1 for win-x64 (x64) or win-arm64 (arm64). -->
     <InstallerPlatform Condition="'$(InstallerPlatform)' == ''">x64</InstallerPlatform>
     <OutputName Condition="'$(OutputName)' == ''">Scribe-win-x64</OutputName>
-    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.1</ProductVersion>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.2</ProductVersion>
     <!-- Absolute path to the publish folder (set by build-msi.ps1). -->
     <PublishDir Condition="'$(PublishDir)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\artifacts\publish\win-x64'))</PublishDir>
     <DefineConstants>ProductVersion=$(ProductVersion);PublishDir=$(PublishDir)</DefineConstants>
