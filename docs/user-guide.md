@@ -23,7 +23,7 @@ Optional: Comfy Cloud API key; CivitAI API key (required for `civitai.red`; `civ
 git clone https://github.com/ThomasJayWilliams/scribe.git
 cd scribe
 
-# Fetch ffmpeg + SeaweedFS into the project (gitignored)
+# Fetch ffmpeg, ffprobe + weed (Scribe Release v1.0.1) into the project (gitignored)
 pwsh ./packaging/download-native-tools.ps1
 
 # Debug run — console logs; does not open a browser by itself

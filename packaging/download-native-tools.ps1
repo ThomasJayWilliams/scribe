@@ -1,10 +1,13 @@
 <#
 .SYNOPSIS
-  Downloads Windows ffmpeg (+ ffprobe) and SeaweedFS weed.exe into the server project
-  (and optionally a publish staging folder) for local runs and MSI packaging.
+  Downloads ffmpeg.exe, ffprobe.exe and weed.exe from the Scribe GitHub Release
+  (default tag v1.0.1) into the server project (and optionally a publish staging
+  folder) for local runs and MSI packaging.
 
 .PARAMETER Arch
-  Target CPU arch for native tools: x64 (default) or arm64.
+  Target CPU arch (x64 default, arm64). Kept for build-msi.ps1 compatibility; the same
+  Release binaries are used for both (arm64 builds run them via x64 emulation, as with
+  the committed exiftool and the previous amd64-only weed.exe).
 
 .NOTES
   exiftool is already committed under src/Scribe.Server/exiftool/ (x64 Perl pack;
@@ -17,7 +20,8 @@ param(
     [string]$StagingDir = "",
     [ValidateSet("x64", "arm64")]
     [string]$Arch = "x64",
-    [string]$SeaweedVersion = "4.56",
+    [string]$ReleaseTag = "v1.0.1",
+    [string]$ReleaseBaseUrl = "https://github.com/ThomasJayWilliams/scribe/releases/download/$ReleaseTag",
     [string]$CacheDir = (Join-Path $PSScriptRoot ".tools-cache")
 )
 
@@ -30,7 +34,7 @@ if (-not $ServerDir) {
 
 New-Item -ItemType Directory -Force -Path $CacheDir | Out-Null
 
-function Get-ZipFile {
+function Get-ToolFile {
     param(
         [Parameter(Mandatory)][string]$Url,
         [Parameter(Mandatory)][string]$OutFile
@@ -40,72 +44,34 @@ function Get-ZipFile {
         return
     }
     Write-Host "Downloading $Url"
-    Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing
-}
-
-function Expand-NeededBins {
-    param(
-        [Parameter(Mandatory)][string]$ZipPath,
-        [Parameter(Mandatory)][string]$DestDir,
-        [Parameter(Mandatory)][hashtable]$RenameMap
-    )
-
-    $extractRoot = Join-Path $CacheDir ("extract-" + [Guid]::NewGuid().ToString("N"))
-    New-Item -ItemType Directory -Force -Path $extractRoot | Out-Null
+    $partial = "$OutFile.partial"
     try {
-        Expand-Archive -Path $ZipPath -DestinationPath $extractRoot -Force
-        New-Item -ItemType Directory -Force -Path $DestDir | Out-Null
-
-        foreach ($destName in $RenameMap.Keys) {
-            $hint = $RenameMap[$destName]
-            $found = Get-ChildItem -Path $extractRoot -Recurse -File |
-                Where-Object { $_.Name -ieq $hint } |
-                Select-Object -First 1
-            if (-not $found) {
-                throw "Could not find '$hint' inside $(Split-Path $ZipPath -Leaf)."
-            }
-            $target = Join-Path $DestDir $destName
-            Copy-Item -Force $found.FullName $target
-            Write-Host "Placed $target"
-        }
+        Invoke-WebRequest -Uri $Url -OutFile $partial -UseBasicParsing
+        Move-Item -Force $partial $OutFile
     }
     finally {
-        Remove-Item -Recurse -Force $extractRoot -ErrorAction SilentlyContinue
+        Remove-Item -Force $partial -ErrorAction SilentlyContinue
     }
 }
 
 function Install-ToolsInto {
     param([Parameter(Mandatory)][string]$Root)
 
-    $ffmpegDir = Join-Path $Root "ffmpeg"
-    $seaweedDir = Join-Path $Root "seaweed"
+    $tools = @(
+        @{ Name = "ffmpeg.exe";  Dir = "ffmpeg" },
+        @{ Name = "ffprobe.exe"; Dir = "ffmpeg" },
+        @{ Name = "weed.exe";    Dir = "seaweed" }
+    )
 
-    if ($Arch -eq "arm64") {
-        # BtbN static GPL win-arm64 (bin\ffmpeg.exe + ffprobe.exe).
-        $ffmpegUrl = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-winarm64-gpl.zip"
-        $ffmpegZip = Join-Path $CacheDir "ffmpeg-master-latest-winarm64-gpl.zip"
-    }
-    else {
-        # gyan.dev essentials (x64) — historical Scribe packaging source.
-        $ffmpegUrl = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
-        $ffmpegZip = Join-Path $CacheDir "ffmpeg-release-essentials.zip"
-    }
+    foreach ($tool in $tools) {
+        $cached = Join-Path $CacheDir "$ReleaseTag-$($tool.Name)"
+        Get-ToolFile -Url "$ReleaseBaseUrl/$($tool.Name)" -OutFile $cached
 
-    # SeaweedFS ships Windows amd64 only (no windows_arm64.zip on their releases).
-    # On Windows on ARM, weed.exe runs via x64 emulation (same approach as committed exiftool).
-    $seaweedAsset = "windows_amd64.zip"
-
-    Get-ZipFile -Url $ffmpegUrl -OutFile $ffmpegZip
-    Expand-NeededBins -ZipPath $ffmpegZip -DestDir $ffmpegDir -RenameMap @{
-        "ffmpeg.exe"  = "ffmpeg.exe"
-        "ffprobe.exe" = "ffprobe.exe"
-    }
-
-    $seaweedUrl = "https://github.com/seaweedfs/seaweedfs/releases/download/$SeaweedVersion/$seaweedAsset"
-    $seaweedZip = Join-Path $CacheDir "seaweedfs-$SeaweedVersion-$seaweedAsset"
-    Get-ZipFile -Url $seaweedUrl -OutFile $seaweedZip
-    Expand-NeededBins -ZipPath $seaweedZip -DestDir $seaweedDir -RenameMap @{
-        "weed.exe" = "weed.exe"
+        $destDir = Join-Path $Root $tool.Dir
+        New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+        $target = Join-Path $destDir $tool.Name
+        Copy-Item -Force $cached $target
+        Write-Host "Placed $target"
     }
 }
 
