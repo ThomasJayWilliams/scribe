@@ -288,9 +288,9 @@ public sealed class Batch12CoverageTests : IDisposable
         var root = Path.Combine(Path.GetTempPath(), $"scribe-exif-b12-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(root, "tools"));
         var py = Path.Combine(root, "tools", "fake-exiftool.py");
-        var sh = Path.Combine(root, "tools", "fake-exiftool.sh");
+        var sh = Path.Combine(root, "tools", FakeExiftoolLauncher.FileName);
         await File.WriteAllTextAsync(py, "#!/usr/bin/env python3\nimport sys\nsys.exit(1)\n");
-        await File.WriteAllTextAsync(sh, "#!/bin/sh\nexec python3 \"$(dirname \"$0\")/fake-exiftool.py\" \"$@\"\n");
+        await File.WriteAllTextAsync(sh, FakeExiftoolLauncher.Script);
         if (!OperatingSystem.IsWindows())
         {
             File.SetUnixFileMode(sh,
@@ -302,7 +302,7 @@ public sealed class Batch12CoverageTests : IDisposable
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Exiftool:ExecutableRelativePath"] = "tools/fake-exiftool.sh"
+                ["Exiftool:ExecutableRelativePath"] = "tools/" + FakeExiftoolLauncher.FileName
             })
             .Build();
         var badExif = new ExiftoolWrapper(config, new FakeEnv { ContentRootPath = root });
@@ -331,11 +331,11 @@ public sealed class Batch12CoverageTests : IDisposable
             import json, sys
             print(json.dumps([{"SourceFile":"-"}]))
             """);
-        await File.WriteAllTextAsync(Path.Combine(root2, "tools", "fake-exiftool.sh"),
-            "#!/bin/sh\nexec python3 \"$(dirname \"$0\")/fake-exiftool.py\" \"$@\"\n");
+        await File.WriteAllTextAsync(Path.Combine(root2, "tools", FakeExiftoolLauncher.FileName),
+            FakeExiftoolLauncher.Script);
         if (!OperatingSystem.IsWindows())
         {
-            File.SetUnixFileMode(Path.Combine(root2, "tools", "fake-exiftool.sh"),
+            File.SetUnixFileMode(Path.Combine(root2, "tools", FakeExiftoolLauncher.FileName),
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
                 | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
                 | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
@@ -344,7 +344,7 @@ public sealed class Batch12CoverageTests : IDisposable
         var emptyExif = new ExiftoolWrapper(
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Exiftool:ExecutableRelativePath"] = "tools/fake-exiftool.sh"
+                ["Exiftool:ExecutableRelativePath"] = "tools/" + FakeExiftoolLauncher.FileName
             }).Build(),
             new FakeEnv { ContentRootPath = root2 });
         var wf2 = new WorkflowCommands(
@@ -376,11 +376,11 @@ public sealed class Batch12CoverageTests : IDisposable
             else:
                 print(json.dumps([{"SourceFile":"-","Workflow":"{\"nodes\":[],\"links\":[]}"}]))
             """);
-        await File.WriteAllTextAsync(Path.Combine(root3, "tools", "fake-exiftool.sh"),
-            "#!/bin/sh\nexec python3 \"$(dirname \"$0\")/fake-exiftool.py\" \"$@\"\n");
+        await File.WriteAllTextAsync(Path.Combine(root3, "tools", FakeExiftoolLauncher.FileName),
+            FakeExiftoolLauncher.Script);
         if (!OperatingSystem.IsWindows())
         {
-            File.SetUnixFileMode(Path.Combine(root3, "tools", "fake-exiftool.sh"),
+            File.SetUnixFileMode(Path.Combine(root3, "tools", FakeExiftoolLauncher.FileName),
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
                 | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
                 | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
@@ -389,7 +389,7 @@ public sealed class Batch12CoverageTests : IDisposable
         var uiExif = new ExiftoolWrapper(
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Exiftool:ExecutableRelativePath"] = "tools/fake-exiftool.sh"
+                ["Exiftool:ExecutableRelativePath"] = "tools/" + FakeExiftoolLauncher.FileName
             }).Build(),
             new FakeEnv { ContentRootPath = root3 });
         var wf3 = new WorkflowCommands(
@@ -421,11 +421,11 @@ public sealed class Batch12CoverageTests : IDisposable
         Directory.CreateDirectory(Path.Combine(root, "tools"));
         await File.WriteAllTextAsync(Path.Combine(root, "tools", "fake-exiftool.py"),
             "#!/usr/bin/env python3\nimport sys\nsys.exit(2)\n");
-        await File.WriteAllTextAsync(Path.Combine(root, "tools", "fake-exiftool.sh"),
-            "#!/bin/sh\nexec python3 \"$(dirname \"$0\")/fake-exiftool.py\" \"$@\"\n");
+        await File.WriteAllTextAsync(Path.Combine(root, "tools", FakeExiftoolLauncher.FileName),
+            FakeExiftoolLauncher.Script);
         if (!OperatingSystem.IsWindows())
         {
-            File.SetUnixFileMode(Path.Combine(root, "tools", "fake-exiftool.sh"),
+            File.SetUnixFileMode(Path.Combine(root, "tools", FakeExiftoolLauncher.FileName),
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
                 | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
                 | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
@@ -434,7 +434,7 @@ public sealed class Batch12CoverageTests : IDisposable
         var bad = new ExiftoolWrapper(
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Exiftool:ExecutableRelativePath"] = "tools/fake-exiftool.sh"
+                ["Exiftool:ExecutableRelativePath"] = "tools/" + FakeExiftoolLauncher.FileName
             }).Build(),
             new FakeEnv { ContentRootPath = root });
         try
@@ -556,8 +556,8 @@ public sealed class Batch12CoverageTests : IDisposable
                 {
                     fake = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                     {
-                        FileName = "/bin/sleep",
-                        Arguments = "30",
+                        FileName = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sleep",
+                        Arguments = OperatingSystem.IsWindows() ? "/c ping -n 30 127.0.0.1 >nul" : "30",
                         UseShellExecute = false,
                         CreateNoWindow = true
                     })!;

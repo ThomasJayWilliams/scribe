@@ -167,11 +167,11 @@ public sealed class ExiftoolWrapperTests
                 $"Fake ExifTool fixtures missing under {fixtures}");
         }
 
-        var destRel = Path.Combine("tools", "fake-exiftool.sh");
+        var destRel = Path.Combine("tools", FakeExiftoolLauncher.FileName);
         var destDir = Path.Combine(root, "tools");
         Directory.CreateDirectory(destDir);
         File.Copy(py, Path.Combine(destDir, "fake-exiftool.py"), overwrite: true);
-        File.Copy(sh, Path.Combine(root, destRel), overwrite: true);
+        File.WriteAllText(Path.Combine(root, destRel), FakeExiftoolLauncher.Script);
         if (!OperatingSystem.IsWindows())
         {
             File.SetUnixFileMode(

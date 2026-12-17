@@ -128,8 +128,8 @@ public sealed class Batch13CoverageTests
                 {
                     fake = Process.Start(new ProcessStartInfo
                     {
-                        FileName = "/bin/sleep",
-                        Arguments = "30",
+                        FileName = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sleep",
+                        Arguments = OperatingSystem.IsWindows() ? "/c ping -n 30 127.0.0.1 >nul" : "30",
                         UseShellExecute = false,
                         CreateNoWindow = true
                     })!;

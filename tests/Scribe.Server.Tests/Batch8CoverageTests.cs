@@ -698,6 +698,7 @@ public sealed class Batch8CoverageTests : IDisposable
     public async Task AppUpdate_Check_NoRelease_AndApplyHashOkElevationFails()
     {
         AppUpdatePlatform.IsSupportedOverride = () => true;
+        AppUpdateService.StartUpdaterProcess = _ => throw new System.ComponentModel.Win32Exception("elevation cancelled");
         try
         {
             var missing = new AppUpdateService(
@@ -757,7 +758,7 @@ public sealed class Batch8CoverageTests : IDisposable
                 new AppUpdateEnv(),
                 NullLogger<AppUpdateService>.Instance);
 
-            // On Linux, Verb=runas Process.Start fails → elevation cancelled path.
+            // Updater launch fails → elevation cancelled path (never runs a real installer).
             var result = await sut.ApplyAsync(CancellationToken.None);
             Assert.False(result.Accepted);
             Assert.True(
@@ -788,6 +789,7 @@ public sealed class Batch8CoverageTests : IDisposable
         }
         finally
         {
+            AppUpdateService.StartUpdaterProcess = Process.Start;
             AppUpdatePlatform.IsSupportedOverride = null;
         }
     }
@@ -824,8 +826,8 @@ public sealed class Batch8CoverageTests : IDisposable
                 {
                     fake = Process.Start(new ProcessStartInfo
                     {
-                        FileName = "/bin/sleep",
-                        Arguments = "30",
+                        FileName = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sleep",
+                        Arguments = OperatingSystem.IsWindows() ? "/c ping -n 30 127.0.0.1 >nul" : "30",
                         UseShellExecute = false,
                         CreateNoWindow = true
                     })!;
@@ -892,8 +894,8 @@ public sealed class Batch8CoverageTests : IDisposable
                 {
                     fake = Process.Start(new ProcessStartInfo
                     {
-                        FileName = "/bin/sleep",
-                        Arguments = "30",
+                        FileName = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sleep",
+                        Arguments = OperatingSystem.IsWindows() ? "/c ping -n 30 127.0.0.1 >nul" : "30",
                         UseShellExecute = false,
                         CreateNoWindow = true
                     })!;

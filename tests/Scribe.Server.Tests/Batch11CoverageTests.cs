@@ -268,9 +268,9 @@ public sealed class Batch11CoverageTests : IDisposable
         var root = Path.Combine(Path.GetTempPath(), $"scribe-exif-fail-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(root, "tools"));
         var py = Path.Combine(root, "tools", "fake-exiftool.py");
-        var sh = Path.Combine(root, "tools", "fake-exiftool.sh");
+        var sh = Path.Combine(root, "tools", FakeExiftoolLauncher.FileName);
         await File.WriteAllTextAsync(py, "#!/usr/bin/env python3\nimport sys\nsys.exit(1)\n");
-        await File.WriteAllTextAsync(sh, "#!/bin/sh\nexec python3 \"$(dirname \"$0\")/fake-exiftool.py\" \"$@\"\n");
+        await File.WriteAllTextAsync(sh, FakeExiftoolLauncher.Script);
         if (!OperatingSystem.IsWindows())
         {
             File.SetUnixFileMode(sh,
@@ -282,7 +282,7 @@ public sealed class Batch11CoverageTests : IDisposable
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Exiftool:ExecutableRelativePath"] = "tools/fake-exiftool.sh"
+                ["Exiftool:ExecutableRelativePath"] = "tools/" + FakeExiftoolLauncher.FileName
             })
             .Build();
         var badExif = new ExiftoolWrapper(config, new FakeEnv { ContentRootPath = root });
@@ -395,7 +395,7 @@ public sealed class Batch11CoverageTests : IDisposable
         var root = Path.Combine(Path.GetTempPath(), $"scribe-exif-grp-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(root, "tools"));
         var py = Path.Combine(root, "tools", "fake-exiftool.py");
-        var sh = Path.Combine(root, "tools", "fake-exiftool.sh");
+        var sh = Path.Combine(root, "tools", FakeExiftoolLauncher.FileName);
         await File.WriteAllTextAsync(py, """
             #!/usr/bin/env python3
             import json, sys
@@ -405,7 +405,7 @@ public sealed class Batch11CoverageTests : IDisposable
                 raise SystemExit(0)
             print("[]")
             """);
-        await File.WriteAllTextAsync(sh, "#!/bin/sh\nexec python3 \"$(dirname \"$0\")/fake-exiftool.py\" \"$@\"\n");
+        await File.WriteAllTextAsync(sh, FakeExiftoolLauncher.Script);
         if (!OperatingSystem.IsWindows())
         {
             File.SetUnixFileMode(sh,
@@ -417,7 +417,7 @@ public sealed class Batch11CoverageTests : IDisposable
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Exiftool:ExecutableRelativePath"] = "tools/fake-exiftool.sh"
+                ["Exiftool:ExecutableRelativePath"] = "tools/" + FakeExiftoolLauncher.FileName
             })
             .Build();
         var wrapper = new ExiftoolWrapper(config, new FakeEnv { ContentRootPath = root });
@@ -538,8 +538,8 @@ public sealed class Batch11CoverageTests : IDisposable
                 {
                     fake = Process.Start(new ProcessStartInfo
                     {
-                        FileName = "/bin/sleep",
-                        Arguments = "30",
+                        FileName = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sleep",
+                        Arguments = OperatingSystem.IsWindows() ? "/c ping -n 30 127.0.0.1 >nul" : "30",
                         UseShellExecute = false,
                         CreateNoWindow = true
                     })!;
