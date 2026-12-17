@@ -7,7 +7,8 @@
 
         public ServerException(ErrorCode? code,
             string? message,
-            int? statusCode = default) : base(message)
+            int? statusCode = default,
+            Exception? innerException = null) : base(message, innerException)
         {
             Code = code;
             StatusCode = statusCode ?? StatusCodes.Status500InternalServerError;

@@ -357,12 +357,13 @@ namespace Scribe.Server
                 promptJson = await _exiftool.Value.ReadPromptAsync(content, cancellationToken);
                 workflowJson = await _exiftool.Value.ReadWorkflowAsync(content, cancellationToken);
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
                 throw new ServerException(
                     ErrorCode.AssetWorkflowFailed,
                     "Could not read Prompt/Workflow from this asset.",
-                    StatusCodes.Status500InternalServerError);
+                    StatusCodes.Status500InternalServerError,
+                    ex);
             }
 
             if (string.IsNullOrWhiteSpace(promptJson))
