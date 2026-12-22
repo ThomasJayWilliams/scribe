@@ -30,10 +30,7 @@ namespace Scribe.Server
             ILogger? logger = null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
-            if (masterPort <= 0)
-            {
-                throw new ArgumentOutOfRangeException(nameof(masterPort));
-            }
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(masterPort);
 
             var metaDirectory = Path.Combine(
                 dataDirectory,
@@ -203,13 +200,21 @@ namespace Scribe.Server
             // Hashicorp raft stores voter ids as length-prefixed / msgpack strings,
             // so the HTTP master id appears as ASCII inside logs.dat and stable.dat.
             var text = Encoding.Latin1.GetString(bytes);
-            foreach (Match match in MasterIdPattern.Matches(text))
+            try
             {
-                if (int.TryParse(match.Groups["port"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var port) &&
-                    port == masterPort)
+                foreach (Match match in MasterIdPattern.Matches(text))
                 {
-                    memberIds.Add(match.Groups["id"].Value + ":" + match.Groups["port"].Value);
+                    if (int.TryParse(match.Groups["port"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var port) &&
+                        port == masterPort)
+                    {
+                        memberIds.Add(match.Groups["id"].Value + ":" + match.Groups["port"].Value);
+                    }
                 }
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // Unknown membership: force a raft-store reset rather than keep a LAN voter.
+                memberIds.Add("timeout:" + masterPort.ToString(CultureInfo.InvariantCulture));
             }
         }
 
@@ -256,6 +261,7 @@ namespace Scribe.Server
 
         private static readonly Regex MasterIdPattern = new(
             @"(?<![0-9A-Za-z._\-])(?<id>(?:\d{1,3}\.){3}\d{1,3}|localhost):(?<port>\d{1,5})(?![0-9])",
-            RegexOptions.CultureInvariant | RegexOptions.Compiled);
+            RegexOptions.CultureInvariant | RegexOptions.Compiled,
+            TimeSpan.FromSeconds(1));
     }
 }
