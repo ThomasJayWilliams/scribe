@@ -550,7 +550,7 @@ namespace Scribe.Server
                 // non-content-root cwd) do not depend on process directory.
                 var testFileName = "appsettings.json";
                 var testFilePath = Path.Combine(
-                    _options.ContentRootPath ?? Directory.GetCurrentDirectory(),
+                    _options.ContentRootPath ?? ProcessDirectory.GetCurrentOrBase(),
                     testFileName);
 
                 uri.Path = testFileName;

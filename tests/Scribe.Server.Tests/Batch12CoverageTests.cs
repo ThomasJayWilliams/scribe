@@ -504,11 +504,9 @@ public sealed class Batch12CoverageTests : IDisposable
         Directory.CreateDirectory(weedDir);
         File.WriteAllText(Path.Combine(weedDir, "weed"), "fake");
         File.WriteAllBytes(Path.Combine(root, "appsettings.json"), "abc"u8.ToArray());
-        var prev = Directory.GetCurrentDirectory();
         System.Diagnostics.Process? fake = null;
         try
         {
-            Directory.SetCurrentDirectory(root);
             var (http, handler) = TestHttp.Create();
             handler.Enqueue(_ => throw new InvalidOperationException("down"));
             for (var i = 0; i < 7; i++)
@@ -570,7 +568,6 @@ public sealed class Batch12CoverageTests : IDisposable
         }
         finally
         {
-            try { Directory.SetCurrentDirectory(prev); } catch { /* ignore */ }
             try
             {
                 if (fake is { HasExited: false })

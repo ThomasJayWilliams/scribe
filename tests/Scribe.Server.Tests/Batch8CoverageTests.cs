@@ -866,11 +866,9 @@ public sealed class Batch8CoverageTests : IDisposable
         Directory.CreateDirectory(weedDir);
         File.WriteAllText(Path.Combine(weedDir, "weed"), "fake");
         File.WriteAllBytes(Path.Combine(root, "appsettings.json"), "{}"u8.ToArray());
-        var prev = Directory.GetCurrentDirectory();
         Process? fake = null;
         try
         {
-            Directory.SetCurrentDirectory(root);
             var (http, handler) = TestHttp.Create();
             handler.Enqueue(_ => throw new InvalidOperationException("down"));
             // master 4 + volume 1 + filer 2
@@ -909,7 +907,6 @@ public sealed class Batch8CoverageTests : IDisposable
         }
         finally
         {
-            try { Directory.SetCurrentDirectory(prev); } catch { /* ignore */ }
             try
             {
                 if (fake is { HasExited: false })

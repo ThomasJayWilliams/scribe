@@ -34,7 +34,7 @@ namespace Scribe.Server
                 return WeedWorkingDirName;
             }
 
-            var root = ContentRootPath ?? Directory.GetCurrentDirectory();
+            var root = ContentRootPath ?? ProcessDirectory.GetCurrentOrBase();
             return Path.Combine(root, WeedWorkingDirName);
         }
 

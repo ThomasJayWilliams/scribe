@@ -150,10 +150,8 @@ public sealed class SeeweadFSHostedServiceTests
 
         string[]? startedArgs = null;
         Process? fakeWeed = null;
-        var prevCwd = Directory.GetCurrentDirectory();
         try
         {
-            Directory.SetCurrentDirectory(root);
             using var readiness = new SeaweedReadiness(Options(root));
             var lifetime = new FakeLifetime();
             var service = new SeeweadFSHostedService(
@@ -194,7 +192,6 @@ public sealed class SeeweadFSHostedServiceTests
         }
         finally
         {
-            try { Directory.SetCurrentDirectory(prevCwd); } catch { /* ignore */ }
             try
             {
                 if (fakeWeed is { HasExited: false })
@@ -240,10 +237,8 @@ public sealed class SeeweadFSHostedServiceTests
 
         string[]? startedArgs = null;
         Process? fakeWeed = null;
-        var prevCwd = Directory.GetCurrentDirectory();
         try
         {
-            Directory.SetCurrentDirectory(root);
             using var readiness = new SeaweedReadiness(Options(root));
             var lifetime = new FakeLifetime();
             var service = new SeeweadFSHostedService(
@@ -281,7 +276,6 @@ public sealed class SeeweadFSHostedServiceTests
         }
         finally
         {
-            try { Directory.SetCurrentDirectory(prevCwd); } catch { /* ignore */ }
             try
             {
                 if (fakeWeed is { HasExited: false })
