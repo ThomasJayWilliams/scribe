@@ -108,12 +108,13 @@ namespace Scribe.Server
 
                 _logger.LogInformation("Starting SeaweedFS weed.exe…");
                 Directory.CreateDirectory(DataDirectory);
+                SeaweedRaftLoopbackMigration.ResetIfMembershipIsNotLoopback(
+                    DataDirectory,
+                    _options.MasterPort,
+                    _logger);
 
                 _seaweedProcess = StartProcess(
-                    "server",
-                    "-filer",
-                    "-dir=" + DataDirectory,
-                    "-master.raftHashicorp");
+                    SeaweedRaftLoopbackMigration.BuildWeedStartArguments(DataDirectory));
 
                 if (!await IsMasterRunning(cancellationToken))
                 {
@@ -545,12 +546,16 @@ namespace Scribe.Server
 
                 _logger.LogInformation("SeaweedFS test dir creation - success.");
 
-                // upload file
-                var testFilePath = "appsettings.json";
+                // upload file — resolve from content root so tests (and a
+                // non-content-root cwd) do not depend on process directory.
+                var testFileName = "appsettings.json";
+                var testFilePath = Path.Combine(
+                    _options.ContentRootPath ?? Directory.GetCurrentDirectory(),
+                    testFileName);
 
-                uri.Path = testFilePath;
+                uri.Path = testFileName;
 
-                await using (var fileStream = File.OpenRead($@"{testFilePath}"))
+                await using (var fileStream = File.OpenRead(testFilePath))
                 {
                     using var uploadFileResponse = await retryPipeline.ExecuteAsync(
                         async token =>

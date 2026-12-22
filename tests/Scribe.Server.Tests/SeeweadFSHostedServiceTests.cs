@@ -180,12 +180,102 @@ public sealed class SeeweadFSHostedServiceTests
             Assert.False(lifetime.StoppingRequested,
                 $"Host stopped early; requests={handler.Requests.Count}, starterCalled={startedArgs is not null}");
             Assert.NotNull(startedArgs);
-            Assert.Contains("server", startedArgs!);
-            Assert.Contains("-filer", startedArgs!);
+            Assert.Equal(
+                SeaweedRaftLoopbackMigration.BuildWeedStartArguments(Path.Combine(root, "seaweed", "data")),
+                startedArgs);
+            Assert.Contains("-ip=127.0.0.1", startedArgs!);
+            Assert.Contains("-master.peers=none", startedArgs!);
             Assert.True(readiness.IsFilerReady);
             var registry = Path.Combine(root, "seaweed", "process-registry.json");
             Assert.True(File.Exists(registry), $"missing registry at {registry}");
             Assert.Contains("seaweedId", File.ReadAllText(registry));
+
+            await service.StopAsync(CancellationToken.None);
+        }
+        finally
+        {
+            try { Directory.SetCurrentDirectory(prevCwd); } catch { /* ignore */ }
+            try
+            {
+                if (fakeWeed is { HasExited: false })
+                {
+                    fakeWeed.Kill(entireProcessTree: true);
+                }
+
+                fakeWeed?.Dispose();
+            }
+            catch { /* ignore */ }
+
+            try { Directory.Delete(root, recursive: true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public async Task Startup_ProcessStart_ResetsLanRaftMembershipBeforeLaunch()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"scribe-weed-raft-{Guid.NewGuid():N}");
+        var weedDir = Path.Combine(root, "seaweed");
+        var dataDir = Path.Combine(weedDir, "data");
+        var metaDir = Path.Combine(dataDir, "m9333");
+        Directory.CreateDirectory(weedDir);
+        Directory.CreateDirectory(metaDir);
+        File.WriteAllText(Path.Combine(weedDir, "weed"), "fake-weed");
+        File.WriteAllText(Path.Combine(metaDir, "logs.dat"), "voter 192.168.0.100:9333");
+        File.WriteAllText(Path.Combine(metaDir, "stable.dat"), "vote");
+        File.WriteAllText(Path.Combine(metaDir, "max_volume_id"), "8");
+        File.WriteAllBytes(Path.Combine(dataDir, "1.dat"), [1, 2, 3]);
+        Directory.CreateDirectory(Path.Combine(dataDir, "filerldb2"));
+        File.WriteAllText(Path.Combine(dataDir, "filerldb2", "CURRENT"), "filer");
+        var settingsBytes = Encoding.UTF8.GetBytes("""{"test":true}""");
+        File.WriteAllBytes(Path.Combine(root, "appsettings.json"), settingsBytes);
+
+        var (http, handler) = TestHttp.Create();
+        handler.Enqueue(_ => throw new HttpRequestException("down"));
+        EnqueueOk(handler, 4 + 1 + 2);
+        handler.Enqueue(HttpStatusCode.Created);
+        handler.Enqueue(HttpStatusCode.Created);
+        handler.EnqueueBytes(HttpStatusCode.OK, settingsBytes, "application/json");
+        handler.Enqueue(HttpStatusCode.NoContent);
+        handler.Enqueue(HttpStatusCode.NoContent);
+
+        string[]? startedArgs = null;
+        Process? fakeWeed = null;
+        var prevCwd = Directory.GetCurrentDirectory();
+        try
+        {
+            Directory.SetCurrentDirectory(root);
+            using var readiness = new SeaweedReadiness(Options(root));
+            var lifetime = new FakeLifetime();
+            var service = new SeeweadFSHostedService(
+                NullLogger<SeeweadFSHostedService>.Instance,
+                Options(root),
+                readiness,
+                lifetime,
+                http,
+                processStarter: args =>
+                {
+                    startedArgs = args;
+                    fakeWeed = Process.Start(new ProcessStartInfo
+                    {
+                        FileName = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sleep",
+                        Arguments = OperatingSystem.IsWindows() ? "/c ping -n 30 127.0.0.1 >nul" : "30",
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    })!;
+                    return fakeWeed;
+                });
+
+            await service.RunStartupCoreForTestsAsync(CancellationToken.None);
+
+            Assert.False(lifetime.StoppingRequested);
+            Assert.NotNull(startedArgs);
+            Assert.Contains("-ip=127.0.0.1", startedArgs!);
+            Assert.False(File.Exists(Path.Combine(metaDir, "logs.dat")));
+            Assert.False(File.Exists(Path.Combine(metaDir, "stable.dat")));
+            Assert.Equal("8", File.ReadAllText(Path.Combine(metaDir, "max_volume_id")));
+            Assert.True(File.Exists(Path.Combine(dataDir, "1.dat")));
+            Assert.True(File.Exists(Path.Combine(dataDir, "filerldb2", "CURRENT")));
+            Assert.True(readiness.IsFilerReady);
 
             await service.StopAsync(CancellationToken.None);
         }
