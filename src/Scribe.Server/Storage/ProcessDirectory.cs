@@ -6,11 +6,14 @@ namespace Scribe.Server;
 /// </summary>
 internal static class ProcessDirectory
 {
-    internal static string GetCurrentOrBase()
+    internal static string GetCurrentOrBase() =>
+        GetCurrentOrBase(Directory.GetCurrentDirectory);
+
+    internal static string GetCurrentOrBase(Func<string> readCurrentDirectory)
     {
         try
         {
-            return Directory.GetCurrentDirectory();
+            return readCurrentDirectory();
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {

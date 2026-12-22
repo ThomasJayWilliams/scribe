@@ -36,7 +36,7 @@ namespace Scribe.Server
                 Directory.SetCurrentDirectory(contentRootOverride);
             }
 
-            var bootContentRoot = contentRootOverride ?? ProcessDirectory.GetCurrentOrBase();
+            var bootContentRoot = contentRootOverride ?? Directory.GetCurrentDirectory();
             DesktopBootHost? bootHost = null;
             if (openBrowser && !DesktopBootHost.IsAppAlreadyUp(appUrl))
             {
@@ -397,10 +397,12 @@ namespace Scribe.Server
 #endif
         }
 
-        internal static string ResolvePublishedContentRoot()
+        internal static string ResolvePublishedContentRoot() =>
+            ResolvePublishedContentRoot(AppContext.BaseDirectory);
+
+        internal static string ResolvePublishedContentRoot(string? baseDir)
         {
             // Prefer the directory of the running exe (Program Files install / publish folder).
-            var baseDir = AppContext.BaseDirectory;
             if (!string.IsNullOrWhiteSpace(baseDir) && Directory.Exists(baseDir))
             {
                 return Path.GetFullPath(baseDir);

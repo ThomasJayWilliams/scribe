@@ -34,6 +34,24 @@ public sealed class ProgramHelpersTests
         Assert.True(Directory.Exists(root));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void ResolvePublishedContentRoot_MissingBaseDir_FallsBackToCurrentDirectory(string? baseDir)
+    {
+        var root = Program.ResolvePublishedContentRoot(baseDir);
+        Assert.Equal(ProcessDirectory.GetCurrentOrBase(), root);
+    }
+
+    [Fact]
+    public void ResolvePublishedContentRoot_MissingDirectory_FallsBackToCurrentDirectory()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), $"scribe-missing-{Guid.NewGuid():N}");
+        var root = Program.ResolvePublishedContentRoot(missing);
+        Assert.Equal(ProcessDirectory.GetCurrentOrBase(), root);
+    }
+
     [Fact]
     public void HandleSecondInstance_CreatedNew_DoesNotOpen()
     {

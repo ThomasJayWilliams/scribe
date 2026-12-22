@@ -47,4 +47,30 @@ public sealed class TestWorkingDirectoryTests
             try { Directory.Delete(root, recursive: true); } catch { /* ignore */ }
         }
     }
+
+    [Fact]
+    public void GetCurrentOrBase_WhenReaderSucceeds_ReturnsReaderValue()
+    {
+        Assert.Equal("/cwd", ProcessDirectory.GetCurrentOrBase(() => "/cwd"));
+    }
+
+    [Fact]
+    public void GetCurrentOrBase_WhenCwdFileMissing_FallsBackToBaseDirectory()
+    {
+        var resolved = ProcessDirectory.GetCurrentOrBase(
+            () => throw new FileNotFoundException("Unable to find the specified file."));
+        Assert.Equal(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory)),
+            resolved);
+    }
+
+    [Fact]
+    public void GetCurrentOrBase_WhenCwdDirectoryMissing_FallsBackToBaseDirectory()
+    {
+        var resolved = ProcessDirectory.GetCurrentOrBase(
+            () => throw new DirectoryNotFoundException("cwd missing"));
+        Assert.Equal(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory)),
+            resolved);
+    }
 }
