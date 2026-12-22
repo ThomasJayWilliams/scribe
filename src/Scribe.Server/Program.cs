@@ -36,7 +36,7 @@ namespace Scribe.Server
                 Directory.SetCurrentDirectory(contentRootOverride);
             }
 
-            var bootContentRoot = contentRootOverride ?? Directory.GetCurrentDirectory();
+            var bootContentRoot = contentRootOverride ?? ProcessDirectory.GetCurrentOrBase();
             DesktopBootHost? bootHost = null;
             if (openBrowser && !DesktopBootHost.IsAppAlreadyUp(appUrl))
             {
@@ -406,7 +406,7 @@ namespace Scribe.Server
                 return Path.GetFullPath(baseDir);
             }
 
-            return Directory.GetCurrentDirectory();
+            return ProcessDirectory.GetCurrentOrBase();
         }
     }
 }

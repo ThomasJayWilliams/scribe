@@ -7,6 +7,7 @@ namespace Scribe.Server.Tests;
 /// Builds the real <see cref="Program.BuildWebApplication"/> host without <c>Run()</c>.
 /// Isolates user data via LOCALAPPDATA; skips SPA packaging.
 /// </summary>
+[Collection(ProcessDirectoryTestCollection.Name)]
 public sealed class ProgramBuildTests
 {
     [Fact]
@@ -46,7 +47,7 @@ public sealed class ProgramBuildTests
 
         var prevLocal = Environment.GetEnvironmentVariable("LOCALAPPDATA");
         var prevEnv = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
-        var prevCwd = Directory.GetCurrentDirectory();
+        var prevCwd = TestWorkingDirectory.Capture();
         string? opened = null;
         try
         {
@@ -85,7 +86,7 @@ public sealed class ProgramBuildTests
         {
             Environment.SetEnvironmentVariable("LOCALAPPDATA", prevLocal);
             Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", prevEnv);
-            try { Directory.SetCurrentDirectory(prevCwd); } catch { /* ignore */ }
+            TestWorkingDirectory.Restore(prevCwd);
             try { Directory.Delete(contentRoot, recursive: true); } catch { /* ignore */ }
             try { Directory.Delete(localAppData, recursive: true); } catch { /* ignore */ }
         }
@@ -105,7 +106,7 @@ public sealed class ProgramBuildTests
 
         var prevLocal = Environment.GetEnvironmentVariable("LOCALAPPDATA");
         var prevEnv = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
-        var prevCwd = Directory.GetCurrentDirectory();
+        var prevCwd = TestWorkingDirectory.Capture();
         try
         {
             Environment.SetEnvironmentVariable("LOCALAPPDATA", localAppData);
@@ -124,7 +125,7 @@ public sealed class ProgramBuildTests
         {
             Environment.SetEnvironmentVariable("LOCALAPPDATA", prevLocal);
             Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", prevEnv);
-            try { Directory.SetCurrentDirectory(prevCwd); } catch { /* ignore */ }
+            TestWorkingDirectory.Restore(prevCwd);
             try { Directory.Delete(contentRoot, recursive: true); } catch { /* ignore */ }
             try { Directory.Delete(localAppData, recursive: true); } catch { /* ignore */ }
         }
